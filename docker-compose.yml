@@ -1,0 +1,52 @@
+name: postax
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: postax-local-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postax_user
+      POSTGRES_PASSWORD: postax_password
+      POSTGRES_DB: postax_db
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postax_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postax_user -d postax_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - postax-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: postax-backend
+    restart: always
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postax_user:postax_password@postgres:5432/postax_db
+      ENVIRONMENT: development
+      SEPAY_API_KEY: test_sepay_api_key
+      SEPAY_WEBHOOK_TOKEN: test_sepay_token
+    volumes:
+      - ./backend:/app
+    ports:
+      - "${BACKEND_PORT:-8002}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - postax-net
+
+volumes:
+  postax_postgres_data:
+    name: postax_postgres_data
+    external: true
+
+networks:
+  postax-net:
+    name: postax-network
