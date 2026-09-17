@@ -3,14 +3,78 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 from typing import Optional, TYPE_CHECKING
-from sqlalchemy import String, BigInteger, Boolean, DateTime, ForeignKey
+from sqlalchemy import String, BigInteger, Boolean, Text, DateTime, func, ForeignKey
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
 
 if TYPE_CHECKING:
+    from app.db.models.store import Store
+    from app.db.models.user import User
     from app.db.models.order import Order
+    from app.db.models.bank import BankTransaction
+
+
+class Reconciliation(Base):
+    """
+    Direct Reconciliation between Sales Order and Bank Transaction (Bảng Đối Soát).
+    Supports partial payments, unmatched/suspicious transactions, and immutable audit amount snapshots.
+    """
+    __tablename__ = "reconciliations"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    store_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("stores.id"), index=True, nullable=True
+    )
+    order_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("orders.id"), index=True, nullable=True
+    )
+    bank_transaction_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("bank_transactions.id"), index=True, nullable=False
+    )
+
+    reconciled_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    expected_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Snapshot số tiền hóa đơn
+    actual_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Snapshot số tiền giao dịch
+    discrepancy_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Chênh lệch (actual - expected)
+
+    result: Mapped[str] = mapped_column(
+        String(50), nullable=False
+    )  # MATCHED, DISCREPANCY, UNMATCHED, DUPLICATE
+    discrepancy_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    handled_by: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("users.id"), nullable=True
+    )
+    handled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    handling_status: Mapped[str] = mapped_column(
+        String(30), default="UNHANDLED", index=True, nullable=False
+    )  # UNHANDLED, IN_PROGRESS, RESOLVED, IGNORED
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=True,
+    )
+
+    # Relationships
+    store: Mapped[Optional[Store]] = relationship("Store", back_populates="reconciliations")
+    order: Mapped[Optional[Order]] = relationship("Order", back_populates="reconciliations")
+    bank_transaction: Mapped[BankTransaction] = relationship("BankTransaction", back_populates="reconciliations")
+    handler: Mapped[Optional[User]] = relationship("User", back_populates="handled_reconciliations")
 
 
 class SettlementLedger(Base):
@@ -62,3 +126,5 @@ class ReconciliationException(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )
+
+    bank_transaction: Mapped[BankTransaction] = relationship("BankTransaction", back_populates="exceptions")

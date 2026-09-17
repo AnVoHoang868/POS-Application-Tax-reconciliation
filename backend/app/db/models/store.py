@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Optional, List, TYPE_CHECKING
+from sqlalchemy import String, BigInteger, DateTime, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.session import Base
+
+if TYPE_CHECKING:
+    from app.db.models.user import User
+    from app.db.models.category import Category
+    from app.db.models.product import Product
+    from app.db.models.customer import Customer
+    from app.db.models.inventory import Supplier, PurchaseOrder
+    from app.db.models.voucher import Voucher
+    from app.db.models.order import Order
+    from app.db.models.bank import BankTransaction
+    from app.db.models.ledger import Reconciliation
+    from app.db.models.tax import TaxDeclaration
+    from app.db.models.audit import AuditLog
+
+
+class Store(Base):
+    """
+    Store / Shop entity (Cửa hàng).
+    Root tenant entity for multi-tenant retail operations.
+    """
+    __tablename__ = "stores"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    phone: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    address: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="ACTIVE", index=True, nullable=False)  # ACTIVE, INACTIVE, SUSPENDED
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=True,
+    )
+
+    # Multi-tenancy Relationships
+    users: Mapped[List[User]] = relationship("User", back_populates="store")
+    categories: Mapped[List[Category]] = relationship("Category", back_populates="store")
+    products: Mapped[List[Product]] = relationship("Product", back_populates="store")
+    customers: Mapped[List[Customer]] = relationship("Customer", back_populates="store")
+    suppliers: Mapped[List[Supplier]] = relationship("Supplier", back_populates="store")
+    purchase_orders: Mapped[List[PurchaseOrder]] = relationship("PurchaseOrder", back_populates="store")
+    vouchers: Mapped[List[Voucher]] = relationship("Voucher", back_populates="store")
+    orders: Mapped[List[Order]] = relationship("Order", back_populates="store")
+    bank_transactions: Mapped[List[BankTransaction]] = relationship("BankTransaction", back_populates="store")
+    reconciliations: Mapped[List[Reconciliation]] = relationship("Reconciliation", back_populates="store")
+    tax_declarations: Mapped[List[TaxDeclaration]] = relationship("TaxDeclaration", back_populates="store")
+    audit_logs: Mapped[List[AuditLog]] = relationship("AuditLog", back_populates="store")
