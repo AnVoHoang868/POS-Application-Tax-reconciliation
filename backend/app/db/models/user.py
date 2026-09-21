@@ -6,6 +6,7 @@ from sqlalchemy import String, BigInteger, DateTime, func, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
+from app.db.enum import UserRole, UserStatus
 
 if TYPE_CHECKING:
     from app.db.models.store import Store
@@ -18,8 +19,11 @@ if TYPE_CHECKING:
 
 class User(Base):
     """
-    User entity representing store staff, cashiers, and business owners (Người dùng).
+    User entity representing store staff, cashiers, and business owners.
     Optimized for retail POS with multi-store support and soft-delete capabilities.
+    Roles:
+      - ADMIN: Store Owner / Quản trị viên
+      - STAFF: Cashier / Nhân viên bán hàng thông thường
     """
     __tablename__ = "users"
 
@@ -37,10 +41,10 @@ class User(Base):
 
     # Role & Status
     role: Mapped[str] = mapped_column(
-        String(30), default="CASHIER", nullable=False
-    )  # OWNER, MANAGER, CASHIER, ACCOUNTANT
+        String(30), default=UserRole.STAFF.value, nullable=False
+    )  # ADMIN, STAFF
     status: Mapped[str] = mapped_column(
-        String(30), default="ACTIVE", index=True, nullable=False
+        String(30), default=UserStatus.ACTIVE.value, index=True, nullable=False
     )  # ACTIVE, INACTIVE, SUSPENDED
 
     # Audit, Activity tracking & Soft delete

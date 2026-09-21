@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     # PostgreSQL Database URL
     DATABASE_URL: str = "postgresql+asyncpg://postax_user:postax_password@localhost:5433/postax_db"
 
+    # JWT & Auth Settings
+    JWT_SECRET_KEY: str = "pos-tax-super-secret-key-change-in-production-min-32-chars-long"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours for daily cashier/staff shift
+
     # SePay Webhook Settings
     SEPAY_API_KEY: Optional[str] = "test_sepay_api_key"
     SEPAY_WEBHOOK_TOKEN: Optional[str] = "test_sepay_token"

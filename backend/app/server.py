@@ -10,6 +10,7 @@ from app.db.seeders.tax_categories import seed_tax_categories
 from app.controllers.health import router as health_router
 
 # Business Modules
+from app.modules.auth import auth_router
 from app.modules.products import products_router
 from app.modules.orders import orders_router
 from app.modules.webhooks import webhooks_router
@@ -35,7 +36,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.PROJECT_NAME,
-        description="Backend POS Di động, Đối soát dòng tiền ngân hàng SePay và Tự động hóa Kê khai Thuế 01/CNKD (Thông tư 40/2021/TT-BTC & Nghị định 141/2026/NĐ-CP)",
+        description="Backend POS Di động, Đối soát dòng tiền ngân hàng SePay và Tự động hóa Kê khai Thuế 01/CNKD (Thông tư 40/2021/TT-BTC, Thông tư 50/2026/TT-BTC & Nghị định 141/2026/NĐ-CP)",
         version="1.0.0",
         lifespan=lifespan,
     )
@@ -53,6 +54,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
 
     # Mount Business Module Routers under API V1
+    app.include_router(auth_router, prefix=settings.API_V1_STR)
     app.include_router(products_router, prefix=settings.API_V1_STR)
     app.include_router(orders_router, prefix=settings.API_V1_STR)
     app.include_router(webhooks_router, prefix=settings.API_V1_STR)
