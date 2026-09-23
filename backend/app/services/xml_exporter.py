@@ -1,7 +1,12 @@
+from __future__ import annotations
+
 import xml.etree.ElementTree as ET
 from datetime import datetime
+from typing import TYPE_CHECKING
 from xml.dom import minidom
-from app.modules.tax_compliance.schemas import TaxCalculationResponse
+
+if TYPE_CHECKING:
+    from app.modules.tax_compliance.schemas import TaxCalculationResponse
 
 
 def generate_form_01_cnkd_xml(

@@ -1,5 +1,9 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+import hashlib
+import secrets
+import string
+import re
 import bcrypt
 import jwt
 
@@ -24,6 +28,58 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         )
     except Exception:
         return False
+
+
+def generate_temporary_password(length: int = 12) -> str:
+    """
+    Generate a secure random temporary password containing uppercase,
+    lowercase, digits, and special characters.
+    """
+    if length < 8:
+        length = 8
+    alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
+    # Ensure at least one of each category
+    password = [
+        secrets.choice(string.ascii_uppercase),
+        secrets.choice(string.ascii_lowercase),
+        secrets.choice(string.digits),
+        secrets.choice("!@#$%^&*"),
+    ]
+    password += [secrets.choice(alphabet) for _ in range(length - 4)]
+    secrets.SystemRandom().shuffle(password)
+    return "".join(password)
+
+
+def generate_activation_token() -> str:
+    """
+    Generate a cryptographically secure URL-safe activation token (32 bytes entropy).
+    """
+    return secrets.token_urlsafe(32)
+
+
+def hash_activation_token(token: str) -> str:
+    """
+    Hash the activation token with SHA-256 before persisting in store.
+    """
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def validate_password_strength(password: str) -> tuple[bool, str]:
+    """
+    Validate password meets minimum complexity requirements:
+    - Minimum 8 characters
+    - Contains uppercase and lowercase letters
+    - Contains at least one digit
+    """
+    if len(password) < 8:
+        return False, "Mật khẩu phải có ít nhất 8 ký tự."
+    if not re.search(r"[A-Z]", password):
+        return False, "Mật khẩu phải chứa ít nhất một chữ hoa."
+    if not re.search(r"[a-z]", password):
+        return False, "Mật khẩu phải chứa ít nhất một chữ thường."
+    if not re.search(r"[0-9]", password):
+        return False, "Mật khẩu phải chứa ít nhất một chữ số."
+    return True, ""
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
