@@ -32,13 +32,17 @@ class AuthService:
     @staticmethod
     async def authenticate(db: AsyncSession, data: LoginRequest) -> User:
         """
-        Authenticate user by username or phone number and password.
+        Authenticate user by username, email, or phone number and password.
         Rejects INACTIVE and SUSPENDED accounts.
         Updates last_login_at upon success.
         """
         identifier = data.username_or_phone.strip()
         stmt = select(User).where(
-            or_(User.username == identifier, User.phone_number == identifier),
+            or_(
+                User.username == identifier,
+                User.phone_number == identifier,
+                User.email == identifier,
+            ),
             User.deleted_at.is_(None),
         )
         result = await db.execute(stmt)
@@ -195,7 +199,11 @@ class AuthService:
         # 2. Find user
         identifier = data.username_or_phone.strip()
         stmt = select(User).where(
-            or_(User.username == identifier, User.phone_number == identifier),
+            or_(
+                User.username == identifier,
+                User.phone_number == identifier,
+                User.email == identifier,
+            ),
             User.deleted_at.is_(None),
         )
         user = await db.scalar(stmt)
