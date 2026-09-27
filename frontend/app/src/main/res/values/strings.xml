@@ -1,3 +1,69 @@
 <resources>
-    <string name="app_name">postax</string>
+    <!-- Tên ứng dụng -->
+    <string name="app_name">POS &amp; Đối Soát Thuế</string>
+
+    <!-- Thao tác dùng chung -->
+    <string name="common_confirm">Xác nhận</string>
+    <string name="common_cancel">Hủy</string>
+    <string name="common_save">Lưu</string>
+    <string name="common_search_hint">Tìm theo tên, mã sản phẩm hoặc quét mã...</string>
+    <string name="common_offline_notice">Đang ở chế độ ngoại tuyến. Dữ liệu sẽ tự động đồng bộ khi có mạng.</string>
+
+    <!-- Màn hình Đăng nhập -->
+    <string name="auth_login_title">Đăng nhập hệ thống POS</string>
+    <string name="auth_username_label">Tên đăng nhập hoặc Email</string>
+    <string name="auth_password_label">Mật khẩu</string>
+    <string name="auth_btn_login">Đăng nhập</string>
+    <string name="auth_error_invalid_credentials">Tài khoản hoặc mật khẩu không chính xác</string>
+
+    <!-- Màn hình Bán hàng (POS) -->
+    <string name="pos_screen_title">Bán Hàng</string>
+    <string name="pos_cart_empty">Giỏ hàng đang trống</string>
+    <string name="pos_cart_total_amount">Tổng tiền hàng</string>
+    <string name="pos_cart_discount">Giảm giá</string>
+    <string name="pos_cart_final_amount">Khách phải trả</string>
+    <string name="pos_checkout_button">Thanh toán (%s)</string>
+    <string name="pos_warranty_serial_title">Sản phẩm có bảo hành</string>
+    <string name="pos_warranty_serial_prompt">Sản phẩm \"%s\" yêu cầu ghi nhận Số Serial/IMEI để phục vụ tra cứu bảo hành.</string>
+    <string name="pos_serial_imei_label">Số Serial / IMEI</string>
+    <string name="pos_scan_serial_hint">Quét mã Serial trên thân máy</string>
+
+    <!-- Modal Thanh toán (Tuyệt đối không cho nợ) -->
+    <string name="pos_payment_modal_title">Thanh toán hóa đơn</string>
+    <string name="pos_payment_method_cash">Tiền mặt</string>
+    <string name="pos_payment_method_vietqr">Quét mã VietQR</string>
+    <string name="pos_payment_method_card">Thẻ ngân hàng</string>
+    <string name="pos_cash_given_label">Tiền khách đưa</string>
+    <string name="pos_cash_return_label">Tiền thừa trả khách</string>
+    <string name="pos_btn_complete_checkout">Hoàn tất thanh toán</string>
+
+    <!-- Màn hình Quản lý Sản phẩm -->
+    <string name="product_screen_title">Danh Mục Sản Phẩm</string>
+    <string name="product_create_title">Thêm Sản Phẩm Mới</string>
+    <string name="product_stock_locked_helper">Tồn kho ban đầu = 0. Tồn kho chỉ tăng khi lập Phiếu nhập hàng.</string>
+    <string name="product_barcode_label">Mã vạch (Barcode)</string>
+    <string name="product_cost_price_label">Giá vốn</string>
+    <string name="product_selling_price_label">Giá bán</string>
+
+    <!-- Màn hình Nhập kho & Nợ NCC -->
+    <string name="import_screen_title">Nhập Kho Hàng Hóa</string>
+    <string name="import_quick_add_btn">+ Thêm nhanh mặt hàng mới</string>
+    <string name="supplier_debt_title">Sổ Nợ Nhà Cung Cấp</string>
+    <string name="supplier_debt_remain_label">Còn nợ: %s đ</string>
+
+    <!-- Màn hình Đối soát Ngân hàng -->
+    <string name="recon_screen_title">Đối Soát Doanh Thu Ngân Hàng</string>
+    <string name="recon_badge_matched">ĐÃ KHỚP</string>
+    <string name="recon_badge_discrepancy">LỆCH TIỀN</string>
+    <string name="recon_badge_unreconciled">CHƯA KHỚP ĐƠN</string>
+    <string name="recon_btn_resolve">Xử lý lệch</string>
+    <string name="recon_dialog_resolve_title">Giải trình chênh lệch</string>
+
+    <!-- Trợ lý AI -->
+    <string name="ai_screen_title">Trợ Lý Thông Minh Hộ Kinh Doanh</string>
+    <string name="ai_chip_today_revenue">Doanh thu hôm nay</string>
+    <string name="ai_chip_unmatched_orders">Đơn hàng bị lệch tiền</string>
+    <string name="ai_chip_best_sellers">Mặt hàng bán chạy</string>
+    <string name="ai_chip_low_stock">Hàng sắp hết tồn kho</string>
+    <string name="ai_input_hint">Hỏi trợ lý AI về doanh thu, thuế, kho hàng...</string>
 </resources>
