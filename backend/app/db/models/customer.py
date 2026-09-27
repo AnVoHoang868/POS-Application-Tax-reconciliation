@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 class Customer(Base):
     """
     Customer entity (Khách hàng).
+    Strictly NO customer debt.
     """
     __tablename__ = "customers"
 

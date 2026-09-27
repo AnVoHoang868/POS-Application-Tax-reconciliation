@@ -53,6 +53,7 @@ class OrderService:
                 product_id=product.id,
                 quantity=item.quantity,
                 unit_price=product.price,
+                total_price=item_total,
                 tax_category_id=product.tax_category_id,
                 vat_rate_snapshot=product.tax_category.vat_rate,
                 pit_rate_snapshot=product.tax_category.pit_rate,

@@ -16,7 +16,22 @@ async def test_health_check(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_product_and_order_flow(client: AsyncClient):
-    # 1. Create product
+    # Setup admin to get auth header
+    admin_suffix = uuid.uuid4().hex[:6]
+    admin_setup = await client.post(
+        "/api/v1/auth/setup-initial-admin",
+        json={
+            "store_id": 1,
+            "full_name": "Admin Order Flow",
+            "username": f"admin_order_{admin_suffix}",
+            "password": "Password123!",
+            "role": "ADMIN",
+        },
+    )
+    admin_token = admin_setup.json()["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # 1. Create product as ADMIN
     sku = random_sku("COFFEE")
     prod_res = await client.post(
         "/api/v1/products/",
@@ -26,6 +41,7 @@ async def test_product_and_order_flow(client: AsyncClient):
             "price": 250000,
             "tax_category_id": "DISTRIBUTION_GOODS",
         },
+        headers=admin_headers,
     )
     assert prod_res.status_code == 201, prod_res.text
     product = prod_res.json()

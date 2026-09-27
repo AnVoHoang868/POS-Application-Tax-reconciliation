@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Optional, List, TYPE_CHECKING
-from sqlalchemy import String, BigInteger, Boolean, DateTime, func, ForeignKey, UniqueConstraint
+from sqlalchemy import String, BigInteger, Text, Boolean, DateTime, func, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 class Voucher(Base):
     """
     Promotional Voucher / Coupon entity (Mã giảm giá / Voucher).
+    Includes conditions text per Database Spec.
     """
     __tablename__ = "vouchers"
 
@@ -24,6 +25,7 @@ class Voucher(Base):
     name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     discount_type: Mapped[str] = mapped_column(String(30), nullable=False)  # PERCENT, FIXED_AMOUNT
     discount_value: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    condition: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # Điều kiện áp dụng đơn tối thiểu
     start_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     end_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="ACTIVE", index=True, nullable=False)

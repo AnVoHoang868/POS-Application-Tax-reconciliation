@@ -11,12 +11,14 @@ from app.db.session import Base
 
 if TYPE_CHECKING:
     from app.db.models.order import Order
+    from app.db.models.account import Account
 
 
 class Payment(Base):
     """
-    Payment transaction for an order (Thanh toán).
+    Payment transaction for an order (Thanh toán đơn hàng - 100% trả đủ).
     Supports split payment / multi-tender methods (1 Order -> N Payments).
+    Amounts stored as BIGINT (VNĐ).
     """
     __tablename__ = "payments"
 
@@ -24,6 +26,9 @@ class Payment(Base):
     order_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE"), index=True, nullable=False
     )
+    account_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("accounts.id"), index=True, nullable=True
+    )  # Tiền chảy vào két tiền mặt hay tài khoản nào
     payment_method: Mapped[str] = mapped_column(
         String(50), nullable=False
     )  # CASH, BANK_TRANSFER, VIETQR, CREDIT_CARD, EWALLET
@@ -41,3 +46,4 @@ class Payment(Base):
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     order: Mapped[Order] = relationship("Order", back_populates="payments")
+    account: Mapped[Optional[Account]] = relationship("Account", back_populates="payments")

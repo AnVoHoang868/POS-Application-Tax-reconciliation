@@ -1,12 +1,23 @@
 from app.db.session import Base
 from app.db.models.store import Store
 from app.db.models.user import User
+from app.db.models.account import Account
 from app.db.models.category import Category
-from app.db.models.product import Product
+from app.db.models.product import (
+    Product,
+    ProductImage,
+    ComboComponent,
+    InventoryBatch,
+    StockAdjustment,
+    StockAdjustmentDetail,
+)
 from app.db.models.customer import Customer
 from app.db.models.voucher import Voucher
 from app.db.models.inventory import Supplier, PurchaseOrder, PurchaseOrderItem
+from app.db.models.debt import SupplierDebt, SupplierDebtPayment
+from app.db.models.expense import ExpenseCategory, Expense
 from app.db.models.order import Order, OrderItem
+from app.db.models.return_order import ReturnOrder, ReturnOrderDetail
 from app.db.models.payment import Payment
 from app.db.models.bank import BankTransaction
 from app.db.models.ledger import Reconciliation, SettlementLedger, ReconciliationException
@@ -18,15 +29,27 @@ __all__ = [
     "Base",
     "Store",
     "User",
+    "Account",
     "Category",
     "Product",
+    "ProductImage",
+    "ComboComponent",
+    "InventoryBatch",
+    "StockAdjustment",
+    "StockAdjustmentDetail",
     "Customer",
     "Voucher",
     "Supplier",
     "PurchaseOrder",
     "PurchaseOrderItem",
+    "SupplierDebt",
+    "SupplierDebtPayment",
+    "ExpenseCategory",
+    "Expense",
     "Order",
     "OrderItem",
+    "ReturnOrder",
+    "ReturnOrderDetail",
     "Payment",
     "BankTransaction",
     "Reconciliation",

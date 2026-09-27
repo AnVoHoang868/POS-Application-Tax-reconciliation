@@ -7,8 +7,25 @@ def random_sku(prefix: str = "RECON") -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8].upper()}"
 
 
+async def get_admin_headers(client: AsyncClient) -> dict:
+    suffix = uuid.uuid4().hex[:6]
+    res = await client.post(
+        "/api/v1/auth/setup-initial-admin",
+        json={
+            "store_id": 1,
+            "full_name": "Admin Recon",
+            "username": f"admin_recon_{suffix}",
+            "password": "Password123!",
+            "role": "ADMIN",
+        },
+    )
+    token = res.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
 @pytest.mark.asyncio
 async def test_sepay_webhook_exact_match(client: AsyncClient):
+    admin_headers = await get_admin_headers(client)
     sku = random_sku("BANHMI")
     prod_res = await client.post(
         "/api/v1/products/",
@@ -18,6 +35,7 @@ async def test_sepay_webhook_exact_match(client: AsyncClient):
             "price": 35000,
             "tax_category_id": "DISTRIBUTION_GOODS",
         },
+        headers=admin_headers,
     )
     assert prod_res.status_code == 201
     product_id = prod_res.json()["id"]
@@ -57,6 +75,7 @@ async def test_sepay_webhook_exact_match(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_sepay_webhook_discrepancy_and_resolve(client: AsyncClient):
+    admin_headers = await get_admin_headers(client)
     sku = random_sku("TEA")
     prod_res = await client.post(
         "/api/v1/products/",
@@ -66,6 +85,7 @@ async def test_sepay_webhook_discrepancy_and_resolve(client: AsyncClient):
             "price": 100000,
             "tax_category_id": "DISTRIBUTION_GOODS",
         },
+        headers=admin_headers,
     )
     assert prod_res.status_code == 201
     product_id = prod_res.json()["id"]
