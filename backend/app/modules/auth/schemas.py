@@ -79,3 +79,19 @@ class ActivateAccountRequest(BaseModel):
     username_or_phone: str = Field(..., description="Tên đăng nhập hoặc số điện thoại")
     activation_token: str = Field(..., description="Mã kích hoạt nhận qua email/admin")
     new_password: str = Field(..., min_length=8, description="Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ hoa, thường, số)")
+
+
+class ChangePasswordRequest(BaseModel):
+    """
+    Yêu cầu đổi mật khẩu cho tài khoản người dùng đang đăng nhập.
+    """
+    current_password: str = Field(..., min_length=6, description="Mật khẩu hiện tại của người dùng")
+    new_password: str = Field(..., min_length=8, description="Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ hoa, thường, số)")
+
+
+class MessageResponse(BaseModel):
+    """
+    Thông báo phản hồi kết quả thao tác.
+    """
+    message: str = Field(..., description="Nội dung thông báo")
+

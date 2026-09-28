@@ -23,6 +23,8 @@ from app.modules.auth.schemas import (
     PublicRegisterRequest,
     InviteStaffRequest,
     ActivateAccountRequest,
+    ChangePasswordRequest,
+    MessageResponse,
     TokenResponse,
     UserProfileResponse,
 )
@@ -286,3 +288,44 @@ class AuthService:
             token_type="bearer",
             user=UserProfileResponse.model_validate(user),
         )
+
+    @staticmethod
+    async def change_password(
+        db: AsyncSession, current_user: User, data: ChangePasswordRequest
+    ) -> MessageResponse:
+        """
+        Đổi mật khẩu cho người dùng đang đăng nhập:
+        - Kiểm tra mật khẩu hiện tại
+        - Kiểm tra mật khẩu mới không trùng với mật khẩu hiện tại
+        - Kiểm tra độ phức tạp của mật khẩu mới
+        - Cập nhật hashed_password mới vào database
+        """
+        # 1. Xác thực mật khẩu hiện tại
+        if not verify_password(data.current_password, current_user.hashed_password):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Mật khẩu hiện tại không chính xác.",
+            )
+
+        # 2. Kiểm tra mật khẩu mới không trùng mật khẩu cũ
+        if data.current_password == data.new_password:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Mật khẩu mới không được trùng với mật khẩu hiện tại.",
+            )
+
+        # 3. Kiểm tra độ phức tạp của mật khẩu mới
+        is_strong, err_msg = validate_password_strength(data.new_password)
+        if not is_strong:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=err_msg,
+            )
+
+        # 4. Hash và lưu mật khẩu mới
+        current_user.hashed_password = hash_password(data.new_password)
+        await db.commit()
+        await db.refresh(current_user)
+
+        return MessageResponse(message="Đổi mật khẩu thành công.")
+

@@ -300,3 +300,96 @@ async def test_two_phase_staff_invitation_and_activation(client: AsyncClient):
     )
     assert staff_login_res.status_code == 200
     assert staff_login_res.json()["user"]["status"] == "ACTIVE"
+
+
+@pytest.mark.asyncio
+async def test_change_password_flow(client: AsyncClient):
+    suffix = uuid.uuid4().hex[:6]
+    username = f"user_cp_{suffix}"
+    old_password = "OldPassword123!"
+    new_password = "NewPassword456!"
+
+    # 1. Create and login user
+    reg_res = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Change Password Test User",
+            "username": username,
+            "password": old_password,
+            "email": f"{username}@test.com",
+            "store_name": "Test Store CP",
+        },
+    )
+    assert reg_res.status_code == 201
+    token = reg_res.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # 2. Change password without token -> 401
+    unauth_res = await client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": old_password, "new_password": new_password},
+    )
+    assert unauth_res.status_code == 401
+
+    # 3. Change password with incorrect current password -> 400
+    wrong_pw_res = await client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={"current_password": "WrongPassword999!", "new_password": new_password},
+    )
+    assert wrong_pw_res.status_code == 400
+    assert "Mật khẩu hiện tại không chính xác" in wrong_pw_res.json()["detail"]
+
+    # 4. Change password with same password -> 400
+    same_pw_res = await client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={"current_password": old_password, "new_password": old_password},
+    )
+    assert same_pw_res.status_code == 400
+    assert "Mật khẩu mới không được trùng" in same_pw_res.json()["detail"]
+
+    # 5. Change password with weak new password (no uppercase or too short) -> 400
+    weak_pw_res = await client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={"current_password": old_password, "new_password": "weakpassword1"},
+    )
+    assert weak_pw_res.status_code == 400
+
+    # 6. Change password successfully (POST)
+    success_res = await client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={"current_password": old_password, "new_password": new_password},
+    )
+    assert success_res.status_code == 200
+    assert "Đổi mật khẩu thành công" in success_res.json()["message"]
+
+    # 7. Old password no longer works -> 401
+    old_login = await client.post(
+        "/api/v1/auth/login",
+        json={"username_or_phone": username, "password": old_password},
+    )
+    assert old_login.status_code == 401
+
+    # 8. New password works -> 200
+    new_login = await client.post(
+        "/api/v1/auth/login",
+        json={"username_or_phone": username, "password": new_password},
+    )
+    assert new_login.status_code == 200
+    assert new_login.json()["user"]["username"] == username
+
+    # 9. Test PUT alias for change-password
+    new_token = new_login.json()["access_token"]
+    put_headers = {"Authorization": f"Bearer {new_token}"}
+    another_password = "AnotherPassword789!"
+    put_res = await client.put(
+        "/api/v1/auth/change-password",
+        headers=put_headers,
+        json={"current_password": new_password, "new_password": another_password},
+    )
+    assert put_res.status_code == 200
+    assert "Đổi mật khẩu thành công" in put_res.json()["message"]
+

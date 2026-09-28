@@ -15,6 +15,8 @@ from app.modules.auth.schemas import (
     InviteStaffRequest,
     InviteStaffResponse,
     ActivateAccountRequest,
+    ChangePasswordRequest,
+    MessageResponse,
     TokenResponse,
     UserProfileResponse,
 )
@@ -121,6 +123,30 @@ async def get_current_user_profile(
 
 
 @router.post(
+    "/change-password",
+    response_model=MessageResponse,
+    summary="Đổi mật khẩu tài khoản người dùng hiện tại",
+)
+@router.put(
+    "/change-password",
+    response_model=MessageResponse,
+    summary="Đổi mật khẩu tài khoản người dùng hiện tại (PUT alias)",
+)
+async def change_password(
+    data: ChangePasswordRequest,
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """
+    Yêu cầu Header 'Authorization: Bearer <token>'.
+    Xác minh mật khẩu hiện tại, kiểm tra độ phức tạp của mật khẩu mới
+    và cập nhật mật khẩu mới cho người dùng đang đăng nhập.
+    """
+    return await AuthService.change_password(db, current_user, data)
+
+
+@router.post(
+
     "/register-staff",
     response_model=UserProfileResponse,
     status_code=status.HTTP_201_CREATED,
