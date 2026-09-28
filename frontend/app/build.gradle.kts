@@ -35,7 +35,7 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8000/api/v1/\"")
+            buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8002/api/v1/\"")
         }
     }
 

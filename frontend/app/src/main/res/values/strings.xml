@@ -66,4 +66,50 @@
     <string name="ai_chip_best_sellers">Mặt hàng bán chạy</string>
     <string name="ai_chip_low_stock">Hàng sắp hết tồn kho</string>
     <string name="ai_input_hint">Hỏi trợ lý AI về doanh thu, thuế, kho hàng...</string>
+
+    <!-- Auth Extras -->
+    <string name="auth_subtitle">Hệ thống POS &amp; Đối soát thuế hộ kinh doanh</string>
+    <string name="auth_btn_register_store">Đăng ký cửa hàng mới (Chủ hộ)</string>
+    <string name="auth_btn_activate_account">Kích hoạt tài khoản nhân viên</string>
+    <string name="auth_register_store_title">Đăng Ký Cửa Hàng Mới</string>
+    <string name="auth_store_name_label">Tên cửa hàng / Hộ kinh doanh</string>
+    <string name="auth_tax_code_label">Mã số thuế (nếu có)</string>
+    <string name="auth_phone_label">Số điện thoại liên hệ</string>
+    <string name="auth_admin_name_label">Họ tên chủ cửa hàng (ADMIN)</string>
+    <string name="auth_admin_email_label">Email quản trị</string>
+    <string name="auth_btn_submit_register">Tạo cửa hàng &amp; Tài khoản</string>
+    <string name="auth_activate_title">Kích Hoạt Tài Khoản Nhân Viên</string>
+    <string name="auth_token_label">Mã kích hoạt (Token từ email)</string>
+    <string name="auth_full_name_label">Họ và tên nhân viên</string>
+    <string name="auth_new_password_label">Mật khẩu mới</string>
+    <string name="auth_btn_submit_activate">Kích hoạt tài khoản</string>
+    <string name="auth_already_have_account">Đã có tài khoản? Đăng nhập ngay</string>
+
+    <!-- Navigation & Dashboard -->
+    <string name="nav_pos">Bán hàng</string>
+    <string name="nav_warranty">Bảo hành</string>
+    <string name="nav_products">Sản phẩm</string>
+    <string name="nav_imports">Nhập kho</string>
+    <string name="nav_supplier_debts">Nợ NCC</string>
+    <string name="nav_reconciliation">Đối soát</string>
+    <string name="nav_reports">Báo cáo</string>
+    <string name="nav_tax">Kê khai thuế</string>
+    <string name="nav_staff">Nhân viên</string>
+    <string name="nav_ai">Trợ lý AI</string>
+
+    <!-- Staff Management -->
+    <string name="staff_screen_title">Quản Lý Nhân Viên</string>
+    <string name="staff_btn_invite">+ Mời nhân viên mới</string>
+    <string name="staff_invite_dialog_title">Tạo Lời Mời Nhân Viên</string>
+    <string name="staff_email_label">Email nhân viên</string>
+    <string name="staff_name_label">Họ và tên</string>
+    <string name="staff_role_label">Vai trò (Role)</string>
+    <string name="staff_role_staff">Nhân viên bán hàng (STAFF)</string>
+    <string name="staff_role_manager">Quản lý (MANAGER)</string>
+    <string name="staff_btn_send_invite">Gửi lời mời kích hoạt</string>
+    <string name="staff_empty_list">Chưa có nhân viên nào trong cửa hàng</string>
+    <!-- Splash Screen -->
+    <string name="splash_app_name">Sổ Kinh Doanh</string>
+    <string name="splash_subtitle">Quản lý bán hàng  ·  Đối soát  ·  Báo cáo</string>
+    <string name="splash_security_note">Bảo mật chuẩn tài chính điện tử</string>
 </resources>

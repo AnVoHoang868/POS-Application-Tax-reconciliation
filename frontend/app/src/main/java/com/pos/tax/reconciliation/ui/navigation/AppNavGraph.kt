@@ -1,15 +1,15 @@
 package com.pos.tax.reconciliation.ui.navigation
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.pos.tax.reconciliation.ui.feature.auth.ActivateAccountScreen
+import com.pos.tax.reconciliation.ui.feature.auth.LoginScreen
+import com.pos.tax.reconciliation.ui.feature.auth.RegisterStoreScreen
+import com.pos.tax.reconciliation.ui.feature.dashboard.DashboardScreen
+import com.pos.tax.reconciliation.ui.feature.splash.SplashScreen
 
 @Composable
 fun AppNavGraph(
@@ -17,47 +17,63 @@ fun AppNavGraph(
 ) {
     NavHost(
         navController = navController,
-        startDestination = ScreenDestination.Auth.route
+        startDestination = ScreenDestination.Splash.route
     ) {
-        composable(ScreenDestination.Auth.route) {
-            PlaceholderScreen("Màn hình Đăng Nhập (Auth)")
+        composable(ScreenDestination.Splash.route) {
+            SplashScreen(
+                onNavigateToDashboard = {
+                    navController.navigate(ScreenDestination.Dashboard.route) {
+                        popUpTo(ScreenDestination.Splash.route) { inclusive = true }
+                    }
+                },
+                onNavigateToLogin = {
+                    navController.navigate(ScreenDestination.Login.route) {
+                        popUpTo(ScreenDestination.Splash.route) { inclusive = true }
+                    }
+                }
+            )
         }
-        composable(ScreenDestination.Pos.route) {
-            PlaceholderScreen("Màn hình Bán Hàng POS")
-        }
-        composable(ScreenDestination.Warranty.route) {
-            PlaceholderScreen("Màn hình Tra Cứu Bảo Hành")
-        }
-        composable(ScreenDestination.Products.route) {
-            PlaceholderScreen("Màn hình Quản Lý Sản Phẩm")
-        }
-        composable(ScreenDestination.Imports.route) {
-            PlaceholderScreen("Màn hình Nhập Kho")
-        }
-        composable(ScreenDestination.SupplierDebts.route) {
-            PlaceholderScreen("Màn hình Sổ Nợ nhà cung cấp")
-        }
-        composable(ScreenDestination.Reconciliation.route) {
-            PlaceholderScreen("Màn hình Đối Soát Ngân Hàng")
-        }
-        composable(ScreenDestination.Reports.route) {
-            PlaceholderScreen("Màn hình Báo Cáo Doanh Thu")
-        }
-        composable(ScreenDestination.Tax.route) {
-            PlaceholderScreen("Màn hình Kê Khai Thuế")
-        }
-        composable(ScreenDestination.AiChat.route) {
-            PlaceholderScreen("Màn hình Trợ Lý Thông Minh AI")
-        }
-    }
-}
 
-@Composable
-private fun PlaceholderScreen(title: String) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text = title)
+        composable(ScreenDestination.Login.route) {
+            LoginScreen(
+                onLoginSuccess = {
+                    navController.navigate(ScreenDestination.Dashboard.route) {
+                        popUpTo(ScreenDestination.Login.route) { inclusive = true }
+                    }
+                },
+                onNavigateToRegisterStore = {
+                    navController.navigate(ScreenDestination.RegisterStore.route)
+                },
+                onNavigateToActivateAccount = {
+                    navController.navigate(ScreenDestination.ActivateAccount.route)
+                }
+            )
+        }
+
+        composable(ScreenDestination.RegisterStore.route) {
+            RegisterStoreScreen(
+                onNavigateToLogin = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(ScreenDestination.ActivateAccount.route) {
+            ActivateAccountScreen(
+                onNavigateToLogin = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(ScreenDestination.Dashboard.route) {
+            DashboardScreen(
+                onNavigateToLogin = {
+                    navController.navigate(ScreenDestination.Login.route) {
+                        popUpTo(ScreenDestination.Dashboard.route) { inclusive = true }
+                    }
+                }
+            )
+        }
     }
 }
