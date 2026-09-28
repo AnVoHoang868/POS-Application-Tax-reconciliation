@@ -4,6 +4,7 @@ from app.dependencies.auth import (
     require_role,
     CurrentUser,
     CurrentAdmin,
+    CurrentManagerOrAdmin,
     CurrentStaff,
 )
 
@@ -13,5 +14,7 @@ __all__ = [
     "require_role",
     "CurrentUser",
     "CurrentAdmin",
+    "CurrentManagerOrAdmin",
     "CurrentStaff",
 ]
+

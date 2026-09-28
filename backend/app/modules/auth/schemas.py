@@ -51,8 +51,9 @@ class RegisterUserRequest(BaseModel):
     phone_number: Optional[str] = Field(default=None, max_length=20)
     email: Optional[str] = Field(default=None, max_length=255)
     password: str = Field(..., min_length=6)
-    role: UserRole = Field(default=UserRole.STAFF, description="ADMIN hoặc STAFF")
+    role: UserRole = Field(default=UserRole.STAFF, description="ADMIN, MANAGER hoặc STAFF")
     avatar: Optional[str] = None
+
 
 
 class InviteStaffRequest(BaseModel):

@@ -53,3 +53,180 @@ async def test_product_and_order_flow(client: AsyncClient):
     assert qr_data["amount"] == 450000
     assert qr_data["order_code"] == order_code
     assert "img.vietqr.io" in qr_data["qr_url"]
+
+
+@pytest.mark.asyncio
+async def test_product_crud_lifecycle(client: AsyncClient):
+    suffix = uuid.uuid4().hex[:6]
+
+    # Setup 1: Register ADMIN
+    admin_reg = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Admin Owner",
+            "username": f"admin_prod_{suffix}",
+            "password": "AdminPassword123!",
+            "store_name": "Product Store Test",
+        },
+    )
+    assert admin_reg.status_code == 201
+    admin_token = admin_reg.json()["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # Setup 2: Admin creates a MANAGER user
+    mgr_reg = await client.post(
+        "/api/v1/auth/register-staff",
+        headers=admin_headers,
+        json={
+            "full_name": "Store Manager",
+            "username": f"mgr_{suffix}",
+            "password": "ManagerPassword123!",
+            "role": "MANAGER",
+        },
+    )
+    assert mgr_reg.status_code == 201
+    mgr_login = await client.post(
+        "/api/v1/auth/login",
+        json={"username_or_phone": f"mgr_{suffix}", "password": "ManagerPassword123!"},
+    )
+    assert mgr_login.status_code == 200
+    mgr_token = mgr_login.json()["access_token"]
+    mgr_headers = {"Authorization": f"Bearer {mgr_token}"}
+
+    # Setup 3: Admin creates a STAFF user
+    staff_reg = await client.post(
+        "/api/v1/auth/register-staff",
+        headers=admin_headers,
+        json={
+            "full_name": "Cashier Staff",
+            "username": f"staff_{suffix}",
+            "password": "StaffPassword123!",
+            "role": "STAFF",
+        },
+    )
+    assert staff_reg.status_code == 201
+    staff_login = await client.post(
+        "/api/v1/auth/login",
+        json={"username_or_phone": f"staff_{suffix}", "password": "StaffPassword123!"},
+    )
+    assert staff_login.status_code == 200
+    staff_token = staff_login.json()["access_token"]
+    staff_headers = {"Authorization": f"Bearer {staff_token}"}
+
+    # 1. Create product
+    sku = random_sku("TEA")
+    create_res = await client.post(
+        "/api/v1/products/",
+        json={
+            "sku": sku,
+            "name": "Trà Shan Tuyết Cổ Thụ",
+            "price": 320000,
+            "unit": "hộp",
+            "tax_category_id": "DISTRIBUTION_GOODS",
+        },
+    )
+    assert create_res.status_code == 201
+    prod = create_res.json()
+    product_id = prod["id"]
+    assert prod["name"] == "Trà Shan Tuyết Cổ Thụ"
+    assert prod["unit"] == "hộp"
+    assert prod["status"] == "ACTIVE"
+
+    # 2. Read single product
+    get_res = await client.get(f"/api/v1/products/{product_id}")
+    assert get_res.status_code == 200
+    assert get_res.json()["sku"] == sku
+
+    # 3. RBAC Enforcement: Unauthenticated cannot update/delete -> 401
+    unauth_put = await client.put(
+        f"/api/v1/products/{product_id}",
+        json={"name": "Hacked Product", "price": 1000},
+    )
+    assert unauth_put.status_code == 401
+
+    unauth_del = await client.delete(f"/api/v1/products/{product_id}")
+    assert unauth_del.status_code == 401
+
+    # 4. RBAC Enforcement: STAFF cannot update/delete -> 403
+    staff_put = await client.put(
+        f"/api/v1/products/{product_id}",
+        headers=staff_headers,
+        json={"name": "Staff updated", "price": 1000},
+    )
+    assert staff_put.status_code == 403
+    assert "Không đủ quyền" in staff_put.json()["detail"]
+
+    staff_del = await client.delete(
+        f"/api/v1/products/{product_id}",
+        headers=staff_headers,
+    )
+    assert staff_del.status_code == 403
+
+    # 5. MANAGER updates product (PUT) -> 200 OK
+    put_res = await client.put(
+        f"/api/v1/products/{product_id}",
+        headers=mgr_headers,
+        json={
+            "name": "Trà Shan Tuyết Hà Giang Đặc Biệt",
+            "price": 350000,
+            "cost_price": 200000,
+            "unit": "gói",
+        },
+    )
+    assert put_res.status_code == 200
+    updated_prod = put_res.json()
+    assert updated_prod["name"] == "Trà Shan Tuyết Hà Giang Đặc Biệt"
+    assert updated_prod["price"] == 350000
+    assert updated_prod["cost_price"] == 200000
+    assert updated_prod["unit"] == "gói"
+
+    # 6. ADMIN partially updates product (PATCH) -> 200 OK
+    patch_res = await client.patch(
+        f"/api/v1/products/{product_id}",
+        headers=admin_headers,
+        json={"price": 360000},
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["price"] == 360000
+    assert patch_res.json()["name"] == "Trà Shan Tuyết Hà Giang Đặc Biệt"
+
+    # 7. Invalid tax category on update -> 400
+    invalid_tax_res = await client.patch(
+        f"/api/v1/products/{product_id}",
+        headers=mgr_headers,
+        json={"tax_category_id": "NON_EXISTENT_CATEGORY"},
+    )
+    assert invalid_tax_res.status_code == 400
+
+    # 8. Duplicate SKU on update -> 400
+    sku_other = random_sku("OTHER")
+    await client.post(
+        "/api/v1/products/",
+        json={"sku": sku_other, "name": "Sản phẩm khác", "price": 100000},
+    )
+    dup_sku_res = await client.patch(
+        f"/api/v1/products/{product_id}",
+        headers=mgr_headers,
+        json={"sku": sku_other},
+    )
+    assert dup_sku_res.status_code == 400
+
+    # 9. MANAGER deletes product (DELETE) -> 200 OK
+    del_res = await client.delete(
+        f"/api/v1/products/{product_id}",
+        headers=mgr_headers,
+    )
+    assert del_res.status_code == 200
+    assert del_res.json()["product_id"] == product_id
+
+    # 10. Get deleted product -> 404
+    get_del_res = await client.get(f"/api/v1/products/{product_id}")
+    assert get_del_res.status_code == 404
+
+    # 11. List products does not include soft-deleted product
+    list_res = await client.get("/api/v1/products/?limit=100")
+    assert list_res.status_code == 200
+    item_ids = [p["id"] for p in list_res.json()]
+    assert product_id not in item_ids
+
+

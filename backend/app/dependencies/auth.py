@@ -97,4 +97,6 @@ def require_role(*allowed_roles: UserRole):
 # Type aliases for clean controller signatures
 CurrentUser = Annotated[User, Depends(get_current_user)]
 CurrentAdmin = Annotated[User, Depends(require_role(UserRole.ADMIN))]
-CurrentStaff = Annotated[User, Depends(require_role(UserRole.ADMIN, UserRole.STAFF))]
+CurrentManagerOrAdmin = Annotated[User, Depends(require_role(UserRole.ADMIN, UserRole.MANAGER))]
+CurrentStaff = Annotated[User, Depends(require_role(UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF))]
+
