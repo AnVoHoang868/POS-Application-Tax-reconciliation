@@ -11,6 +11,10 @@
 
     <!-- Màn hình Đăng nhập -->
     <string name="auth_login_title">Đăng nhập hệ thống POS</string>
+    <string name="auth_welcome_title">Chào mừng trở lại</string>
+    <string name="auth_welcome_subtitle">Đăng nhập để tiếp tục quản lý cửa hàng</string>
+    <string name="auth_dont_have_account">Chưa có tài khoản?</string>
+    <string name="auth_register_link">Đăng ký cửa hàng</string>
     <string name="auth_username_label">Tên đăng nhập hoặc Email</string>
     <string name="auth_password_label">Mật khẩu</string>
     <string name="auth_btn_login">Đăng nhập</string>
@@ -112,4 +116,62 @@
     <string name="splash_app_name">Sổ Kinh Doanh</string>
     <string name="splash_subtitle">Quản lý bán hàng  ·  Đối soát  ·  Báo cáo</string>
     <string name="splash_security_note">Bảo mật chuẩn tài chính điện tử</string>
+
+    <!-- More Menu & Extended Navigation -->
+    <string name="more_menu_title">Menu Mở Rộng</string>
+    <string name="more_menu_subtitle">Tất cả tính năng &amp; tiện ích cửa hàng</string>
+    <string name="more_section_admin">Quản trị &amp; Cửa hàng</string>
+    <string name="more_section_tools">Tiện ích &amp; Hàng hóa</string>
+    <string name="more_section_system">Hệ thống &amp; Cài đặt</string>
+    <string name="more_staff_desc">Phân quyền, mời &amp; quản lý tài khoản nhân viên</string>
+    <string name="more_warranty_desc">Kiểm tra Serial/IMEI thiết bị bảo hành</string>
+    <string name="more_products_desc">Danh mục mặt hàng, nhóm giá &amp; mã vạch</string>
+    <string name="more_ai_desc">Hỏi đáp doanh thu, thuế &amp; báo cáo thông minh</string>
+    <string name="more_printer_title">Cài đặt Máy in &amp; Mẫu in</string>
+    <string name="more_printer_desc">Kết nối máy in nhiệt Bluetooth / USB OTG</string>
+    <string name="more_store_profile_title">Hồ sơ Cửa hàng</string>
+    <string name="more_store_profile_desc">Thông tin mã số thuế, địa chỉ &amp; chủ sở hữu</string>
+    <string name="more_logout_desc">Đăng xuất khỏi tài khoản hiện tại</string>
+
+    <!-- Register Stepper & Screen -->
+    <string name="register_step_1">1. Thông tin Cửa hàng</string>
+    <string name="register_step_2">2. Tài khoản Quản trị</string>
+    <string name="register_store_header_title">Tạo cửa hàng</string>
+    <string name="register_store_header_subtitle">Thiết lập cửa hàng và tài khoản quản trị</string>
+    <string name="register_stepper_step1">Cửa hàng</string>
+    <string name="register_stepper_step2">Quản trị</string>
+    <string name="register_section_store_title">Thông tin cửa hàng</string>
+    <string name="register_section_store_subtitle">Cho chúng tôi biết một vài thông tin cơ bản về cửa hàng.</string>
+    <string name="register_store_name_placeholder">VD: Cửa hàng Minh Anh</string>
+    <string name="register_tax_code_placeholder">VD: 0123456789 (nếu có)</string>
+    <string name="register_phone_placeholder">VD: 0987 654 321</string>
+    <string name="register_section_admin_title">Thiết lập tài khoản quản trị</string>
+    <string name="register_section_admin_subtitle">Tài khoản này sẽ được sử dụng để quản lý cửa hàng.</string>
+    <string name="register_admin_name_placeholder">VD: Nguyễn Văn Minh</string>
+    <string name="register_admin_email_placeholder">VD: minhanh@example.com</string>
+    <string name="register_admin_password_placeholder">Tối thiểu 6 ký tự</string>
+    <string name="register_btn_submit">Tạo cửa hàng</string>
+    <string name="register_have_account">Đã có tài khoản?</string>
+    <string name="register_btn_login_link">Đăng nhập</string>
+
+    <!-- Staff Stats -->
+    <string name="staff_stat_total">Tổng nhân viên</string>
+    <string name="staff_stat_admins">Chủ hộ / Quản lý</string>
+    <string name="staff_stat_pending">Chờ kích hoạt</string>
+
+    <!-- Overview Tab Strings -->
+    <string name="nav_overview">Tổng quan</string>
+    <string name="overview_filter_today">Hôm nay</string>
+    <string name="overview_filter_this_week">Tuần này</string>
+    <string name="overview_filter_this_month">Tháng này</string>
+    <string name="overview_metric_revenue">Doanh thu</string>
+    <string name="overview_metric_profit">Lãi</string>
+    <string name="overview_metric_expense">Chi phí</string>
+    <string name="overview_metric_net_collected">Thực thu</string>
+    <string name="overview_metric_debt">Công nợ</string>
+    <string name="overview_metric_stock">Tồn kho</string>
+    <string name="overview_action_sell">Bán hàng</string>
+    <string name="overview_action_import">Nhập hàng</string>
+    <string name="overview_action_expense">Phiếu chi</string>
+    <string name="overview_calendar_title">Tháng 9 năm 2026</string>
 </resources>

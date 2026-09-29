@@ -40,6 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.ui.feature.ai_chat.AiChatScreen
 import com.pos.tax.reconciliation.ui.feature.imports.ImportsScreen
+import com.pos.tax.reconciliation.ui.feature.more.MoreMenuScreen
+import com.pos.tax.reconciliation.ui.feature.overview.OverviewScreen
 import com.pos.tax.reconciliation.ui.feature.pos.PosScreen
 import com.pos.tax.reconciliation.ui.feature.products.ProductsScreen
 import com.pos.tax.reconciliation.ui.feature.reconciliation.ReconciliationScreen
@@ -159,17 +161,31 @@ private fun DashboardContent(
                 .padding(paddingValues)
         ) {
             when (uiState.selectedRoute) {
+                ScreenDestination.Overview.route -> OverviewScreen(
+                    onNavigateToPos = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Pos.route)) },
+                    onNavigateToImports = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Imports.route)) }
+                )
                 ScreenDestination.Pos.route -> PosScreen()
-                ScreenDestination.Warranty.route -> WarrantyScreen()
-                ScreenDestination.Products.route -> ProductsScreen()
-                ScreenDestination.Imports.route -> ImportsScreen()
-                ScreenDestination.SupplierDebts.route -> SupplierDebtsScreen()
                 ScreenDestination.Reconciliation.route -> ReconciliationScreen()
                 ScreenDestination.Reports.route -> ReportsScreen()
+                ScreenDestination.MoreMenu.route -> MoreMenuScreen(
+                    onNavigateToStaff = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Staff.route)) },
+                    onNavigateToWarranty = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Warranty.route)) },
+                    onNavigateToProducts = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Products.route)) },
+                    onNavigateToAiChat = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.AiChat.route)) },
+                    onNavigateToLogin = { onEvent(DashboardUiEvent.OnLogoutClick) }
+                )
+                ScreenDestination.Imports.route -> ImportsScreen()
+                ScreenDestination.Warranty.route -> WarrantyScreen()
+                ScreenDestination.Products.route -> ProductsScreen()
+                ScreenDestination.SupplierDebts.route -> SupplierDebtsScreen()
                 ScreenDestination.Tax.route -> TaxScreen()
                 ScreenDestination.Staff.route -> StaffListScreen()
                 ScreenDestination.AiChat.route -> AiChatScreen()
-                else -> PosScreen()
+                else -> OverviewScreen(
+                    onNavigateToPos = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Pos.route)) },
+                    onNavigateToImports = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Imports.route)) }
+                )
             }
         }
     }

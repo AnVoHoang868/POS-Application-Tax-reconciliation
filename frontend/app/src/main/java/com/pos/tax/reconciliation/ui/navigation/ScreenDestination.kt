@@ -9,6 +9,7 @@ sealed class ScreenDestination(val route: String) {
     data object Dashboard : ScreenDestination("dashboard")
 
     // Internal Dashboard Tabs
+    data object Overview : ScreenDestination("overview")
     data object Pos : ScreenDestination("pos")
     data object Warranty : ScreenDestination("warranty")
     data object Products : ScreenDestination("products")
@@ -19,4 +20,5 @@ sealed class ScreenDestination(val route: String) {
     data object Tax : ScreenDestination("tax")
     data object Staff : ScreenDestination("staff")
     data object AiChat : ScreenDestination("ai_chat")
+    data object MoreMenu : ScreenDestination("more_menu")
 }

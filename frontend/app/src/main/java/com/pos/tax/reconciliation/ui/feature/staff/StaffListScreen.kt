@@ -43,6 +43,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.domain.model.auth.UserProfile
+import com.pos.tax.reconciliation.ui.theme.SemanticSuccess
+import com.pos.tax.reconciliation.ui.theme.SemanticWarning
 
 @Composable
 fun StaffListScreen(
@@ -75,11 +77,13 @@ private fun StaffListContent(
     uiState: StaffListUiState,
     onEvent: (StaffListUiEvent) -> Unit
 ) {
+    // NO SCAFFOLD - Internal child tab inside DashboardScreen
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp)
     ) {
+        // Header Title Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -93,7 +97,7 @@ private fun StaffListContent(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Danh sách tài khoản nhân viên trong hệ thống",
+                    text = "Quản lý & phân quyền tài khoản cửa hàng",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -101,7 +105,8 @@ private fun StaffListContent(
 
             if (uiState.currentUserRole == UserRole.ADMIN) {
                 Button(
-                    onClick = { onEvent(StaffListUiEvent.OnShowInviteDialog) }
+                    onClick = { onEvent(StaffListUiEvent.OnShowInviteDialog) },
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(imageVector = Icons.Default.Add, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
@@ -109,6 +114,11 @@ private fun StaffListContent(
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Staff Statistics Top Card
+        StaffStatsRow(staffList = uiState.staffList)
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -141,7 +151,7 @@ private fun StaffListContent(
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(uiState.staffList) { staff ->
                     StaffItemCard(staff = staff)
@@ -152,10 +162,69 @@ private fun StaffListContent(
 }
 
 @Composable
+private fun StaffStatsRow(staffList: List<UserProfile>) {
+    val totalCount = staffList.size
+    val adminManagerCount = staffList.count { it.role == UserRole.ADMIN || it.role == UserRole.MANAGER }
+    val pendingCount = staffList.count { it.status.equals("PENDING", ignoreCase = true) }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        StatMiniCard(
+            title = stringResource(id = R.string.staff_stat_total),
+            value = totalCount.toString(),
+            modifier = Modifier.weight(1f)
+        )
+        StatMiniCard(
+            title = stringResource(id = R.string.staff_stat_admins),
+            value = adminManagerCount.toString(),
+            modifier = Modifier.weight(1f)
+        )
+        StatMiniCard(
+            title = stringResource(id = R.string.staff_stat_pending),
+            value = pendingCount.toString(),
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun StatMiniCard(title: String, value: String, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
 private fun StaffItemCard(staff: UserProfile) {
+    val isPending = staff.status.equals("PENDING", ignoreCase = true)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
@@ -182,11 +251,20 @@ private fun StaffItemCard(staff: UserProfile) {
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = staff.fullName.ifEmpty { staff.username },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = staff.fullName.ifEmpty { staff.username },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (isPending) SemanticWarning else SemanticSuccess)
+                    )
+                }
                 Text(
                     text = staff.email ?: staff.username,
                     style = MaterialTheme.typography.bodySmall,

@@ -1,4 +1,4 @@
-package com.pos.tax.reconciliation.ui.feature.auth
+package com.pos.tax.reconciliation.ui.feature.auth.activate
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -34,7 +34,8 @@ class ActivateAccountViewModel @Inject constructor(
             is ActivateAccountUiEvent.OnNewPasswordChanged -> _uiState.update { it.copy(newPassword = event.value, passwordError = null) }
             ActivateAccountUiEvent.OnTogglePasswordVisibility -> _uiState.update { it.copy(isPasswordVisible = !it.isPasswordVisible) }
             ActivateAccountUiEvent.OnSubmitClick -> submitActivation()
-            ActivateAccountUiEvent.OnNavigateToLogin -> viewModelScope.launch { _uiEffect.send(ActivateAccountUiEffect.NavigateToLogin) }
+            ActivateAccountUiEvent.OnNavigateToLogin -> viewModelScope.launch { _uiEffect.send(
+                ActivateAccountUiEffect.NavigateToLogin) }
         }
     }
 

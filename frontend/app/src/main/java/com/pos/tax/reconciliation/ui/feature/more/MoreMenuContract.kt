@@ -1,0 +1,28 @@
+package com.pos.tax.reconciliation.ui.feature.more
+
+import com.pos.tax.reconciliation.domain.model.UserRole
+
+data class MoreMenuUiState(
+    val role: UserRole = UserRole.ADMIN,
+    val storeName: String = "Cửa hàng Hộ Kinh Doanh",
+    val userName: String = "User",
+    val email: String = "",
+    val isLoading: Boolean = false
+)
+
+sealed interface MoreMenuUiEvent {
+    data object OnNavigateToStaff : MoreMenuUiEvent
+    data object OnNavigateToWarranty : MoreMenuUiEvent
+    data object OnNavigateToProducts : MoreMenuUiEvent
+    data object OnNavigateToAiChat : MoreMenuUiEvent
+    data object OnLogoutClick : MoreMenuUiEvent
+}
+
+sealed interface MoreMenuUiEffect {
+    data object NavigateToStaff : MoreMenuUiEffect
+    data object NavigateToWarranty : MoreMenuUiEffect
+    data object NavigateToProducts : MoreMenuUiEffect
+    data object NavigateToAiChat : MoreMenuUiEffect
+    data object NavigateToLogin : MoreMenuUiEffect
+    data class ShowToast(val message: String) : MoreMenuUiEffect
+}

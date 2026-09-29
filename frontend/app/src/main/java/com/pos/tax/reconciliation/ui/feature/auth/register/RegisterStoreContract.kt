@@ -1,4 +1,4 @@
-package com.pos.tax.reconciliation.ui.feature.auth
+package com.pos.tax.reconciliation.ui.feature.auth.register
 
 data class RegisterStoreUiState(
     val storeName: String = "",

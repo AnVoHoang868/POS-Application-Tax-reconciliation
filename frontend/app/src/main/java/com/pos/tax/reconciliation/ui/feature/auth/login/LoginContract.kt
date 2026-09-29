@@ -1,4 +1,4 @@
-package com.pos.tax.reconciliation.ui.feature.auth
+package com.pos.tax.reconciliation.ui.feature.auth.login
 
 import com.pos.tax.reconciliation.domain.model.auth.UserSession
 

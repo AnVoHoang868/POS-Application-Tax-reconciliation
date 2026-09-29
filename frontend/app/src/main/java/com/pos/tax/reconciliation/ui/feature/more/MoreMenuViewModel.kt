@@ -1,0 +1,70 @@
+package com.pos.tax.reconciliation.ui.feature.more
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.pos.tax.reconciliation.core.result.onFailure
+import com.pos.tax.reconciliation.core.result.onSuccess
+import com.pos.tax.reconciliation.domain.usecase.auth.GetCurrentUserUseCase
+import com.pos.tax.reconciliation.domain.usecase.auth.LogoutUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class MoreMenuViewModel @Inject constructor(
+    private val getCurrentUserUseCase: GetCurrentUserUseCase,
+    private val logoutUseCase: LogoutUseCase
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(MoreMenuUiState())
+    val uiState: StateFlow<MoreMenuUiState> = _uiState.asStateFlow()
+
+    private val _uiEffect = Channel<MoreMenuUiEffect>()
+    val uiEffect = _uiEffect.receiveAsFlow()
+
+    init {
+        loadUserProfile()
+    }
+
+    private fun loadUserProfile() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            getCurrentUserUseCase()
+                .onSuccess { profile ->
+                    _uiState.update {
+                        it.copy(
+                            role = profile.role,
+                            storeName = "Hộ Kinh Doanh (${profile.storeId})",
+                            userName = profile.fullName.ifEmpty { profile.username },
+                            email = profile.email ?: profile.username,
+                            isLoading = false
+                        )
+                    }
+                }
+                .onFailure {
+                    _uiState.update { it.copy(isLoading = false) }
+                }
+        }
+    }
+
+    fun onEvent(event: MoreMenuUiEvent) {
+        when (event) {
+            MoreMenuUiEvent.OnNavigateToStaff -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToStaff) }
+            MoreMenuUiEvent.OnNavigateToWarranty -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToWarranty) }
+            MoreMenuUiEvent.OnNavigateToProducts -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToProducts) }
+            MoreMenuUiEvent.OnNavigateToAiChat -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToAiChat) }
+            MoreMenuUiEvent.OnLogoutClick -> {
+                viewModelScope.launch {
+                    logoutUseCase()
+                    _uiEffect.send(MoreMenuUiEffect.NavigateToLogin)
+                }
+            }
+        }
+    }
+}

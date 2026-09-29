@@ -1,4 +1,4 @@
-package com.pos.tax.reconciliation.ui.feature.auth
+package com.pos.tax.reconciliation.ui.feature.auth.activate
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement

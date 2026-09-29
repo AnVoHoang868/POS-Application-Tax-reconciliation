@@ -1,4 +1,4 @@
-package com.pos.tax.reconciliation.ui.feature.auth
+package com.pos.tax.reconciliation.ui.feature.auth.register
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -37,7 +37,8 @@ class RegisterStoreViewModel @Inject constructor(
             is RegisterStoreUiEvent.OnPasswordChanged -> _uiState.update { it.copy(password = event.value, passwordError = null) }
             RegisterStoreUiEvent.OnTogglePasswordVisibility -> _uiState.update { it.copy(isPasswordVisible = !it.isPasswordVisible) }
             RegisterStoreUiEvent.OnSubmitClick -> submitRegister()
-            RegisterStoreUiEvent.OnNavigateToLogin -> viewModelScope.launch { _uiEffect.send(RegisterStoreUiEffect.NavigateToLogin) }
+            RegisterStoreUiEvent.OnNavigateToLogin -> viewModelScope.launch { _uiEffect.send(
+                RegisterStoreUiEffect.NavigateToLogin) }
         }
     }
 
