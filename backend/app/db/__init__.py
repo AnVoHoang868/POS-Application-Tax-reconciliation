@@ -19,6 +19,7 @@ from app.db.models import (
     TaxCategory,
     TaxDeclaration,
     AuditLog,
+    Account,
 )
 
 __all__ = [
@@ -44,4 +45,5 @@ __all__ = [
     "TaxCategory",
     "TaxDeclaration",
     "AuditLog",
+    "Account",
 ]

@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from app.db.models.ledger import Reconciliation
     from app.db.models.tax import TaxDeclaration
     from app.db.models.audit import AuditLog
+    from app.db.models.account import Account
 
 
 class Store(Base):
@@ -60,3 +61,4 @@ class Store(Base):
     reconciliations: Mapped[List[Reconciliation]] = relationship("Reconciliation", back_populates="store")
     tax_declarations: Mapped[List[TaxDeclaration]] = relationship("TaxDeclaration", back_populates="store")
     audit_logs: Mapped[List[AuditLog]] = relationship("AuditLog", back_populates="store")
+    accounts: Mapped[List[Account]] = relationship("Account", back_populates="store", cascade="all, delete-orphan")
