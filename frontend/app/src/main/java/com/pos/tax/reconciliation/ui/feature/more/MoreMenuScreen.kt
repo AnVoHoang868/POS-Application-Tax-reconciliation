@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.ChevronRight
@@ -58,6 +59,7 @@ fun MoreMenuScreen(
     onNavigateToWarranty: () -> Unit,
     onNavigateToProducts: () -> Unit,
     onNavigateToAiChat: () -> Unit,
+    onNavigateToAccounts: () -> Unit = {},
     onNavigateToLogin: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -70,6 +72,7 @@ fun MoreMenuScreen(
                 MoreMenuUiEffect.NavigateToWarranty -> onNavigateToWarranty()
                 MoreMenuUiEffect.NavigateToProducts -> onNavigateToProducts()
                 MoreMenuUiEffect.NavigateToAiChat -> onNavigateToAiChat()
+                MoreMenuUiEffect.NavigateToAccounts -> onNavigateToAccounts()
                 MoreMenuUiEffect.NavigateToLogin -> onNavigateToLogin()
                 is MoreMenuUiEffect.ShowToast -> Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
             }
@@ -158,6 +161,16 @@ private fun MoreMenuContent(
                 title = stringResource(id = R.string.nav_staff),
                 description = stringResource(id = R.string.more_staff_desc),
                 onClick = { onEvent(MoreMenuUiEvent.OnNavigateToStaff) }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        if (RoleAccessPolicy.isFeatureVisible(AppFeature.ACCOUNTS_AND_CASHBOOK, uiState.role)) {
+            MenuTileItem(
+                icon = Icons.Default.AccountBalanceWallet,
+                title = stringResource(id = R.string.nav_accounts),
+                description = stringResource(id = R.string.nav_accounts_desc),
+                onClick = { onEvent(MoreMenuUiEvent.OnNavigateToAccounts) }
             )
             Spacer(modifier = Modifier.height(8.dp))
         }

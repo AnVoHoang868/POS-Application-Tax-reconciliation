@@ -55,7 +55,8 @@ import com.pos.tax.reconciliation.ui.navigation.ScreenDestination
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel = hiltViewModel(),
-    onNavigateToLogin: () -> Unit
+    onNavigateToLogin: () -> Unit,
+    onNavigateToAccounts: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -71,7 +72,8 @@ fun DashboardScreen(
 
     DashboardContent(
         uiState = uiState,
-        onEvent = viewModel::onEvent
+        onEvent = viewModel::onEvent,
+        onNavigateToAccounts = onNavigateToAccounts
     )
 }
 
@@ -79,7 +81,8 @@ fun DashboardScreen(
 @Composable
 private fun DashboardContent(
     uiState: DashboardUiState,
-    onEvent: (DashboardUiEvent) -> Unit
+    onEvent: (DashboardUiEvent) -> Unit,
+    onNavigateToAccounts: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -173,6 +176,7 @@ private fun DashboardContent(
                     onNavigateToWarranty = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Warranty.route)) },
                     onNavigateToProducts = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Products.route)) },
                     onNavigateToAiChat = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.AiChat.route)) },
+                    onNavigateToAccounts = onNavigateToAccounts,
                     onNavigateToLogin = { onEvent(DashboardUiEvent.OnLogoutClick) }
                 )
                 ScreenDestination.Imports.route -> ImportsScreen()

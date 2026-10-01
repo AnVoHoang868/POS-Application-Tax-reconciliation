@@ -34,35 +34,52 @@ graph TD
 ---
 
 ### MODULE 1: CẤU HÌNH HỆ THỐNG, XÁC THỰC & SỔ QUỸ TIỀN (3 ROLES)
-* **Mục tiêu**: Thiết lập hạ tầng ứng dụng, cơ chế bảo mật, phân quyền chuẩn hóa 3 Role (`ADMIN`, `MANAGER`, `STAFF`) và khai báo các nguồn tiền ban đầu.
+* **Mục tiêu**: Thiết lập hạ tầng ứng dụng, cơ chế bảo mật, phân quyền chuẩn hóa 3 Role (`ADMIN`, `MANAGER`, `STAFF`) và quản lý toàn diện vòng đời các nguồn tiền ban đầu (Két tiền mặt quầy, Tài khoản ngân hàng, Ví điện tử).
 * **Bảng CSDL đảm nhiệm**: `Store`, `User`, `Account`, `OperationHistory`.
 * **Phụ thuộc**: Không (Module khởi đầu).
 
 #### 1. Backend Tasks:
-* Authentication Service:
+* Authentication & Staff Service:
   * `POST /api/auth/register`: Đăng ký tài khoản cửa hàng mới (`Store` + `User` Admin).
   * `POST /api/auth/login`: Xác thực và cấp mã JWT Token (chứa `storeId`, `userId`, `role`).
   * `GET /api/auth/me`: Lấy thông tin phiên đăng nhập hiện tại.
-* Middleware:
+  * Staff Management APIs: Mời nhân viên mới, kích hoạt tài khoản, gán 1 trong 3 Role (`ADMIN`, `MANAGER`, `STAFF`).
+* Middleware & Phân quyền:
   * `AuthMiddleware`: Xác thực Bearer Token.
   * `RoleMiddleware`: Kiểm tra quyền hạn theo 3 cấp độ:
-    * `ADMIN`: Toàn quyền cấu hình, tài khoản ngân hàng và xem báo cáo tài chính/thuế.
-    * `MANAGER`: Quản lý kho, nhập hàng, quản lý nợ NCC, lập phiếu thu/chi.
-    * `STAFF`: Chỉ thao tác bán hàng POS, tra cứu bảo hành và tiếp nhận trả hàng.
+    * `ADMIN`: Toàn quyền cấu hình, quản lý tài khoản ngân hàng, xem báo cáo tài chính/thuế và điều chỉnh kiểm kê quỹ.
+    * `MANAGER`: Quản lý kho, nhập hàng, quản lý nợ NCC, lập phiếu thu/chi, xem danh sách và số dư tài khoản sổ quỹ.
+    * `STAFF`: Chỉ thao tác bán hàng POS, tra cứu bảo hành và tiếp nhận trả hàng (bị chặn HTTP 403 khi vào sổ quỹ).
   * `MultiTenantMiddleware`: Tự động cô lập dữ liệu theo `storeId`.
-* Account Service (Quản lý Sổ quỹ):
-  * `GET /api/accounts`: Danh sách két tiền mặt và tài khoản ngân hàng.
-  * `POST /api/accounts`: Tạo mới tài khoản (`CASH`, `BANK`, `E_WALLET`) kèm số dư ban đầu.
+* Accounts & Cashbook Service (Quản lý Sổ quỹ & Nguồn tiền):
+  * `GET /api/v1/accounts/`: Lấy danh sách két tiền mặt, tài khoản ngân hàng, ví điện tử (hỗ trợ lọc `type=CASH,BANK,E_WALLET` và `status=ACTIVE,INACTIVE,CLOSED`).
+  * `POST /api/v1/accounts/`: Tạo mới tài khoản nguồn tiền kèm số dư ban đầu (`initialBalance`) và cờ mặc định thanh toán (Role: `ADMIN`).
+  * `GET /api/v1/accounts/summary`: Báo cáo tổng hợp số dư các nguồn tiền (Tổng tiền mặt trong két, tổng số dư ngân hàng, tổng ví).
+  * `GET /api/v1/accounts/{account_id}`: Chi tiết một tài khoản sổ quỹ.
+  * `PATCH` / `PUT /api/v1/accounts/{account_id}`: Cập nhật thông tin tài khoản (Tên két, Ngân hàng, Số tài khoản, Chi nhánh, trạng thái) (Role: `ADMIN`).
+  * `DELETE /api/v1/accounts/{account_id}`: Đóng / Khóa tài khoản sổ quỹ (Soft-delete chuyển `status = CLOSED` để bảo toàn tính toàn vẹn sổ sách) (Role: `ADMIN`).
+  * `POST /api/v1/accounts/{account_id}/adjust`: Điều chỉnh số dư sổ quỹ (Kiểm kê quỹ / Đối soát thực tế), tự động ghi nhận chênh lệch và lý do vào nhật ký kiểm toán `OperationHistory` (Role: `ADMIN`).
 
 #### 2. Frontend Tasks:
-* Dựng Layout chung: Sidebar menu điều hướng tự động ẩn/hiện theo quyền của 3 Role.
-* Màn hình Đăng nhập / Đổi mật khẩu.
-* Màn hình Quản lý Nhân viên: Danh sách nhân viên, gán quyền (`ADMIN`, `MANAGER`, `STAFF`).
-* Màn hình Quản lý Tài khoản / Sổ quỹ: Xem số dư két tiền mặt và tài khoản ngân hàng.
+* Dựng Luồng Điều hướng & Phân quyền chung:
+  * Dashboard 5 Tab (`Overview`, `POS`, `Reconciliation`, `Reports`, `MoreMenu`).
+  * Kiểm soát truy cập (Access Control) tự động ẩn/hiện và chặn điều hướng theo 3 Role (`ADMIN`, `MANAGER`, `STAFF`).
+* Xác thực & Quản lý Nhân sự:
+  * Màn hình Splash, Đăng nhập (`LoginScreen`), Đăng ký cửa hàng (`RegisterStoreScreen`), Kích hoạt tài khoản nhân viên (`ActivateAccountScreen`).
+  * Màn hình Quản lý Nhân viên (`StaffListScreen`): Danh sách nhân viên, gán quyền (`ADMIN`, `MANAGER`, `STAFF`), gửi lời mời kích hoạt.
+* Màn hình Quản lý Nguồn tiền & Sổ quỹ (`AccountsScreen`):
+  * Thẻ Tổng hợp số dư (`/accounts/summary`): Hiển thị tức thời Tổng tài sản, Quỹ tiền mặt, Tiền ngân hàng, Ví điện tử.
+  * Danh sách tài khoản tiền (`/accounts/`): Thẻ trực quan phân biệt Két tiền mặt (`CASH`), Ngân hàng (`BANK`), Ví (`E_WALLET`), kèm badge trạng thái `ACTIVE` / `CLOSED`.
+  * Dialog/Modal Thêm & Chỉnh sửa tài khoản nguồn tiền (`POST` / `PATCH`).
+  * Action Khóa/Đóng tài khoản (`DELETE`).
+  * Dialog "Kiểm kê & Cân đối quỹ" (`POST /{id}/adjust`): Cho phép `ADMIN` nhập số dư tiền thực tế đếm được và lý do khi phát hiện lệch quỹ.
 
 #### 3. Tiêu chuẩn hoàn thành (DoD):
-* Đăng nhập tài khoản với quyền `STAFF` thì không truy cập được màn hình cấu hình hệ thống hay báo cáo tài chính.
-* Khai báo thành công Két tiền mặt quầy và Tài khoản ngân hàng.
+* Đăng nhập với quyền `STAFF` thì bị chặn (HTTP 403 / ẩn menu) không thể truy cập Sổ quỹ hay cấu hình hệ thống; quyền `MANAGER` chỉ được xem số dư danh sách; quyền `ADMIN` toàn quyền cấu hình và điều chỉnh số dư.
+* Khai báo thành công Két tiền mặt quầy thu ngân và Tài khoản ngân hàng nhận tiền VietQR.
+* Thống kê tổng hợp số dư các nguồn tiền hiển thị chuẩn xác theo thời gian thực.
+* Thực hiện đóng/khóa tài khoản thành công mà không làm hỏng dữ liệu liên kết.
+* Thực hiện được thao tác kiểm kê quỹ, cập nhật số dư thực tế và lưu vết audit log đầy đủ.
 
 ---
 

@@ -21,6 +21,12 @@ class RoleAccessPolicyTest {
         assertFalse(RoleAccessPolicy.isFeatureVisible(AppFeature.STAFF_MANAGEMENT, UserRole.STAFF))
         assertFalse(RoleAccessPolicy.isFeatureVisible(AppFeature.SUPPLIER_DEBTS, UserRole.STAFF))
         assertFalse(RoleAccessPolicy.isFeatureVisible(AppFeature.AI_ASSISTANT, UserRole.STAFF))
+        assertFalse(RoleAccessPolicy.isFeatureVisible(AppFeature.ACCOUNTS_AND_CASHBOOK, UserRole.STAFF))
+    }
+
+    @Test
+    fun `manager role should have access to accounts and cashbook`() {
+        assertTrue(RoleAccessPolicy.isFeatureVisible(AppFeature.ACCOUNTS_AND_CASHBOOK, UserRole.MANAGER))
     }
 
     @Test

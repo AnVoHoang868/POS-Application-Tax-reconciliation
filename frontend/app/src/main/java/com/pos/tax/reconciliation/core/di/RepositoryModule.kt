@@ -17,4 +17,10 @@ abstract class RepositoryModule {
     abstract fun bindAuthRepository(
         authRepositoryImpl: AuthRepositoryImpl
     ): AuthRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAccountRepository(
+        accountRepositoryImpl: com.pos.tax.reconciliation.data.repository.AccountRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.AccountRepository
 }

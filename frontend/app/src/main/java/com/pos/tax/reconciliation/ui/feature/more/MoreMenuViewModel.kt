@@ -59,6 +59,7 @@ class MoreMenuViewModel @Inject constructor(
             MoreMenuUiEvent.OnNavigateToWarranty -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToWarranty) }
             MoreMenuUiEvent.OnNavigateToProducts -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToProducts) }
             MoreMenuUiEvent.OnNavigateToAiChat -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToAiChat) }
+            MoreMenuUiEvent.OnNavigateToAccounts -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToAccounts) }
             MoreMenuUiEvent.OnLogoutClick -> {
                 viewModelScope.launch {
                     logoutUseCase()

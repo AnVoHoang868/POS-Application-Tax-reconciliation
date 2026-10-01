@@ -22,7 +22,8 @@ enum class AppFeature(val key: String, val titleResName: String) {
     REPORTS("reports", "Báo cáo doanh thu & dòng tiền"),
     TAX("tax", "Kê khai thuế"),
     STAFF_MANAGEMENT("staff_management", "Quản lý nhân viên"),
-    AI_ASSISTANT("ai_assistant", "Trợ lý thông minh AI")
+    AI_ASSISTANT("ai_assistant", "Trợ lý thông minh AI"),
+    ACCOUNTS_AND_CASHBOOK("accounts", "Tài khoản & Sổ quỹ")
 }
 
 /**
@@ -48,7 +49,8 @@ object RoleAccessPolicy {
                 AppFeature.REPORTS,
                 AppFeature.TAX,
                 AppFeature.STAFF_MANAGEMENT,
-                AppFeature.AI_ASSISTANT -> false
+                AppFeature.AI_ASSISTANT,
+                AppFeature.ACCOUNTS_AND_CASHBOOK -> false
             }
         }
     }

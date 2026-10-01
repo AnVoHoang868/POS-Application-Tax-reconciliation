@@ -72,4 +72,10 @@ object NetworkModule {
     fun provideAuthApiService(retrofit: Retrofit): AuthApiService {
         return retrofit.create(AuthApiService::class.java)
     }
+
+    @Provides
+    @Singleton
+    fun provideAccountApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.AccountApiService {
+        return retrofit.create(com.pos.tax.reconciliation.data.remote.api.AccountApiService::class.java)
+    }
 }

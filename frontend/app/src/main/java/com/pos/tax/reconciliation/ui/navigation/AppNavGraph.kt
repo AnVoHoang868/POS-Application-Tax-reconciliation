@@ -10,6 +10,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.pos.tax.reconciliation.ui.feature.account.AccountScreen
 import com.pos.tax.reconciliation.ui.feature.auth.activate.ActivateAccountScreen
 import com.pos.tax.reconciliation.ui.feature.auth.login.LoginScreen
 import com.pos.tax.reconciliation.ui.feature.auth.register.RegisterStoreScreen
@@ -150,6 +151,19 @@ fun AppNavGraph(
                     navController.navigate(ScreenDestination.Login.route) {
                         popUpTo(ScreenDestination.Dashboard.route) { inclusive = true }
                     }
+                },
+                onNavigateToAccounts = {
+                    navController.navigate(ScreenDestination.Accounts.route)
+                }
+            )
+        }
+
+        composable(
+            route = ScreenDestination.Accounts.route
+        ) {
+            AccountScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
                 }
             )
         }

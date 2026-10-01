@@ -7,6 +7,7 @@ sealed class ScreenDestination(val route: String) {
     data object RegisterStore : ScreenDestination("register_store")
     data object ActivateAccount : ScreenDestination("activate_account")
     data object Dashboard : ScreenDestination("dashboard")
+    data object Accounts : ScreenDestination("accounts")
 
     // Internal Dashboard Tabs
     data object Overview : ScreenDestination("overview")
