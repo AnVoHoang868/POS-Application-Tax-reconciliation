@@ -62,7 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(reconciliation_router, prefix=settings.API_V1_STR)
     app.include_router(tax_router, prefix=settings.API_V1_STR)
     app.include_router(accounts_router, prefix=settings.API_V1_STR)
-    app.include_router(accounts_router, prefix="/api")
+    app.include_router(accounts_router, prefix="/api", include_in_schema=False)
 
     return app
 
