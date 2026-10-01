@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Optional, TYPE_CHECKING
+from typing import Optional, List, TYPE_CHECKING
 from sqlalchemy import String, BigInteger, Text, Boolean, DateTime, func, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -10,6 +10,11 @@ from app.db.enum import AccountType, AccountStatus
 
 if TYPE_CHECKING:
     from app.db.models.store import Store
+    from app.db.models.payment import Payment
+    from app.db.models.debt import SupplierDebtPayment
+    from app.db.models.expense import Expense
+    from app.db.models.bank import BankTransaction
+    from app.db.models.return_order import ReturnOrder
 
 
 class Account(Base):
@@ -57,3 +62,12 @@ class Account(Base):
     )
 
     store: Mapped[Store] = relationship("Store", back_populates="accounts")
+    payments: Mapped[List[Payment]] = relationship("Payment", back_populates="account")
+    supplier_debt_payments: Mapped[List[SupplierDebtPayment]] = relationship(
+        "SupplierDebtPayment", back_populates="account"
+    )
+    expenses: Mapped[List[Expense]] = relationship("Expense", back_populates="account")
+    bank_transactions: Mapped[List[BankTransaction]] = relationship(
+        "BankTransaction", back_populates="account"
+    )
+    return_orders: Mapped[List[ReturnOrder]] = relationship("ReturnOrder", back_populates="account")

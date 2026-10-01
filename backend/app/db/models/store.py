@@ -20,6 +20,9 @@ if TYPE_CHECKING:
     from app.db.models.tax import TaxDeclaration
     from app.db.models.audit import AuditLog
     from app.db.models.account import Account
+    from app.db.models.debt import SupplierDebt
+    from app.db.models.expense import ExpenseCategory, Expense
+    from app.db.models.return_order import ReturnOrder
 
 
 class Store(Base):
@@ -62,3 +65,7 @@ class Store(Base):
     tax_declarations: Mapped[List[TaxDeclaration]] = relationship("TaxDeclaration", back_populates="store")
     audit_logs: Mapped[List[AuditLog]] = relationship("AuditLog", back_populates="store")
     accounts: Mapped[List[Account]] = relationship("Account", back_populates="store", cascade="all, delete-orphan")
+    supplier_debts: Mapped[List[SupplierDebt]] = relationship("SupplierDebt", back_populates="store")
+    expense_categories: Mapped[List[ExpenseCategory]] = relationship("ExpenseCategory", back_populates="store")
+    expenses: Mapped[List[Expense]] = relationship("Expense", back_populates="store")
+    return_orders: Mapped[List[ReturnOrder]] = relationship("ReturnOrder", back_populates="store")

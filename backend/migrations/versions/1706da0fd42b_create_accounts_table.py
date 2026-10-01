@@ -49,6 +49,24 @@ def upgrade() -> None:
         op.create_index(op.f('ix_accounts_store_id'), 'accounts', ['store_id'], unique=False)
         op.create_index(op.f('ix_accounts_account_type'), 'accounts', ['account_type'], unique=False)
         op.create_index(op.f('ix_accounts_status'), 'accounts', ['status'], unique=False)
+    else:
+        columns = [c['name'] for c in inspector.get_columns('accounts')]
+        if 'branch' not in columns:
+            op.add_column('accounts', sa.Column('branch', sa.String(length=255), nullable=True))
+        if 'account_holder_name' not in columns:
+            op.add_column('accounts', sa.Column('account_holder_name', sa.String(length=255), nullable=True))
+        if 'initial_balance' not in columns:
+            op.add_column('accounts', sa.Column('initial_balance', sa.BigInteger(), server_default='0', nullable=False))
+        if 'currency' not in columns:
+            op.add_column('accounts', sa.Column('currency', sa.String(length=10), server_default='VND', nullable=False))
+        if 'is_default' not in columns:
+            op.add_column('accounts', sa.Column('is_default', sa.Boolean(), server_default=sa.text('false'), nullable=False))
+        if 'status' not in columns:
+            op.add_column('accounts', sa.Column('status', sa.String(length=30), server_default='ACTIVE', nullable=False))
+        if 'description' not in columns:
+            op.add_column('accounts', sa.Column('description', sa.Text(), nullable=True))
+        if 'is_active' in columns:
+            op.alter_column('accounts', 'is_active', nullable=True, server_default=sa.text('true'))
 
 
 def downgrade() -> None:
