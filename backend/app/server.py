@@ -17,6 +17,7 @@ from app.modules.webhooks import webhooks_router
 from app.modules.reconciliation import reconciliation_router
 from app.modules.tax_compliance import tax_router
 from app.modules.accounts import accounts_router
+from app.modules.users.controller import router as users_router
 
 
 @asynccontextmanager
@@ -62,7 +63,7 @@ def create_app() -> FastAPI:
     app.include_router(reconciliation_router, prefix=settings.API_V1_STR)
     app.include_router(tax_router, prefix=settings.API_V1_STR)
     app.include_router(accounts_router, prefix=settings.API_V1_STR)
-    app.include_router(accounts_router, prefix="/api", include_in_schema=False)
+    app.include_router(users_router, prefix=settings.API_V1_STR)
 
     return app
 
