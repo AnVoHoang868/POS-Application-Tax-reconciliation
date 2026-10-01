@@ -229,4 +229,12 @@
     <string name="account_access_denied_title">Quyền truy cập bị hạn chế</string>
     <string name="account_access_denied_desc">Chức năng Quản lý Sổ quỹ chỉ dành cho Quản lý hoặc Chủ cửa hàng.</string>
     <string name="account_back_content_description">Quay lại</string>
+    <string name="account_toggle_balance_visibility">Ẩn hoặc hiện số dư</string>
+    <string name="account_masked_balance">•••••••• đ</string>
+    <string name="account_masked_number">•••• %1$s</string>
+    <string name="account_filter_count_all">Tất cả (%1$d)</string>
+    <string name="account_filter_count_cash">Tiền mặt (%1$d)</string>
+    <string name="account_filter_count_bank">Ngân hàng (%1$d)</string>
+    <string name="account_filter_count_wallet">Ví điện tử (%1$d)</string>
+    <string name="account_close_warning_has_balance">Lưu ý: Tài khoản này đang còn số dư %1$s. Xóa tài khoản sẽ ảnh hưởng đến báo cáo dòng tiền và quỹ khả dụng.</string>
 </resources>

@@ -321,4 +321,18 @@ class AccountViewModelTest {
             coVerify(exactly = 1) { closeAccountUseCase(1L) }
         }
     }
+
+    @Test
+    fun `OnToggleBalanceVisibility should toggle isBalanceHidden state`() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isBalanceHidden)
+
+        viewModel.onEvent(AccountUiEvent.OnToggleBalanceVisibility)
+        assertTrue(viewModel.uiState.value.isBalanceHidden)
+
+        viewModel.onEvent(AccountUiEvent.OnToggleBalanceVisibility)
+        assertFalse(viewModel.uiState.value.isBalanceHidden)
+    }
 }

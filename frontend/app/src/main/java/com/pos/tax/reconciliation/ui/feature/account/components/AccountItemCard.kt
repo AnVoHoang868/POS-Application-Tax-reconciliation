@@ -2,6 +2,7 @@ package com.pos.tax.reconciliation.ui.feature.account.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,15 +45,14 @@ import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.domain.model.account.Account
-import com.pos.tax.reconciliation.domain.model.account.AccountStatus
 import com.pos.tax.reconciliation.domain.model.account.AccountType
 import com.pos.tax.reconciliation.ui.theme.SemanticError
-import com.pos.tax.reconciliation.ui.theme.SemanticSuccess
 
 @Composable
 fun AccountItemCard(
     account: Account,
     currentUserRole: UserRole,
+    isBalanceHidden: Boolean,
     onEdit: (Account) -> Unit,
     onAdjust: (Account) -> Unit,
     onClose: (Account) -> Unit,
@@ -63,6 +63,12 @@ fun AccountItemCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable {
+                if (currentUserRole == UserRole.ADMIN) {
+                    onEdit(account)
+                }
+            }
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
@@ -144,16 +150,17 @@ fun AccountItemCard(
 
                 Spacer(modifier = Modifier.height(2.dp))
 
-                // Detail text
+                // Detail text with masked account number
                 val accNumber = account.accountNumber
+                val maskedAccNumber = CurrencyFormatter.maskAccountNumber(accNumber)
                 val bank = account.bankName
                 val desc = account.description
 
                 val subtitleText = when {
-                    !accNumber.isNullOrBlank() && !bank.isNullOrBlank() ->
-                        "$bank • $accNumber"
-                    !accNumber.isNullOrBlank() ->
-                        stringResource(id = R.string.account_number_label, accNumber)
+                    !maskedAccNumber.isBlank() && !bank.isNullOrBlank() ->
+                        "$bank • $maskedAccNumber"
+                    !maskedAccNumber.isBlank() ->
+                        stringResource(id = R.string.account_number_label, maskedAccNumber)
                     !desc.isNullOrBlank() ->
                         desc
                     else ->
@@ -174,12 +181,12 @@ fun AccountItemCard(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Balance
+                // Balance with privacy support
                 Text(
-                    text = CurrencyFormatter.formatVnd(account.currentBalance),
+                    text = CurrencyFormatter.formatMasked(account.currentBalance, isBalanceHidden),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (account.currentBalance < 0L) SemanticError
+                    color = if (account.currentBalance < 0L && !isBalanceHidden) SemanticError
                     else MaterialTheme.colorScheme.primary
                 )
             }

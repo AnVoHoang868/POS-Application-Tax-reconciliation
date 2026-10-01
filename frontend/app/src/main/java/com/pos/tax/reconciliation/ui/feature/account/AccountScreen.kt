@@ -2,11 +2,10 @@ package com.pos.tax.reconciliation.ui.feature.account
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -59,6 +60,7 @@ import com.pos.tax.reconciliation.ui.feature.account.components.AccountAdjustDia
 import com.pos.tax.reconciliation.ui.feature.account.components.AccountCloseConfirmDialog
 import com.pos.tax.reconciliation.ui.feature.account.components.AccountFormDialog
 import com.pos.tax.reconciliation.ui.feature.account.components.AccountItemCard
+import com.pos.tax.reconciliation.ui.feature.account.components.AccountSkeletonLoading
 import com.pos.tax.reconciliation.ui.feature.account.components.AccountSummaryWidget
 
 @Composable
@@ -87,7 +89,7 @@ fun AccountScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AccountContent(
     uiState: AccountUiState,
@@ -96,7 +98,7 @@ private fun AccountContent(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
                     Text(
                         text = stringResource(id = R.string.account_screen_title),
@@ -115,18 +117,18 @@ private fun AccountContent(
                         )
                     }
                 },
-                actions = {
-                    IconButton(
-                        onClick = { onEvent(AccountUiEvent.OnRefresh) },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                },
+//                actions = {
+//                    IconButton(
+//                        onClick = { onEvent(AccountUiEvent.OnRefresh) },
+//                        modifier = Modifier.size(48.dp)
+//                    ) {
+//                        Icon(
+//                            imageVector = Icons.Default.Refresh,
+//                            contentDescription = null,
+//                            tint = MaterialTheme.colorScheme.primary
+//                        )
+//                    }
+//                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
@@ -211,61 +213,61 @@ private fun AccountContent(
         ) {
             item {
                 Spacer(modifier = Modifier.height(4.dp))
-                // Hero Summary Breakdown
-                AccountSummaryWidget(summary = uiState.summary)
+                // Hero Summary Breakdown with privacy eye and interactive filters
+                AccountSummaryWidget(
+                    summary = uiState.summary,
+                    isBalanceHidden = uiState.isBalanceHidden,
+                    onToggleBalanceVisibility = { onEvent(AccountUiEvent.OnToggleBalanceVisibility) },
+                    selectedTypeFilter = uiState.selectedTypeFilter,
+                    onSelectTypeFilter = { onEvent(AccountUiEvent.OnFilterTypeSelected(it)) }
+                )
             }
 
-            // Filter Chips Section
+            // Filter Chips Section with Horizontal Scroll & Live Counts
             item {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                val allAccounts = (uiState.summary?.accounts ?: uiState.accounts)
+                    .filter { it.status == AccountStatus.ACTIVE }
+                val totalCount = allAccounts.size
+                val cashCount = allAccounts.count { it.accountType == AccountType.CASH }
+                val bankCount = allAccounts.count { it.accountType == AccountType.BANK }
+                val walletCount = allAccounts.count { it.accountType == AccountType.E_WALLET }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Type Filters
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        FilterChip(
-                            selected = uiState.selectedTypeFilter == null,
-                            onClick = { onEvent(AccountUiEvent.OnFilterTypeSelected(null)) },
-                            label = { Text(stringResource(id = R.string.account_filter_all)) }
-                        )
+                    FilterChip(
+                        selected = uiState.selectedTypeFilter == null,
+                        onClick = { onEvent(AccountUiEvent.OnFilterTypeSelected(null)) },
+                        label = { Text(stringResource(id = R.string.account_filter_count_all, totalCount)) }
+                    )
 
-                        FilterChip(
-                            selected = uiState.selectedTypeFilter == AccountType.CASH,
-                            onClick = { onEvent(AccountUiEvent.OnFilterTypeSelected(AccountType.CASH)) },
-                            label = { Text(stringResource(id = R.string.account_filter_type_cash)) }
-                        )
+                    FilterChip(
+                        selected = uiState.selectedTypeFilter == AccountType.CASH,
+                        onClick = { onEvent(AccountUiEvent.OnFilterTypeSelected(AccountType.CASH)) },
+                        label = { Text(stringResource(id = R.string.account_filter_count_cash, cashCount)) }
+                    )
 
-                        FilterChip(
-                            selected = uiState.selectedTypeFilter == AccountType.BANK,
-                            onClick = { onEvent(AccountUiEvent.OnFilterTypeSelected(AccountType.BANK)) },
-                            label = { Text(stringResource(id = R.string.account_filter_type_bank)) }
-                        )
+                    FilterChip(
+                        selected = uiState.selectedTypeFilter == AccountType.BANK,
+                        onClick = { onEvent(AccountUiEvent.OnFilterTypeSelected(AccountType.BANK)) },
+                        label = { Text(stringResource(id = R.string.account_filter_count_bank, bankCount)) }
+                    )
 
-                        FilterChip(
-                            selected = uiState.selectedTypeFilter == AccountType.E_WALLET,
-                            onClick = { onEvent(AccountUiEvent.OnFilterTypeSelected(AccountType.E_WALLET)) },
-                            label = { Text(stringResource(id = R.string.account_filter_type_wallet)) }
-                        )
-                    }
+                    FilterChip(
+                        selected = uiState.selectedTypeFilter == AccountType.E_WALLET,
+                        onClick = { onEvent(AccountUiEvent.OnFilterTypeSelected(AccountType.E_WALLET)) },
+                        label = { Text(stringResource(id = R.string.account_filter_count_wallet, walletCount)) }
+                    )
                 }
             }
 
-            // Accounts List or Empty State or Loading
+            // Accounts List or Empty State or Skeleton Loading
             if (uiState.isLoading && uiState.accounts.isEmpty()) {
                 item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    AccountSkeletonLoading(itemCount = 3)
                 }
             } else if (uiState.accounts.isEmpty()) {
                 item {
@@ -326,6 +328,7 @@ private fun AccountContent(
                     AccountItemCard(
                         account = account,
                         currentUserRole = uiState.currentUserRole,
+                        isBalanceHidden = uiState.isBalanceHidden,
                         onEdit = { onEvent(AccountUiEvent.OnOpenEditDialog(it)) },
                         onAdjust = { onEvent(AccountUiEvent.OnOpenAdjustDialog(it)) },
                         onClose = { onEvent(AccountUiEvent.OnOpenCloseConfirmDialog(it)) }

@@ -43,13 +43,17 @@ data class AccountUiState(
     // Close Account Dialog State
     val showCloseConfirmDialog: Boolean = false,
     val closingAccount: Account? = null,
-    val isClosing: Boolean = false
+    val isClosing: Boolean = false,
+
+    // UI Enhancements State
+    val isBalanceHidden: Boolean = false
 ) {
     val isEditing: Boolean get() = editingAccountId != null
 }
 
 sealed interface AccountUiEvent {
     data object OnRefresh : AccountUiEvent
+    data object OnToggleBalanceVisibility : AccountUiEvent
     data class OnFilterTypeSelected(val type: AccountType?) : AccountUiEvent
 
     // Create / Edit Events

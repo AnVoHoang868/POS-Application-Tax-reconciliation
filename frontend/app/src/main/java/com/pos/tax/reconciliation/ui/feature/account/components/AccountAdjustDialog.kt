@@ -96,12 +96,16 @@ fun AccountAdjustDialog(
                     }
                 }
 
-                // Actual Balance Input
+                // Actual Balance Input with Live Currency Formatting
                 OutlinedTextField(
                     value = uiState.adjustBalanceInput,
-                    onValueChange = { onEvent(AccountUiEvent.OnAdjustBalanceChanged(it)) },
+                    onValueChange = { input ->
+                        val digits = input.filter { it.isDigit() }
+                        onEvent(AccountUiEvent.OnAdjustBalanceChanged(digits))
+                    },
                     label = { Text(stringResource(id = R.string.account_adjust_actual_balance_label)) },
                     leadingIcon = { Icon(Icons.Default.Payments, contentDescription = null) },
+                    visualTransformation = CurrencyAmountVisualTransformation(),
                     isError = uiState.adjustBalanceError != null,
                     supportingText = uiState.adjustBalanceError?.let { { Text(it) } },
                     singleLine = true,

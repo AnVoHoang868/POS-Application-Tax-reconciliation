@@ -52,6 +52,7 @@ class AccountViewModel @Inject constructor(
     fun onEvent(event: AccountUiEvent) {
         when (event) {
             AccountUiEvent.OnRefresh -> loadData(isRefresh = true)
+            AccountUiEvent.OnToggleBalanceVisibility -> _uiState.update { it.copy(isBalanceHidden = !it.isBalanceHidden) }
             is AccountUiEvent.OnFilterTypeSelected -> {
                 _uiState.update { it.copy(selectedTypeFilter = event.type) }
                 loadAccounts()
