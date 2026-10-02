@@ -1,39 +1,68 @@
 # TÀI LIỆU ĐẶC TẢ CƠ SỞ DỮ LIỆU (DATABASE SPECIFICATION)
-## HỆ THỐNG QUẢN LÝ BÁN HÀNG, ĐỐI SOÁT DOANH THU, BẢO HÀNH VÀ HỖ TRỢ KÊ KHAI THUẾ HỘ KINH DOANH
+## HỆ THỐNG POS BÁN HÀNG, ĐỐI SOÁT DOANH THU, BẢO HÀNH & HỖ TRỢ KÊ KHAI THUẾ HỘ KINH DOANH
+
+| Mục | Giá trị |
+|---|---|
+| Phiên bản | **2.4 — BẢN NHÁP CHỜ DUYỆT** (thay thế 1.x) |
+| Ngày cập nhật | 2026-10-02 |
+| Quan hệ với tài liệu khác | Quy tắc nghiệp vụ, mã `BR-*`, mã quyết định `D*`: [SYSTEM_SPECIFICATION.md](SYSTEM_SPECIFICATION.md). Đặc tả module: [PROJECT_MODULES_ROADMAP.md](PROJECT_MODULES_ROADMAP.md) |
+| **Vai trò file này** | **Nơi DUY NHẤT chứa lược đồ dữ liệu (DBML).** File khác chỉ dẫn chiếu, không chép lại |
+
+> **Nguyên tắc:** mã nguồn và migration hiện có (trừ nhóm người dùng, tài khoản) không phải căn cứ. Lược đồ này là bản thiết kế đích; phần chuyển đổi sẽ được lập kế hoạch riêng sau khi duyệt.
+> **Ký hiệu:** `[CẦN DUYỆT]` = chờ chốt; `[XÁC MINH]` = cần kế toán/pháp lý xác nhận.
 
 ---
 
 ## MỤC LỤC
-1. [Tổng quan kiến trúc dữ liệu](#1-tổng-quan-kiến-trúc-dữ-liệu)
+1. [Tổng quan & quy ước](#1-tổng-quan--quy-ước)
 2. [Mã nguồn DBML hoàn chỉnh](#2-mã-nguồn-dbml-hoàn-chỉnh)
-3. [Đặc tả chi tiết tất cả các bảng và các trường](#3-đặc-tả-chi-tiết-tất-cả-các-bảng-và-các-trường)
-   - [3.1. Phân hệ Cửa hàng & Người dùng (Store, User)](#31-phân-hệ-cửa-hàng--người-dùng)
-   - [3.2. Phân hệ Sổ quỹ & Tài khoản thanh toán (Account)](#32-phân-hệ-sổ-quỹ--tài-khoản-thanh-toán)
-   - [3.3. Phân hệ Hàng hóa, Combo, Lô & Kiểm kho (Category, Product, ComboComponent, InventoryBatch, StockAdjustment)](#33-phân-hệ-hàng-hóa-combo-lô--kiểm-kho)
-   - [3.4. Phân hệ Mua hàng & Nhà cung cấp (Supplier, ImportReceipt, ImportReceiptDetail)](#34-phân-hệ-mua-hàng--nhà-cung-cấp)
-   - [3.5. Phân hệ Khách hàng & Khuyến mãi (Customer, Voucher)](#35-phân-hệ-khách-hàng--khuyến-mãi)
-   - [3.6. Phân hệ Bán hàng, Bảo hành & Thanh toán (Invoice, InvoiceDetail, Payment)](#36-phân-hệ-bán-hàng-bảo-hành--thanh-toán)
-   - [3.7. Phân hệ Đổi trả hàng & Hoàn tiền (ReturnOrder, ReturnOrderDetail)](#37-phân-hệ-đổi-trả-hàng--hoàn-tiền)
-   - [3.8. Phân hệ Quản lý Nợ Nhà cung cấp (SupplierDebt, SupplierDebtPayment)](#38-phân-hệ-quản-lý-nợ-nhà-cung-cấp)
-   - [3.9. Phân hệ Thu - Chi nội bộ & Sổ quỹ (ExpenseCategory, Expense)](#39-phân-hệ-thu---chi-nội-bộ--sổ-quỹ)
-   - [3.10. Phân hệ Đối soát Ngân hàng (BankTransaction, Reconciliation)](#310-phân-hệ-đối-soát-ngân-hàng)
-   - [3.11. Phân hệ Kê khai Thuế & Nhật ký hệ thống (TaxData, OperationHistory)](#311-phân-hệ-kê-khai-thuế--nhật-ký-hệ-thống)
-4. [Quy tắc nghiệp vụ & Cách thức các bảng phối hợp](#4-quy-tắc-nghiệp-vụ--cách-thức-các-bảng-phối-hợp)
+3. [Mô tả nhóm bảng](#3-mô-tả-nhóm-bảng)
+4. [Ràng buộc bất biến (invariants)](#4-ràng-buộc-bất-biến-invariants)
+5. [Ma trận chứng từ → bảng được ghi](#5-ma-trận-chứng-từ--bảng-được-ghi)
+6. [Chỉ mục & ràng buộc duy nhất quan trọng](#6-chỉ-mục--ràng-buộc-duy-nhất-quan-trọng)
+7. [Cấu hình cửa hàng (`Store.settings`)](#7-cấu-hình-cửa-hàng-storesettings)
+8. [Lưu trữ, xóa & nhật ký](#8-lưu-trữ-xóa--nhật-ký)
+9. [Thay đổi so với bản 1.x](#9-thay-đổi-so-với-bản-1x)
+10. [Nhật ký thay đổi](#10-nhật-ký-thay-đổi)
 
 ---
 
-## 1. TỔNG QUAN KIẾN TRÚC DỮ LIỆU
+## 1. TỔNG QUAN & QUY ƯỚC
 
-Hệ thống được thiết kế theo mô hình **Relational Database (RDBMS)**, chuẩn hóa dữ liệu đạt chuẩn 3NF, hỗ trợ mô hình đa chi nhánh (**Multi-tenancy via `storeId`**) dành riêng cho các Hộ kinh doanh cá thể tại Việt Nam.
+Mô hình quan hệ (PostgreSQL), chuẩn hóa mức 3NF, **đa cửa hàng qua `storeId`** (mỗi cửa hàng một kho, một bộ sổ — quyết định `D6`).
 
-### Phạm vi nghiệp vụ đã thống nhất:
-1. **Phân quyền chuẩn hóa 3 Role**:
-   * `ADMIN`: Toàn quyền quản trị hệ thống, cửa hàng, tài khoản ngân hàng, cấu hình thuế và xem toàn bộ báo cáo doanh thu, lãi lỗ.
-   * `MANAGER`: Quản lý kho, duyệt biên bản kiểm kê, quản lý đơn hàng, nhập hàng, theo dõi nợ nhà cung cấp và lập phiếu thu chi.
-   * `STAFF`: Nhân viên bán hàng tại quầy (POS), tạo đơn, quét mã vạch, tra cứu bảo hành và tiếp nhận đơn trả hàng.
-2. **Chính sách Tiền tệ & Công nợ**:
-   * **KHÔNG CHO KHÁCH NỢ**: Khách hàng mua hàng bắt buộc phải thanh toán **đủ 100%** giá trị hóa đơn (tiền mặt, chuyển khoản QR, hoặc chia đôi phương thức). Bỏ hoàn toàn rủi ro nợ xấu từ khách hàng.
-   * **CHO PHÉP NỢ NHÀ CUNG CẤP**: Cửa hàng được phép nhập hàng gối đầu từ Nhà cung cấp (`Supplier`), ghi nhận nợ phải trả (`SupplierDebt`), trả góp làm nhiều đợt (`SupplierDebtPayment`) và theo dõi chi tiết hạn thanh toán nợ NCC.
+### 1.1. Quy ước kiểu dữ liệu (quyết định `D1`, `D2`, `D3`)
+| Loại | Kiểu | Ghi chú |
+|---|---|---|
+| Khóa chính nghiệp vụ | `uuid` | Cho phép máy khách tự sinh với chứng từ bán ở quầy |
+| Tiền (VNĐ) | `bigint` | Số nguyên đồng; **cấm** `float/double`; có thể âm với bút toán có dấu |
+| Số lượng | `numeric(18,3)` | Hỗ trợ kg, lít |
+| Thuế suất | `numeric(6,4)` | Thập phân: 0.0100 = 1% |
+| Thời điểm | `timestamptz` | Lưu UTC; ngày nghiệp vụ tính theo `Asia/Ho_Chi_Minh` |
+| Ngày thuần | `date` | Hạn dùng, hạn trả nợ, kỳ thuế |
+| Trạng thái, loại | `enum` | Khai báo tập trung ở đầu DBML |
+| Dữ liệu linh hoạt | `jsonb` | Chỉ cho cấu hình, bản chụp, dữ liệu thô từ bên ngoài |
+
+### 1.2. Quy ước đặt tên
+* Tài liệu dùng `camelCase` logic; cơ sở dữ liệu thật dùng `snake_case`.
+* Cột `createdAt`, `updatedAt` có ở mọi bảng có thể sửa; `deletedAt` cho bảng xóa mềm.
+* Mọi bảng nghiệp vụ có `storeId`; bảng con (dòng chi tiết) có thể không lặp `storeId` nhưng luôn truy được qua bảng cha, đồng thời quy tắc cách ly dữ liệu áp dụng khi truy vấn.
+
+### 1.3. Nhóm bảng
+| Nhóm | Bảng |
+|---|---|
+| Cửa hàng, người dùng | `Store`, `User` |
+| Sổ quỹ | `Account`, `AccountTransaction` |
+| Hàng hóa & kho | `Category`, `CategoryDetail`, `Product`, `ProductImage`, `ComboComponent`, `InventoryBatch`, `StockMovement`, `StockAdjustment`, `StockAdjustmentDetail` |
+| Mua hàng & nợ NCC | `Supplier`, `ImportReceipt`, `ImportReceiptDetail`, `SupplierDebt`, `SupplierDebtPayment` |
+| Khách hàng & khuyến mãi | `Customer`, `Voucher` |
+| Bán hàng & thanh toán | `Invoice`, `InvoiceDetail`, `Payment` |
+| Đổi trả | `ReturnOrder`, `ReturnOrderDetail` |
+| Thu chi | `ExpenseCategory`, `Expense` |
+| Đối soát | `BankTransaction`, `Reconciliation` |
+| Thuế | `TaxCategory`, `TaxData` |
+| Thuê bao | `Plan`, `PlanFeature`, `StoreSubscription`, `SubscriptionEvent`, `UsageCounter` |
+| Hệ thống | `OperationHistory` |
 
 ---
 
@@ -41,796 +70,925 @@ Hệ thống được thiết kế theo mô hình **Relational Database (RDBMS)*
 
 ```dbml
 //////////////////////////////////////////////////////////
-// SALES MANAGEMENT, REVENUE RECONCILIATION, WARRANTY
-// AND TAX MANAGEMENT SUPPORT SYSTEM FOR HOUSEHOLD BUSINESSES
-// (SCOPE: 3 ROLES + NO CUSTOMER DEBT + SUPPLIER DEBT ONLY)
+// POS - ĐỐI SOÁT - THUẾ HỘ KINH DOANH   |  v2.0 (nháp)
+// Phạm vi: 3 vai trò + cờ quyền · không công nợ khách ·
+//          chỉ nợ nhà cung cấp · thuê bao theo cửa hàng
+// Tiền: bigint VNĐ · Số lượng: numeric(18,3) · Thuế suất: numeric(6,4)
 //////////////////////////////////////////////////////////
 
-// 1. STORE & USER
+// ============ ENUMS ============
+Enum store_status { ACTIVE SUSPENDED }
+Enum filing_period { MONTH QUARTER }
+Enum user_role { ADMIN MANAGER STAFF }
+Enum user_status { ACTIVE LOCKED }
+Enum account_type { CASH BANK E_WALLET }
+Enum account_status { ACTIVE INACTIVE CLOSED }
+Enum account_txn_type {
+  OPENING SALE_PAYMENT SALE_REFUND IMPORT_PAYMENT SUPPLIER_DEBT_PAYMENT
+  EXPENSE OTHER_INCOME TRANSFER_OUT TRANSFER_IN ADJUSTMENT
+}
+Enum product_type { GOODS SERVICE COMBO }
+Enum business_status { ON_SALE STOP_SELLING }
+Enum stock_movement_type {
+  IMPORT_IN SALE_OUT RETURN_IN ADJUST_IN ADJUST_OUT WRITE_OFF IMPORT_CANCEL_OUT
+}
+Enum adjustment_type { COUNT OPENING_BALANCE }
+Enum adjustment_status { DRAFT APPROVED CANCELLED }
+Enum import_status { COMPLETED CANCELLED }
+Enum debt_status { UNPAID PARTIAL PAID }
+Enum outflow_method { CASH BANK_TRANSFER }
+Enum discount_type { PERCENT FIXED_AMOUNT }
+Enum voucher_status { ACTIVE INACTIVE EXPIRED }
+Enum invoice_status { PENDING_PAYMENT COMPLETED CANCELLED }
+Enum invoice_return_status { NONE PARTIAL FULL }
+Enum invoice_line_type { NORMAL COMBO_PARENT COMBO_CHILD }
+Enum payment_method { CASH BANK_TRANSFER VIETQR CARD E_WALLET }
+Enum payment_status { PENDING CONFIRMED FAILED CANCELLED EXPIRED }
+Enum confirmation_source { INSTANT BANK_MATCH MANUAL }
+Enum return_order_status { PENDING_APPROVAL COMPLETED REJECTED }
+Enum expense_type { EXPENSE OTHER_INCOME }
+Enum bank_txn_type { CREDIT DEBIT }
+Enum bank_txn_status { NEW MATCHED DISCREPANCY UNMATCHED IGNORED }
+Enum bank_data_source { WEBHOOK STATEMENT_IMPORT MANUAL }
+Enum reconciliation_result { MATCHED UNDERPAID OVERPAID UNMATCHED DUPLICATE MANUAL_CONFIRMED }
+Enum processing_status { UNHANDLED IN_PROGRESS RESOLVED IGNORED }
+Enum resolution_action {
+  CONFIRM_MANUALLY MATCH_TO_PAYMENT REFUND_CUSTOMER RECORD_OTHER_INCOME
+  COLLECT_REMAINDER IGNORE
+}
+Enum tax_data_status { DRAFT FINALIZED SUBMITTED SUPERSEDED }
+Enum subscription_status { TRIAL ACTIVE GRACE EXPIRED CANCELLED }
+Enum subscription_source { MANUAL WEB GOOGLE_PLAY RESELLER }
+
+// ============ 1. CỬA HÀNG, THIẾT BỊ, NGƯỜI DÙNG, PHIÊN ============
 Table Store {
-  storeId varchar(255) [pk]
+  storeId uuid [pk]
   name varchar(255) [not null]
   taxCode varchar(50)
   businessType varchar(100)
+  defaultTaxCategoryCode varchar(50) [note: 'Nhóm ngành mặc định cho sản phẩm mới']
+  taxFilingPeriod filing_period [not null, default: 'QUARTER']
   phone varchar(20)
   email varchar(255)
   address varchar(500)
-  status varchar(30) [not null, default: 'ACTIVE']
-  createdAt datetime [not null]
-  updatedAt datetime
+  timezone varchar(50) [not null, default: 'Asia/Ho_Chi_Minh']
+  status store_status [not null, default: 'ACTIVE']
+  webhookKey varchar(100) [not null, unique, note: 'Khóa đường dẫn webhook riêng của cửa hàng (BR-REC-07)']
+  webhookSecretHash varchar(255) [note: 'Băm bí mật xác thực webhook']
+  settings jsonb [not null, default: '{}', note: 'Cấu hình theo cửa hàng; danh mục khóa chuẩn ở mục 7']
+  createdAt timestamptz [not null]
+  updatedAt timestamptz
 }
 
 Table User {
-  userId varchar(255) [pk]
-  storeId varchar(255) [not null]
+  userId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
   fullName varchar(255) [not null]
-  username varchar(100) [not null, unique]
+  username varchar(100) [not null]
   phone varchar(20)
-  email varchar(255)
-  password varchar(255) [not null]
-  role varchar(30) [not null]          // ADMIN, MANAGER, STAFF
-  status varchar(30) [not null, default: 'ACTIVE']
-  createdAt datetime [not null]
-  updatedAt datetime
+  email varchar(255) [not null, note: 'Định danh đăng nhập (D7)']
+  passwordHash varchar(255) [not null]
+  role user_role [not null]
+  permissions jsonb [not null, default: '{}', note: 'Cờ quyền cấp thêm / thu hồi so với mặc định theo vai trò (D5)']
+  status user_status [not null, default: 'ACTIVE']
+  mustChangePassword boolean [not null, default: false]
+  tokenVersion int [not null, default: 0, note: 'Tăng khi khóa/xóa/đổi mật khẩu/đổi vai trò-quyền để vô hiệu token cũ (D8)']
+  avatarUrl varchar(1000)
+  lastLoginAt timestamptz
+  failedLoginCount int [not null, default: 0]
+  lockedUntil timestamptz
+  createdAt timestamptz [not null]
+  updatedAt timestamptz
+  deletedAt timestamptz
+  indexes {
+    (storeId, username) [unique, note: 'Chỉ xét bản ghi chưa xóa (chỉ mục từng phần)']
+    email [unique, note: 'Duy nhất TOÀN HỆ THỐNG, chỉ xét bản ghi chưa xóa (chỉ mục từng phần). Dùng để đăng nhập (D7)']
+    phone
+  }
 }
 
+// ============ 2. SỔ QUỸ ============
 Table Account {
-  accountId varchar(255) [pk]
-  storeId varchar(255) [not null]
+  accountId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
   name varchar(255) [not null]
-  accountType varchar(30) [not null]   // CASH, BANK, E_WALLET
-  accountNumber varchar(50)
+  accountType account_type [not null]
+  bankCode varchar(20) [note: 'Mã ngân hàng dùng tạo VietQR']
   bankName varchar(100)
-  currentBalance decimal(18,2) [not null, default: 0]
-  isActive boolean [not null, default: true]
-  createdAt datetime [not null]
+  accountNumber varchar(50)
+  accountHolder varchar(255)
+  branch varchar(255)
+  openingBalance bigint [not null, default: 0]
+  currentBalance bigint [not null, default: 0, note: 'Bằng openingBalance + Σ AccountTransaction (invariant I-05)']
+  allowNegative boolean [not null, default: false]
+  isDefault boolean [not null, default: false]
+  feeRate numeric(6,4) [not null, default: 0, note: 'Phí thanh toán theo tỷ lệ (BR-PAY-03)']
+  status account_status [not null, default: 'ACTIVE']
+  createdAt timestamptz [not null]
+  updatedAt timestamptz
+  closedAt timestamptz
+  indexes {
+    (storeId, accountType)
+    (bankCode, accountNumber) [unique, note: 'Duy nhất TOÀN HỆ THỐNG cho tài khoản BANK chưa đóng (BR-PAY-02)']
+  }
 }
 
-// 2. PRODUCT, COMBO, BATCH & WARRANTY
+Table AccountTransaction {
+  txnId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  accountId uuid [not null, ref: > Account.accountId]
+  txnType account_txn_type [not null]
+  signedAmount bigint [not null, note: 'Dương = tiền vào, âm = tiền ra']
+  balanceAfter bigint [not null]
+  refType varchar(50) [note: 'INVOICE_PAYMENT, RETURN_ORDER, IMPORT_RECEIPT, SUPPLIER_DEBT_PAYMENT, EXPENSE, ACCOUNT_TRANSFER (hai dòng cùng refId = mã nhóm chuyển quỹ), ACCOUNT_ADJUST']
+  refId uuid
+  note text
+  createdBy uuid [ref: > User.userId]
+  occurredAt timestamptz [not null]
+  createdAt timestamptz [not null]
+  indexes {
+    (accountId, occurredAt)
+    (storeId, occurredAt)
+    (refType, refId)
+  }
+  Note: 'Sổ cái tiền: nguồn gốc của số dư và của sổ quỹ. Chỉ ghi thêm.'
+}
+
+// ============ 3. HÀNG HÓA & KHO ============
 Table Category {
-  categoryId varchar(255) [pk]
-  storeId varchar(255) [not null]
+  categoryId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  parentCategoryId uuid [ref: > Category.categoryId]
   name varchar(255) [not null]
   description text
-  status varchar(30) [not null, default: 'ACTIVE']
-  createdAt datetime
-  updatedAt datetime
+  status varchar(20) [not null, default: 'ACTIVE']
+  createdAt timestamptz
+  updatedAt timestamptz
 }
 
 Table Product {
-  productId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  sku varchar(100)
+  productId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  sku varchar(100) [not null]
   barcode varchar(100)
   name varchar(255) [not null]
   unit varchar(50)
-  productType varchar(30) [not null, default: 'GOODS'] // GOODS, SERVICE, COMBO
-  isInventoryTracked boolean [not null, default: true]
-  purchasePrice decimal(18,2) [not null, default: 0]
-  sellingPrice decimal(18,2) [not null, default: 0]
-  stockQuantity decimal(18,3) [not null, default: 0]
-  minStockAlert decimal(18,3) [default: 0]
+  productType product_type [not null, default: 'GOODS']
+  isInventoryTracked boolean [not null, default: true, note: 'SERVICE bắt buộc false (BR-PRD-01)']
+  purchasePrice bigint [not null, default: 0, note: 'Giá nhập gần nhất / dự kiến']
+  averageCost bigint [not null, default: 0, note: 'Giá vốn bình quân gia quyền (BR-PRD-06)']
+  sellingPrice bigint [not null, default: 0]
+  stockQuantity numeric(18,3) [not null, default: 0, note: 'Cache = Σ StockMovement (I-01). Khóa khi tạo ở danh mục']
+  minStockAlert numeric(18,3) [not null, default: 0]
+  taxCategoryCode varchar(50) [not null, note: 'Tra TaxCategory hiệu lực tại thời điểm bán (BR-PRD-05)']
   trackWarranty boolean [not null, default: false]
-  warrantyDays int [default: 0]
+  warrantyDays int [not null, default: 0]
   trackExpiry boolean [not null, default: false]
-  vatTaxRate decimal(5,2) [default: 1.0]
-  pitTaxRate decimal(5,2) [default: 0.5]
-  businessStatus varchar(30) [not null, default: 'ON_SALE']
-  createdAt datetime
-  updatedAt datetime
-
+  businessStatus business_status [not null, default: 'ON_SALE']
+  createdAt timestamptz
+  updatedAt timestamptz
+  deletedAt timestamptz
   indexes {
-    (storeId, barcode)
-    (storeId, sku)
+    (storeId, sku) [unique, note: 'Chỉ xét chưa xóa']
+    (storeId, barcode) [note: 'Duy nhất nếu có, chỉ xét chưa xóa (BR-PRD-04)']
+    (storeId, businessStatus)
   }
 }
 
 Table ProductImage {
-  id varchar(255) [pk]
-  productId varchar(255) [not null]
+  id uuid [pk]
+  productId uuid [not null, ref: > Product.productId]
   imageUrl varchar(1000) [not null]
-  isPrimary boolean [default: false]
-  createdAt datetime
+  isPrimary boolean [not null, default: false]
+  createdAt timestamptz
 }
 
 Table CategoryDetail {
-  productId varchar(255) [not null]
-  categoryId varchar(255) [not null]
-
-  indexes {
-    (productId, categoryId) [pk]
-  }
+  productId uuid [not null, ref: > Product.productId]
+  categoryId uuid [not null, ref: > Category.categoryId]
+  indexes { (productId, categoryId) [pk] }
 }
 
 Table ComboComponent {
-  comboComponentId varchar(255) [pk]
-  parentProductId varchar(255) [not null]
-  componentProductId varchar(255) [not null]
-  quantity decimal(18,3) [not null, default: 1]
+  comboComponentId uuid [pk]
+  parentProductId uuid [not null, ref: > Product.productId]
+  componentProductId uuid [not null, ref: > Product.productId]
+  quantity numeric(18,3) [not null, default: 1]
+  indexes { (parentProductId, componentProductId) [unique] }
+  Note: 'Thành phần chỉ là GOODS hoặc SERVICE, không lồng combo (BR-PRD-01).'
 }
 
 Table InventoryBatch {
-  batchId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  productId varchar(255) [not null]
+  batchId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  productId uuid [not null, ref: > Product.productId]
   batchCode varchar(100) [not null]
   manufacturingDate date
   expiryDate date [not null]
-  quantity decimal(18,3) [not null, default: 0]
-  createdAt datetime [not null]
-}
-
-Table StockAdjustment {
-  adjustmentId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  createdBy varchar(255) [not null]
-  adjustmentTime datetime [not null]
-  reason text
-  status varchar(30) [not null, default: 'COMPLETED']
-  createdAt datetime [not null]
-}
-
-Table StockAdjustmentDetail {
-  id varchar(255) [pk]
-  adjustmentId varchar(255) [not null]
-  productId varchar(255) [not null]
-  batchId varchar(255)
-  systemQuantity decimal(18,3) [not null]
-  actualQuantity decimal(18,3) [not null]
-  diffQuantity decimal(18,3) [not null]
-}
-
-// 3. PURCHASING & SUPPLIERS (HỖ TRỢ NỢ NCC)
-Table Supplier {
-  supplierId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  name varchar(255) [not null]
-  phone varchar(20)
-  email varchar(255)
-  address varchar(500)
-  currentDebt decimal(18,2) [not null, default: 0] // Số nợ shop đang nợ NCC
-  note text
-  status varchar(30) [not null, default: 'ACTIVE']
-  createdAt datetime
-  updatedAt datetime
-}
-
-Table ImportReceipt {
-  importReceiptId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  supplierId varchar(255) [not null]
-  createdBy varchar(255) [not null]
-  importTime datetime [not null]
-  totalAmount decimal(18,2) [not null, default: 0]
-  paidAmount decimal(18,2) [not null, default: 0]  // Đã thanh toán ngay cho NCC
-  debtAmount decimal(18,2) [not null, default: 0]  // Còn nợ lại NCC (total - paid)
-  status varchar(30) [not null, default: 'COMPLETED']
-  note text
-  createdAt datetime
-  updatedAt datetime
-}
-
-Table ImportReceiptDetail {
-  importReceiptDetailId varchar(255) [pk]
-  importReceiptId varchar(255) [not null]
-  productId varchar(255) [not null]
-  batchCode varchar(100)
-  expiryDate date
-  quantity decimal(18,3) [not null]
-  purchasePrice decimal(18,2) [not null]
-  amount decimal(18,2) [not null]
-}
-
-// 4. CUSTOMERS & VOUCHERS (KHÔNG NỢ)
-Table Customer {
-  customerId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  name varchar(255) [not null]
-  phone varchar(20)
-  email varchar(255)
-  address varchar(500)
-  loyaltyPoints int [default: 0]
-  note text
-  status varchar(30) [not null, default: 'ACTIVE']
-  createdAt datetime
-  updatedAt datetime
-}
-
-Table Voucher {
-  voucherId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  code varchar(100) [not null]
-  name varchar(255)
-  discountType varchar(30) [not null]  // PERCENT, FIXED_AMOUNT
-  discountValue decimal(18,2) [not null]
-  condition text
-  startDate datetime
-  endDate datetime
-  status varchar(30) [not null, default: 'ACTIVE']
-  createdAt datetime
-  updatedAt datetime
-
+  quantity numeric(18,3) [not null, default: 0, note: 'Tồn còn lại của lô (I-02)']
+  createdAt timestamptz [not null]
   indexes {
-    (storeId, code) [unique]
+    (productId, expiryDate) [note: 'Truy xuất FEFO']
+    (storeId, productId, batchCode) [unique]
   }
 }
 
-// 5. SALES, WARRANTY & PAYMENTS (THANH TOÁN 100%, KHÔNG NỢ)
-Table Invoice {
-  invoiceId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  invoiceCode varchar(100) [not null]
-  createdBy varchar(255) [not null]
-  customerId varchar(255)
-  voucherId varchar(255)
-  createdTime datetime [not null]
-  totalAmount decimal(18,2) [not null, default: 0]
-  discountAmount decimal(18,2) [not null, default: 0]
-  paymentAmount decimal(18,2) [not null, default: 0] // Khách phải trả 100%
-  paidAmount decimal(18,2) [not null, default: 0]    // Luôn = paymentAmount khi hoàn tất
-  status varchar(30) [not null, default: 'COMPLETED']
-  note text
-  updatedAt datetime
-
+Table StockMovement {
+  movementId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  productId uuid [not null, ref: > Product.productId]
+  batchId uuid [ref: > InventoryBatch.batchId]
+  movementType stock_movement_type [not null]
+  quantity numeric(18,3) [not null, note: 'Có dấu: dương = nhập, âm = xuất']
+  balanceAfter numeric(18,3) [not null, note: 'Tồn của sản phẩm sau dòng này']
+  unitCost bigint [not null, default: 0]
+  refType varchar(50) [note: 'INVOICE, IMPORT_RECEIPT, RETURN_ORDER, STOCK_ADJUSTMENT']
+  refId uuid
+  createdBy uuid [ref: > User.userId]
+  occurredAt timestamptz [not null]
+  createdAt timestamptz [not null]
   indexes {
-    (storeId, invoiceCode) [unique]
+    (productId, occurredAt)
+    (storeId, occurredAt)
+    (refType, refId)
+  }
+  Note: 'Sổ kho: nguồn gốc của số tồn. Chỉ ghi thêm (D4).'
+}
+
+Table StockAdjustment {
+  adjustmentId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  adjustmentCode varchar(50) [not null]
+  adjustmentType adjustment_type [not null, default: 'COUNT']
+  createdBy uuid [not null, ref: > User.userId]
+  approvedBy uuid [ref: > User.userId]
+  adjustmentTime timestamptz [not null]
+  approvedAt timestamptz
+  reason text
+  status adjustment_status [not null, default: 'DRAFT']
+  createdAt timestamptz [not null]
+  indexes { (storeId, adjustmentCode) [unique] }
+}
+
+Table StockAdjustmentDetail {
+  id uuid [pk]
+  adjustmentId uuid [not null, ref: > StockAdjustment.adjustmentId]
+  productId uuid [not null, ref: > Product.productId]
+  batchId uuid [ref: > InventoryBatch.batchId]
+  countedAt timestamptz [not null, note: 'Thời điểm đếm; chênh lệch tính tại đây (BR-STK-03)']
+  systemQuantity numeric(18,3) [not null, note: 'Tồn hệ thống tại countedAt']
+  actualQuantity numeric(18,3) [not null]
+  diffQuantity numeric(18,3) [not null, note: 'actualQuantity - systemQuantity']
+}
+
+// ============ 4. MUA HÀNG & NỢ NHÀ CUNG CẤP ============
+Table Supplier {
+  supplierId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  name varchar(255) [not null]
+  phone varchar(20)
+  email varchar(255)
+  address varchar(500)
+  currentDebt bigint [not null, default: 0, note: 'Cửa hàng đang nợ NCC; = Σ remainAmount còn nợ (I-07)']
+  note text
+  status varchar(20) [not null, default: 'ACTIVE']
+  createdAt timestamptz
+  updatedAt timestamptz
+  deletedAt timestamptz
+}
+
+Table ImportReceipt {
+  importReceiptId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  receiptCode varchar(50) [not null]
+  supplierId uuid [not null, ref: > Supplier.supplierId]
+  createdBy uuid [not null, ref: > User.userId]
+  accountId uuid [ref: > Account.accountId, note: 'Tài khoản trả ngay; null nếu trả ngay = 0']
+  importTime timestamptz [not null]
+  totalAmount bigint [not null, default: 0]
+  paidAmount bigint [not null, default: 0]
+  debtAmount bigint [not null, default: 0, note: 'totalAmount - paidAmount']
+  status import_status [not null, default: 'COMPLETED']
+  cancelledAt timestamptz
+  cancelledBy uuid [ref: > User.userId]
+  cancelReason text
+  note text
+  createdAt timestamptz
+  indexes { (storeId, receiptCode) [unique] }
+}
+
+Table ImportReceiptDetail {
+  importReceiptDetailId uuid [pk]
+  importReceiptId uuid [not null, ref: > ImportReceipt.importReceiptId]
+  productId uuid [not null, ref: > Product.productId]
+  batchId uuid [ref: > InventoryBatch.batchId]
+  batchCode varchar(100)
+  expiryDate date
+  quantity numeric(18,3) [not null]
+  purchasePrice bigint [not null]
+  amount bigint [not null]
+}
+
+Table SupplierDebt {
+  debtId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  supplierId uuid [not null, ref: > Supplier.supplierId]
+  importReceiptId uuid [not null, unique, ref: - ImportReceipt.importReceiptId, note: 'Mỗi phiếu nhập có tối đa một khoản nợ']
+  totalAmount bigint [not null]
+  paidAmount bigint [not null, default: 0]
+  remainAmount bigint [not null]
+  dueDate date
+  status debt_status [not null, default: 'UNPAID']
+  note text
+  createdAt timestamptz [not null]
+  updatedAt timestamptz
+  indexes { (supplierId, status) }
+}
+
+Table SupplierDebtPayment {
+  paymentId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  debtId uuid [not null, ref: > SupplierDebt.debtId]
+  accountId uuid [not null, ref: > Account.accountId]
+  paidAmount bigint [not null]
+  paymentMethod outflow_method [not null]
+  paymentTime timestamptz [not null]
+  createdBy uuid [not null, ref: > User.userId]
+  note text
+}
+
+// ============ 5. KHÁCH HÀNG & KHUYẾN MÃI (KHÔNG CÔNG NỢ) ============
+Table Customer {
+  customerId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  name varchar(255) [not null]
+  phone varchar(20)
+  email varchar(255)
+  address varchar(500)
+  loyaltyPoints int [not null, default: 0, note: 'Điểm tích lũy hiện có (không có sổ lịch sử riêng)']
+  note text
+  status varchar(20) [not null, default: 'ACTIVE']
+  createdAt timestamptz
+  updatedAt timestamptz
+  deletedAt timestamptz
+  indexes { (storeId, phone) [note: 'Duy nhất nếu có, chỉ xét chưa xóa'] }
+}
+
+Table Voucher {
+  voucherId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  code varchar(100) [not null]
+  name varchar(255)
+  discountType discount_type [not null]
+  discountValue bigint [not null, note: 'PERCENT: phần trăm số nguyên hoặc ‰ theo quy ước module; FIXED_AMOUNT: VNĐ']
+  maxDiscountAmount bigint [note: 'Giảm tối đa (cho PERCENT)']
+  minOrderAmount bigint [not null, default: 0]
+  usageLimit int [note: 'Tổng lượt dùng tối đa; null = không giới hạn']
+  perCustomerLimit int
+  usedCount int [not null, default: 0]
+  startDate timestamptz
+  endDate timestamptz
+  status voucher_status [not null, default: 'ACTIVE']
+  createdAt timestamptz
+  updatedAt timestamptz
+  indexes { (storeId, code) [unique] }
+}
+
+// ============ 6. BÁN HÀNG & THANH TOÁN (100%, KHÔNG NỢ) ============
+Table Invoice {
+  invoiceId uuid [pk, note: 'UUID do máy khách sinh để chống tạo trùng khi gửi lại']
+  storeId uuid [not null, ref: > Store.storeId]
+  invoiceCode varchar(100) [note: 'Mã chính thức do máy chủ cấp, tăng dần trong cửa hàng; null cho đến khi cấp']
+  deviceId varchar(100) [note: 'Mã máy do app tự sinh, không có bảng riêng']
+  createdBy uuid [not null, ref: > User.userId]
+  customerId uuid [ref: > Customer.customerId]
+  voucherId uuid [ref: > Voucher.voucherId]
+  voucherCodeSnapshot varchar(100)
+  createdTime timestamptz [not null, note: 'Thời điểm máy chủ nhận']
+  completedAt timestamptz [note: 'Căn cứ kỳ thuế (BR-TAX-01), tính ngày theo giờ Việt Nam']
+  pendingExpiresAt timestamptz
+  cancelledAt timestamptz
+  cancelledBy uuid [ref: > User.userId]
+  cancelReason text
+  totalAmount bigint [not null, default: 0, note: 'Σ thành tiền trước giảm của dòng NORMAL + COMBO_PARENT']
+  voucherDiscountAmount bigint [not null, default: 0]
+  manualDiscountAmount bigint [not null, default: 0]
+  loyaltyDiscountAmount bigint [not null, default: 0]
+  discountAmount bigint [not null, default: 0, note: 'Tổng giảm = 3 khoản trên']
+  paymentAmount bigint [not null, default: 0, note: 'Khách phải trả đủ 100% = totalAmount - discountAmount']
+  paidAmount bigint [not null, default: 0, note: 'Σ Payment CONFIRMED; = paymentAmount khi COMPLETED']
+  loyaltyPointsEarned int [not null, default: 0]
+  loyaltyPointsRedeemed int [not null, default: 0]
+  status invoice_status [not null, default: 'PENDING_PAYMENT']
+  returnStatus invoice_return_status [not null, default: 'NONE']
+  note text
+  updatedAt timestamptz
+  indexes {
+    (storeId, invoiceCode) [unique, note: 'Chỉ xét khi đã cấp mã']
+    (storeId, completedAt)
+    (storeId, status)
+    (storeId, customerId)
   }
 }
 
 Table InvoiceDetail {
-  invoiceDetailId varchar(255) [pk]
-  invoiceId varchar(255) [not null]
-  productId varchar(255) [not null]
-  batchId varchar(255)
-  parentComboItemId varchar(255)
-  quantity decimal(18,3) [not null]
-  sellingPrice decimal(18,2) [not null]
-  costPrice decimal(18,2) [not null, default: 0]
-  discount decimal(18,2) [not null, default: 0]
-  amount decimal(18,2) [not null]
+  invoiceDetailId uuid [pk]
+  invoiceId uuid [not null, ref: > Invoice.invoiceId]
+  lineType invoice_line_type [not null, default: 'NORMAL']
+  parentDetailId uuid [ref: > InvoiceDetail.invoiceDetailId, note: 'Dòng con combo trỏ về dòng cha']
+  productId uuid [not null, ref: > Product.productId]
+  batchId uuid [ref: > InventoryBatch.batchId]
+  quantity numeric(18,3) [not null]
+  listPrice bigint [not null, note: 'Giá niêm yết lúc bán']
+  sellingPrice bigint [not null, note: 'Đơn giá thực bán (sau sửa giá nếu có)']
+  priceOverrideReason text
+  costPrice bigint [not null, default: 0, note: 'Giá vốn chụp lúc bán (BR-PRD-06)']
+  discountAmount bigint [not null, default: 0, note: 'Phần giảm giá phân bổ cho dòng (BR-POS-04)']
+  amount bigint [not null, note: 'Thành tiền SAU giảm. Doanh thu tính thuế lấy từ dòng NORMAL + COMBO_CHILD']
+  taxCategoryCode varchar(50) [not null, note: 'Snapshot']
+  vatRateSnapshot numeric(6,4) [not null]
+  pitRateSnapshot numeric(6,4) [not null]
   serialNumber varchar(100)
-  warrantyMonths int [default: 0]
-  warrantyStartDate datetime
-  warrantyEndDate datetime
-  vatRateSnapshot decimal(5,2) [default: 1.0]
-  pitRateSnapshot decimal(5,2) [default: 0.5]
+  warrantyDays int [not null, default: 0, note: 'Snapshot']
+  warrantyStartDate timestamptz
+  warrantyEndDate timestamptz
+  returnedQuantity numeric(18,3) [not null, default: 0, note: 'Cache số đã trả (I-09)']
+  indexes {
+    invoiceId
+    productId
+    (productId, serialNumber) [note: 'Tra bảo hành / chống trùng serial (BR-PRD-09)']
+  }
 }
 
 Table Payment {
-  paymentId varchar(255) [pk]
-  invoiceId varchar(255) [not null]
-  accountId varchar(255) [not null]
-  paymentMethod varchar(50) [not null] // CASH, BANK_TRANSFER, VIETQR, CARD (KHÔNG CÓ DEBT)
-  paymentAmount decimal(18,2) [not null]
-  paymentTime datetime [not null]
-  paymentFee decimal(18,2) [not null, default: 0]
-  status varchar(30) [not null, default: 'COMPLETED']
+  paymentId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  invoiceId uuid [not null, ref: > Invoice.invoiceId]
+  accountId uuid [not null, ref: > Account.accountId]
+  paymentMethod payment_method [not null, note: 'Không có phương thức ghi nợ']
+  paymentAmount bigint [not null, note: 'Số tiền tính vào hóa đơn (đã trừ tiền thừa với tiền mặt)']
+  tenderedAmount bigint [note: 'Tiền mặt khách đưa']
+  changeAmount bigint [note: 'Tiền thừa trả lại']
+  transferCode varchar(30) [note: 'Chỉ cho VIETQR/BANK_TRANSFER; chữ hoa + số (BR-PAY-01)']
+  status payment_status [not null, default: 'PENDING']
+  confirmationSource confirmation_source
+  confirmedAt timestamptz
+  confirmedBy uuid [ref: > User.userId]
+  expiresAt timestamptz [note: 'Hạn chờ cho khoản chuyển khoản']
+  paymentFee bigint [not null, default: 0]
+  createdAt timestamptz [not null]
   note text
+  indexes {
+    invoiceId
+    (storeId, transferCode) [unique, note: 'Chỉ xét khi có mã']
+    (storeId, status)
+  }
 }
 
-// 6. RETURNS & REFUNDS
+// ============ 7. ĐỔI TRẢ ============
 Table ReturnOrder {
-  returnOrderId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  invoiceId varchar(255) [not null]
-  customerId varchar(255)
-  createdBy varchar(255) [not null]
-  accountId varchar(255) [not null]
-  returnTime datetime [not null]
-  totalRefundAmount decimal(18,2) [not null, default: 0]
-  refundMethod varchar(50) [not null]  // CASH, BANK_TRANSFER
+  returnOrderId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  returnCode varchar(50) [not null]
+  invoiceId uuid [not null, ref: > Invoice.invoiceId]
+  customerId uuid [ref: > Customer.customerId]
+  createdBy uuid [not null, ref: > User.userId]
+  approvedBy uuid [ref: > User.userId]
+  accountId uuid [not null, ref: > Account.accountId, note: 'Rút tiền hoàn từ tài khoản nào']
+  returnTime timestamptz [not null, note: 'Căn cứ kỳ thuế của khoản hoàn (BR-RET-06)']
+  totalRefundAmount bigint [not null, default: 0]
+  refundMethod outflow_method [not null]
   reason text
-  status varchar(30) [not null, default: 'COMPLETED']
-  createdAt datetime [not null]
+  status return_order_status [not null, default: 'COMPLETED']
+  createdAt timestamptz [not null]
+  indexes { (storeId, returnCode) [unique] }
 }
 
 Table ReturnOrderDetail {
-  returnDetailId varchar(255) [pk]
-  returnOrderId varchar(255) [not null]
-  productId varchar(255) [not null]
-  quantity decimal(18,3) [not null]
-  refundPrice decimal(18,2) [not null]
-  amount decimal(18,2) [not null]
+  returnDetailId uuid [pk]
+  returnOrderId uuid [not null, ref: > ReturnOrder.returnOrderId]
+  invoiceDetailId uuid [not null, ref: > InvoiceDetail.invoiceDetailId]
+  productId uuid [not null, ref: > Product.productId]
+  batchId uuid [ref: > InventoryBatch.batchId]
+  serialNumber varchar(100)
+  quantity numeric(18,3) [not null]
+  refundPrice bigint [not null, note: 'Đơn giá hoàn = amount dòng gốc ÷ quantity (BR-RET-02)']
+  amount bigint [not null]
+  costPriceSnapshot bigint [not null, default: 0]
+  restock boolean [not null, default: true, note: 'true: RETURN_IN; false: WRITE_OFF (D16)']
 }
 
-// 7. SUPPLIER DEBTS (CHỈ QUẢN LÝ NỢ NHÀ CUNG CẤP)
-Table SupplierDebt {
-  debtId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  supplierId varchar(255) [not null]
-  importReceiptId varchar(255) [not null]
-  totalAmount decimal(18,2) [not null]
-  paidAmount decimal(18,2) [not null, default: 0]
-  remainAmount decimal(18,2) [not null]
-  dueDate datetime
-  status varchar(30) [not null, default: 'UNPAID'] // UNPAID, PARTIAL, PAID
-  note text
-  createdAt datetime [not null]
-  updatedAt datetime
-}
-
-Table SupplierDebtPayment {
-  paymentId varchar(255) [pk]
-  debtId varchar(255) [not null]
-  accountId varchar(255) [not null]    // Trả nợ từ két tiền mặt hay tài khoản nào
-  paidAmount decimal(18,2) [not null]
-  paymentMethod varchar(50) [not null] // CASH, BANK_TRANSFER
-  paymentTime datetime [not null]
-  note text
-}
-
-// 8. EXPENSES & CASHBOOK
+// ============ 8. THU CHI ============
 Table ExpenseCategory {
-  categoryId varchar(255) [pk]
-  storeId varchar(255) [not null]
+  categoryId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
   name varchar(255) [not null]
-  type varchar(30) [not null, default: 'EXPENSE'] // EXPENSE, OTHER_INCOME
-  createdAt datetime [not null]
+  type expense_type [not null, default: 'EXPENSE']
+  isTaxDeductible boolean [not null, default: true]
+  status varchar(20) [not null, default: 'ACTIVE']
+  createdAt timestamptz [not null]
 }
 
 Table Expense {
-  expenseId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  categoryId varchar(255) [not null]
-  accountId varchar(255) [not null]
-  createdBy varchar(255) [not null]
-  amount decimal(18,2) [not null]
-  paymentMethod varchar(50) [not null]
-  expenseTime datetime [not null]
+  expenseId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  expenseCode varchar(50) [not null]
+  categoryId uuid [not null, ref: > ExpenseCategory.categoryId]
+  accountId uuid [not null, ref: > Account.accountId]
+  createdBy uuid [not null, ref: > User.userId]
+  amount bigint [not null, note: 'Luôn dương; chiều thu/chi suy ra từ ExpenseCategory.type']
+  expenseTime timestamptz [not null]
   recipientName varchar(255)
   description text
-  createdAt datetime [not null]
+  status varchar(20) [not null, default: 'ACTIVE', note: 'ACTIVE | VOIDED; phiếu không sửa, chỉ hủy kèm dòng sổ cái đối ứng']
+  voidedAt timestamptz
+  voidedBy uuid [ref: > User.userId]
+  voidReason text
+  createdAt timestamptz [not null]
+  indexes { (storeId, expenseCode) [unique] }
 }
 
-// 9. BANK RECONCILIATION
+// ============ 9. ĐỐI SOÁT NGÂN HÀNG (nhập sao kê Excel/CSV; webhook và đồng bộ số dư [HOÃN]) ============
 Table BankTransaction {
-  bankTransactionId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  accountId varchar(255) [not null]
-  sourceTransactionId varchar(255) [not null]
-  transactionTime datetime [not null]
-  amount decimal(18,2) [not null]
+  bankTransactionId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  accountId uuid [not null, ref: > Account.accountId]
+  sourceTransactionId varchar(255) [not null, note: 'Mã giao dịch từ ngân hàng/nhà cung cấp']
+  provider varchar(50)
+  transactionTime timestamptz [not null, note: 'Mốc 1: ngân hàng ghi nhận']
+  importedAt timestamptz [not null, note: 'Mốc 2: nhập vào hệ thống']
+  amount bigint [not null]
+  balanceAfterTxn bigint
   description text
-  transactionType varchar(30) [not null]
-  status varchar(30) [not null]
-  dataSource varchar(100)
-  importedAt datetime [not null]
-  createdAt datetime
-
+  counterpartyName varchar(255)
+  counterpartyAccount varchar(50)
+  transactionType bank_txn_type [not null]
+  status bank_txn_status [not null, default: 'NEW']
+  dataSource bank_data_source [not null]
+  importBatchId uuid [note: 'Gom các dòng của cùng một lần nhập sao kê; không có bảng riêng']
+  rawPayload jsonb
+  createdAt timestamptz
   indexes {
-    (storeId, sourceTransactionId) [unique]
+    (accountId, sourceTransactionId) [unique, note: 'Idempotent webhook/sao kê (BR-REC-01)']
+    (storeId, status)
+    (storeId, transactionTime)
   }
 }
 
 Table Reconciliation {
-  reconciliationId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  invoiceId varchar(255) [not null]
-  bankTransactionId varchar(255) [not null]
-  reconciliationTime datetime [not null]
-  result varchar(50) [not null]
+  reconciliationId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  bankTransactionId uuid [not null, unique, ref: - BankTransaction.bankTransactionId, note: 'Mỗi giao dịch ngân hàng có một kết quả đối soát hiện hành']
+  paymentId uuid [ref: > Payment.paymentId, note: 'null khi UNMATCHED']
+  invoiceId uuid [ref: > Invoice.invoiceId, note: 'Suy ra từ Payment, lưu để truy vấn nhanh']
+  reconciliationTime timestamptz [not null, note: 'Mốc 3: chạy khớp']
+  result reconciliation_result [not null]
+  expectedAmount bigint [not null, default: 0, note: 'Số tiền cần thu của Payment']
+  actualAmount bigint [not null, default: 0]
+  differenceAmount bigint [not null, default: 0, note: 'actual - expected']
   discrepancyReason text
-  processedBy varchar(255)
-  processedAt datetime
-  processingStatus varchar(30) [not null, default: 'CONFIRMED']
-  note text
-  createdAt datetime
-  updatedAt datetime
+  processingStatus processing_status [not null, default: 'UNHANDLED']
+  resolutionAction resolution_action
+  resolutionNote text
+  processedBy uuid [ref: > User.userId]
+  processedAt timestamptz [note: 'Mốc 4: xử lý sai lệch']
+  createdAt timestamptz
+  updatedAt timestamptz
+  indexes {
+    (storeId, result, processingStatus)
+    paymentId
+  }
 }
 
-// 10. TAX & AUDIT
+// ============ 10. THUẾ ============
+Table TaxCategory {
+  taxCategoryId uuid [pk]
+  code varchar(50) [not null]
+  name varchar(255) [not null]
+  vatRate numeric(6,4) [not null]
+  pitRate numeric(6,4) [not null]
+  effectiveFrom date [not null]
+  effectiveTo date
+  ruleVersion varchar(50) [not null]
+  legalBasis varchar(500) [note: 'Điều khoản căn cứ']
+  verifiedAt timestamptz [note: 'null = chưa xác minh [XÁC MINH]']
+  verifiedBy varchar(255)
+  indexes { (code, effectiveFrom) [unique] }
+  Note: 'Dùng chung toàn hệ thống (không theo cửa hàng). Thuế suất tra theo ngày bán.'
+}
+
 Table TaxData {
-  taxDataId varchar(255) [pk]
-  storeId varchar(255) [not null]
-  reportingPeriod varchar(50)
+  taxDataId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  version int [not null, default: 1]
+  reportingPeriod varchar(20) [not null, note: 'Ví dụ 2026-Q3 hoặc 2026-09']
+  periodType filing_period [not null]
   startDate date [not null]
   endDate date [not null]
-  totalRevenue decimal(18,2) [not null, default: 0]
-  vatTaxAmount decimal(18,2) [not null, default: 0]
-  pitTaxAmount decimal(18,2) [not null, default: 0]
-  totalPurchaseAmount decimal(18,2) [not null, default: 0]
-  totalExpenseAmount decimal(18,2) [not null, default: 0]
-  totalRefundAmount decimal(18,2) [not null, default: 0]
+  totalRevenue bigint [not null, default: 0, note: 'Doanh thu gộp từ hóa đơn (BR-TAX-01)']
+  totalRefundAmount bigint [not null, default: 0]
+  netRevenue bigint [not null, default: 0]
+  vatTaxAmount bigint [not null, default: 0]
+  pitTaxAmount bigint [not null, default: 0]
+  totalPurchaseAmount bigint [not null, default: 0]
+  totalExpenseAmount bigint [not null, default: 0]
   totalOrders int [not null, default: 0]
   totalTransactions int [not null, default: 0]
-  unreconciledValue decimal(18,2) [not null, default: 0]
-  discrepancyValue decimal(18,2) [not null, default: 0]
-  dataToReview text
-  aggregationStatus varchar(30) [not null, default: 'NEW']
-  createdAt datetime [not null]
-  createdBy varchar(255) [not null]
+  unreconciledValue bigint [not null, default: 0]
+  discrepancyValue bigint [not null, default: 0]
+  manualConfirmedValue bigint [not null, default: 0]
+  dataToReview jsonb [note: 'Danh sách cần rà soát (BR-TAX-04)']
+  ruleSnapshot jsonb [not null, note: 'Quy tắc đã dùng để tái hiện (BR-TAX-03)']
+  lines jsonb [note: 'Chi tiết doanh thu và thuế theo nhóm ngành của kỳ']
+  status tax_data_status [not null, default: 'DRAFT']
+  createdAt timestamptz [not null]
+  createdBy uuid [not null, ref: > User.userId]
+  finalizedAt timestamptz
+  finalizedBy uuid [ref: > User.userId]
+  indexes { (storeId, reportingPeriod, version) [unique] }
 }
 
+// ============ 11. THUÊ BAO ============
+Table Plan {
+  planCode varchar(30) [pk]
+  name varchar(100) [not null]
+  limits jsonb [not null, default: '{}', note: 'Hạn mức: maxStaff, aiQuotaPerMonth...']
+  isActive boolean [not null, default: true]
+  sortOrder int [not null, default: 0]
+  Note: 'Gói và giá do dữ liệu quyết định, không viết cứng trong mã [NHÁP]'
+}
+
+Table PlanFeature {
+  planCode varchar(30) [not null, ref: > Plan.planCode]
+  featureCode varchar(50) [not null, note: 'Ví dụ: BANK_RECONCILIATION, REPORTS, TAX_EXPORT, AI_ASSISTANT']
+  indexes { (planCode, featureCode) [pk] }
+}
+
+Table StoreSubscription {
+  subscriptionId uuid [pk]
+  storeId uuid [not null, unique, ref: - Store.storeId, note: 'Mỗi cửa hàng có đúng một thuê bao hiện hành (BR-SUB-01)']
+  planCode varchar(30) [not null, ref: > Plan.planCode]
+  status subscription_status [not null]
+  source subscription_source [not null, default: 'MANUAL', note: 'Kênh thu phí, tách khỏi nghiệp vụ (D15)']
+  externalRef varchar(255) [note: 'Mã giao dịch/đơn hàng ở kênh thu']
+  trialEndsAt timestamptz
+  currentPeriodStart timestamptz
+  currentPeriodEnd timestamptz
+  graceEndsAt timestamptz
+  cancelAtPeriodEnd boolean [not null, default: false]
+  createdAt timestamptz [not null]
+  updatedAt timestamptz
+}
+
+Table SubscriptionEvent {
+  eventId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  eventType varchar(50) [not null, note: 'TRIAL_STARTED, PAYMENT_RECEIVED, PLAN_CHANGED, GRACE_STARTED, EXPIRED, CANCELLED...']
+  fromPlanCode varchar(30)
+  toPlanCode varchar(30)
+  fromStatus subscription_status
+  toStatus subscription_status
+  source subscription_source
+  amount bigint
+  externalRef varchar(255)
+  payload jsonb
+  createdAt timestamptz [not null]
+}
+
+Table UsageCounter {
+  storeId uuid [not null, ref: > Store.storeId]
+  metric varchar(50) [not null, note: 'AI_QUERY...']
+  periodKey varchar(20) [not null, note: 'Ví dụ 2026-10']
+  value bigint [not null, default: 0]
+  indexes { (storeId, metric, periodKey) [pk] }
+}
+
+// ============ 13. HỆ THỐNG ============
 Table OperationHistory {
-  historyId varchar(255) [pk]
-  userId varchar(255) [not null]
+  historyId uuid [pk]
+  storeId uuid [not null, ref: > Store.storeId]
+  userId uuid [ref: > User.userId]
+  deviceId varchar(100) [note: 'Mã máy do app tự sinh, không có bảng riêng']
   feature varchar(100) [not null]
   actionType varchar(50) [not null]
   objectType varchar(100)
-  objectId varchar(255)
-  performedAt datetime [not null]
+  objectId uuid
+  performedAt timestamptz [not null]
+  ipAddress varchar(64)
+  beforeData jsonb
+  afterData jsonb
   changeContent text
+  indexes {
+    (storeId, performedAt)
+    (objectType, objectId)
+  }
+  Note: 'Nhật ký bất biến: chỉ ghi thêm, không sửa, không xóa (BR-SEC-05).'
 }
 
-// RELATIONSHIPS
-Ref: Store.storeId < User.storeId
-Ref: Store.storeId < Account.storeId
-Ref: Store.storeId < Category.storeId
-Ref: Store.storeId < Product.storeId
-Ref: Store.storeId < Supplier.storeId
-Ref: Store.storeId < Customer.storeId
-Ref: Store.storeId < Voucher.storeId
-Ref: Store.storeId < BankTransaction.storeId
-Ref: Store.storeId < Reconciliation.storeId
-Ref: Store.storeId < TaxData.storeId
-Ref: Store.storeId < SupplierDebt.storeId
-Ref: Store.storeId < ExpenseCategory.storeId
-Ref: Store.storeId < Expense.storeId
-Ref: Store.storeId < ReturnOrder.storeId
-Ref: Store.storeId < StockAdjustment.storeId
-Ref: Store.storeId < InventoryBatch.storeId
-
-Ref: Category.categoryId < CategoryDetail.categoryId
-Ref: Product.productId < CategoryDetail.productId
-Ref: Product.productId < ProductImage.productId
-Ref: Product.productId < ComboComponent.parentProductId
-Ref: Product.productId < ComboComponent.componentProductId
-Ref: Product.productId < InventoryBatch.productId
-
-Ref: Supplier.supplierId < ImportReceipt.supplierId
-Ref: User.userId < ImportReceipt.createdBy
-Ref: ImportReceipt.importReceiptId < ImportReceiptDetail.importReceiptId
-Ref: Product.productId < ImportReceiptDetail.productId
-
-Ref: User.userId < Invoice.createdBy
-Ref: Customer.customerId < Invoice.customerId
-Ref: Voucher.voucherId < Invoice.voucherId
-Ref: Invoice.invoiceId < InvoiceDetail.invoiceId
-Ref: Product.productId < InvoiceDetail.productId
-Ref: InventoryBatch.batchId < InvoiceDetail.batchId
-Ref: InvoiceDetail.invoiceDetailId < InvoiceDetail.parentComboItemId
-Ref: Invoice.invoiceId < Payment.invoiceId
-Ref: Account.accountId < Payment.accountId
-
-Ref: Invoice.invoiceId < ReturnOrder.invoiceId
-Ref: Customer.customerId < ReturnOrder.customerId
-Ref: User.userId < ReturnOrder.createdBy
-Ref: Account.accountId < ReturnOrder.accountId
-Ref: ReturnOrder.returnOrderId < ReturnOrderDetail.returnOrderId
-Ref: Product.productId < ReturnOrderDetail.productId
-
-// Nợ Nhà cung cấp
-Ref: Supplier.supplierId < SupplierDebt.supplierId
-Ref: ImportReceipt.importReceiptId < SupplierDebt.importReceiptId
-Ref: SupplierDebt.debtId < SupplierDebtPayment.debtId
-Ref: Account.accountId < SupplierDebtPayment.accountId
-
-Ref: ExpenseCategory.categoryId < Expense.categoryId
-Ref: Account.accountId < Expense.accountId
-Ref: User.userId < Expense.createdBy
-
-Ref: User.userId < StockAdjustment.createdBy
-Ref: StockAdjustment.adjustmentId < StockAdjustmentDetail.adjustmentId
-Ref: Product.productId < StockAdjustmentDetail.productId
-Ref: InventoryBatch.batchId < StockAdjustmentDetail.batchId
-
-Ref: Account.accountId < BankTransaction.accountId
-Ref: Invoice.invoiceId < Reconciliation.invoiceId
-Ref: BankTransaction.bankTransactionId < Reconciliation.bankTransactionId
-Ref: User.userId < Reconciliation.processedBy
-
-Ref: User.userId < TaxData.createdBy
-Ref: User.userId < OperationHistory.userId
 ```
 
 ---
 
-## 3. ĐẶC TẢ CHI TIẾT TẤT CẢ CÁC BẢNG VÀ CÁC TRƯỜNG
+## 3. MÔ TẢ NHÓM BẢNG
 
-### 3.1. Phân hệ Cửa hàng & Người dùng
-#### Bảng `Store` (Hộ kinh doanh / Chi nhánh)
-* **Công dụng**: Lưu thông tin pháp lý của hộ kinh doanh. Đóng vai trò là gốc phân vùng dữ liệu (`storeId`) cho kiến trúc Multi-tenant.
-* **Các trường**:
-  * `storeId` (PK, varchar(255)): Định danh duy nhất của cửa hàng.
-  * `name` (varchar(255), not null): Tên hộ kinh doanh (VD: Hộ kinh doanh Hoàng Long).
-  * `taxCode` (varchar(50)): Mã số thuế đăng ký của hộ kinh doanh.
-  * `businessType` (varchar(100)): Nhóm ngành nghề kinh doanh theo TT 40 (VD: Bán lẻ đồ điện tử).
-  * `phone`, `email`, `address`: Thông tin liên hệ và địa chỉ kinh doanh.
-  * `status` (varchar(30)): Trạng thái hoạt động (`ACTIVE`, `SUSPENDED`).
-  * `createdAt`, `updatedAt`: Dấu vết thời gian tạo và cập nhật.
+### 3.1. Cửa hàng, người dùng
+* **`Store`** gốc của cách ly dữ liệu. `settings` (jsonb) chứa cấu hình theo cửa hàng (mục 7). `webhookKey` và `webhookSecretHash` dành cho webhook ngân hàng riêng của cửa hàng (`BR-REC-07`). `defaultTaxCategoryCode` và `taxFilingPeriod` điều khiển thuế mặc định.
+* **`User`** đăng nhập bằng **email + mật khẩu** (`D7`): `email` bắt buộc, duy nhất toàn hệ thống (chỉ bản ghi chưa xóa). `username` chỉ là tên hiển thị/định danh nội bộ, duy nhất **theo cửa hàng**. ADMIN tạo thẳng tài khoản nhân viên kèm mật khẩu ban đầu; `mustChangePassword = true` buộc đổi ở lần đăng nhập đầu. Không có bảng token kích hoạt hay refresh token: access token sống 24 giờ (`D8`) và mỗi request kiểm tra lại trạng thái người dùng. Vai trò quy định bộ quyền mặc định; `permissions` (jsonb) chỉ chứa **phần chênh lệch** (cấp thêm/thu hồi) so với mặc định để thực hiện "ủy quyền" (`D5`). Có khóa tạm (`failedLoginCount`, `lockedUntil`), xóa mềm.
+* Không có bảng `Device`: máy khách gửi mã máy tự sinh (`deviceId`, kiểu chuỗi) để đánh dấu nguồn hóa đơn và nhật ký. `[HOÃN]` bảng thiết bị khi cần quản lý/thu hồi theo máy hoặc khi làm thông báo đẩy (cần lưu mã đẩy mỗi điện thoại; xem SYSTEM_SPECIFICATION mục 0.3, câu 9).
 
-#### Bảng `User` (Người dùng hệ thống - Đã chuẩn hóa 3 Role)
-* **Công dụng**: Quản lý tài khoản đăng nhập và phân quyền truy cập hệ thống.
-* **Các trường**:
-  * `userId` (PK, varchar(255)): Định danh người dùng.
-  * `storeId` (FK, varchar(255)): Thuộc về cửa hàng nào.
-  * `fullName` (varchar(255)): Họ và tên nhân viên.
-  * `username` (varchar(100), unique): Tên đăng nhập.
-  * `password` (varchar(255)): Mật khẩu đã được băm an toàn (bcrypt/argon2).
-  * `role` (varchar(30)): Vai trò người dùng:
-    * `ADMIN`: Toàn quyền quản trị hệ thống, xem báo cáo lời lỗ, quản lý tài khoản ngân hàng và cấu hình thuế.
-    * `MANAGER`: Quản lý kho, duyệt kiểm kho, quản lý nhập hàng, theo dõi nợ nhà cung cấp và lập phiếu thu chi.
-    * `STAFF`: Nhân viên bán hàng tại quầy (POS), tạo đơn, quét mã vạch, tra cứu bảo hành và tiếp nhận đơn trả hàng.
-  * `status` (varchar(30)): Trạng thái tài khoản (`ACTIVE`, `LOCKED`).
-  * `createdAt`, `updatedAt`: Dấu vết thời gian.
+### 3.2. Sổ quỹ
+* **`Account`** két tiền mặt, tài khoản ngân hàng, ví điện tử. Có `bankCode` và `accountNumber` để tạo VietQR; `feeRate` cho phí thanh toán; `allowNegative`; `isDefault` (tối đa một mặc định đang hoạt động mỗi loại). Số tài khoản ngân hàng đang hoạt động **duy nhất toàn hệ thống** để webhook xác định đúng cửa hàng.
+* **`AccountTransaction`** sổ cái tiền; mỗi biến động số dư một dòng, có `balanceAfter`. Sổ quỹ và báo cáo đọc từ đây. Chỉ ghi thêm.
+* **Chuyển quỹ** không có bảng riêng: ghi hai dòng `AccountTransaction` (`TRANSFER_OUT`, `TRANSFER_IN`) cùng `refType = ACCOUNT_TRANSFER` và cùng `refId` (mã nhóm).
 
----
+### 3.3. Hàng hóa & kho
+* **`Product`** dùng chung cho `GOODS`, `SERVICE`, `COMBO`. Thuế suất **không nằm trên sản phẩm**: chỉ giữ `taxCategoryCode`, thuế suất thật tra từ `TaxCategory` hiệu lực lúc bán rồi chụp vào dòng hóa đơn. `averageCost` là giá vốn bình quân; `purchasePrice` là giá nhập gần nhất tham khảo. `stockQuantity` chỉ là cache của `StockMovement`.
+* **`StockMovement`** sổ kho, nguồn gốc của số tồn (`D4`), chỉ ghi thêm.
+* **`InventoryBatch`** lô và hạn dùng cho sản phẩm `trackExpiry` (FEFO).
+* **`ComboComponent`** thành phần combo; mỗi cặp cha–con duy nhất.
+* **`StockAdjustment`/`Detail`** phiếu kiểm kê và nhập tồn đầu kỳ; chênh lệch tính tại `countedAt` (`D13`).
+* **`Category`** hỗ trợ cấp con qua `parentCategoryId`; quan hệ nhiều-nhiều với sản phẩm qua `CategoryDetail`.
 
-### 3.2. Phân hệ Sổ quỹ & Tài khoản thanh toán
-#### Bảng `Account` (Sổ quỹ tiền mặt & Tài khoản ngân hàng)
-* **Công dụng**: Theo dõi trực tiếp dòng tiền chảy vào/ra, phục vụ lập Sổ quỹ tiền mặt (Mẫu S1-HKD theo TT 88).
-* **Các trường**:
-  * `accountId` (PK, varchar(255)): Định danh nguồn tiền.
-  * `storeId` (FK): Khóa ngoại cửa hàng.
-  * `name` (varchar(255)): Tên tài khoản (VD: "Két tiền mặt quầy", "Techcombank chính").
-  * `accountType` (varchar(30)): Loại tài khoản (`CASH` - tiền mặt, `BANK` - tài khoản ngân hàng, `E_WALLET` - ví điện tử).
-  * `accountNumber` (varchar(50)): Số tài khoản ngân hàng (nếu là BANK).
-  * `bankName` (varchar(100)): Tên ngân hàng thụ hưởng (VD: Techcombank, MBBank).
-  * `currentBalance` (decimal(18,2)): Số dư thực tế khả dụng. Mọi giao dịch bán hàng, thu tiền, trả nợ NCC, chi tiền đều cập nhật trường này.
-  * `isActive` (boolean): Trạng thái kích hoạt.
-  * `createdAt`: Thời gian tạo.
+### 3.4. Mua hàng & nợ NCC
+* **`ImportReceipt`/`Detail`** phiếu nhập; `debtAmount = totalAmount − paidAmount`. Mỗi dòng có thể sinh `InventoryBatch`.
+* **`SupplierDebt`** tối đa **một khoản nợ cho mỗi phiếu nhập** (ràng buộc duy nhất). **`SupplierDebtPayment`** từng đợt trả.
+* **`Supplier.currentDebt`** là cache của tổng còn nợ.
 
----
+### 3.5. Khách hàng & khuyến mãi
+* **`Customer`** không có công nợ. `loyaltyPoints` là số điểm hiện có; không có sổ lịch sử điểm riêng (biến động điểm truy theo hóa đơn và đổi trả).
+* **`Voucher`** điều kiện có cấu trúc (giá trị đơn tối thiểu, giảm tối đa, giới hạn lượt, hạn dùng) thay cho một trường văn bản.
 
-### 3.3. Phân hệ Hàng hóa, Combo, Lô & Kiểm kho
-#### Bảng `Category` & `CategoryDetail`
-* **Công dụng**: Phân loại sản phẩm theo danh mục đa cấp. Quan hệ nhiều - nhiều giữa `Product` và `Category` thông qua `CategoryDetail`.
-* **Các trường `Category`**: `categoryId`, `storeId`, `name`, `description`, `status`, `createdAt`, `updatedAt`.
-* **Các trường `CategoryDetail`**: `productId`, `categoryId` (Khóa chính kết hợp).
+### 3.6. Bán hàng & thanh toán
+* **`Invoice`** trạng thái `PENDING_PAYMENT → COMPLETED/CANCELLED`. `completedAt` là căn cứ kỳ thuế. Khoản giảm được tách thành voucher, thủ công, điểm tích lũy; `discountAmount` là tổng.
+* **`InvoiceDetail`** có `lineType` (`NORMAL`, `COMBO_PARENT`, `COMBO_CHILD`). Dòng cha chỉ để hiển thị; **doanh thu và thuế lấy từ `NORMAL` + `COMBO_CHILD`**. Mỗi dòng chụp snapshot giá niêm yết, giá vốn, thuế suất, nhóm ngành, số ngày bảo hành, kèm `returnedQuantity` cho đổi trả.
+* **`Payment`** quan hệ 1–N với hóa đơn (chia thanh toán). `paymentAmount` là phần tính vào hóa đơn; tiền mặt ghi thêm `tenderedAmount`, `changeAmount`. Khoản chuyển khoản có `transferCode` riêng (đi vào QR) và `expiresAt`. **Không có phương thức ghi nợ.**
 
-#### Bảng `Product` (Sản phẩm, Dịch vụ & Combo)
-* **Công dụng**: Bảng trung tâm chứa toàn bộ hàng hóa kinh doanh.
-* **Các trường**:
-  * `productId` (PK, varchar(255)): Mã sản phẩm.
-  * `storeId` (FK): Cửa hàng quản lý.
-  * `sku` (varchar(100)): Mã quản lý kho nội bộ.
-  * `barcode` (varchar(100)): Mã vạch để quét camera / máy quét bán hàng.
-  * `name` (varchar(255)): Tên sản phẩm.
-  * `unit` (varchar(50)): Đơn vị tính (Cái, Hộp, Kg, Bộ...).
-  * `productType` (varchar(30)):
-    * `GOODS`: Hàng vật lý thông thường (quản lý tồn kho).
-    * `SERVICE`: Hàng dịch vụ (VD: công sửa chữa, phí cài đặt - `isInventoryTracked = false`, không trừ kho).
-    * `COMBO`: Bộ combo gồm nhiều linh kiện con (tồn kho phụ thuộc vào linh kiện con).
-  * `isInventoryTracked` (boolean): Có quản lý tồn kho không.
-  * `purchasePrice`, `sellingPrice`: Giá vốn chuẩn và giá bán niêm yết.
-  * `stockQuantity`: Số lượng tồn kho hiện tại (được tính từ nhập hàng, bán hàng, trả hàng và kiểm kê).
-  * `minStockAlert`: Ngưỡng tồn kho tối thiểu để gửi cảnh báo nhập hàng.
-  * `trackWarranty` (boolean): Cờ xác định sản phẩm có được bảo hành không.
-  * `warrantyDays` (int): Số ngày bảo hành quy định (VD: 365 ngày).
-  * `trackExpiry` (boolean): Cờ xác định sản phẩm có quản lý HSD không (thuốc, thực phẩm).
-  * `vatTaxRate`, `pitTaxRate`: Tỷ lệ % thuế GTGT và TNCN áp dụng theo ngành nghề (TT 40).
-  * `businessStatus`: Trạng thái kinh doanh (`ON_SALE`, `STOP_SELLING`).
+### 3.7. Đổi trả
+* **`ReturnOrder`/`Detail`** liên kết về `InvoiceDetail` gốc; `refundPrice` suy ra từ thành tiền sau giảm; `restock` quyết định cộng tồn hay ghi hủy hỏng (`D16`). `returnTime` là căn cứ kỳ thuế của khoản hoàn.
 
-#### Bảng `ProductImage` (Hình ảnh sản phẩm)
-* **Công dụng**: Lưu trữ link ảnh đại diện và ảnh chi tiết sản phẩm.
-* **Các trường**: `id`, `productId`, `imageUrl`, `isPrimary` (ảnh chính đại diện), `createdAt`.
+### 3.8. Thu chi
+* **`ExpenseCategory`** có loại `EXPENSE`/`OTHER_INCOME` và cờ `isTaxDeductible`. **`Expense`** luôn lưu số tiền dương; chiều thu/chi suy ra từ loại danh mục.
 
-#### Bảng `ComboComponent` (Linh kiện cấu thành của Combo)
-* **Công dụng**: Giải quyết quan hệ N-N tự thân của `Product`. Định nghĩa 1 combo gồm những linh kiện con nào và số lượng bao nhiêu.
-* **Các trường**:
-  * `comboComponentId` (PK): Mã dòng cấu hình.
-  * `parentProductId`: ID của sản phẩm Combo cha.
-  * `componentProductId`: ID của sản phẩm con cấu thành.
-  * `quantity`: Số lượng linh kiện con cần dùng cho 1 đơn vị combo.
+### 3.9. Đối soát (nhập sao kê Excel/CSV)
+> **V1 làm đối soát bằng nhập sao kê Excel/CSV**, nên nhóm bảng này được tạo khi migrate. `[HOÃN]` chỉ webhook tự động và đồng bộ số dư từ ngân hàng (cần API). `Account.currentBalance` của tài khoản ngân hàng vẫn là số dư sổ sách (từ `AccountTransaction`); `BankTransaction.balanceAfterTxn` chỉ để tham chiếu, không ghi đè sổ cái.
+* **`BankTransaction`** chuẩn hóa mọi nguồn (V1: `STATEMENT_IMPORT`, `MANUAL`; `WEBHOOK` `[HOÃN]`). Tài khoản đích phải là loại `BANK` (kiểm ở tầng ứng dụng). Duy nhất theo (tài khoản, mã giao dịch nguồn). Có đủ mốc 1 (`transactionTime`) và mốc 2 (`importedAt`).
+* Nhập sao kê không có bảng riêng: các dòng cùng một lần nhập chung `importBatchId`; nhập lại bị chặn nhờ duy nhất (`accountId`, `sourceTransactionId`); khi sao kê không có mã giao dịch, `sourceTransactionId` được sinh từ băm các trường của dòng (xem M10-R4). Cấu hình cột nhập theo từng tài khoản nằm ở `Store.settings.bankImportMapping`, không có bảng riêng.
+* **`Reconciliation`** **mỗi giao dịch ngân hàng có một kết quả hiện hành** (ràng buộc duy nhất), liên kết tới **`Payment`** (không phải tổng hóa đơn). Có mốc 3 (`reconciliationTime`) và mốc 4 (`processedAt`), số tiền kỳ vọng/thực tế/chênh lệch và hành động xử lý. Lịch sử thay đổi nằm ở `OperationHistory`.
 
-#### Bảng `InventoryBatch` (Lô hàng & Hạn sử dụng)
-* **Công dụng**: Quản lý xuất kho theo cơ chế FEFO (First Expired, First Out - hàng hết hạn trước xuất trước).
-* **Các trường**:
-  * `batchId` (PK): Mã định danh lô hàng.
-  * `storeId`, `productId`: Thuộc sản phẩm nào.
-  * `batchCode`: Số lô sản xuất (in trên bao bì).
-  * `manufacturingDate`: Ngày sản xuất.
-  * `expiryDate`: Ngày hết hạn sử dụng.
-  * `quantity`: Số lượng tồn riêng của lô này.
+### 3.10. Thuế
+* **`TaxCategory`** dùng chung toàn hệ thống, có hiệu lực theo ngày (`effectiveFrom/To`), phiên bản, căn cứ pháp lý, dấu đã xác minh. Ngưỡng và tham số khác (ví dụ ngưỡng doanh thu năm) nằm trong cấu hình hệ thống, có ngày hiệu lực và căn cứ pháp lý, không có bảng riêng (`BR-TAX-08`). Mọi giá trị đang để chưa xác minh phải có `verifiedAt = null` cho đến khi kế toán xác nhận.
+* **`TaxData`** bản chụp theo kỳ, có `version`, `status`, `ruleSnapshot`, danh sách cần rà soát. Chi tiết theo nhóm ngành nằm trong cột `lines` (jsonb).
 
-#### Bảng `StockAdjustment` & `StockAdjustmentDetail` (Phiếu kiểm kho)
-* **Công dụng**: Biên bản kiểm kê định kỳ, ghi nhận chênh lệch giữa tồn máy tính và tồn thực tế trên kệ để giải trình chi phí hao hụt với cơ quan thuế.
-* **Các trường `StockAdjustment`**: `adjustmentId`, `storeId`, `createdBy`, `adjustmentTime`, `reason`, `status`, `createdAt`.
-* **Các trường `StockAdjustmentDetail`**: `id`, `adjustmentId`, `productId`, `batchId`, `systemQuantity` (tồn máy), `actualQuantity` (tồn đếm thực tế), `diffQuantity` (chênh lệch thừa/thiếu).
+### 3.11. Thuê bao
+* **`Plan`/`PlanFeature`** định nghĩa gói và tính năng bằng dữ liệu. **`StoreSubscription`** đúng một dòng cho mỗi cửa hàng, có `source` (kênh thu) tách khỏi nghiệp vụ (`D15`) và `externalRef` (mã ở kênh thu). **`SubscriptionEvent`** lịch sử. **`UsageCounter`** đếm mức dùng theo kỳ (ví dụ lượt AI).
+
+### 3.12. AI
+* `[HOÃN]` Chưa có bảng lưu hội thoại. Lịch sử chat giữ trên máy; phía máy chủ chỉ đếm lượt dùng trong `UsageCounter`. Công cụ AI đã gọi ghi vào `OperationHistory` (`BR-AI-03`).
+
+### 3.13. Hệ thống
+* **`OperationHistory`** nhật ký bất biến, có trước/sau (`beforeData`, `afterData`).
+* Chống tạo trùng chứng từ: khóa chính `uuid` do máy khách sinh. Gửi lại cùng `uuid` thì trả kết quả cũ, không ghi lại (`SYSTEM_SPECIFICATION` mục 4.7). Không có bảng riêng.
 
 ---
 
-### 3.4. Phân hệ Mua hàng & Nhà cung cấp (HỖ TRỢ NỢ NCC)
-#### Bảng `Supplier` (Nhà cung cấp)
-* **Công dụng**: Quản lý thông tin đối tác và `currentDebt` (khoản nợ cửa hàng đang nợ NCC).
-* **Các trường**: `supplierId`, `storeId`, `name`, `phone`, `email`, `address`, `currentDebt`, `note`, `status`, `createdAt`, `updatedAt`.
+## 4. RÀNG BUỘC BẤT BIẾN (INVARIANTS)
 
-#### Bảng `ImportReceipt` & `ImportReceiptDetail` (Phiếu nhập kho)
-* **Công dụng**: Chứng từ nhập hàng hóa, làm tăng tồn kho `Product.stockQuantity` và tạo mới các lô `InventoryBatch`.
-* **Các trường `ImportReceipt`**:
-  * `importReceiptId` (PK): Mã phiếu nhập kho.
-  * `storeId`, `supplierId`, `createdBy`, `importTime`: Thông tin chứng từ.
-  * `totalAmount`: Tổng giá trị lô hàng nhập về.
-  * `paidAmount`: Số tiền đã thanh toán ngay cho NCC.
-  * `debtAmount`: Số tiền còn nợ lại NCC (`totalAmount - paidAmount`). Tự động sinh bản ghi vào `SupplierDebt`.
-  * `status`: `COMPLETED`, `CANCELLED`.
-  * `note`, `createdAt`, `updatedAt`.
-* **Các trường `ImportReceiptDetail`**: `importReceiptDetailId`, `importReceiptId`, `productId`, `batchCode`, `expiryDate`, `quantity`, `purchasePrice`, `amount`.
+Phải được bảo đảm bằng giao dịch, ràng buộc cơ sở dữ liệu, hoặc cả hai, và có kiểm thử riêng.
 
----
-
-### 3.5. Phân hệ Khách hàng & Khuyến mãi (KHÔNG CÔNG NỢ)
-#### Bảng `Customer` (Khách hàng)
-* **Công dụng**: Quản lý khách quen, `loyaltyPoints` (tích điểm đổi quà) và thông tin liên hệ. **Không quản lý công nợ khách**.
-* **Các trường**: `customerId`, `storeId`, `name`, `phone`, `email`, `address`, `loyaltyPoints`, `note`, `status`, `createdAt`, `updatedAt`.
-
-#### Bảng `Voucher` (Mã giảm giá)
-* **Công dụng**: Khuyến mãi theo % (`PERCENT`) hoặc số tiền cố định (`FIXED_AMOUNT`), có điều kiện đơn hàng tối thiểu và thời hạn áp dụng.
-* **Các trường**: `voucherId`, `storeId`, `code`, `name`, `discountType`, `discountValue`, `condition`, `startDate`, `endDate`, `status`, `createdAt`, `updatedAt`.
+| Mã | Bất biến |
+|---|---|
+| I-01 | `Product.stockQuantity` = Σ `StockMovement.quantity` của sản phẩm; `StockMovement.balanceAfter` nhất quán theo thứ tự thời gian |
+| I-02 | Với sản phẩm `trackExpiry`: Σ `InventoryBatch.quantity` = `stockQuantity` |
+| I-03 | Tồn `GOODS` ≥ 0 khi bán. V1 không bán offline (`BR-POS-10` hoãn); nếu sau này làm offline, hóa đơn đồng bộ là ngoại lệ duy nhất và sinh cảnh báo kiểm kê |
+| I-04 | `SERVICE`: `isInventoryTracked = false`, không có `StockMovement`; `COMBO`: không có `StockMovement` riêng, không có tồn riêng |
+| I-05 | `Account.currentBalance` = `openingBalance` + Σ `AccountTransaction.signedAmount`; `balanceAfter` nhất quán; không âm trừ khi `allowNegative` |
+| I-06 | `Invoice.paymentAmount` = `totalAmount` − `discountAmount`; khi `COMPLETED`: Σ `Payment.paymentAmount` (CONFIRMED) = `paymentAmount` = `paidAmount` |
+| I-07 | `SupplierDebt.remainAmount` = `totalAmount` − `paidAmount`; `Supplier.currentDebt` = Σ `remainAmount` các khoản chưa `PAID`; `ImportReceipt.debtAmount` = `totalAmount` − `paidAmount` |
+| I-08 | `Customer.loyaltyPoints` ≥ 0 và chỉ đổi cùng giao dịch với hóa đơn/đổi trả liên quan |
+| I-09 | `InvoiceDetail.returnedQuantity` = Σ số lượng trả của các `ReturnOrderDetail` đã hoàn tất; ≤ `quantity` |
+| I-10 | Σ `InvoiceDetail.amount` của dòng `NORMAL` + `COMBO_CHILD` = `paymentAmount`; Σ `amount` các dòng con combo = `amount` dòng cha |
+| I-11 | Một `BankTransaction` có tối đa một `Reconciliation`; một `Payment` có `transferCode` duy nhất trong cửa hàng |
+| I-12 | Một cửa hàng luôn có đúng một `StoreSubscription` và ít nhất một `Account` loại `CASH` đang hoạt động |
+| I-13 | `OperationHistory`, `StockMovement`, `AccountTransaction`, `SubscriptionEvent`: chỉ ghi thêm |
+| I-14 | `Invoice` đã `COMPLETED` không bị sửa các trường tiền và dòng chi tiết |
+| I-15 | `TaxData` đã `FINALIZED` không bị sửa; chỉnh sửa tạo `version` mới |
 
 ---
 
-### 3.6. Phân hệ Bán hàng, Bảo hành & Thanh toán (THANH TOÁN 100%, KHÔNG NỢ)
-#### Bảng `Invoice` (Hóa đơn bán hàng)
-* **Công dụng**: Chứa thông tin tổng quát của một giao dịch bán hàng.
-* **Các trường**:
-  * `invoiceId` (PK): Định danh hóa đơn.
-  * `storeId`, `invoiceCode` (unique): Mã hiển thị hóa đơn (VD: HD2026-0001).
-  * `createdBy`, `customerId`, `voucherId`, `createdTime`: Thông tin giao dịch.
-  * `totalAmount`: Tổng tiền nguyên giá sản phẩm.
-  * `discountAmount`: Số tiền chiết khấu / giảm giá voucher.
-  * `paymentAmount`: Tiền khách cần phải trả (`totalAmount - discountAmount`). Khách phải thanh toán **đủ 100%**.
-  * `paidAmount`: Thực tế khách đã thanh toán (luôn bằng `paymentAmount` khi hoàn tất đơn).
-  * `status`: `COMPLETED`, `CANCELLED`, `REFUNDED`.
-  * `note`, `updatedAt`.
+## 5. MA TRẬN CHỨNG TỪ → BẢNG ĐƯỢC GHI
 
-#### Bảng `InvoiceDetail` (Dòng chi tiết hóa đơn & Bảo hành)
-* **Công dụng**: Lưu từng mặt hàng xuất bán, mốc bảo hành và snapshot thuế suất.
-* **Các trường**:
-  * `invoiceDetailId` (PK): Mã dòng hóa đơn.
-  * `invoiceId`, `productId`, `batchId`: Thông tin sản phẩm và lô hàng xuất bán.
-  * `parentComboItemId`: Liên kết linh kiện con với dòng combo cha trên hóa đơn.
-  * `quantity`, `sellingPrice`, `costPrice`, `discount`, `amount`: Số liệu giá và doanh số.
-  * `serialNumber`: Số Serial/IMEI tra cứu bảo hành của từng chiếc máy bán ra.
-  * `warrantyMonths`, `warrantyStartDate`, `warrantyEndDate`: Mốc thời gian hiệu lực bảo hành.
-  * `vatRateSnapshot`, `pitRateSnapshot`: Lưu cứng tỷ lệ thuế tại thời điểm chốt đơn để phục vụ quyết toán thuế sau này.
+Mỗi hàng là **một giao dịch cơ sở dữ liệu nguyên tử**.
 
-#### Bảng `Payment` (Giao dịch thanh toán)
-* **Công dụng**: Quan hệ 1-N với `Invoice`. Cho phép một đơn hàng thanh toán chia đôi phương thức (Split payment: nửa tiền mặt, nửa quét QR). **Không có phương thức ghi nợ**.
-* **Các trường**:
-  * `paymentId` (PK): Mã giao dịch thanh toán.
-  * `invoiceId` (FK): Thuộc về hóa đơn nào.
-  * `accountId` (FK): Tiền chảy vào tài khoản ngân hàng nào hay két tiền mặt nào.
-  * `paymentMethod`: `CASH`, `BANK_TRANSFER`, `VIETQR`, `CARD`.
-  * `paymentAmount`: Số tiền thanh toán của đợt này.
-  * `paymentTime`, `paymentFee`, `status`, `note`.
+| Chứng từ | Ghi / cập nhật |
+|---|---|
+| Chốt đơn bán | `Invoice`, `InvoiceDetail`, `Payment`, `StockMovement` (SALE_OUT), `Product.stockQuantity`, `InventoryBatch.quantity`, `AccountTransaction` (cho khoản tiền mặt/thẻ/ví xác nhận tức thì), `Voucher.usedCount`, `Customer.loyaltyPoints` |
+| Xác nhận khoản chuyển khoản (đối soát tự động) | `BankTransaction`, `Reconciliation`, `Payment`, `AccountTransaction`, `Invoice` (hoàn tất nếu đủ) |
+| Xác nhận thủ công | `Payment`, `AccountTransaction`, `Invoice`, `OperationHistory` |
+| Hết hạn đơn chờ thanh toán | `Invoice` (CANCELLED), `Payment` (EXPIRED), `StockMovement` (hoàn tồn), `Product.stockQuantity`, `InventoryBatch` |
+| Nhập sao kê | `BankTransaction` (chung `importBatchId`), `Reconciliation` |
+| Xử lý sai lệch đối soát | `Reconciliation`, các chứng từ phát sinh theo hành động (ví dụ `Expense` hoàn khách, `Payment`), `OperationHistory` |
+| Lập phiếu nhập | `ImportReceipt`, `ImportReceiptDetail`, `InventoryBatch`, `StockMovement` (IMPORT_IN), `Product` (tồn, giá vốn), `AccountTransaction` (trả ngay), `SupplierDebt`, `Supplier.currentDebt` |
+| Trả nợ NCC | `SupplierDebtPayment`, `SupplierDebt`, `Supplier.currentDebt`, `AccountTransaction` |
+| Phiếu đổi trả | `ReturnOrder`, `ReturnOrderDetail`, `InvoiceDetail.returnedQuantity`, `Invoice.returnStatus`, `StockMovement` (RETURN_IN hoặc WRITE_OFF), `Product`, `InventoryBatch`, `AccountTransaction` (chi), `Customer.loyaltyPoints` |
+| Duyệt kiểm kê | `StockAdjustment`, `StockMovement` (ADJUST_IN/OUT), `Product`, `InventoryBatch` |
+| Thu chi | `Expense`, `AccountTransaction` |
+| Chuyển quỹ | hai dòng `AccountTransaction` (cùng `refId`) |
+| Điều chỉnh quỹ | `AccountTransaction` (ADJUSTMENT), `Account`, `OperationHistory` |
+| Chốt kỳ thuế | `TaxData`, `OperationHistory` |
+| Thu phí thuê bao | `StoreSubscription`, `SubscriptionEvent` |
+| Hỏi AI | `UsageCounter`, `OperationHistory` |
 
 ---
 
-### 3.7. Phân hệ Đổi trả hàng & Hoàn tiền
-#### Bảng `ReturnOrder` & `ReturnOrderDetail` (Đổi trả & Hoàn tiền)
-* **Công dụng**: Ghi nhận khách trả lại hàng lỗi/hỏng.
-* **Các trường `ReturnOrder`**: `returnOrderId`, `storeId`, `invoiceId`, `customerId`, `createdBy`, `accountId` (rút tiền từ đâu hoàn lại khách), `returnTime`, `totalRefundAmount`, `refundMethod` (`CASH`, `BANK_TRANSFER`), `reason`, `status`, `createdAt`.
-* **Các trường `ReturnOrderDetail`**: `returnDetailId`, `returnOrderId`, `productId`, `quantity`, `refundPrice`, `amount`. Tự động **cộng hoàn lại tồn kho** cho sản phẩm tương ứng trong `Product.stockQuantity`.
+## 6. CHỈ MỤC & RÀNG BUỘC DUY NHẤT QUAN TRỌNG
+
+| Bảng | Ràng buộc / chỉ mục | Lý do |
+|---|---|---|
+| `Store` | `webhookKey` duy nhất | Định tuyến webhook |
+| `User` | `email` duy nhất toàn hệ thống; (`storeId`, `username`) duy nhất; đều chỉ xét bản ghi chưa xóa | `D7` |
+| `Account` | (`bankCode`, `accountNumber`) duy nhất toàn hệ thống cho BANK chưa đóng | Webhook xác định cửa hàng |
+| `Product` | (`storeId`, `sku`) và (`storeId`, `barcode`) duy nhất, chưa xóa | Quét mã, nhập hàng |
+| `InventoryBatch` | (`storeId`, `productId`, `batchCode`) duy nhất; (`productId`, `expiryDate`) | FEFO |
+| `Invoice` | (`storeId`, `invoiceCode`) duy nhất khi đã cấp | Mã hóa đơn |
+| `Payment` | (`storeId`, `transferCode`) duy nhất khi có | Khớp webhook |
+| `BankTransaction` | (`accountId`, `sourceTransactionId`) duy nhất | Idempotent |
+| `Reconciliation` | `bankTransactionId` duy nhất | Một kết quả hiện hành |
+| `SupplierDebt` | `importReceiptId` duy nhất | Một nợ cho một phiếu |
+| `TaxCategory` | (`code`, `effectiveFrom`) duy nhất | Tra theo ngày |
+| `TaxData` | (`storeId`, `reportingPeriod`, `version`) duy nhất | Phiên bản kỳ thuế |
+| `StoreSubscription` | `storeId` duy nhất | Một thuê bao hiện hành |
+| Mọi bảng nghiệp vụ | Chỉ mục `storeId` đứng đầu trong các chỉ mục truy vấn thường dùng | Cách ly và hiệu năng |
 
 ---
 
-### 3.8. Phân hệ Quản lý Nợ Nhà cung cấp (SUPPLIER DEBTS)
-#### Bảng `SupplierDebt` (Sổ nợ Nhà cung cấp)
-* **Công dụng**: Theo dõi chi tiết các khoản nợ tiền nhập hàng từ Nhà cung cấp.
-* **Các trường**:
-  * `debtId` (PK): Mã định danh khoản nợ.
-  * `storeId` (FK): Khóa ngoại cửa hàng.
-  * `supplierId` (FK): Nhà cung cấp mà shop đang nợ tiền.
-  * `importReceiptId` (FK): Phát sinh từ phiếu nhập kho nào.
-  * `totalAmount`: Tổng số tiền nợ ban đầu.
-  * `paidAmount`: Số tiền shop đã trả cho NCC qua các đợt.
-  * `remainAmount`: Số tiền nợ còn lại cần thanh toán (`totalAmount - paidAmount`).
-  * `dueDate`: Hạn chót thanh toán theo thỏa thuận mua gối đầu.
-  * `status`: `UNPAID` (chưa trả), `PARTIAL` (đã trả một phần), `PAID` (đã tất toán).
-  * `note`, `createdAt`, `updatedAt`.
+## 7. CẤU HÌNH CỬA HÀNG (`Store.settings`)
 
-#### Bảng `SupplierDebtPayment` (Lịch sử trả nợ NCC)
-* **Công dụng**: Ghi nhận mỗi lần shop rút tiền ra trả nợ cho NCC.
-* **Các trường**:
-  * `paymentId` (PK): Mã giao dịch trả nợ.
-  * `debtId` (FK): Trả cho khoản nợ nào.
-  * `accountId` (FK): Rút tiền từ Két tiền mặt hay Tài khoản ngân hàng nào để thanh toán.
-  * `paidAmount`: Số tiền trả đợt này.
-  * `paymentMethod`: `CASH`, `BANK_TRANSFER`.
-  * `paymentTime`: Thời điểm thanh toán.
-  * `note`: Ghi chú.
+Lưu trong cột `Store.settings` (jsonb), mỗi khóa dưới đây là một thuộc tính.
+
+| Khóa | Kiểu | Mặc định | Nghĩa |
+|---|---|---|---|
+| `pendingPaymentTimeoutMinutes` | số | 15 | Hạn chờ khoản chuyển khoản (`BR-POS-07`) |
+| `manualDiscountMaxPercent` | số | `[CẦN DUYỆT]` | Giảm giá thủ công tối đa |
+| `refundApprovalThreshold` | số (VNĐ) | 0 (tắt) | Ngưỡng hoàn tiền phải duyệt (`BR-RET-07`) |
+| `nearExpiryDays` | số | 30 | Ngưỡng cảnh báo cận hạn |
+| `loyaltyEarnPerAmount` | số (VNĐ) | `[CẦN DUYỆT]` | Bao nhiêu VNĐ được 1 điểm |
+| `loyaltyRedeemValue` | số (VNĐ) | `[CẦN DUYỆT]` | 1 điểm quy đổi bao nhiêu VNĐ |
+| `invoiceCodeFormat` | chuỗi | `[CẦN DUYỆT]` | Định dạng mã hóa đơn |
+| `receipt` | json | — | Đầu trang, chân trang, thông tin cửa hàng trên biên lai chia sẻ dạng ảnh/PDF |
+| `manualConfirmReviewHours` | số | 48 | Quá giờ này khoản xác nhận thủ công vào danh sách rà soát (`BR-POS-08`) |
 
 ---
 
-### 3.9. Phân hệ Thu - Chi nội bộ & Sổ quỹ
-#### Bảng `ExpenseCategory` & `Expense` (Chi phí & Thu ngoài bán hàng)
-* **Công dụng**: Quản lý tiền điện, nước, mặt bằng, lương nhân viên, thuế khoán...
-* **Các trường `ExpenseCategory`**: `categoryId`, `storeId`, `name`, `type` (`EXPENSE` - khoản chi, `OTHER_INCOME` - khoản thu khác), `createdAt`.
-* **Các trường `Expense`**: `expenseId`, `storeId`, `categoryId`, `accountId` (rút tiền từ đâu hoặc thu vào đâu), `createdBy`, `amount`, `paymentMethod`, `expenseTime`, `recipientName`, `description`, `createdAt`.
-* **Cơ chế**: Tiền chi ra sẽ trừ trực tiếp vào số dư `Account.currentBalance` và được tính vào chi phí hợp lý khi xuất Sổ chi phí (Mẫu S3-HKD).
+## 8. LƯU TRỮ, XÓA & NHẬT KÝ
+
+* **Không xóa vật lý** dữ liệu kế toán: hóa đơn, thanh toán, đổi trả, phiếu nhập, nợ, sổ kho, sổ cái tiền, đối soát, dữ liệu thuế. `[XÁC MINH]` thời hạn lưu trữ bắt buộc.
+* **Xóa mềm** (`deletedAt`): người dùng, sản phẩm, nhà cung cấp, khách hàng.
+* **Chỉ ghi thêm:** `OperationHistory`, `StockMovement`, `AccountTransaction`, `SubscriptionEvent`.
+* **Thuê bao hết hạn:** dữ liệu giữ nguyên, chỉ chuyển chế độ chỉ đọc (`BR-SUB-03`).
 
 ---
 
-### 3.10. Phân hệ Đối soát Ngân hàng
-#### Bảng `BankTransaction` (Biến động số dư)
-* **Công dụng**: Tiếp nhận webhook tự động từ ngân hàng (Techcombank, MBBank, VietinBank, Casso).
-* **Các trường**: `bankTransactionId`, `storeId`, `accountId`, `sourceTransactionId` (mã GD ngân hàng), `transactionTime`, `amount`, `description` (chứa mã `invoiceCode`), `transactionType` (`CREDIT`, `DEBIT`), `status` (`RECONCILED`, `UNRECONCILED`, `IGNORED`), `dataSource`, `importedAt`, `createdAt`.
+## 9. THAY ĐỔI SO VỚI BẢN 1.x
 
-#### Bảng `Reconciliation` (Khớp lệnh đối soát)
-* **Công dụng**: Liên kết tự động giữa giao dịch chuyển khoản ngân hàng và hóa đơn bán hàng, đánh dấu trạng thái `MATCHED`, phát hiện chênh lệch thiếu/thừa tiền.
-* **Các trường**: `reconciliationId`, `storeId`, `invoiceId`, `bankTransactionId`, `reconciliationTime`, `result` (`MATCHED`, `AMOUNT_DISCREPANCY`), `discrepancyReason`, `processedBy`, `processedAt`, `processingStatus`, `note`, `createdAt`, `updatedAt`.
+**Quy ước:** khóa chính `varchar(255)` → `uuid`; tiền `DECIMAL(18,2)` → `bigint` VNĐ; thuế suất phần trăm (1.0) → thập phân (0.0100); thời gian `datetime` → `timestamptz` kèm quy tắc giờ Việt Nam; trạng thái chuỗi → `enum`.
+
+**Bảng mới (7):** `AccountTransaction`, `StockMovement`, `Plan`, `PlanFeature`, `StoreSubscription`, `SubscriptionEvent`, `UsageCounter`.
+
+**Đã cân nhắc và không thêm / hoãn:** `UserActivationToken` (ADMIN tạo thẳng tài khoản), `RefreshToken` (mã nguồn hiện không có; token 24 giờ + `User.tokenVersion`), `AccountTransfer`, `LoyaltyTransaction`, `TaxRule` (ngưỡng nằm trong cấu hình hệ thống), `TaxDataLine`, `BankStatementImport`, `IdempotencyRecord`, `StoreSetting` (thay bằng `Store.settings`), `Device`, `AiConversation`, `AiMessage` `[HOÃN]`.
+
+**Thay đổi đáng chú ý:**
+| Bảng | Thay đổi | Lý do |
+|---|---|---|
+| `Store` | Thêm nhóm ngành mặc định, kỳ khai, múi giờ, khóa webhook, `settings` | Thuế, webhook riêng, cấu hình |
+| `User` | Thêm `permissions`, `mustChangePassword`, `tokenVersion`, khóa tạm; `email` bắt buộc và duy nhất toàn hệ thống (đăng nhập); `username` duy nhất theo cửa hàng (hiện duy nhất toàn hệ thống); trạng thái `ACTIVE/LOCKED` | Ủy quyền, `D7` |
+| `Account` | `isActive` → `status` (ACTIVE/INACTIVE/CLOSED); thêm `openingBalance`, `allowNegative`, `isDefault`, `feeRate`, mã ngân hàng, chủ tài khoản, chi nhánh | Sổ quỹ đầy đủ, tạo QR |
+| `Product` | Bỏ `vatTaxRate`, `pitTaxRate`; thêm `taxCategoryCode`, `averageCost`, `deletedAt` | Thuế theo nhóm ngành có phiên bản; giá vốn |
+| `Invoice` | Thêm trạng thái `PENDING_PAYMENT`, `completedAt`, `returnStatus`, tách các khoản giảm | Thanh toán chuyển khoản chờ xác nhận; kỳ thuế |
+| `InvoiceDetail` | Thêm `lineType`, `listPrice`, `taxCategoryCode`; `warrantyMonths` → `warrantyDays` (bỏ trùng); `parentComboItemId` → `parentDetailId`; thêm `returnedQuantity` | Combo không tính trùng, một đơn vị bảo hành |
+| `Payment` | Thêm `transferCode`, `confirmationSource`, `expiresAt`, tiền khách đưa/thừa; trạng thái mới | Đối soát theo từng khoản thanh toán |
+| `Reconciliation` | Liên kết `Payment` thay vì chỉ `Invoice`; thêm số tiền kỳ vọng/thực tế/chênh lệch, hành động xử lý; kết quả `UNDERPAID/OVERPAID/...` | Chia thanh toán đối soát đúng |
+| `BankTransaction` | Thêm nhà cung cấp, đối tác, dữ liệu thô, `importBatchId`; duy nhất theo (tài khoản, mã nguồn) | Idempotent, truy vết |
+| `StockAdjustment` | Thêm loại `COUNT/OPENING_BALANCE`, người duyệt, trạng thái `DRAFT→APPROVED`; chi tiết thêm `countedAt` | Chênh lệch tại thời điểm đếm |
+| `ReturnOrder(Detail)` | Liên kết `invoiceDetailId`, cờ `restock`, người duyệt, trạng thái chờ duyệt | Đổi trả theo dòng, hàng hỏng |
+| `Voucher` | Thêm điều kiện có cấu trúc, số lượt dùng | Thay thế trường văn bản |
+| `Category` | Thêm `parentCategoryId` | Đa cấp |
+| `TaxCategory` | Đã có trong mã nguồn; thêm `effectiveFrom/To`, căn cứ pháp lý, dấu xác minh | Đổi luật không sửa mã |
+| `TaxData` (`TaxDeclaration`) | Thêm `version`, `status`, `ruleSnapshot`, danh sách rà soát, `lines` | Chốt kỳ, tái hiện |
+| `OperationHistory` | Thêm `storeId`, mã máy, địa chỉ IP, trước/sau | Kiểm toán |
+| `ExpenseCategory` | Thêm `isTaxDeductible` | Chi phí được trừ |
+| `Expense` | Bỏ `paymentMethod` (suy từ tài khoản), thêm `expenseCode` | Đơn giản hóa |
+
+**Việc cần làm sau khi duyệt (chưa thực hiện):** đối chiếu mã nguồn nhóm người dùng, tài khoản với lược đồ này; lập kế hoạch migration cho phần còn lại.
 
 ---
 
-### 3.11. Phân hệ Kê khai Thuế & Nhật ký hệ thống
-#### Bảng `TaxData` (Báo cáo tổng hợp thuế theo TT 40 & TT 88)
-* **Công dụng**: Tổng hợp số liệu theo kỳ (tháng/quý) để xuất tờ khai thuế điện tử (Mẫu 01/CNKD).
-* **Các chỉ tiêu**: Doanh thu tính thuế, số thuế GTGT phải nộp, số thuế TNCN phải nộp, tổng chi phí nhập hàng, tổng tiền hoàn trả, tổng đơn hàng.
-
-#### Bảng `OperationHistory` (Audit Log)
-* **Công dụng**: Ghi vết mọi thao tác thêm/sửa/xóa hóa đơn, chỉnh giá, xóa sản phẩm để phòng chống gian lận nội bộ.
-* **Các trường**: `historyId`, `userId`, `feature`, `actionType`, `objectType`, `objectId`, `performedAt`, `changeContent`.
-
----
-
-## 4. QUY TẮC NGHIỆP VỤ & CÁCH THỨC CÁC BẢNG PHỐI HỢP
-
-### 1. Luồng Bán hàng Combo & Bảo hành Serial/IMEI (Thanh toán 100%)
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Cashier as Thu ngân (STAFF)
-    participant POS as Giao diện POS
-    participant DB as Cơ sở dữ liệu
-    participant Acc as Tài khoản tiền (Account)
-
-    Cashier->>POS: Quét mã vạch bán "Combo PC Gaming"
-    POS->>DB: Tra cứu ComboComponent (gồm CPU, RAM, Chuột)
-    POS-->>Cashier: Yêu cầu nhập Serial cho CPU và RAM
-    Cashier->>POS: Nhập SN: "CPU-01", "RAM-02"
-    POS->>DB: Tạo Invoice & các dòng InvoiceDetail (gắn Serial & tính warrantyEndDate)
-    POS->>DB: Trừ kho: CPU (-1), RAM (-1), Chuột (-1)
-    Cashier->>POS: Chọn thanh toán: 2tr tiền mặt, 10tr quét VietQR (Tổng 12tr đủ 100%)
-    POS->>DB: Tạo 2 bản ghi Payment (Khách trả đủ, không có ghi nợ)
-    POS->>Acc: Két tiền mặt (+2tr), Techcombank (+10tr)
-    POS-->>Cashier: Xuất hóa đơn & Phiếu bảo hành
-```
-
-### 2. Luồng Nhập hàng gối đầu & Quản lý trả nợ Nhà cung cấp (Supplier Debt)
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Mgr as Quản lý (MANAGER)
-    participant App as Giao diện Nhập hàng
-    participant DB as Cơ sở dữ liệu
-    participant Acc as Tài khoản tiền (Account)
-
-    Mgr->>App: Lập phiếu nhập hàng: Tổng tiền 10.000.000đ, Trả ngay 4.000.000đ
-    App->>DB: Tạo ImportReceipt: totalAmount=10tr, paidAmount=4tr, debtAmount=6tr
-    App->>DB: Tăng Product.stockQuantity (+100 món)
-    App->>Acc: Rút Két tiền mặt (-4.000.000đ)
-    App->>DB: Tự động tạo SupplierDebt: totalAmount=6tr, remainAmount=6tr, status='UNPAID'
-    App->>DB: Supplier.currentDebt (+6.000.000đ)
-    
-    Note over Mgr, DB: 15 ngày sau: Shop trả nốt tiền hàng cho NCC
-    Mgr->>App: Lập phiếu trả nợ NCC 6.000.000đ từ Techcombank
-    App->>DB: Tạo SupplierDebtPayment: paidAmount=6.000.000đ
-    App->>DB: Cập nhật SupplierDebt: paidAmount=6tr, remainAmount=0, status='PAID'
-    App->>DB: Supplier.currentDebt (-6.000.000đ -> còn 0đ)
-    App->>Acc: Rút Techcombank (-6.000.000đ)
-```
-
-### 3. Luồng Tự động đối soát Ngân hàng (Auto-Reconciliation)
-1. Khách quét mã VietQR chuyển tiền kèm nội dung: `"HD2026-0001 chuyen tien"`.
-2. Webhook ngân hàng bắn dữ liệu vào `BankTransaction`.
-3. Worker đối soát quét regex tìm thấy `"HD2026-0001"` trùng với `Invoice.invoiceCode`.
-4. So sánh số tiền: Nếu `BankTransaction.amount == Invoice.paymentAmount`:
-   - Tạo bản ghi `Reconciliation` trạng thái `MATCHED`.
-   - Tự động tạo bản ghi `Payment` gạch nợ cho `Invoice`.
-   - Đổi trạng thái `Invoice.status = 'COMPLETED'`.
-   - Thu ngân không cần thao tác bấm gạch nợ thủ công.
-
-### 4. Luồng Đổi trả hàng hoàn kho
-1. Khách mang sản phẩm lỗi đến trả kèm hóa đơn cũ `HD2026-0001`.
-2. Nhân viên tạo `ReturnOrder` và `ReturnOrderDetail`:
-   - Rút tiền từ `Account` hoàn trả lại cho khách (`totalRefundAmount`).
-   - Tự động **cộng hoàn lại tồn kho** cho sản phẩm tương ứng trong `Product.stockQuantity`.
-   - Đổi trạng thái `Invoice` hoặc giảm trừ doanh thu khi kết xuất báo cáo thuế.
-
-### 5. Luồng Kiểm kê cân bằng kho định kỳ
-1. Quản lý kiểm đếm thực tế trên kệ, nhập `actualQuantity` vào phiếu `StockAdjustmentDetail`.
-2. Phần mềm so sánh với `systemQuantity` và tính ra `diffQuantity` (thừa/thiếu).
-3. Quản lý bấm "Duyệt kiểm kho":
-   - Cập nhật đè `Product.stockQuantity = actualQuantity`.
-   - Khoản chênh lệch mất mát được ghi vào biên bản để giải trình chi phí hao hụt hợp lý với cơ quan thuế.
+## 10. NHẬT KÝ THAY ĐỔI
+| Phiên bản | Ngày | Thay đổi |
+|---|---|---|
+| 2.0 (nháp) | 2026-10-02 | Viết lại toàn bộ theo SYSTEM_SPECIFICATION 2.0: enum tập trung, sổ kho và sổ cái tiền, đối soát theo `Payment`, hóa đơn chờ thanh toán, thuế theo nhóm ngành có phiên bản, thuê bao; thêm bất biến, ma trận ghi bảng, chỉ mục duy nhất, cấu hình cửa hàng; bỏ phần mô tả từng trường lặp lại DBML |
+| 2.1 (nháp) | 2026-10-02 | Thu gọn theo góp ý: bỏ hoặc hoãn 13 bảng (kích hoạt, refresh token, chuyển quỹ, điểm tích lũy, quy tắc thuế, dòng thuế, nhập sao kê, idempotency, cấu hình, thiết bị, hội thoại AI); đăng nhập bằng email; `username` theo cửa hàng; thêm `Store.settings`, `TaxData.lines`, `BankTransaction.importBatchId` |
+| 2.2 (nháp) | 2026-10-02 | Đồng bộ với hướng chỉ dùng điện thoại: biên lai là ảnh/PDF; ghi chú bảng thiết bị gắn với thông báo đẩy |
+| 2.3 (nháp) | 2026-10-02 | Đồng bộ với quyết định đã chốt: thêm `User.tokenVersion` (D8), thêm `TaxThreshold` (ngưỡng thuế theo hiệu lực), bỏ `Invoice.offlineCode`/`clientCreatedAt` vì V1 chỉ online |
+| 2.4 (nháp) | 2026-10-02 | Bỏ `TaxThreshold` (ngưỡng nằm trong cấu hình hệ thống); số dư tài khoản ngân hàng là số dư sổ sách (phần hoãn đối soát đã được thu hẹp ở 2.5) |
+| 2.5 (nháp) | 2026-10-02 | Sửa phạm vi hoãn: nhóm bảng đối soát **được tạo ở V1** (nhập sao kê Excel/CSV thủ công); chỉ hoãn webhook và đồng bộ số dư qua API ngân hàng. Ghi chú nguồn `sourceTransactionId` sinh từ băm và `Store.settings.bankImportMapping` |
+| 1.x | — | Bản gốc |
