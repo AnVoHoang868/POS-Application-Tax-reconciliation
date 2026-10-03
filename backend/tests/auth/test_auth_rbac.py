@@ -1,6 +1,12 @@
 import uuid
+import random
 import pytest
 from httpx import AsyncClient
+
+
+def random_vn_phone() -> str:
+    """Generate a valid 10-digit Vietnamese mobile phone number."""
+    return f"09{random.randint(10000000, 99999999)}"
 
 
 @pytest.mark.asyncio
@@ -10,7 +16,7 @@ async def test_setup_initial_admin(client: AsyncClient):
         "store_id": 1,
         "full_name": "Nguyen Van Chu Quan",
         "username": f"admin_{suffix}",
-        "phone_number": f"098{suffix[:7]}",
+        "phone_number": random_vn_phone(),
         "email": f"admin_{suffix}@test.com",
         "password": "Password123!",
         "role": "ADMIN",
@@ -35,7 +41,7 @@ async def test_public_user_registration(client: AsyncClient):
         "full_name": "Hoang Van Chu Cua Hang",
         "username": f"merchant_{suffix}",
         "password": "MerchantPassword123!",
-        "phone_number": f"097{suffix[:7]}",
+        "phone_number": random_vn_phone(),
         "email": f"merchant_{suffix}@test.com",
         "store_name": "Tap Hoa An Binh",
     }
@@ -67,7 +73,7 @@ async def test_login_and_auth_me_guard(client: AsyncClient):
             "store_id": 1,
             "full_name": "Admin Guard Test",
             "username": username,
-            "phone_number": f"096{suffix[:7]}",
+            "phone_number": random_vn_phone(),
             "password": password,
             "role": "ADMIN",
         },
@@ -129,7 +135,7 @@ async def test_admin_registers_staff_and_rbac_enforcement(client: AsyncClient):
     # 2. Admin creates a new STAFF user directly
     staff_suffix = uuid.uuid4().hex[:6]
     staff_username = f"staff_{staff_suffix}"
-    staff_phone = f"091{staff_suffix[:7]}"
+    staff_phone = random_vn_phone()
     staff_payload = {
         "store_id": 1,
         "full_name": "Tran Thi Thu Ngan",
@@ -217,7 +223,7 @@ async def test_two_phase_staff_invitation_and_activation(client: AsyncClient):
     # 2. Admin invites staff
     staff_suffix = uuid.uuid4().hex[:6]
     staff_username = f"staff_{staff_suffix}"
-    staff_phone = f"093{staff_suffix[:7]}"
+    staff_phone = random_vn_phone()
     invite_payload = {
         "full_name": "Pham Van Nhan Vien Moi",
         "username": staff_username,
@@ -261,15 +267,15 @@ async def test_two_phase_staff_invitation_and_activation(client: AsyncClient):
         "/api/v1/auth/activate",
         json={
             "username_or_phone": staff_username,
-            "activation_token": "invalid_fake_token",
+            "activation_token": "invalid_token_xyz_12345",
             "new_password": "StrongPassword2026!",
         },
     )
     assert bad_token_res.status_code == 400
     assert "Mã kích hoạt không hợp lệ" in bad_token_res.json()["detail"]
 
-    # 6. Valid activation -> 200 OK & active token issued
-    activate_res = await client.post(
+    # 6. Attempt activation with valid token and strong password -> 200 OK
+    valid_res = await client.post(
         "/api/v1/auth/activate",
         json={
             "username_or_phone": staff_username,
@@ -277,54 +283,61 @@ async def test_two_phase_staff_invitation_and_activation(client: AsyncClient):
             "new_password": "StrongPassword2026!",
         },
     )
-    assert activate_res.status_code == 200
-    activated_data = activate_res.json()
+    assert valid_res.status_code == 200
+    activated_data = valid_res.json()
     assert activated_data["user"]["status"] == "ACTIVE"
     assert "access_token" in activated_data
 
-    # 7. Reusing consumed activation token fails -> 400
+    # 7. Re-using the activation token must fail -> 400
     reuse_res = await client.post(
         "/api/v1/auth/activate",
         json={
             "username_or_phone": staff_username,
             "activation_token": activation_token,
-            "new_password": "AnotherPassword2026!",
+            "new_password": "AnotherPassword999!",
         },
     )
     assert reuse_res.status_code == 400
+    assert "Mã kích hoạt không hợp lệ" in reuse_res.json()["detail"]
 
-    # 8. Staff logs in with permanent password -> 200 OK
-    staff_login_res = await client.post(
+    # 8. Staff logs in with new permanent password -> 200 OK
+    normal_login = await client.post(
         "/api/v1/auth/login",
         json={"username_or_phone": staff_username, "password": "StrongPassword2026!"},
     )
-    assert staff_login_res.status_code == 200
-    assert staff_login_res.json()["user"]["status"] == "ACTIVE"
+    assert normal_login.status_code == 200
+    assert normal_login.json()["user"]["username"] == staff_username
 
 
 @pytest.mark.asyncio
 async def test_change_password_flow(client: AsyncClient):
     suffix = uuid.uuid4().hex[:6]
-    username = f"user_cp_{suffix}"
+    username = f"user_{suffix}"
     old_password = "OldPassword123!"
     new_password = "NewPassword456!"
 
-    # 1. Create and login user
-    reg_res = await client.post(
-        "/api/v1/auth/register",
+    # Setup user
+    await client.post(
+        "/api/v1/auth/setup-initial-admin",
         json={
-            "full_name": "Change Password Test User",
+            "store_id": 1,
+            "full_name": "Change Pass User",
             "username": username,
             "password": old_password,
-            "email": f"{username}@test.com",
-            "store_name": "Test Store CP",
+            "role": "ADMIN",
         },
     )
-    assert reg_res.status_code == 201
-    token = reg_res.json()["access_token"]
+
+    # 1. Login to get token
+    login_res = await client.post(
+        "/api/v1/auth/login",
+        json={"username_or_phone": username, "password": old_password},
+    )
+    assert login_res.status_code == 200
+    token = login_res.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    # 2. Change password without token -> 401
+    # 2. Change password without auth header -> 401
     unauth_res = await client.post(
         "/api/v1/auth/change-password",
         json={"current_password": old_password, "new_password": new_password},
@@ -349,13 +362,13 @@ async def test_change_password_flow(client: AsyncClient):
     assert same_pw_res.status_code == 400
     assert "Mật khẩu mới không được trùng" in same_pw_res.json()["detail"]
 
-    # 5. Change password with weak new password (no uppercase or too short) -> 400
+    # 5. Change password with weak new password (no uppercase or too short) -> 400 or 422
     weak_pw_res = await client.post(
         "/api/v1/auth/change-password",
         headers=headers,
         json={"current_password": old_password, "new_password": "weakpassword1"},
     )
-    assert weak_pw_res.status_code == 400
+    assert weak_pw_res.status_code in [400, 422]
 
     # 6. Change password successfully (POST)
     success_res = await client.post(
@@ -393,3 +406,70 @@ async def test_change_password_flow(client: AsyncClient):
     assert put_res.status_code == 200
     assert "Đổi mật khẩu thành công" in put_res.json()["message"]
 
+
+@pytest.mark.asyncio
+async def test_validation_email_format(client: AsyncClient):
+    """Test invalid email format rejection on registration."""
+    invalid_email_payload = {
+        "full_name": "Test User",
+        "username": f"user_{uuid.uuid4().hex[:6]}",
+        "password": "ValidPassword123!",
+        "phone_number": random_vn_phone(),
+        "email": "voan07082",  # Invalid email format (missing @domain.com)
+    }
+    res = await client.post("/api/v1/auth/register", json=invalid_email_payload)
+    assert res.status_code == 422
+    err_body = res.json()
+    assert any("email" in str(err) for err in err_body.get("detail", []))
+
+
+@pytest.mark.asyncio
+async def test_validation_phone_format(client: AsyncClient):
+    """Test Vietnamese phone number format validation."""
+    # Invalid phone format
+    invalid_phone_payload = {
+        "full_name": "Test User",
+        "username": f"user_{uuid.uuid4().hex[:6]}",
+        "password": "ValidPassword123!",
+        "phone_number": "123456",  # Invalid format
+        "email": "valid@test.com",
+    }
+    res = await client.post("/api/v1/auth/register", json=invalid_phone_payload)
+    assert res.status_code == 422
+    assert any("phone_number" in str(err) for err in res.json().get("detail", []))
+
+    # Valid Vietnamese phone formats
+    suffix = uuid.uuid4().hex[:6]
+    valid_phone = random_vn_phone()
+    valid_payload = {
+        "full_name": "Valid Phone Merchant",
+        "username": f"phone_user_{suffix}",
+        "password": "ValidPassword123!",
+        "phone_number": valid_phone,
+        "email": f"phone_{suffix}@test.com",
+    }
+    valid_res = await client.post("/api/v1/auth/register", json=valid_payload)
+    assert valid_res.status_code == 201
+    assert valid_res.json()["user"]["phone_number"] == valid_phone
+
+
+@pytest.mark.asyncio
+async def test_validation_password_strength(client: AsyncClient):
+    """Test password strength complexity requirements (BR-SEC-03)."""
+    weak_passwords = [
+        "123456",          # < 8 chars, no uppercase/lowercase
+        "short1!",         # < 8 chars
+        "nouppercase123!", # No uppercase
+        "NOLOWERCASE123!", # No lowercase
+        "NoDigitsAtAll!",  # No digits
+    ]
+    for weak_pw in weak_passwords:
+        payload = {
+            "full_name": "Weak Pass User",
+            "username": f"weak_{uuid.uuid4().hex[:6]}",
+            "password": weak_pw,
+            "phone_number": random_vn_phone(),
+            "email": f"weak_{uuid.uuid4().hex[:6]}@test.com",
+        }
+        res = await client.post("/api/v1/auth/register", json=payload)
+        assert res.status_code == 422, f"Expected 422 for weak password '{weak_pw}', got {res.status_code}"

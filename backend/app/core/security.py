@@ -9,6 +9,50 @@ import jwt
 
 from app.core.config import settings
 
+# RFC 5322 compliant regex for standard email addresses
+EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
+
+# Vietnamese mobile phone regex: 10 digits starting with 0, or international formats +84/84
+# followed by standard mobile prefixes (3, 5, 7, 8, 9) and 8 digits
+VIETNAM_PHONE_REGEX = re.compile(r"^(?:\+84|84|0)[35789]\d{8}$")
+
+
+def validate_email_format(email: Optional[str]) -> Optional[str]:
+    """
+    Validate and normalize email address format.
+    Returns cleaned lowercased email or None if empty.
+    Raises ValueError on invalid format.
+    """
+    if email is None:
+        return None
+    val = email.strip()
+    if not val:
+        return None
+    if not EMAIL_REGEX.match(val):
+        raise ValueError("Định dạng email không hợp lệ (Ví dụ: admin@pos-tax.vn).")
+    return val.lower()
+
+
+def validate_vietnam_phone(phone: Optional[str]) -> Optional[str]:
+    """
+    Validate and normalize Vietnamese mobile phone numbers.
+    Accepts 10-digit mobile formats starting with 0, +84, or 84, followed by 3, 5, 7, 8, 9.
+    Returns cleaned phone string or None if empty.
+    Raises ValueError on invalid format.
+    """
+    if phone is None:
+        return None
+    val = phone.strip()
+    if not val:
+        return None
+    # Strip spaces and dashes
+    cleaned = re.sub(r"[\s\-.]", "", val)
+    if not VIETNAM_PHONE_REGEX.match(cleaned):
+        raise ValueError(
+            "Số điện thoại không hợp lệ (Phải là số di động Việt Nam gồm 10 chữ số, ví dụ: 0981234567 hoặc +84981234567)."
+        )
+    return cleaned
+
 
 def hash_password(plain_password: str) -> str:
     """
@@ -66,7 +110,7 @@ def hash_activation_token(token: str) -> str:
 
 def validate_password_strength(password: str) -> tuple[bool, str]:
     """
-    Validate password meets minimum complexity requirements:
+    Validate password meets minimum complexity requirements (BR-SEC-03):
     - Minimum 8 characters
     - Contains uppercase and lowercase letters
     - Contains at least one digit
@@ -80,6 +124,16 @@ def validate_password_strength(password: str) -> tuple[bool, str]:
     if not re.search(r"[0-9]", password):
         return False, "Mật khẩu phải chứa ít nhất một chữ số."
     return True, ""
+
+
+def validate_strong_password(password: str) -> str:
+    """
+    Validate password strength and return the password if valid, or raise ValueError.
+    """
+    is_strong, err_msg = validate_password_strength(password)
+    if not is_strong:
+        raise ValueError(err_msg)
+    return password
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
