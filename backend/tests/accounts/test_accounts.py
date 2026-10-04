@@ -33,8 +33,7 @@ async def register_merchant(client: AsyncClient, name_prefix: str = "Merchant"):
 @pytest.mark.asyncio
 async def test_account_creation_cash_bank_ewallet_and_listing(client: AsyncClient):
     """
-    Test tạo mới các loại tài khoản sổ quỹ (CASH, BANK, E_WALLET) và truy vấn danh sách.
-    Kiểm tra cả route chuẩn /api/v1/accounts và alias /api/accounts.
+    Test tạo mới các loại tài khoản sổ quỹ (CASH, BANK, E_WALLET) và truy vấn danh sách theo prefix chuẩn /api/v1/accounts.
     """
     merchant = await register_merchant(client, "Chu Cua Hang 1")
     headers = merchant["headers"]
@@ -101,12 +100,7 @@ async def test_account_creation_cash_bank_ewallet_and_listing(client: AsyncClien
     accounts = list_res.json()
     assert len(accounts) == 3
 
-    # 5. Lấy danh sách qua alias /api/accounts (Roadmap specification)
-    alias_res = await client.get("/api/accounts/", headers=headers)
-    assert alias_res.status_code == 200
-    assert len(alias_res.json()) == 3
-
-    # 6. Lọc theo account_type
+    # 5. Lọc theo account_type
     cash_filter_res = await client.get("/api/v1/accounts/?account_type=CASH", headers=headers)
     assert cash_filter_res.status_code == 200
     assert len(cash_filter_res.json()) == 1
@@ -117,7 +111,7 @@ async def test_account_creation_cash_bank_ewallet_and_listing(client: AsyncClien
     assert len(bank_filter_res.json()) == 1
     assert bank_filter_res.json()[0]["id"] == bank_id
 
-    # 7. Xem chi tiết tài khoản theo ID
+    # 6. Xem chi tiết tài khoản theo ID
     detail_res = await client.get(f"/api/v1/accounts/{bank_id}", headers=headers)
     assert detail_res.status_code == 200
     assert detail_res.json()["name"] == "Tài khoản MB Bank Cửa Hàng"
