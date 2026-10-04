@@ -1,4 +1,5 @@
 import uuid
+import random
 import pytest
 from httpx import AsyncClient
 
@@ -11,7 +12,7 @@ async def register_merchant(client: AsyncClient, name_prefix: str = "Merchant"):
         "full_name": f"{name_prefix} {suffix}",
         "username": username,
         "password": password,
-        "phone_number": f"097{suffix[:7]}",
+        "phone_number": f"097{random.randint(1000000, 9999999)}",
         "email": f"merchant_{suffix}@test.com",
         "store_name": f"Store {suffix}",
     }
@@ -35,7 +36,7 @@ async def create_staff(client: AsyncClient, admin_headers: dict, role: str = "ST
     payload = {
         "full_name": f"Nhan Vien {suffix}",
         "username": username,
-        "phone_number": f"091{suffix[:7]}",
+        "phone_number": f"091{random.randint(1000000, 9999999)}",
         "email": f"staff_{suffix}@test.com",
         "role": role,
     }

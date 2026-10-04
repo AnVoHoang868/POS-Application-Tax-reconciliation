@@ -1,4 +1,5 @@
 import uuid
+import random
 import pytest
 from httpx import AsyncClient
 
@@ -11,7 +12,7 @@ async def register_merchant(client: AsyncClient, name_prefix: str = "Merchant"):
         "full_name": f"{name_prefix} {suffix}",
         "username": username,
         "password": password,
-        "phone_number": f"097{suffix[:7]}",
+        "phone_number": f"097{random.randint(1000000, 9999999)}",
         "email": f"merchant_{suffix}@test.com",
         "store_name": f"Store {suffix}",
     }
@@ -151,7 +152,7 @@ async def test_accounts_rbac_and_dod_enforcement(client: AsyncClient):
             "store_id": store_id,
             "full_name": "Nguyen Van Staff",
             "username": f"staff_{staff_suffix}",
-            "phone_number": f"092{staff_suffix[:7]}",
+            "phone_number": f"092{random.randint(1000000, 9999999)}",
             "email": f"staff_{staff_suffix}@test.com",
             "password": "StaffPassword123!",
             "role": "STAFF",
@@ -175,7 +176,7 @@ async def test_accounts_rbac_and_dod_enforcement(client: AsyncClient):
             "store_id": store_id,
             "full_name": "Tran Van Manager",
             "username": f"manager_{manager_suffix}",
-            "phone_number": f"093{manager_suffix[:7]}",
+            "phone_number": f"093{random.randint(1000000, 9999999)}",
             "email": f"manager_{manager_suffix}@test.com",
             "password": "ManagerPassword123!",
             "role": "MANAGER",

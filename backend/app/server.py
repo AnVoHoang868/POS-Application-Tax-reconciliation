@@ -11,7 +11,7 @@ from app.controllers.health import router as health_router
 
 # Business Modules
 from app.modules.auth import auth_router
-from app.modules.products import products_router
+from app.modules.products import products_router, categories_router, sync_router
 from app.modules.orders import orders_router
 from app.modules.webhooks import webhooks_router
 from app.modules.reconciliation import reconciliation_router
@@ -58,6 +58,8 @@ def create_app() -> FastAPI:
     # Mount Business Module Routers under API V1
     app.include_router(auth_router, prefix=settings.API_V1_STR)
     app.include_router(products_router, prefix=settings.API_V1_STR)
+    app.include_router(categories_router, prefix=settings.API_V1_STR)
+    app.include_router(sync_router, prefix=settings.API_V1_STR)
     app.include_router(orders_router, prefix=settings.API_V1_STR)
     app.include_router(webhooks_router, prefix=settings.API_V1_STR)
     app.include_router(reconciliation_router, prefix=settings.API_V1_STR)

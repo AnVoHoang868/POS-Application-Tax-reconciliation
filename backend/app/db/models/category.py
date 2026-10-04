@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timezone
 from typing import Optional, List, TYPE_CHECKING
 from sqlalchemy import String, BigInteger, Text, Boolean, DateTime, func, ForeignKey
@@ -31,10 +32,12 @@ class Category(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
-    updated_at: Mapped[Optional[datetime]] = mapped_column(
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
+        server_default=func.now(),
+        default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
-        nullable=True,
+        nullable=False,
     )
 
     store: Mapped[Optional[Store]] = relationship("Store", back_populates="categories")

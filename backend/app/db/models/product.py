@@ -17,13 +17,14 @@ if TYPE_CHECKING:
     from app.db.models.order import OrderItem
     from app.db.models.inventory import PurchaseOrderItem
     from app.db.models.return_order import ReturnOrderDetail
+    from app.db.models.user import User
 
 
 class Product(Base):
     """
-    Product item in inventory / catalog (Chuyên biệt Hàng hóa bán lẻ - Physical Goods).
-    Always tracked in inventory.
-    Price and cost stored as BIGINT (VNĐ) to prevent floating point inaccuracies.
+    Product entity specialized for physical retail goods.
+    Always tracked in inventory via StockMovement ledger.
+    Prices and costs stored as BIGINT (VNĐ) to prevent floating-point errors.
     Tax category defaults to DISTRIBUTION_GOODS per Circular 40/2021/TT-BTC & TT 50/2026.
     """
     __tablename__ = "products"
@@ -31,32 +32,34 @@ class Product(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    store_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("stores.id"), index=True, nullable=True
+    store_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("stores.id"), index=True, nullable=False
     )
     category_id: Mapped[Optional[int]] = mapped_column(
         BigInteger, ForeignKey("categories.id"), index=True, nullable=True
     )
 
-    barcode: Mapped[Optional[str]] = mapped_column(String(100), index=True, nullable=True)  # POS barcode scanning
     sku: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
+    barcode: Mapped[Optional[str]] = mapped_column(String(100), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    unit: Mapped[Optional[str]] = mapped_column(String(50), default="cái", nullable=True)  # Đơn vị tính (hộp, chai, cái, kg...)
+    unit: Mapped[Optional[str]] = mapped_column(String(50), default="cái", nullable=True)
 
-    cost_price: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Giá vốn / Giá nhập (COGS)
-    price: Mapped[int] = mapped_column(BigInteger, nullable=False)  # Giá bán lẻ (Selling price)
+    # Prices (VNĐ - BigInteger)
+    price: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Selling price
+    cost_price: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Purchase / Average cost
     stock_quantity: Mapped[Decimal] = mapped_column(
         Numeric(18, 3), default=Decimal("0.000"), nullable=False
-    )  # Số lượng tồn kho
+    )  # Cache = sum(StockMovement)
     min_stock_alert: Mapped[Decimal] = mapped_column(
         Numeric(18, 3), default=Decimal("0.000"), nullable=False
-    )  # Ngưỡng cảnh báo tồn tối thiểu
+    )  # Min stock alert threshold
 
     # Warranty & Expiry
     track_warranty: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    warranty_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # Số ngày bảo hành
-    track_expiry: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)  # Quản lý HSD
+    warranty_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    track_expiry: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
+    # Status
     status: Mapped[str] = mapped_column(
         String(30), default="ACTIVE", index=True, nullable=False
     )  # ACTIVE, INACTIVE, OUT_OF_STOCK
@@ -74,33 +77,41 @@ class Product(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
-    updated_at: Mapped[Optional[datetime]] = mapped_column(
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
+        server_default=func.now(),
+        default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
-        nullable=True,
+        nullable=False,
     )
 
     # Relationships
     store: Mapped[Optional[Store]] = relationship("Store", back_populates="products")
     category: Mapped[Optional[Category]] = relationship("Category", back_populates="products")
     tax_category: Mapped[TaxCategory] = relationship("TaxCategory", back_populates="products")
-    images: Mapped[List[ProductImage]] = relationship("ProductImage", back_populates="product", cascade="all, delete-orphan")
+    images: Mapped[List[ProductImage]] = relationship(
+        "ProductImage", back_populates="product", cascade="all, delete-orphan"
+    )
+    batches: Mapped[List[InventoryBatch]] = relationship(
+        "InventoryBatch", back_populates="product", cascade="all, delete-orphan"
+    )
+    stock_movements: Mapped[List[StockMovement]] = relationship(
+        "StockMovement", back_populates="product", cascade="all, delete-orphan"
+    )
     order_items: Mapped[List[OrderItem]] = relationship("OrderItem", back_populates="product")
     purchase_order_items: Mapped[List[PurchaseOrderItem]] = relationship("PurchaseOrderItem", back_populates="product")
-    batches: Mapped[List[InventoryBatch]] = relationship("InventoryBatch", back_populates="product", cascade="all, delete-orphan")
-    combo_components: Mapped[List[ComboComponent]] = relationship(
-        "ComboComponent", foreign_keys="ComboComponent.parent_product_id", back_populates="parent_product"
-    )
     return_order_items: Mapped[List[ReturnOrderDetail]] = relationship("ReturnOrderDetail", back_populates="product")
 
 
 class ProductImage(Base):
     """
-    Product Image entity (Hình ảnh sản phẩm).
+    Product image entity. Maximum 5 images per product.
     """
     __tablename__ = "product_images"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
     product_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), index=True, nullable=False
     )
@@ -116,30 +127,9 @@ class ProductImage(Base):
     product: Mapped[Product] = relationship("Product", back_populates="images")
 
 
-class ComboComponent(Base):
-    """
-    Combo Component entity (Linh kiện con cấu thành Combo).
-    """
-    __tablename__ = "combo_components"
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    parent_product_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), index=True, nullable=False
-    )
-    component_product_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("products.id"), index=True, nullable=False
-    )
-    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), default=Decimal("1.000"), nullable=False)
-
-    parent_product: Mapped[Product] = relationship(
-        "Product", foreign_keys=[parent_product_id], back_populates="combo_components"
-    )
-    component_product: Mapped[Product] = relationship("Product", foreign_keys=[component_product_id])
-
-
 class InventoryBatch(Base):
     """
-    Inventory Batch entity (Lô hàng & Hạn sử dụng - FEFO).
+    Inventory Batch entity for FEFO (First-Expired-First-Out) expiry tracking.
     """
     __tablename__ = "inventory_batches"
 
@@ -165,9 +155,51 @@ class InventoryBatch(Base):
     product: Mapped[Product] = relationship("Product", back_populates="batches")
 
 
+class StockMovement(Base):
+    """
+    Central append-only stock movement ledger.
+    Invariant I-01: Product.stock_quantity = sum(StockMovement.quantity)
+    """
+    __tablename__ = "stock_movements"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    store_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("stores.id"), index=True, nullable=False)
+    product_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    batch_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("inventory_batches.id", ondelete="SET NULL"), nullable=True
+    )
+    movement_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    # IMPORT_IN, SALE_OUT, RETURN_IN, ADJUST_IN, ADJUST_OUT, WRITE_OFF, IMPORT_CANCEL_OUT
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False)
+    balance_after: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False)
+    unit_cost: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    ref_type: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    ref_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_by: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    product: Mapped[Product] = relationship("Product", back_populates="stock_movements")
+    batch: Mapped[Optional[InventoryBatch]] = relationship("InventoryBatch")
+    creator: Mapped[Optional[User]] = relationship("User")
+
+
 class StockAdjustment(Base):
     """
-    Stock Adjustment entity (Phiếu kiểm kê kho thực tế vs máy tính).
+    Stock adjustment header entity (Periodic count & opening balance).
     """
     __tablename__ = "stock_adjustments"
 
@@ -183,7 +215,7 @@ class StockAdjustment(Base):
         nullable=False,
     )
     reason: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
-    status: Mapped[str] = mapped_column(String(30), default="COMPLETED", nullable=False)  # COMPLETED, CANCELLED
+    status: Mapped[str] = mapped_column(String(30), default="COMPLETED", nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -199,7 +231,7 @@ class StockAdjustment(Base):
 
 class StockAdjustmentDetail(Base):
     """
-    Stock Adjustment Line Item (Chi tiết lệch kiểm kê).
+    Stock adjustment detail line item.
     """
     __tablename__ = "stock_adjustment_details"
 

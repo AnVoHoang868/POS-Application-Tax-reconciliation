@@ -140,6 +140,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
             "unit": "hộp",
             "tax_category_id": "DISTRIBUTION_GOODS",
         },
+        headers=admin_headers,
     )
     assert create_res.status_code == 201
     prod = create_res.json()
@@ -149,7 +150,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
     assert prod["status"] == "ACTIVE"
 
     # 2. Read single product
-    get_res = await client.get(f"/api/v1/products/{product_id}")
+    get_res = await client.get(f"/api/v1/products/{product_id}", headers=admin_headers)
     assert get_res.status_code == 200
     assert get_res.json()["sku"] == sku
 
@@ -219,6 +220,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
     await client.post(
         "/api/v1/products/",
         json={"sku": sku_other, "name": "Sản phẩm khác", "price": 100000},
+        headers=admin_headers,
     )
     dup_sku_res = await client.patch(
         f"/api/v1/products/{product_id}",
@@ -227,22 +229,20 @@ async def test_product_crud_lifecycle(client: AsyncClient):
     )
     assert dup_sku_res.status_code == 400
 
-    # 9. MANAGER deletes product (DELETE) -> 200 OK
+    # 9. MANAGER deletes product (DELETE) -> 204 No Content
     del_res = await client.delete(
         f"/api/v1/products/{product_id}",
         headers=mgr_headers,
     )
-    assert del_res.status_code == 200
-    assert del_res.json()["product_id"] == product_id
+    assert del_res.status_code == 204
 
     # 10. Get deleted product -> 404
-    get_del_res = await client.get(f"/api/v1/products/{product_id}")
+    get_del_res = await client.get(f"/api/v1/products/{product_id}", headers=admin_headers)
     assert get_del_res.status_code == 404
 
     # 11. List products does not include soft-deleted product
-    list_res = await client.get("/api/v1/products/?limit=100")
+    list_res = await client.get("/api/v1/products/?limit=100", headers=admin_headers)
     assert list_res.status_code == 200
-    item_ids = [p["id"] for p in list_res.json()]
+    items = list_res.json()
+    item_ids = [p["id"] for p in items["items"]] if isinstance(items, dict) and "items" in items else [p["id"] for p in items]
     assert product_id not in item_ids
-
-
