@@ -54,10 +54,8 @@ import com.pos.tax.reconciliation.ui.feature.lock.AppLockSetupPrompt
 import com.pos.tax.reconciliation.ui.feature.more.MoreMenuScreen
 import com.pos.tax.reconciliation.ui.feature.overview.OverviewScreen
 import com.pos.tax.reconciliation.ui.feature.pos.PosScreen
-import com.pos.tax.reconciliation.ui.feature.products.ProductsScreen
 import com.pos.tax.reconciliation.ui.feature.reconciliation.ReconciliationScreen
 import com.pos.tax.reconciliation.ui.feature.reports.ReportsScreen
-import com.pos.tax.reconciliation.ui.feature.staff.StaffListScreen
 import com.pos.tax.reconciliation.ui.feature.supplier_debts.SupplierDebtsScreen
 import com.pos.tax.reconciliation.ui.feature.tax.TaxScreen
 import com.pos.tax.reconciliation.ui.feature.warranty.WarrantyScreen
@@ -69,7 +67,9 @@ fun DashboardScreen(
     onNavigateToLogin: () -> Unit,
     onNavigateToAccounts: () -> Unit = {},
     onNavigateToChangePassword: () -> Unit = {},
-    onNavigateToStoreProfile: () -> Unit = {}
+    onNavigateToStoreProfile: () -> Unit = {},
+    onNavigateToStaff: () -> Unit = {},
+    onNavigateToProducts: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -95,6 +95,8 @@ fun DashboardScreen(
         onNavigateToAccounts = onNavigateToAccounts,
         onNavigateToChangePassword = onNavigateToChangePassword,
         onNavigateToStoreProfile = onNavigateToStoreProfile,
+        onNavigateToStaff = onNavigateToStaff,
+        onNavigateToProducts = onNavigateToProducts,
         snackbarHostState = snackbarHostState
     )
 }
@@ -107,6 +109,8 @@ private fun DashboardContent(
     onNavigateToAccounts: () -> Unit = {},
     onNavigateToChangePassword: () -> Unit = {},
     onNavigateToStoreProfile: () -> Unit = {},
+    onNavigateToStaff: () -> Unit = {},
+    onNavigateToProducts: () -> Unit = {},
     snackbarHostState: SnackbarHostState
 ) {
     val online by rememberIsOnline()
@@ -158,9 +162,9 @@ private fun DashboardContent(
                 ScreenDestination.Reconciliation.route -> ReconciliationScreen()
                 ScreenDestination.Reports.route -> ReportsScreen()
                 ScreenDestination.MoreMenu.route -> MoreMenuScreen(
-                    onNavigateToStaff = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Staff.route)) },
+                    onNavigateToStaff = onNavigateToStaff,
                     onNavigateToWarranty = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Warranty.route)) },
-                    onNavigateToProducts = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Products.route)) },
+                    onNavigateToProducts = onNavigateToProducts,
                     onNavigateToAiChat = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.AiChat.route)) },
                     onNavigateToAccounts = onNavigateToAccounts,
                     onNavigateToChangePassword = onNavigateToChangePassword,
@@ -169,10 +173,8 @@ private fun DashboardContent(
                 )
                 ScreenDestination.Imports.route -> ImportsScreen()
                 ScreenDestination.Warranty.route -> WarrantyScreen()
-                ScreenDestination.Products.route -> ProductsScreen()
                 ScreenDestination.SupplierDebts.route -> SupplierDebtsScreen()
                 ScreenDestination.Tax.route -> TaxScreen()
-                ScreenDestination.Staff.route -> StaffListScreen()
                 ScreenDestination.AiChat.route -> AiChatScreen()
                 else -> OverviewScreen(
                     onNavigateToPos = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Pos.route)) },

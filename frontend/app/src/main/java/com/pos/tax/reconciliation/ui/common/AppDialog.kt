@@ -3,7 +3,10 @@ package com.pos.tax.reconciliation.ui.common
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,16 +63,27 @@ fun AppDialog(
     destructive: Boolean = false,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
+    // Inset của cửa sổ chính (thanh trạng thái, thanh điều hướng, bàn phím). Cửa sổ hộp thoại có thể không
+    // nhận được inset khi vẽ tràn viền nên lấy từ cửa sổ chính, rồi chọn giá trị lớn hơn ở mỗi cạnh.
+    val hostInsets = WindowInsets.safeDrawing.asPaddingValues()
+    val hostDirection = LocalLayoutDirection.current
     Dialog(
         onDismissRequest = { if (!loading) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        val ownInsets = WindowInsets.safeDrawing.asPaddingValues()
+        val ownDirection = LocalLayoutDirection.current
         // Cửa sổ hộp thoại vẽ tràn viền: tự chừa chỗ cho thanh trạng thái, thanh điều hướng hệ thống và bàn phím.
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
+                .padding(
+                    start = maxOf(hostInsets.calculateLeftPadding(hostDirection), ownInsets.calculateLeftPadding(ownDirection)),
+                    top = maxOf(hostInsets.calculateTopPadding(), ownInsets.calculateTopPadding()),
+                    end = maxOf(hostInsets.calculateRightPadding(hostDirection), ownInsets.calculateRightPadding(ownDirection)),
+                    bottom = maxOf(hostInsets.calculateBottomPadding(), ownInsets.calculateBottomPadding())
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null

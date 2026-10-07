@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Danh sách sản phẩm -->
+    <string name="m2_products_title">Sản phẩm</string>
+    <string name="m2_products_subtitle">Hàng hóa, dịch vụ và combo của cửa hàng</string>
+    <string name="m2_search_hint">Tìm theo tên, mã SKU hoặc mã vạch</string>
+    <string name="m2_btn_add_product">Thêm sản phẩm</string>
+    <string name="m2_btn_scan">Quét mã vạch</string>
+    <string name="m2_btn_categories">Quản lý danh mục</string>
+    <string name="m2_filter_all_categories">Tất cả danh mục</string>
+    <string name="m2_filter_all_types">Mọi loại</string>
+    <string name="m2_filter_low_stock">Sắp hết hàng</string>
+    <string name="m2_filter_near_expiry">Sắp hết hạn</string>
+    <string name="m2_filter_category">Danh mục</string>
+    <string name="m2_filter_type">Loại</string>
+    <string name="m2_empty_title">Chưa có sản phẩm nào</string>
+    <string name="m2_empty_message">Thêm sản phẩm đầu tiên hoặc quét mã vạch để bắt đầu.</string>
+    <string name="m2_empty_search">Không tìm thấy sản phẩm phù hợp</string>
+    <string name="m2_no_access">Tài khoản của bạn không có quyền xem sản phẩm</string>
+    <string name="m2_total_count">%1$d sản phẩm</string>
+    <string name="m2_load_more">Đang tải thêm…</string>
+
+    <string name="m2_type_goods">Hàng hóa</string>
+    <string name="m2_type_service">Dịch vụ</string>
+    <string name="m2_type_combo">Combo</string>
+    <string name="m2_status_on_sale">Đang bán</string>
+    <string name="m2_status_stop_selling">Ngừng bán</string>
+    <string name="m2_badge_low_stock">Sắp hết</string>
+    <string name="m2_badge_out_of_stock">Hết hàng</string>
+    <string name="m2_stock_label">Tồn: %1$s %2$s</string>
+    <string name="m2_unit_default">sp</string>
+    <string name="m2_price_label">Giá bán</string>
+    <string name="m2_no_image">Chưa có ảnh</string>
+    <string name="m2_image_desc">Ảnh sản phẩm</string>
+
+    <!-- Danh mục -->
+    <string name="m2_cat_intro">Danh mục dùng để nhóm sản phẩm (ví dụ: Đồ uống, Phụ kiện) để tìm và lọc nhanh hơn. Gạt công tắc để ẩn hoặc hiện danh mục.</string>
+    <string name="m2_cat_title">Danh mục sản phẩm</string>
+    <string name="m2_cat_empty">Chưa có danh mục nào</string>
+    <string name="m2_cat_empty_message">Danh mục giúp nhóm sản phẩm để tìm và lọc nhanh hơn.</string>
+    <string name="m2_cat_add">Thêm danh mục</string>
+    <string name="m2_cat_edit">Sửa danh mục</string>
+    <string name="m2_cat_name">Tên danh mục</string>
+    <string name="m2_cat_description">Mô tả</string>
+    <string name="m2_cat_name_required">Vui lòng nhập tên danh mục</string>
+    <string name="m2_cat_saved">Đã lưu danh mục</string>
+    <string name="m2_cat_deleted">Đã xóa danh mục</string>
+    <string name="m2_cat_delete_title">Xóa danh mục?</string>
+    <string name="m2_cat_delete_message">Danh mục \"%1$s\" sẽ bị xóa. Chỉ xóa được khi không còn sản phẩm nào thuộc danh mục này.</string>
+    <string name="m2_cat_inactive">Đã ẩn</string>
+    <string name="m2_cat_hide">Ẩn danh mục</string>
+    <string name="m2_cat_show">Hiện danh mục</string>
+    <string name="m2_cat_no_write">Chỉ người có quyền quản lý sản phẩm mới sửa được danh mục</string>
+
+    <!-- Form sản phẩm -->
+    <string name="m2_form_title_add">Thêm sản phẩm</string>
+    <string name="m2_form_title_edit">Sửa sản phẩm</string>
+    <string name="m2_form_section_basic">Thông tin cơ bản</string>
+    <string name="m2_form_section_price">Giá và thuế</string>
+    <string name="m2_form_section_stock">Tồn kho</string>
+    <string name="m2_form_section_extra">Bảo hành và hạn dùng</string>
+    <string name="m2_form_section_images">Hình ảnh</string>
+    <string name="m2_form_name">Tên sản phẩm</string>
+    <string name="m2_form_barcode">Mã vạch</string>
+    <string name="m2_form_unit">Đơn vị tính</string>
+    <string name="m2_form_type">Loại sản phẩm</string>
+    <string name="m2_form_type_locked">Không đổi được loại sau khi đã tạo</string>
+    <string name="m2_form_category">Danh mục</string>
+    <string name="m2_form_category_none">Không chọn danh mục</string>
+    <string name="m2_form_selling_price">Giá bán (đồng)</string>
+    <string name="m2_form_purchase_price">Giá nhập (đồng)</string>
+    <string name="m2_form_tax_group">Nhóm ngành thuế</string>
+    <string name="m2_form_min_stock">Ngưỡng cảnh báo tồn thấp</string>
+    <string name="m2_form_initial_stock_locked">Tồn kho ban đầu luôn bằng 0. Tồn kho chỉ thay đổi qua phiếu nhập kho, bán hàng hoặc kiểm kê.</string>
+    <string name="m2_form_track_warranty">Có bảo hành</string>
+    <string name="m2_form_warranty_days">Số ngày bảo hành</string>
+    <string name="m2_form_track_expiry">Quản lý hạn sử dụng</string>
+    <string name="m2_form_status">Đang kinh doanh</string>
+    <string name="m2_form_save">Lưu sản phẩm</string>
+    <string name="m2_form_saved">Đã lưu sản phẩm</string>
+    <string name="m2_form_scan_barcode">Quét mã vạch</string>
+    <string name="m2_form_error_name">Vui lòng nhập tên sản phẩm</string>
+    <string name="m2_form_error_price">Giá bán không hợp lệ</string>
+    <string name="m2_form_error_purchase_price">Giá nhập không hợp lệ</string>
+    <string name="m2_form_error_min_stock">Ngưỡng cảnh báo không hợp lệ</string>
+    <string name="m2_form_error_warranty">Nhập số ngày bảo hành lớn hơn 0</string>
+    <string name="m2_form_error_unit">Vui lòng nhập đơn vị tính</string>
+    <string name="m2_form_save_first_images">Lưu sản phẩm trước rồi mới thêm ảnh</string>
+    <string name="m2_form_combo_hint">Sau khi lưu, bạn chọn các thành phần của combo.</string>
+
+    <string name="m2_tax_distribution_goods">Phân phối, cung cấp hàng hóa</string>
+    <string name="m2_tax_services_construction">Dịch vụ, xây dựng không bao thầu nguyên vật liệu</string>
+    <string name="m2_tax_manufacturing_transport">Sản xuất, vận tải, dịch vụ gắn với hàng hóa</string>
+    <string name="m2_tax_other_activities">Hoạt động kinh doanh khác</string>
+
+    <!-- Ảnh -->
+    <string name="m2_image_take_photo">Chụp ảnh</string>
+    <string name="m2_image_pick_gallery">Chọn từ thư viện</string>
+    <string name="m2_image_add">Thêm ảnh</string>
+    <string name="m2_image_uploading">Đang tải ảnh lên…</string>
+    <string name="m2_image_uploaded">Đã thêm ảnh</string>
+    <string name="m2_image_deleted">Đã xóa ảnh</string>
+    <string name="m2_image_delete">Xóa ảnh</string>
+    <string name="m2_image_limit">Mỗi sản phẩm tối đa 5 ảnh</string>
+    <string name="m2_image_failed">Không xử lý được ảnh này</string>
+    <string name="m2_image_primary">Ảnh chính</string>
+
+    <!-- Quét mã -->
+    <string name="m2_scan_title">Quét mã vạch</string>
+    <string name="m2_scan_hint">Đưa mã vạch vào khung hình</string>
+    <string name="m2_scan_permission_title">Cần quyền sử dụng camera</string>
+    <string name="m2_scan_permission_message">Ứng dụng dùng camera để đọc mã vạch sản phẩm.</string>
+    <string name="m2_scan_permission_grant">Cấp quyền camera</string>
+    <string name="m2_scan_not_found">Mã %1$s chưa có trong cửa hàng</string>
+    <string name="m2_scan_searching">Đang tra cứu…</string>
+
+    <!-- Combo -->
+    <string name="m2_combo_title">Thành phần combo</string>
+    <string name="m2_combo_add_component">Thêm thành phần</string>
+    <string name="m2_combo_empty">Combo chưa có thành phần nào</string>
+    <string name="m2_combo_quantity">Số lượng</string>
+    <string name="m2_combo_save">Lưu combo</string>
+    <string name="m2_combo_saved">Đã lưu combo</string>
+    <string name="m2_combo_pick_title">Chọn sản phẩm thành phần</string>
+    <string name="m2_combo_error_empty">Combo cần ít nhất một thành phần</string>
+    <string name="m2_combo_error_quantity">Số lượng phải lớn hơn 0</string>
+    <string name="m2_combo_remove">Bỏ thành phần</string>
+
+    <!-- Chi tiết -->
+    <string name="m2_detail_title">Chi tiết sản phẩm</string>
+    <string name="m2_detail_edit">Sửa</string>
+    <string name="m2_detail_delete">Xóa sản phẩm</string>
+    <string name="m2_detail_delete_title">Xóa sản phẩm?</string>
+    <string name="m2_detail_delete_message">Sản phẩm \"%1$s\" sẽ bị xóa. Chỉ xóa được khi tồn kho bằng 0.</string>
+    <string name="m2_detail_deleted">Đã xóa sản phẩm</string>
+    <string name="m2_detail_stock">Tồn kho</string>
+    <string name="m2_detail_sku">Mã SKU</string>
+    <string name="m2_detail_barcode">Mã vạch</string>
+    <string name="m2_detail_category">Danh mục</string>
+    <string name="m2_detail_tax">Nhóm ngành thuế</string>
+    <string name="m2_detail_purchase">Giá nhập</string>
+    <string name="m2_detail_average_cost">Giá vốn bình quân</string>
+    <string name="m2_detail_warranty">Bảo hành</string>
+    <string name="m2_detail_warranty_days">%1$d ngày</string>
+    <string name="m2_detail_no">Không</string>
+    <string name="m2_detail_expiry">Hạn sử dụng</string>
+    <string name="m2_detail_tracked">Có quản lý</string>
+    <string name="m2_detail_min_stock">Ngưỡng cảnh báo</string>
+    <string name="m2_detail_available_combo">Bán được tối đa</string>
+    <string name="m2_detail_components">Thành phần</string>
+    <string name="m2_detail_edit_components">Sửa thành phần</string>
+    <string name="m2_detail_batches">Lô hàng còn tồn</string>
+    <string name="m2_detail_batches_empty">Chưa có lô hàng nào</string>
+    <string name="m2_detail_batch_line">Hạn %1$s</string>
+    <string name="m2_detail_movements">Lịch sử xuất nhập kho</string>
+    <string name="m2_detail_movements_empty">Chưa có biến động kho</string>
+    <string name="m2_detail_load_more_movements">Xem thêm</string>
+    <string name="m2_detail_balance_after">Tồn sau: %1$s</string>
+    <string name="m2_movement_import">Nhập kho</string>
+    <string name="m2_movement_sale">Bán hàng</string>
+    <string name="m2_movement_return">Khách trả hàng</string>
+    <string name="m2_movement_adjust">Điều chỉnh</string>
+    <string name="m2_movement_count">Kiểm kê</string>
+    <string name="m2_movement_other">Biến động khác</string>
+    <string name="m2_detail_no_cost_access">Chỉ người có quyền quản lý sản phẩm mới xem được giá nhập</string>
+    <string name="m2_filter_clear">Xóa lọc</string>
+    <string name="m2_search_clear">Xóa nội dung tìm</string>
+    <string name="m2_card_meta">%1$s · %2$s</string>
+    <string name="m2_currency_suffix">₫</string>
+    <string name="m2_form_type_goods_desc">Có tồn kho</string>
+    <string name="m2_form_type_service_desc">Không tồn kho</string>
+    <string name="m2_form_type_combo_desc">Gộp nhiều món</string>
+    <string name="m2_form_images_hint">Ảnh đầu tiên là ảnh đại diện, tối đa %1$d ảnh.</string>
+    <string name="m2_detail_stat_cost">Giá vốn</string>
+    <string name="m2_detail_section_info">Thông tin chi tiết</string>
+    <string name="m2_combo_summary">%1$d thành phần</string>
+    <string name="m2_combo_pick_none">Không tìm thấy sản phẩm phù hợp</string>
+</resources>

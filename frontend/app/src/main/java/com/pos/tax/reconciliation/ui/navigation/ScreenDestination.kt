@@ -10,21 +10,41 @@ sealed class ScreenDestination(val route: String) {
     data object Dashboard : ScreenDestination("dashboard")
     data object Accounts : ScreenDestination("accounts")
     data object StoreProfile : ScreenDestination("store_profile")
+    data object Staff : ScreenDestination("staff")
     data object AccountTransactions : ScreenDestination("accounts/{accountId}/transactions") {
         fun createRoute(accountId: String) = "accounts/$accountId/transactions"
+    }
+
+    data object ProductList : ScreenDestination("product_list")
+    data object Categories : ScreenDestination("categories")
+    data object ProductDetail : ScreenDestination("products/{productId}") {
+        fun createRoute(productId: String) = "products/$productId"
+    }
+    data object ProductForm : ScreenDestination("product_form?productId={productId}&barcode={barcode}") {
+        fun createRoute(productId: String? = null, barcode: String? = null): String {
+            val params = buildList {
+                if (productId != null) add("productId=${android.net.Uri.encode(productId)}")
+                if (barcode != null) add("barcode=${android.net.Uri.encode(barcode)}")
+            }
+            return if (params.isEmpty()) "product_form" else "product_form?" + params.joinToString("&")
+        }
+    }
+    data object ComboEditor : ScreenDestination("products/{productId}/combo") {
+        fun createRoute(productId: String) = "products/$productId/combo"
+    }
+    data object Scanner : ScreenDestination("scanner?pick={pick}") {
+        fun createRoute(pick: Boolean = false) = "scanner?pick=$pick"
     }
 
     // Internal Dashboard Tabs
     data object Overview : ScreenDestination("overview")
     data object Pos : ScreenDestination("pos")
     data object Warranty : ScreenDestination("warranty")
-    data object Products : ScreenDestination("products")
     data object Imports : ScreenDestination("imports")
     data object SupplierDebts : ScreenDestination("supplier_debts")
     data object Reconciliation : ScreenDestination("reconciliation")
     data object Reports : ScreenDestination("reports")
     data object Tax : ScreenDestination("tax")
-    data object Staff : ScreenDestination("staff")
     data object AiChat : ScreenDestination("ai_chat")
     data object MoreMenu : ScreenDestination("more_menu")
 }

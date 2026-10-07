@@ -68,7 +68,9 @@ fun AppTextField(
     isPassword: Boolean = false,
     passwordVisible: Boolean = false,
     onTogglePasswordVisibility: (() -> Unit)? = null,
-    togglePasswordDescription: String? = null
+    togglePasswordDescription: String? = null,
+    suffixText: String? = null,
+    thousandsSeparator: Boolean = false
 ) {
     val bringIntoView = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
@@ -114,7 +116,12 @@ fun AppTextField(
                     }
                 }
             } else null,
-            visualTransformation = if (isPassword && !passwordVisible) PasswordVisualTransformation() else VisualTransformation.None,
+            suffix = suffixText?.let { suffix -> { Text(suffix) } },
+            visualTransformation = when {
+                isPassword && !passwordVisible -> PasswordVisualTransformation()
+                thousandsSeparator -> ThousandsSeparatorTransformation
+                else -> VisualTransformation.None
+            },
             isError = error != null,
             supportingText = (error ?: helper)?.let { text -> { Text(text) } },
             singleLine = singleLine,

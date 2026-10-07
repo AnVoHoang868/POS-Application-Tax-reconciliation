@@ -26,6 +26,35 @@ suspend fun safeApiCallUnit(call: suspend () -> Response<ApiEnvelope<Any>>): App
     }
 }
 
+/** Dùng cho endpoint trả 204 (không có thân): xóa danh mục, xóa sản phẩm, xóa ảnh. */
+suspend fun safeApiCallNoContent(call: suspend () -> Response<Unit>): AppResult<Unit> {
+    return try {
+        val res = call()
+        if (res.isSuccessful) {
+            AppResult.Success(Unit, null)
+        } else {
+            val env = ApiErrorParser.parse(res.errorBody()?.string())
+            AppResult.Failure(
+                AppError.Api(
+                    httpStatus = res.code(),
+                    code = env?.error?.code ?: UNKNOWN_CODE,
+                    message = env?.message?.takeIf { it.isNotBlank() }
+                        ?: res.message().takeIf { it.isNotBlank() }
+                        ?: DEFAULT_ERROR_MESSAGE,
+                    details = env?.error?.details,
+                    requestId = env?.requestId
+                )
+            )
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: IOException) {
+        AppResult.Failure(AppError.Network())
+    } catch (e: Exception) {
+        AppResult.Failure(AppError.Unknown(e))
+    }
+}
+
 private suspend fun <T, R> execute(
     call: suspend () -> Response<ApiEnvelope<T>>,
     onSuccess: (ApiEnvelope<T>) -> AppResult<R>?
