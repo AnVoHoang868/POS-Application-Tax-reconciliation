@@ -31,10 +31,10 @@ flowchart TD
 
 ### 1.1. Những việc PHẢI LÀM (In-Scope):
 1. **Quản lý Nhà cung cấp (`Supplier`):**
-   - Danh sách nhà cung cấp (kèm `current_debt` - tổng tiền nợ hiện tại, tìm kiếm theo tên, SĐT, lọc theo trạng thái, cờ `hasDebt`).
+   - Danh sách nhà cung cấp (kèm `current_debt` - tổng tiền nợ hiện tại, tìm kiếm theo tên, SĐT, lọc theo trạng thái `status`, cờ `hasDebt`).
    - Tạo, cập nhật thông tin nhà cung cấp (`name`, `phone`, `email`, `address`, `note`, `status`).
    - Xem chi tiết nhà cung cấp: Thông tin cơ bản + các phiếu nhập gần nhất + công nợ hiện tại.
-   - Xóa mềm (`is_deleted`): Chặn xóa nếu nhà cung cấp còn nợ (`SUPPLIER_HAS_DEBT`) hoặc có phiếu nhập chưa hủy (`INACTIVE` thay vì xóa vật lý).
+   - Quản lý vòng đời trạng thái (`ACTIVE` $\leftrightarrow$ `INACTIVE`): **Không có API xóa (cả vật lý lẫn xóa mềm)** nhằm bảo toàn 100% tính toàn vẹn kiểm toán thuế và sổ cái kế toán (Audit Trail theo [SYSTEM_SPECIFICATION.md](SYSTEM_SPECIFICATION.md) mục 4.9). Cho phép ngừng hợp tác bằng cách chuyển sang `INACTIVE` qua `PATCH /suppliers/{id}`; chặn chuyển `INACTIVE` nếu nhà cung cấp còn nợ (`SUPPLIER_HAS_DEBT`). Nhà cung cấp `INACTIVE` sẽ bị ẩn khỏi dropdown chọn khi nhập hàng mới.
 2. **Lập Phiếu Nhập Kho (`ImportReceipt` & `ImportReceiptDetail`):**
    - Hỗ trợ tính lũy thừa (Idempotency Key qua `id` UUIDv7): Tránh nhập 2 lần khi mạng lag.
    - Mã phiếu nhập hiển thị (`receiptCode`) do máy chủ sinh tự động, tăng dần theo cửa hàng (`PN000001`, `PN000002`...).
@@ -86,7 +86,6 @@ CREATE TABLE suppliers (
     current_debt BIGINT NOT NULL DEFAULT 0, -- Cache tổng nợ phải trả NCC (VNĐ)
     note TEXT,
     status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE', -- ACTIVE, INACTIVE
-    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ
 );
@@ -234,13 +233,14 @@ Prefix toàn bộ API: `/api/v1` (theo chuẩn `settings.API_V1_STR`).
 
 ### 4.1. Nhóm API Quản lý Nhà cung cấp (`/suppliers`)
 
+> ⚠️ **Quy chuẩn Kế toán & Thiết kế API:** Hệ thống **không cung cấp API `DELETE /suppliers/{id}`** (cả xóa cứng lẫn xóa mềm). Mọi đối tác đã từng tham gia chuỗi cung ứng đều được bảo lưu vĩnh viễn trong CSDL nhằm phục vụ truy vết kiểm toán và đối soát thuế. Khi ngừng hợp tác, sử dụng `PATCH /suppliers/{id}` để chuyển `status` sang `INACTIVE`.
+
 | Method | Endpoint | Quyền hạn (Guard) | Query / Body Params | Phản hồi chính |
 | :--- | :--- | :---: | :--- | :--- |
 | `GET` | `/suppliers` | `import.create` hoặc `debt.pay` | `q` (tên, SĐT), `has_debt` (bool), `status` (ACTIVE/INACTIVE), `limit`, `offset` | `{ items: SupplierResponse[], total: int }` (có `current_debt`). |
 | `POST` | `/suppliers` | `import.create` | `{ name, phone?, email?, address?, note? }` | `SupplierResponse` (HTTP 201). |
 | `GET` | `/suppliers/{id}` | `import.create` hoặc `debt.pay` | None | `SupplierDetailResponse` (kèm danh sách phiếu nhập gần nhất và công nợ). |
-| `PATCH` | `/suppliers/{id}` | `import.create` | `{ name?, phone?, email?, address?, note?, status? }` | `SupplierResponse` đã cập nhật. |
-| `DELETE` | `/suppliers/{id}` | `import.create` | None | HTTP 204 No Content. Bị từ chối `422 SUPPLIER_HAS_DEBT` nếu `current_debt > 0`. |
+| `PATCH` | `/suppliers/{id}` | `import.create` | `{ name?, phone?, email?, address?, note?, status? }` | `SupplierResponse` đã cập nhật. Bị từ chối `422 SUPPLIER_HAS_DEBT` nếu chuyển sang `status = 'INACTIVE'` khi `current_debt > 0`. |
 
 ### 4.2. Nhóm API Phiếu Nhập Kho (`/import-receipts`)
 
@@ -257,7 +257,7 @@ Prefix toàn bộ API: `/api/v1` (theo chuẩn `settings.API_V1_STR`).
 
 | Error Code | HTTP Status | Thông báo lỗi tiếng Việt | Tình huống kích hoạt |
 | :--- | :---: | :--- | :--- |
-| `SUPPLIER_HAS_DEBT` | `422` | "Không thể xóa nhà cung cấp khi vẫn còn công nợ chưa tất toán." | Xóa nhà cung cấp khi `current_debt > 0`. |
+| `SUPPLIER_HAS_DEBT` | `422` | "Không thể ngừng hợp tác nhà cung cấp khi vẫn còn công nợ chưa tất toán." | Chuyển trạng thái sang `INACTIVE` khi `current_debt > 0`. |
 | `SUPPLIER_NOT_FOUND` | `404` | "Không tìm thấy nhà cung cấp trong cửa hàng." | ID nhà cung cấp không tồn tại hoặc thuộc cửa hàng khác. |
 | `IMPORT_LINE_INVALID_PRODUCT` | `422` | "Sản phẩm trong phiếu nhập không hợp lệ hoặc đã bị xóa." | Sản phẩm không tồn tại, bị xóa mềm hoặc không phải loại `GOODS`. |
 | `IMPORT_BATCH_REQUIRED` | `422` | "Sản phẩm có quản lý hạn sử dụng bắt buộc phải nhập số lô và ngày hết hạn hợp lệ." | Sản phẩm bật `track_expiry = True` nhưng thiếu `batch_code` hoặc `expiry_date` ở quá khứ. |
@@ -300,7 +300,7 @@ gantt
 - `CancelImportReceiptRequest`.
 
 ### Bước 3: Hiện thực Service Nghiệp vụ (`backend/app/modules/inventory/service.py`)
-- Viết logic `SupplierService`: CRUD nhà cung cấp, kiểm tra điều kiện xóa mềm khi còn nợ.
+- Viết logic `SupplierService`: Danh sách, tạo mới, cập nhật thông tin và chuyển đổi trạng thái `ACTIVE` / `INACTIVE` (chặn chuyển sang `INACTIVE` khi `current_debt > 0`).
 - Viết logic `ImportReceiptService.create_receipt()`:
   - Sinh mã `receipt_code` tự tăng theo định dạng `PN{:06d}`.
   - Sử dụng giao dịch `async with db.begin()` nguyên tử.
@@ -327,7 +327,7 @@ Tạo file test [`backend/tests/inventory/test_import_receipts.py`](file:///home
 | Mã Test | Tên Kịch Bản Kiểm Thử | Dữ Liệu & Kỳ Vọng Đầu Ra |
 | :--- | :--- | :--- |
 | **TC-M3-01** | Tạo NCC & Kiểm tra trùng lặp | Tạo thành công NCC A. Tạo NCC B cùng SĐT trong cùng cửa hàng $\rightarrow$ Phải báo lỗi hoặc cho phép tùy quy định (nếu SĐT là unique). |
-| **TC-M3-02** | Chặn xóa NCC khi còn nợ | NCC đang có `current_debt = 5.000.000` $\rightarrow$ Gọi `DELETE /api/v1/suppliers/{id}` phải trả về `HTTP 422 SUPPLIER_HAS_DEBT`. |
+| **TC-M3-02** | Chặn ngừng hợp tác NCC khi còn nợ | NCC đang có `current_debt = 5.000.000` $\rightarrow$ Gọi `PATCH /api/v1/suppliers/{id}` với body `{ "status": "INACTIVE" }` phải trả về `HTTP 422 SUPPLIER_HAS_DEBT`. |
 | **TC-M3-03** | Lập phiếu nhập trả ngay 100% bằng tiền mặt | Nhập 10 cái Redbull giá 10.000đ = 100.000đ. Trả ngay 100.000đ từ két tiền mặt. Kỳ vọng: `stock_quantity` tăng 10, két giảm 100.000đ, nợ NCC = 0, có 1 dòng `StockMovement(IMPORT_IN)` và 1 dòng `AccountTransaction(PURCHASE_PAYMENT)`. |
 | **TC-M3-04** | Lập phiếu nhập trả góp (Gối đầu công nợ) | Tổng tiền 10.000.000đ, trả ngay 4.000.000đ từ tiền mặt (két có 5.000.000đ). Kỳ vọng: Két còn 1.000.000đ, `debt_amount = 6.000.000đ`, `Supplier.current_debt` tăng đúng 6.000.000đ, sinh 1 `SupplierDebt` trạng thái `UNPAID` với `remain_amount = 6.000.000đ`. |
 | **TC-M3-05** | Tính Giá vốn bình quân gia quyền di động | Đang tồn 10 cái với giá vốn 80.000đ. Nhập thêm 10 cái với đơn giá 100.000đ. Kỳ vọng: Giá vốn mới `Product.average_cost = (10*80k + 10*100k) / 20 = 90.000đ`. Giá nhập mới nhất `Product.purchase_price = 100.000đ`. |
