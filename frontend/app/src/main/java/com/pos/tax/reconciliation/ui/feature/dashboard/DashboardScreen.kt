@@ -1,6 +1,17 @@
 package com.pos.tax.reconciliation.ui.feature.dashboard
 
-import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
+import com.pos.tax.reconciliation.R
+import androidx.compose.runtime.CompositionLocalProvider
+import com.pos.tax.reconciliation.ui.common.LocalContentBottomInset
+import com.pos.tax.reconciliation.ui.common.AppBottomBar
+import com.pos.tax.reconciliation.ui.common.AppBottomBarItem
+import com.pos.tax.reconciliation.ui.common.rememberIsOnline
+import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
+import com.pos.tax.reconciliation.ui.common.rememberSnackMessage
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -40,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.ui.feature.ai_chat.AiChatScreen
 import com.pos.tax.reconciliation.ui.feature.imports.ImportsScreen
+import com.pos.tax.reconciliation.ui.feature.lock.AppLockSetupPrompt
 import com.pos.tax.reconciliation.ui.feature.more.MoreMenuScreen
 import com.pos.tax.reconciliation.ui.feature.overview.OverviewScreen
 import com.pos.tax.reconciliation.ui.feature.pos.PosScreen
@@ -56,24 +67,35 @@ import com.pos.tax.reconciliation.ui.navigation.ScreenDestination
 fun DashboardScreen(
     viewModel: DashboardViewModel = hiltViewModel(),
     onNavigateToLogin: () -> Unit,
-    onNavigateToAccounts: () -> Unit = {}
+    onNavigateToAccounts: () -> Unit = {},
+    onNavigateToChangePassword: () -> Unit = {},
+    onNavigateToStoreProfile: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
         viewModel.uiEffect.collect { effect ->
             when (effect) {
                 DashboardUiEffect.NavigateToLogin -> onNavigateToLogin()
-                is DashboardUiEffect.ShowToast -> Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                is DashboardUiEffect.ShowToast -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    launch { snackbarHostState.showSnackbar(effect.message) }
+                }
             }
         }
     }
 
+    AppLockSetupPrompt()
+
     DashboardContent(
         uiState = uiState,
         onEvent = viewModel::onEvent,
-        onNavigateToAccounts = onNavigateToAccounts
+        onNavigateToAccounts = onNavigateToAccounts,
+        onNavigateToChangePassword = onNavigateToChangePassword,
+        onNavigateToStoreProfile = onNavigateToStoreProfile,
+        snackbarHostState = snackbarHostState
     )
 }
 
@@ -82,86 +104,50 @@ fun DashboardScreen(
 private fun DashboardContent(
     uiState: DashboardUiState,
     onEvent: (DashboardUiEvent) -> Unit,
-    onNavigateToAccounts: () -> Unit = {}
+    onNavigateToAccounts: () -> Unit = {},
+    onNavigateToChangePassword: () -> Unit = {},
+    onNavigateToStoreProfile: () -> Unit = {},
+    snackbarHostState: SnackbarHostState
 ) {
-    Scaffold(
+    val online by rememberIsOnline()
+    val scope = rememberCoroutineScope()
+    val notificationsSoon = stringResource(id = R.string.m1_dash_notifications_soon)
+    AppScreenScaffold(
+        snackbarHostState = snackbarHostState,
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Store,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = uiState.storeName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = uiState.userName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        RoleBadge(role = uiState.currentRole)
+            DashboardHeader(
+                storeName = uiState.storeName,
+                userName = uiState.userName,
+                role = uiState.currentRole,
+                online = online,
+                onNotificationsClick = {
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(notificationsSoon)
                     }
-                },
-                actions = {
-                    IconButton(onClick = { onEvent(DashboardUiEvent.OnLogoutClick) }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = "Logout",
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                }
             )
         },
         bottomBar = {
             if (uiState.availableNavItems.isNotEmpty()) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 8.dp
-                ) {
-                    uiState.availableNavItems.forEach { item ->
-                        val selected = uiState.selectedRoute == item.route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { onEvent(DashboardUiEvent.OnTabSelected(item.route)) },
-                            icon = { Icon(imageVector = item.icon, contentDescription = null) },
-                            label = {
-                                Text(
-                                    text = stringResource(id = item.titleRes),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                            )
-                        )
-                    }
-                }
+                AppBottomBar(
+                    items = uiState.availableNavItems.map {
+                        AppBottomBarItem(it.route, stringResource(id = it.titleRes), it.icon)
+                    },
+                    selectedKey = uiState.selectedRoute,
+                    onSelect = { onEvent(DashboardUiEvent.OnTabSelected(it)) }
+                )
             }
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
+        // Chỉ chừa phía trên (header). Phía dưới để nội dung tràn xuống sau thanh menu bo góc,
+        // các tab cuộn tự cộng LocalContentBottomInset ở cuối để không bị che.
+        CompositionLocalProvider(LocalContentBottomInset provides paddingValues.calculateBottomPadding()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(top = paddingValues.calculateTopPadding())
         ) {
             when (uiState.selectedRoute) {
                 ScreenDestination.Overview.route -> OverviewScreen(
@@ -177,6 +163,8 @@ private fun DashboardContent(
                     onNavigateToProducts = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Products.route)) },
                     onNavigateToAiChat = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.AiChat.route)) },
                     onNavigateToAccounts = onNavigateToAccounts,
+                    onNavigateToChangePassword = onNavigateToChangePassword,
+                    onNavigateToStoreProfile = onNavigateToStoreProfile,
                     onNavigateToLogin = { onEvent(DashboardUiEvent.OnLogoutClick) }
                 )
                 ScreenDestination.Imports.route -> ImportsScreen()
@@ -191,6 +179,7 @@ private fun DashboardContent(
                     onNavigateToImports = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Imports.route)) }
                 )
             }
+        }
         }
     }
 }

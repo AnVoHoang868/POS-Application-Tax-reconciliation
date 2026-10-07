@@ -4,135 +4,60 @@ import com.pos.tax.reconciliation.domain.model.account.AccountStatus
 import com.pos.tax.reconciliation.domain.model.account.AccountType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AccountDtoMappingTest {
 
+    private val id = "0190aaaa-0000-7000-8000-000000000001"
+
     @Test
-    fun `AccountResponseDto toDomain should map all fields correctly`() {
-        val dto = AccountResponseDto(
-            id = 1L,
-            storeId = 100L,
-            name = "Két quầy 1",
-            accountType = "CASH",
-            accountNumber = null,
-            bankName = null,
-            branch = null,
-            accountHolderName = null,
-            initialBalance = 1_000_000L,
-            currentBalance = 3_500_000L,
-            currency = "VND",
-            isDefault = true,
-            status = "ACTIVE",
-            description = "Két tiền mặt mở quầy",
-            createdAt = "2026-10-01T08:00:00Z",
-            updatedAt = "2026-10-01T12:00:00Z"
-        )
-
-        val domain = dto.toDomain()
-
-        assertEquals(1L, domain.id)
-        assertEquals(100L, domain.storeId)
-        assertEquals("Két quầy 1", domain.name)
-        assertEquals(AccountType.CASH, domain.accountType)
-        assertEquals(1_000_000L, domain.initialBalance)
-        assertEquals(3_500_000L, domain.currentBalance)
-        assertEquals("VND", domain.currency)
-        assertTrue(domain.isDefault)
-        assertEquals(AccountStatus.ACTIVE, domain.status)
-        assertEquals("Két tiền mặt mở quầy", domain.description)
-        assertEquals("2026-10-01T08:00:00Z", domain.createdAt)
-        assertEquals("2026-10-01T12:00:00Z", domain.updatedAt)
+    fun accountDtoMapsUuidIdsAndRenamedFields() {
+        val acc = AccountResponseDto(
+            id = id, storeId = "store-1", name = "MB chính", accountType = "BANK", bankCode = "MB",
+            bankName = "MB Bank", accountNumber = "0123456789", accountHolder = "NGUYEN VAN A",
+            openingBalance = 500_000, currentBalance = 750_000, allowNegative = true, isDefault = true,
+            status = "INACTIVE", createdAt = "2026-10-01T00:00:00Z", closedAt = null
+        ).toDomain()
+        assertEquals(id, acc.id)
+        assertEquals(AccountType.BANK, acc.accountType)
+        assertEquals("MB", acc.bankCode)
+        assertEquals("NGUYEN VAN A", acc.accountHolderName)
+        assertEquals(500_000L, acc.initialBalance)
+        assertEquals(750_000L, acc.currentBalance)
+        assertTrue(acc.allowNegative)
+        assertEquals(AccountStatus.INACTIVE, acc.status)
+        assertNull(acc.closedAt)
     }
 
     @Test
-    fun `AccountResponseDto toDomain with Bank details and custom status`() {
-        val dto = AccountResponseDto(
-            id = 2L,
-            storeId = 100L,
-            name = "MBBank Thu Ngân",
-            accountType = "BANK",
-            accountNumber = "999888777",
-            bankName = "MB",
-            branch = "Hà Đông",
-            accountHolderName = "CONG TY TNHH ABC",
-            initialBalance = 0L,
-            currentBalance = 15_000_000L,
-            currency = "VND",
-            isDefault = false,
-            status = "CLOSED",
-            description = null,
-            createdAt = "2026-10-01T08:00:00Z",
-            updatedAt = null
-        )
-
-        val domain = dto.toDomain()
-
-        assertEquals(2L, domain.id)
-        assertEquals(AccountType.BANK, domain.accountType)
-        assertEquals("999888777", domain.accountNumber)
-        assertEquals("MB", domain.bankName)
-        assertEquals("Hà Đông", domain.branch)
-        assertEquals("CONG TY TNHH ABC", domain.accountHolderName)
-        assertEquals(AccountStatus.CLOSED, domain.status)
-        assertFalse(domain.isDefault)
+    fun unknownTypeFallsBackToCashAndStatusToActive() {
+        val acc = AccountResponseDto(
+            id = id, storeId = "s", name = "x", accountType = "???", status = "???", createdAt = "t"
+        ).toDomain()
+        assertEquals(AccountType.CASH, acc.accountType)
+        assertEquals(AccountStatus.ACTIVE, acc.status)
+        assertFalse(acc.allowNegative)
     }
 
     @Test
-    fun `AccountSummaryResponseDto toDomain should map summary and list of accounts`() {
-        val accountDto1 = AccountResponseDto(
-            id = 1L,
-            storeId = 100L,
-            name = "Két quầy",
-            accountType = "CASH",
-            initialBalance = 500_000L,
-            currentBalance = 2_000_000L,
-            createdAt = "2026-10-01T08:00:00Z"
-        )
-        val accountDto2 = AccountResponseDto(
-            id = 2L,
-            storeId = 100L,
-            name = "Techcombank",
-            accountType = "BANK",
-            initialBalance = 0L,
-            currentBalance = 8_000_000L,
-            createdAt = "2026-10-01T08:00:00Z"
-        )
-
-        val summaryDto = AccountSummaryResponseDto(
-            totalBalance = 10_000_000L,
-            cashBalance = 2_000_000L,
-            bankBalance = 8_000_000L,
-            eWalletBalance = 0L,
-            totalAccounts = 2,
-            accounts = listOf(accountDto1, accountDto2)
-        )
-
-        val summary = summaryDto.toDomain()
-
-        assertEquals(10_000_000L, summary.totalBalance)
-        assertEquals(2_000_000L, summary.cashBalance)
-        assertEquals(8_000_000L, summary.bankBalance)
-        assertEquals(0L, summary.eWalletBalance)
-        assertEquals(2, summary.totalAccounts)
-        assertEquals(2, summary.accounts.size)
-        assertEquals(AccountType.CASH, summary.accounts[0].accountType)
-        assertEquals(AccountType.BANK, summary.accounts[1].accountType)
+    fun transactionDtoMapsSignedAmountAndBalanceAfter() {
+        val txn = AccountTransactionDto(
+            id = id, accountId = "a", txnType = "TRANSFER_OUT", signedAmount = -200_000,
+            balanceAfter = 300_000, note = "chuyển quỹ", occurredAt = "2026-10-02T03:00:00Z"
+        ).toDomain()
+        assertEquals(-200_000L, txn.signedAmount)
+        assertEquals(300_000L, txn.balanceAfter)
+        assertEquals("TRANSFER_OUT", txn.txnType)
     }
 
     @Test
-    fun `AccountDeleteResponseDto toDomain should map result correctly`() {
-        val dto = AccountDeleteResponseDto(
-            message = "Tài khoản đã bị đóng",
-            accountId = 5L,
-            status = "CLOSED"
+    fun summaryMapsAccounts() {
+        val dto = AccountSummaryResponseDto(
+            totalBalance = 3, cashBalance = 1, bankBalance = 2, eWalletBalance = 0, totalAccounts = 1,
+            accounts = listOf(AccountResponseDto(id = id, storeId = "s", name = "n", accountType = "CASH", createdAt = "t"))
         )
-
-        val result = dto.toDomain()
-
-        assertEquals("Tài khoản đã bị đóng", result.message)
-        assertEquals(5L, result.accountId)
-        assertEquals("CLOSED", result.status)
+        assertEquals(id, dto.toDomain().accounts.single().id)
     }
 }

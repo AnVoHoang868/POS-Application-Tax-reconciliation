@@ -5,9 +5,14 @@ sealed class ScreenDestination(val route: String) {
     data object Splash : ScreenDestination("splash")
     data object Login : ScreenDestination("login")
     data object RegisterStore : ScreenDestination("register_store")
-    data object ActivateAccount : ScreenDestination("activate_account")
+    data object ChangePasswordForced : ScreenDestination("change_password_forced")
+    data object ChangePassword : ScreenDestination("change_password")
     data object Dashboard : ScreenDestination("dashboard")
     data object Accounts : ScreenDestination("accounts")
+    data object StoreProfile : ScreenDestination("store_profile")
+    data object AccountTransactions : ScreenDestination("accounts/{accountId}/transactions") {
+        fun createRoute(accountId: String) = "accounts/$accountId/transactions"
+    }
 
     // Internal Dashboard Tabs
     data object Overview : ScreenDestination("overview")

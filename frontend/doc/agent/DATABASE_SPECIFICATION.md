@@ -44,7 +44,7 @@ Mô hình quan hệ (PostgreSQL), chuẩn hóa mức 3NF, **đa cửa hàng qua 
 | Dữ liệu linh hoạt | `jsonb` | Chỉ cho cấu hình, bản chụp, dữ liệu thô từ bên ngoài |
 
 ### 1.2. Quy ước đặt tên
-* Tài liệu dùng `camelCase` logic; cơ sở dữ liệu thật dùng `snake_case`.
+* Tài liệu dùng `camelCase` logic; cơ sở dữ liệu thật **và JSON của API** dùng `snake_case` (`D18`).
 * Cột `createdAt`, `updatedAt` có ở mọi bảng có thể sửa; `deletedAt` cho bảng xóa mềm.
 * Mọi bảng nghiệp vụ có `storeId`; bảng con (dòng chi tiết) có thể không lặp `storeId` nhưng luôn truy được qua bảng cha, đồng thời quy tắc cách ly dữ liệu áp dụng khi truy vấn.
 
@@ -53,7 +53,7 @@ Mô hình quan hệ (PostgreSQL), chuẩn hóa mức 3NF, **đa cửa hàng qua 
 |---|---|
 | Cửa hàng, người dùng | `Store`, `User` |
 | Sổ quỹ | `Account`, `AccountTransaction` |
-| Hàng hóa & kho | `Category`, `CategoryDetail`, `Product`, `ProductImage`, `ComboComponent`, `InventoryBatch`, `StockMovement`, `StockAdjustment`, `StockAdjustmentDetail` |
+| Hàng hóa & kho | `Category`, `Product`, `ProductImage`, `ComboComponent`, `InventoryBatch`, `StockMovement`, `StockAdjustment`, `StockAdjustmentDetail` |
 | Mua hàng & nợ NCC | `Supplier`, `ImportReceipt`, `ImportReceiptDetail`, `SupplierDebt`, `SupplierDebtPayment` |
 | Khách hàng & khuyến mãi | `Customer`, `Voucher` |
 | Bán hàng & thanh toán | `Invoice`, `InvoiceDetail`, `Payment` |
@@ -179,7 +179,7 @@ Table Account {
   accountHolder varchar(255)
   branch varchar(255)
   openingBalance bigint [not null, default: 0]
-  currentBalance bigint [not null, default: 0, note: 'Bằng openingBalance + Σ AccountTransaction (invariant I-05)']
+  currentBalance bigint [not null, default: 0, note: 'Bằng Σ AccountTransaction.signedAmount, kể cả dòng OPENING (invariant I-05)']
   allowNegative boolean [not null, default: false]
   isDefault boolean [not null, default: false]
   feeRate numeric(6,4) [not null, default: 0, note: 'Phí thanh toán theo tỷ lệ (BR-PAY-03)']
@@ -218,17 +218,19 @@ Table AccountTransaction {
 Table Category {
   categoryId uuid [pk]
   storeId uuid [not null, ref: > Store.storeId]
-  parentCategoryId uuid [ref: > Category.categoryId]
   name varchar(255) [not null]
   description text
   status varchar(20) [not null, default: 'ACTIVE']
   createdAt timestamptz
   updatedAt timestamptz
+  deletedAt timestamptz
+  indexes { (storeId, name) [unique, note: 'Chỉ xét chưa xóa (M2-R9)'] }
 }
 
 Table Product {
   productId uuid [pk]
   storeId uuid [not null, ref: > Store.storeId]
+  categoryId uuid [ref: > Category.categoryId, note: 'Một danh mục, có thể trống (D17)']
   sku varchar(100) [not null]
   barcode varchar(100)
   name varchar(255) [not null]
@@ -263,10 +265,6 @@ Table ProductImage {
   createdAt timestamptz
 }
 
-Table CategoryDetail {
-  productId uuid [not null, ref: > Product.productId]
-  categoryId uuid [not null, ref: > Category.categoryId]
-  indexes { (productId, categoryId) [pk] }
 }
 
 Table ComboComponent {
@@ -807,7 +805,7 @@ Table OperationHistory {
 * **`InventoryBatch`** lô và hạn dùng cho sản phẩm `trackExpiry` (FEFO).
 * **`ComboComponent`** thành phần combo; mỗi cặp cha–con duy nhất.
 * **`StockAdjustment`/`Detail`** phiếu kiểm kê và nhập tồn đầu kỳ; chênh lệch tính tại `countedAt` (`D13`).
-* **`Category`** hỗ trợ cấp con qua `parentCategoryId`; quan hệ nhiều-nhiều với sản phẩm qua `CategoryDetail`.
+* **`Category`** **một cấp** (không có danh mục cha); mỗi sản phẩm tham chiếu tối đa một danh mục qua `Product.categoryId` (`D17`). Không có bảng `CategoryDetail`.
 
 ### 3.4. Mua hàng & nợ NCC
 * **`ImportReceipt`/`Detail`** phiếu nhập; `debtAmount = totalAmount − paidAmount`. Mỗi dòng có thể sinh `InventoryBatch`.
@@ -861,7 +859,7 @@ Phải được bảo đảm bằng giao dịch, ràng buộc cơ sở dữ li�
 | I-02 | Với sản phẩm `trackExpiry`: Σ `InventoryBatch.quantity` = `stockQuantity` |
 | I-03 | Tồn `GOODS` ≥ 0 khi bán. V1 không bán offline (`BR-POS-10` hoãn); nếu sau này làm offline, hóa đơn đồng bộ là ngoại lệ duy nhất và sinh cảnh báo kiểm kê |
 | I-04 | `SERVICE`: `isInventoryTracked = false`, không có `StockMovement`; `COMBO`: không có `StockMovement` riêng, không có tồn riêng |
-| I-05 | `Account.currentBalance` = `openingBalance` + Σ `AccountTransaction.signedAmount`; `balanceAfter` nhất quán; không âm trừ khi `allowNegative` |
+| I-05 | `Account.currentBalance` = Σ `AccountTransaction.signedAmount` (**đã gồm** dòng `OPENING`; `openingBalance` chỉ là số dư khai báo ban đầu để đối chiếu, không cộng thêm lần nữa); `balanceAfter` nhất quán; không âm trừ khi `allowNegative` |
 | I-06 | `Invoice.paymentAmount` = `totalAmount` − `discountAmount`; khi `COMPLETED`: Σ `Payment.paymentAmount` (CONFIRMED) = `paymentAmount` = `paidAmount` |
 | I-07 | `SupplierDebt.remainAmount` = `totalAmount` − `paidAmount`; `Supplier.currentDebt` = Σ `remainAmount` các khoản chưa `PAID`; `ImportReceipt.debtAmount` = `totalAmount` − `paidAmount` |
 | I-08 | `Customer.loyaltyPoints` ≥ 0 và chỉ đổi cùng giao dịch với hóa đơn/đổi trả liên quan |
@@ -923,7 +921,7 @@ Mỗi hàng là **một giao dịch cơ sở dữ liệu nguyên tử**.
 
 ## 7. CẤU HÌNH CỬA HÀNG (`Store.settings`)
 
-Lưu trong cột `Store.settings` (jsonb), mỗi khóa dưới đây là một thuộc tính.
+Lưu trong cột `Store.settings` (jsonb), mỗi khóa dưới đây là một thuộc tính. **Khóa lưu và gửi qua API theo `snake_case`** (`D18`): `pending_payment_timeout_minutes`, `manual_discount_max_percent`, `refund_approval_threshold`, `near_expiry_days`, `loyalty_earn_per_amount`, `loyalty_redeem_value`, `invoice_code_format`, `receipt`, `manual_confirm_review_hours`, `bank_import_mapping`; bảng dưới giữ tên camelCase làm tên logic.
 
 | Khóa | Kiểu | Mặc định | Nghĩa |
 |---|---|---|---|
@@ -971,7 +969,7 @@ Lưu trong cột `Store.settings` (jsonb), mỗi khóa dưới đây là một t
 | `StockAdjustment` | Thêm loại `COUNT/OPENING_BALANCE`, người duyệt, trạng thái `DRAFT→APPROVED`; chi tiết thêm `countedAt` | Chênh lệch tại thời điểm đếm |
 | `ReturnOrder(Detail)` | Liên kết `invoiceDetailId`, cờ `restock`, người duyệt, trạng thái chờ duyệt | Đổi trả theo dòng, hàng hỏng |
 | `Voucher` | Thêm điều kiện có cấu trúc, số lượt dùng | Thay thế trường văn bản |
-| `Category` | Thêm `parentCategoryId` | Đa cấp |
+| `Category` | Thêm `deletedAt`, tên duy nhất theo cửa hàng; **không** thêm cấp cha (`D17`) | Giữ đơn giản ở V1 |
 | `TaxCategory` | Đã có trong mã nguồn; thêm `effectiveFrom/To`, căn cứ pháp lý, dấu xác minh | Đổi luật không sửa mã |
 | `TaxData` (`TaxDeclaration`) | Thêm `version`, `status`, `ruleSnapshot`, danh sách rà soát, `lines` | Chốt kỳ, tái hiện |
 | `OperationHistory` | Thêm `storeId`, mã máy, địa chỉ IP, trước/sau | Kiểm toán |
@@ -991,4 +989,5 @@ Lưu trong cột `Store.settings` (jsonb), mỗi khóa dưới đây là một t
 | 2.3 (nháp) | 2026-10-02 | Đồng bộ với quyết định đã chốt: thêm `User.tokenVersion` (D8), thêm `TaxThreshold` (ngưỡng thuế theo hiệu lực), bỏ `Invoice.offlineCode`/`clientCreatedAt` vì V1 chỉ online |
 | 2.4 (nháp) | 2026-10-02 | Bỏ `TaxThreshold` (ngưỡng nằm trong cấu hình hệ thống); số dư tài khoản ngân hàng là số dư sổ sách (phần hoãn đối soát đã được thu hẹp ở 2.5) |
 | 2.5 (nháp) | 2026-10-02 | Sửa phạm vi hoãn: nhóm bảng đối soát **được tạo ở V1** (nhập sao kê Excel/CSV thủ công); chỉ hoãn webhook và đồng bộ số dư qua API ngân hàng. Ghi chú nguồn `sourceTransactionId` sinh từ băm và `Store.settings.bankImportMapping` |
+| 2.6 (nháp) | 2026-10-05 | Chốt `D17`: danh mục một cấp (bỏ `parentCategoryId`, bỏ bảng `CategoryDetail`, thêm `Product.categoryId`, `Category.deletedAt`); chốt `D18`: JSON và tham số truy vấn của API dùng `snake_case`. Còn **36 bảng** |
 | 1.x | — | Bản gốc |

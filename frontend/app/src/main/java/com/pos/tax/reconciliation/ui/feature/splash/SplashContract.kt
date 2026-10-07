@@ -11,4 +11,5 @@ sealed interface SplashUiEvent {
 sealed interface SplashUiEffect {
     data object NavigateToDashboard : SplashUiEffect
     data object NavigateToLogin : SplashUiEffect
+    data object NavigateToChangePassword : SplashUiEffect
 }

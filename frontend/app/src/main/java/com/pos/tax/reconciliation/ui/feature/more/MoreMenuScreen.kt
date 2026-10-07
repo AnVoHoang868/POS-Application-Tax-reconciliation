@@ -1,6 +1,11 @@
 package com.pos.tax.reconciliation.ui.feature.more
 
-import android.widget.Toast
+import com.pos.tax.reconciliation.ui.common.LocalContentBottomInset
+import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
+import com.pos.tax.reconciliation.ui.common.rememberSnackMessage
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import com.pos.tax.reconciliation.ui.feature.lock.AppLockSettingsDialog
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -26,6 +36,7 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.Verified
@@ -49,7 +60,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.AppFeature
-import com.pos.tax.reconciliation.domain.model.RoleAccessPolicy
+import com.pos.tax.reconciliation.domain.model.isVisibleFor
 import com.pos.tax.reconciliation.domain.model.UserRole
 
 @Composable
@@ -60,10 +71,13 @@ fun MoreMenuScreen(
     onNavigateToProducts: () -> Unit,
     onNavigateToAiChat: () -> Unit,
     onNavigateToAccounts: () -> Unit = {},
+    onNavigateToChangePassword: () -> Unit = {},
+    onNavigateToStoreProfile: () -> Unit = {},
     onNavigateToLogin: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val showMessage = rememberSnackMessage()
 
     LaunchedEffect(Unit) {
         viewModel.uiEffect.collect { effect ->
@@ -73,8 +87,10 @@ fun MoreMenuScreen(
                 MoreMenuUiEffect.NavigateToProducts -> onNavigateToProducts()
                 MoreMenuUiEffect.NavigateToAiChat -> onNavigateToAiChat()
                 MoreMenuUiEffect.NavigateToAccounts -> onNavigateToAccounts()
+                MoreMenuUiEffect.NavigateToChangePassword -> onNavigateToChangePassword()
+                MoreMenuUiEffect.NavigateToStoreProfile -> onNavigateToStoreProfile()
                 MoreMenuUiEffect.NavigateToLogin -> onNavigateToLogin()
-                is MoreMenuUiEffect.ShowToast -> Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                is MoreMenuUiEffect.ShowToast -> showMessage(effect.message)
             }
         }
     }
@@ -90,12 +106,17 @@ private fun MoreMenuContent(
     uiState: MoreMenuUiState,
     onEvent: (MoreMenuUiEvent) -> Unit
 ) {
+    var showLockSettings by remember { mutableStateOf(false) }
+    if (showLockSettings) {
+        AppLockSettingsDialog(onDismiss = { showLockSettings = false })
+    }
+
     // NO SCAFFOLD - Internal child tab inside DashboardScreen
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
             .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalContentBottomInset.current)
     ) {
         // Top Banner Header Card
         Card(
@@ -155,7 +176,7 @@ private fun MoreMenuContent(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        if (RoleAccessPolicy.isFeatureVisible(AppFeature.STAFF_MANAGEMENT, uiState.role)) {
+        if (AppFeature.STAFF_MANAGEMENT.isVisibleFor(uiState.permissions)) {
             MenuTileItem(
                 icon = Icons.Default.Badge,
                 title = stringResource(id = R.string.nav_staff),
@@ -165,7 +186,7 @@ private fun MoreMenuContent(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        if (RoleAccessPolicy.isFeatureVisible(AppFeature.ACCOUNTS_AND_CASHBOOK, uiState.role)) {
+        if (AppFeature.ACCOUNTS_AND_CASHBOOK.isVisibleFor(uiState.permissions)) {
             MenuTileItem(
                 icon = Icons.Default.AccountBalanceWallet,
                 title = stringResource(id = R.string.nav_accounts),
@@ -179,7 +200,7 @@ private fun MoreMenuContent(
             icon = Icons.Default.Store,
             title = stringResource(id = R.string.more_store_profile_title),
             description = stringResource(id = R.string.more_store_profile_desc),
-            onClick = { /* View Store Info */ }
+            onClick = { onEvent(MoreMenuUiEvent.OnNavigateToStoreProfile) }
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -194,7 +215,7 @@ private fun MoreMenuContent(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        if (RoleAccessPolicy.isFeatureVisible(AppFeature.PRODUCTS, uiState.role)) {
+        if (AppFeature.PRODUCTS.isVisibleFor(uiState.permissions)) {
             MenuTileItem(
                 icon = Icons.Default.Inventory,
                 title = stringResource(id = R.string.product_screen_title),
@@ -204,7 +225,7 @@ private fun MoreMenuContent(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        if (RoleAccessPolicy.isFeatureVisible(AppFeature.WARRANTY, uiState.role)) {
+        if (AppFeature.WARRANTY.isVisibleFor(uiState.permissions)) {
             MenuTileItem(
                 icon = Icons.Default.Verified,
                 title = stringResource(id = R.string.nav_warranty),
@@ -214,7 +235,7 @@ private fun MoreMenuContent(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        if (RoleAccessPolicy.isFeatureVisible(AppFeature.AI_ASSISTANT, uiState.role)) {
+        if (AppFeature.AI_ASSISTANT.isVisibleFor(uiState.permissions)) {
             MenuTileItem(
                 icon = Icons.Default.AutoAwesome,
                 title = stringResource(id = R.string.ai_screen_title),
@@ -232,6 +253,24 @@ private fun MoreMenuContent(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        MenuTileItem(
+            icon = Icons.Default.Fingerprint,
+            title = stringResource(id = R.string.m1_lock_settings_title),
+            description = stringResource(id = R.string.m1_more_lock_desc),
+            onClick = { showLockSettings = true }
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        MenuTileItem(
+            icon = Icons.Default.Lock,
+            title = stringResource(id = R.string.m1_cp_title),
+            description = stringResource(id = R.string.m1_more_change_password_desc),
+            onClick = { onEvent(MoreMenuUiEvent.OnNavigateToChangePassword) }
         )
 
         Spacer(modifier = Modifier.height(8.dp))

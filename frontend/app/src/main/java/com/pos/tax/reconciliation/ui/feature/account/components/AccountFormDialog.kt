@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.account.components
 
+import com.pos.tax.reconciliation.ui.common.clearFocusOnTapOutside
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
@@ -71,6 +71,7 @@ fun AccountFormDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .clearFocusOnTapOutside()
                 .padding(horizontal = 20.dp)
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState()),
@@ -141,9 +142,24 @@ fun AccountFormDialog(
                     leadingIcon = { Icon(Icons.Default.CreditCard, contentDescription = null) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = uiState.formBankError != null,
+                    supportingText = uiState.formBankError?.let { { Text(it) } },
                     enabled = !uiState.isSubmittingForm,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (uiState.formType == AccountType.BANK) {
+                    OutlinedTextField(
+                        value = uiState.formBankCode,
+                        onValueChange = { onEvent(AccountUiEvent.OnFormBankCodeChanged(it.uppercase())) },
+                        label = { Text(stringResource(id = R.string.m1_acc_form_bank_code_label)) },
+                        leadingIcon = { Icon(Icons.Default.AccountBalance, contentDescription = null) },
+                        singleLine = true,
+                        isError = uiState.formBankError != null,
+                        enabled = !uiState.isSubmittingForm,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 OutlinedTextField(
                     value = uiState.formBankName,
@@ -197,18 +213,6 @@ fun AccountFormDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-
-            // Description
-            OutlinedTextField(
-                value = uiState.formDescription,
-                onValueChange = { onEvent(AccountUiEvent.OnFormDescriptionChanged(it)) },
-                label = { Text(stringResource(id = R.string.account_form_desc_label)) },
-                leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
-                singleLine = false,
-                maxLines = 3,
-                enabled = !uiState.isSubmittingForm,
-                modifier = Modifier.fillMaxWidth()
-            )
 
             // Is Default Switch
             Row(

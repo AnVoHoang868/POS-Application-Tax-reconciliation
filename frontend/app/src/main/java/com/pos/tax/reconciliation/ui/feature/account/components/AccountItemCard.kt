@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
-import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.domain.model.account.Account
 import com.pos.tax.reconciliation.domain.model.account.AccountType
 import com.pos.tax.reconciliation.ui.theme.SemanticError
@@ -51,8 +51,11 @@ import com.pos.tax.reconciliation.ui.theme.SemanticError
 @Composable
 fun AccountItemCard(
     account: Account,
-    currentUserRole: UserRole,
+    canManage: Boolean,
+    canTransfer: Boolean,
     isBalanceHidden: Boolean,
+    onOpen: (Account) -> Unit,
+    onTransfer: (Account) -> Unit,
     onEdit: (Account) -> Unit,
     onAdjust: (Account) -> Unit,
     onClose: (Account) -> Unit,
@@ -64,11 +67,7 @@ fun AccountItemCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable {
-                if (currentUserRole == UserRole.ADMIN) {
-                    onEdit(account)
-                }
-            }
+            .clickable { onOpen(account) }
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
@@ -154,15 +153,12 @@ fun AccountItemCard(
                 val accNumber = account.accountNumber
                 val maskedAccNumber = CurrencyFormatter.maskAccountNumber(accNumber)
                 val bank = account.bankName
-                val desc = account.description
 
                 val subtitleText = when {
                     !maskedAccNumber.isBlank() && !bank.isNullOrBlank() ->
                         "$bank • $maskedAccNumber"
                     !maskedAccNumber.isBlank() ->
                         stringResource(id = R.string.account_number_label, maskedAccNumber)
-                    !desc.isNullOrBlank() ->
-                        desc
                     else ->
                         when (account.accountType) {
                             AccountType.CASH -> stringResource(id = R.string.account_summary_cash)
@@ -191,8 +187,8 @@ fun AccountItemCard(
                 )
             }
 
-            // Action Dropdown Menu for ADMIN
-            if (currentUserRole == UserRole.ADMIN) {
+            // Menu thao tác theo cờ quyền
+            if (canManage || canTransfer) {
                 Box {
                     IconButton(
                         onClick = { menuExpanded = true },
@@ -209,6 +205,20 @@ fun AccountItemCard(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {
+                        if (canTransfer) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(id = R.string.m1_acc_action_transfer)) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.SwapHoriz, contentDescription = null)
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onTransfer(account)
+                                }
+                            )
+                        }
+
+                        if (canManage) {
                         DropdownMenuItem(
                             text = { Text(stringResource(id = R.string.account_action_edit)) },
                             leadingIcon = {
@@ -250,6 +260,7 @@ fun AccountItemCard(
                                 onClose(account)
                             }
                         )
+                        }
                     }
                 }
             }

@@ -1,12 +1,15 @@
 package com.pos.tax.reconciliation.ui.feature.auth.login
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pos.tax.reconciliation.core.result.onFailure
-import com.pos.tax.reconciliation.core.result.onSuccess
+import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.core.result.AppResult
+import com.pos.tax.reconciliation.core.validation.Validators
 import com.pos.tax.reconciliation.domain.model.auth.LoginParams
 import com.pos.tax.reconciliation.domain.usecase.auth.LoginUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +21,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class LoginViewModel @Inject constructor(
-    private val loginUseCase: LoginUseCase
+    private val loginUseCase: LoginUseCase,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -29,61 +33,49 @@ class LoginViewModel @Inject constructor(
 
     fun onEvent(event: LoginUiEvent) {
         when (event) {
-            is LoginUiEvent.OnUsernameChanged -> {
-                _uiState.update { it.copy(usernameOrEmail = event.value, usernameError = null) }
-            }
-            is LoginUiEvent.OnPasswordChanged -> {
-                _uiState.update { it.copy(password = event.value, passwordError = null) }
-            }
-            LoginUiEvent.OnTogglePasswordVisibility -> {
+            is LoginUiEvent.OnEmailChanged ->
+                _uiState.update { it.copy(email = event.value, emailError = null, formError = null) }
+            is LoginUiEvent.OnPasswordChanged ->
+                _uiState.update { it.copy(password = event.value, passwordError = null, formError = null) }
+            LoginUiEvent.OnTogglePasswordVisibility ->
                 _uiState.update { it.copy(isPasswordVisible = !it.isPasswordVisible) }
-            }
-            LoginUiEvent.OnLoginClick -> {
-                performLogin()
-            }
-            LoginUiEvent.OnNavigateToRegisterStore -> {
-                viewModelScope.launch {
-                    _uiEffect.send(LoginUiEffect.NavigateToRegisterStore)
-                }
-            }
-            LoginUiEvent.OnNavigateToActivateAccount -> {
-                viewModelScope.launch {
-                    _uiEffect.send(LoginUiEffect.NavigateToActivateAccount)
-                }
-            }
+            LoginUiEvent.OnLoginClick -> performLogin()
+            LoginUiEvent.OnNavigateToRegisterStore ->
+                viewModelScope.launch { _uiEffect.send(LoginUiEffect.NavigateToRegisterStore) }
         }
     }
 
     private fun performLogin() {
-        val currentState = _uiState.value
-        val username = currentState.usernameOrEmail.trim()
-        val password = currentState.password.trim()
+        val state = _uiState.value
+        if (state.isLoading) return
+        val email = state.email.trim()
+        val password = state.password
 
-        var hasError = false
-        if (username.isEmpty()) {
-            _uiState.update { it.copy(usernameError = "Vui lòng nhập tên đăng nhập hoặc email") }
-            hasError = true
+        val emailError = when {
+            email.isEmpty() -> context.getString(R.string.m1_login_error_email_required)
+            !Validators.isValidEmail(email) -> context.getString(R.string.m1_login_error_email_invalid)
+            else -> null
         }
-        if (password.isEmpty()) {
-            _uiState.update { it.copy(passwordError = "Vui lòng nhập mật khẩu") }
-            hasError = true
+        val passwordError = if (password.isEmpty()) {
+            context.getString(R.string.m1_login_error_password_required)
+        } else null
+        if (emailError != null || passwordError != null) {
+            _uiState.update { it.copy(emailError = emailError, passwordError = passwordError, formError = null) }
+            return
         }
-        if (hasError) return
 
-        _uiState.update { it.copy(isLoading = true) }
-
+        _uiState.update { it.copy(isLoading = true, formError = null) }
         viewModelScope.launch {
-            val params = LoginParams(usernameOrPhone = username, password = password)
-            loginUseCase(params)
-                .onSuccess { session ->
+            when (val result = loginUseCase(LoginParams(email = email, password = password))) {
+                is AppResult.Success -> {
                     _uiState.update { it.copy(isLoading = false) }
-                    _uiEffect.send(LoginUiEffect.Success(session))
+                    _uiEffect.send(LoginUiEffect.Success(result.data))
                 }
-                .onFailure { throwable ->
-                    _uiState.update { it.copy(isLoading = false) }
-                    val message = throwable.message ?: "Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin."
-                    _uiEffect.send(LoginUiEffect.ShowToast(message))
-                }
+                // Lỗi hiện ngay trong form (UIRule 3.3), không dùng Toast.
+                is AppResult.Failure ->
+                    _uiState.update { it.copy(isLoading = false, formError = result.error.message) }
+                is AppResult.Loading -> Unit
+            }
         }
     }
 }

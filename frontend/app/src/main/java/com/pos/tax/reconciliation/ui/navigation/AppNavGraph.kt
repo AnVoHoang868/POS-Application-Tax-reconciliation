@@ -5,13 +5,31 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.core.network.SessionEvent
+import kotlinx.coroutines.launch
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import com.pos.tax.reconciliation.ui.feature.account.AccountScreen
-import com.pos.tax.reconciliation.ui.feature.auth.activate.ActivateAccountScreen
+import com.pos.tax.reconciliation.ui.feature.store.StoreProfileScreen
+import com.pos.tax.reconciliation.ui.feature.account.transactions.AccountTransactionsScreen
+import com.pos.tax.reconciliation.ui.feature.auth.changepassword.ChangePasswordScreen
 import com.pos.tax.reconciliation.ui.feature.auth.login.LoginScreen
 import com.pos.tax.reconciliation.ui.feature.auth.register.RegisterStoreScreen
 import com.pos.tax.reconciliation.ui.feature.dashboard.DashboardScreen
@@ -25,6 +43,52 @@ import com.pos.tax.reconciliation.ui.feature.splash.SplashScreen
 fun AppNavGraph(
     navController: NavHostController = rememberNavController()
 ) {
+    val sessionViewModel: SessionViewModel = hiltViewModel()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    // Xử lý toàn cục lỗi 401/403 (AGENT_FRONTEND 6.4)
+    LaunchedEffect(Unit) {
+        sessionViewModel.events.collect { event ->
+            val route = navController.currentBackStackEntry?.destination?.route
+            when (event) {
+                is SessionEvent.SessionEnded -> {
+                    sessionViewModel.endSession()
+                    if (route != ScreenDestination.Login.route) {
+                        navController.navigate(ScreenDestination.Login.route) {
+                            popUpTo("root_graph") { inclusive = true }
+                        }
+                    }
+                    // Token hết hạn lúc mở app (Splash) hoặc đã ở màn đăng nhập: về đăng nhập êm, không thông báo.
+                    if (route != ScreenDestination.Login.route && route != ScreenDestination.Splash.route) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(event.message ?: context.getString(R.string.m1_session_ended))
+                        }
+                    }
+                }
+                SessionEvent.MustChangePassword -> {
+                    if (route != ScreenDestination.ChangePasswordForced.route) {
+                        navController.navigate(ScreenDestination.ChangePasswordForced.route) {
+                            popUpTo("root_graph") { inclusive = true }
+                        }
+                    }
+                }
+                SessionEvent.PermissionDenied -> {
+                    sessionViewModel.refreshPermissions()
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.m1_permission_denied)) }
+                }
+                SessionEvent.SubscriptionReadOnly ->
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.m1_subscription_read_only)) }
+                is SessionEvent.EntitlementRequired ->
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.m1_entitlement_required)) }
+                is SessionEvent.QuotaExceeded ->
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.m1_quota_exceeded)) }
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
     NavHost(
         navController = navController,
         startDestination = ScreenDestination.Splash.route,
@@ -89,6 +153,11 @@ fun AppNavGraph(
                     navController.navigate(ScreenDestination.Login.route) {
                         popUpTo(ScreenDestination.Splash.route) { inclusive = true }
                     }
+                },
+                onNavigateToChangePassword = {
+                    navController.navigate(ScreenDestination.ChangePasswordForced.route) {
+                        popUpTo(ScreenDestination.Splash.route) { inclusive = true }
+                    }
                 }
             )
         }
@@ -107,16 +176,18 @@ fun AppNavGraph(
             }
         ) {
             LoginScreen(
-                onLoginSuccess = {
-                    navController.navigate(ScreenDestination.Dashboard.route) {
+                onLoginSuccess = { mustChangePassword ->
+                    val target = if (mustChangePassword) {
+                        ScreenDestination.ChangePasswordForced.route
+                    } else {
+                        ScreenDestination.Dashboard.route
+                    }
+                    navController.navigate(target) {
                         popUpTo(ScreenDestination.Login.route) { inclusive = true }
                     }
                 },
                 onNavigateToRegisterStore = {
                     navController.navigate(ScreenDestination.RegisterStore.route)
-                },
-                onNavigateToActivateAccount = {
-                    navController.navigate(ScreenDestination.ActivateAccount.route)
                 }
             )
         }
@@ -125,15 +196,32 @@ fun AppNavGraph(
             RegisterStoreScreen(
                 onNavigateToLogin = {
                     navController.popBackStack()
+                },
+                onRegistered = {
+                    navController.navigate(ScreenDestination.Dashboard.route) {
+                        popUpTo(ScreenDestination.Login.route) { inclusive = true }
+                    }
                 }
             )
         }
 
-        composable(ScreenDestination.ActivateAccount.route) {
-            ActivateAccountScreen(
-                onNavigateToLogin = {
-                    navController.popBackStack()
-                }
+        composable(ScreenDestination.ChangePasswordForced.route) {
+            ChangePasswordScreen(
+                forced = true,
+                onDone = {
+                    navController.navigate(ScreenDestination.Dashboard.route) {
+                        popUpTo("root_graph") { inclusive = true }
+                    }
+                },
+                onNavigateBack = {}
+            )
+        }
+
+        composable(ScreenDestination.ChangePassword.route) {
+            ChangePasswordScreen(
+                forced = false,
+                onDone = { navController.popBackStack() },
+                onNavigateBack = { navController.popBackStack() }
             )
         }
 
@@ -154,8 +242,18 @@ fun AppNavGraph(
                 },
                 onNavigateToAccounts = {
                     navController.navigate(ScreenDestination.Accounts.route)
+                },
+                onNavigateToChangePassword = {
+                    navController.navigate(ScreenDestination.ChangePassword.route)
+                },
+                onNavigateToStoreProfile = {
+                    navController.navigate(ScreenDestination.StoreProfile.route)
                 }
             )
+        }
+
+        composable(route = ScreenDestination.StoreProfile.route) {
+            StoreProfileScreen(onNavigateBack = { navController.popBackStack() })
         }
 
         composable(
@@ -164,8 +262,23 @@ fun AppNavGraph(
             AccountScreen(
                 onNavigateBack = {
                     navController.popBackStack()
+                },
+                onNavigateToTransactions = { accountId, _ ->
+                    navController.navigate(ScreenDestination.AccountTransactions.createRoute(accountId))
                 }
             )
         }
+
+        composable(
+            route = ScreenDestination.AccountTransactions.route,
+            arguments = listOf(navArgument("accountId") { type = NavType.StringType })
+        ) {
+            AccountTransactionsScreen(onNavigateBack = { navController.popBackStack() })
+        }
+    }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }

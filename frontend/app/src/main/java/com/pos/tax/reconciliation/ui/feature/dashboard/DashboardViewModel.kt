@@ -1,9 +1,11 @@
 package com.pos.tax.reconciliation.ui.feature.dashboard
 
+import com.pos.tax.reconciliation.domain.usecase.store.GetStoreUseCase
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.core.result.onFailure
 import com.pos.tax.reconciliation.core.result.onSuccess
+import com.pos.tax.reconciliation.core.security.PermissionChecker
 import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.domain.usecase.auth.GetCurrentUserUseCase
 import com.pos.tax.reconciliation.domain.usecase.auth.LogoutUseCase
@@ -22,7 +24,9 @@ import javax.inject.Inject
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
-    private val logoutUseCase: LogoutUseCase
+    private val logoutUseCase: LogoutUseCase,
+    private val getStoreUseCase: GetStoreUseCase,
+    private val permissionChecker: PermissionChecker
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DashboardUiState())
@@ -40,22 +44,22 @@ class DashboardViewModel @Inject constructor(
             getCurrentUserUseCase()
                 .onSuccess { profile ->
                     val role = profile.role
-                    val navItems = NavItemRegistry.getItemsForRole(role)
+                    val navItems = NavItemRegistry.getItems(permissionChecker.permissions.value)
                     val initialRoute = navItems.firstOrNull()?.route ?: ScreenDestination.Pos.route
 
                     _uiState.update {
                         it.copy(
                             currentRole = role,
-                            storeName = "Hộ Kinh Doanh (${profile.storeId})",
-                            userName = profile.fullName.ifEmpty { profile.username },
+                                                        userName = profile.fullName.ifEmpty { profile.username },
                             availableNavItems = navItems,
                             selectedRoute = initialRoute
                         )
                     }
+                    loadStoreName()
                 }
                 .onFailure {
                     val role = UserRole.STAFF
-                    val navItems = NavItemRegistry.getItemsForRole(role)
+                    val navItems = NavItemRegistry.getItems(permissionChecker.permissions.value)
                     _uiState.update {
                         it.copy(
                             currentRole = role,
@@ -64,6 +68,15 @@ class DashboardViewModel @Inject constructor(
                         )
                     }
                 }
+        }
+    }
+
+    /** Lấy tên cửa hàng thật; lỗi thì để trống, header tự hiện tên ứng dụng. */
+    private fun loadStoreName() {
+        viewModelScope.launch {
+            getStoreUseCase().onSuccess { store ->
+                _uiState.update { it.copy(storeName = store.name) }
+            }
         }
     }
 

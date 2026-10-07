@@ -3,6 +3,7 @@ package com.pos.tax.reconciliation.core.di
 import android.content.Context
 import com.pos.tax.reconciliation.BuildConfig
 import com.pos.tax.reconciliation.core.network.AuthInterceptor
+import com.pos.tax.reconciliation.core.network.SessionEventBus
 import com.pos.tax.reconciliation.data.local.datastore.TokenManager
 import com.pos.tax.reconciliation.data.remote.api.AuthApiService
 import com.squareup.moshi.Moshi
@@ -32,8 +33,8 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideAuthInterceptor(tokenManager: TokenManager): AuthInterceptor {
-        return AuthInterceptor(tokenManager)
+    fun provideAuthInterceptor(tokenManager: TokenManager, eventBus: SessionEventBus): AuthInterceptor {
+        return AuthInterceptor(tokenManager, eventBus)
     }
 
     @Provides
@@ -75,7 +76,19 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideStoreApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.StoreApiService {
+        return retrofit.create(com.pos.tax.reconciliation.data.remote.api.StoreApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
     fun provideAccountApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.AccountApiService {
         return retrofit.create(com.pos.tax.reconciliation.data.remote.api.AccountApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideUsersApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.UsersApiService {
+        return retrofit.create(com.pos.tax.reconciliation.data.remote.api.UsersApiService::class.java)
     }
 }

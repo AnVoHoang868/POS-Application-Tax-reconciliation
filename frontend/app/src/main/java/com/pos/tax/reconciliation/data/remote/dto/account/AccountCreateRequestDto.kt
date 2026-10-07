@@ -7,12 +7,12 @@ import com.squareup.moshi.JsonClass
 data class AccountCreateRequestDto(
     @Json(name = "name") val name: String,
     @Json(name = "account_type") val accountType: String,
-    @Json(name = "account_number") val accountNumber: String? = null,
-    @Json(name = "bank_name") val bankName: String? = null,
-    @Json(name = "branch") val branch: String? = null,
-    @Json(name = "account_holder_name") val accountHolderName: String? = null,
-    @Json(name = "initial_balance") val initialBalance: Long = 0L,
-    @Json(name = "currency") val currency: String = "VND",
+    @Json(name = "opening_balance") val openingBalance: Long = 0L,
     @Json(name = "is_default") val isDefault: Boolean = false,
-    @Json(name = "description") val description: String? = null
+    @Json(name = "allow_negative") val allowNegative: Boolean = false,
+    @Json(name = "bank_code") val bankCode: String? = null,
+    @Json(name = "bank_name") val bankName: String? = null,
+    @Json(name = "account_number") val accountNumber: String? = null,
+    @Json(name = "account_holder") val accountHolder: String? = null,
+    @Json(name = "branch") val branch: String? = null
 )

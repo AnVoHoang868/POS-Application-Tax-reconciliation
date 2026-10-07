@@ -3,7 +3,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phiên bản | **2.1 — BẢN NHÁP CHỜ DUYỆT** (thay thế 1.x) |
+| Phiên bản | **2.2 — BẢN NHÁP CHỜ DUYỆT** (thay thế 1.x) |
 | Ngày cập nhật | 2026-10-02 |
 | Quan hệ với tài liệu khác | Quy tắc nghiệp vụ `BR-*`, quyết định `D*`, quy ước chung: [SYSTEM_SPECIFICATION.md](SYSTEM_SPECIFICATION.md). Lược đồ dữ liệu: [DATABASE_SPECIFICATION.md](DATABASE_SPECIFICATION.md) |
 | **Vai trò file này** | **Hợp đồng chi tiết của từng module**: phạm vi, quyền, dữ liệu, API (request, response chính, mã lỗi), màn hình trên điện thoại, tiêu chuẩn nghiệm thu. Danh mục mã lỗi đầy đủ nằm ở mục 5 |
@@ -47,7 +47,7 @@
 | 10 | Tiêu chuẩn nghiệm thu | Kịch bản kiểm thử chấp nhận có số liệu cụ thể |
 | 11 | Rủi ro, chuyển đổi, câu hỏi mở | Điểm cần cẩn thận, việc dọn mã cũ |
 
-**Quy ước trình bày API:** mọi đường dẫn có tiền tố `/api/v1`. Phản hồi theo khung `{success, data, message, error, requestId}` (SYSTEM_SPECIFICATION 4.3); bảng API chỉ ghi phần `data`. Cột "Quyền" ghi **cờ quyền** (không ghi tên vai trò). Mọi API (trừ đăng ký, đăng nhập) yêu cầu token hợp lệ, lọc theo `storeId` lấy từ token (`BR-SEC-01/02`), và qua kiểm tra gói dịch vụ (mục 4.3). Trường tiền là số nguyên VNĐ; số lượng là chuỗi số thập phân 3 chữ số (ví dụ `"2.000"`); thời điểm là ISO-8601 UTC; id là UUID.
+**Quy ước trình bày API:** mọi đường dẫn có tiền tố `/api/v1`. Phản hồi theo khung `{success, data, message, error, requestId}` (SYSTEM_SPECIFICATION 4.3); bảng API chỉ ghi phần `data`. Cột "Quyền" ghi **cờ quyền** (không ghi tên vai trò). Mọi API (trừ đăng ký, đăng nhập) yêu cầu token hợp lệ, lọc theo `storeId` lấy từ token (`BR-SEC-01/02`), và qua kiểm tra gói dịch vụ (mục 4.3). Trường tiền là số nguyên VNĐ; số lượng là chuỗi số thập phân 3 chữ số (ví dụ `"2.000"`); thời điểm là ISO-8601 UTC; id là UUID. **Tên trường JSON và tham số truy vấn dùng `snake_case`** (`D18`); các bảng API trong tài liệu ghi tên khái niệm theo `camelCase`, khi cài đặt đổi theo mục 4.7.
 
 ---
 
@@ -101,22 +101,94 @@ graph TD
 
 ## 3. HIỆN TRẠNG MÃ NGUỒN (CƠ SỞ CHO VIỆC LÀM LẠI)
 
-Ghi nhận ngày 2026-10-02 sau khi đọc mã nguồn backend. **Frontend Kotlin chưa đọc được trực tiếp** (giới hạn công cụ), trạng thái frontend suy ra từ tên và kích thước tệp; cần xác nhận lại khi bắt tay vào từng module.
+Cập nhật 2026-10-05 sau khi đọc lại backend (phần mới sửa: sản phẩm, danh mục, đồng bộ danh mục) và frontend (đã đọc được nhờ thư mục Kotlin được kết nối). **Chưa chạy** ứng dụng hay bộ kiểm thử; mọi nhận định dựa trên đọc mã.
 
 | Phần | Hiện trạng | Quyết định |
 |---|---|---|
-| Backend: xác thực, người dùng, tài khoản quỹ | Chạy được, có kiểm vai trò; **là phần duy nhất đáng tin**, nhưng danh mục API có thể chưa đúng | **Đối chiếu với M1**, sửa chỗ lệch, không viết lại từ đầu |
+| Backend: xác thực, người dùng | Chạy được; đăng nhập bằng `username_or_phone`; còn mời – kích hoạt; không `tokenVersion`; phân quyền theo vai trò | **Sửa theo M1** (mục 3.1), không viết lại từ đầu |
+| Backend: tài khoản quỹ | Chạy được; chỉ có cột số dư, điều chỉnh ghi `AuditLog`, chưa có sổ cái, chuyển quỹ, lịch sử | **Bổ sung sổ cái theo M1** |
+| Backend: sản phẩm, danh mục, lô, sổ kho (đọc), đồng bộ danh mục | **Mới có**: CRUD sản phẩm và danh mục, xóa mềm, barcode, lô, sổ kho, `/sync/catalog`, có test | **Sửa theo M2** (mục 3.2), giữ phần đúng |
 | Backend: đơn hàng | Không trừ kho, không có thanh toán, chỉ trạng thái chờ | **Viết lại theo M5** |
-| Backend: sản phẩm | Có model và dịch vụ nhưng thuế suất nằm trên sản phẩm | **Viết lại theo M2** (thuế theo nhóm ngành) |
 | Backend: nhập kho, nợ nhà cung cấp | Có model (`PurchaseOrder`, `SupplierDebt`...), tên khác spec | Đối chiếu; đổi tên theo `ImportReceipt` khi migrate |
 | Backend: đối soát | Khớp mã đơn với tổng tiền đơn; webhook **bỏ qua xác thực khi dùng khóa mặc định** | **Viết lại theo M10** (nhập sao kê Excel/CSV); trước khi triển khai thật phải vô hiệu hóa đường webhook hiện tại |
 | Backend: thuế | Chỉ tính đơn đã đối soát; ranh giới quý theo UTC | **Viết lại theo M11** |
-| Backend: cấu hình | Có bí mật mặc định, cổng riêng trong cấu hình gỡ lỗi | Sửa theo `BR-SEC-04` |
-| Frontend: đăng nhập, quỹ, nhân viên, tổng quan, điều hướng, giao diện | Có vẻ đã làm | Đối chiếu M1; bỏ màn kích hoạt tài khoản |
+| Backend: cấu hình | Có bí mật mặc định, cổng riêng trong cấu hình gỡ lỗi; `create_all` chạy khi khởi động song song Alembic | Sửa theo `BR-SEC-04`; chỉ dùng Alembic |
+| Frontend: đăng nhập, đăng ký, kích hoạt, nhân viên, quỹ, tổng quan, điều hướng | Đã làm, dựa trên API backend cũ | Đối chiếu M1; bỏ màn kích hoạt và mời |
 | Frontend: POS | Bản mẫu | Làm lại theo M5 |
-| Frontend: sản phẩm, nhập kho, đối soát, báo cáo, thuế, bảo hành, nợ NCC, AI | Màn hình giữ chỗ | Làm mới theo từng module |
+| Frontend: sản phẩm | Màn hình rỗng; có thực thể đệm Room theo mẫu cũ | Làm theo M2 (mục 3.2) |
+| Frontend: nhập kho, đối soát, báo cáo, thuế, bảo hành, nợ NCC, AI | Màn hình giữ chỗ | Làm mới theo từng module |
+| Frontend: phần cứng và offline | `ThermalReceiptBuilder`, `HardwareBarcodeHandler`, `HardwareModule`, giỏ nháp `DraftOrder*` | **Xóa** (chỉ điện thoại, chỉ online) |
 
-**Cơ sở dữ liệu:** thay đổi lớn (khóa UUID, tiền bigint, thời gian UTC, enum, sổ cái). Cần **kế hoạch migration riêng** sau khi duyệt hai file spec; chưa thuộc phạm vi tài liệu này.
+**Cơ sở dữ liệu:** thay đổi lớn (khóa UUID, tiền bigint, thời gian UTC, enum, sổ cái). Cần **kế hoạch migration riêng**; xem bước B1 ở mục 3.3.
+
+### 3.1. M1: tài liệu, backend, frontend
+
+| Nội dung | Tài liệu (đích) | Backend hiện tại | Frontend hiện tại |
+|---|---|---|---|
+| Đăng nhập | `email` + `password` | `username_or_phone` | gửi `username_or_phone` |
+| Danh tính | email duy nhất toàn hệ thống; `username` duy nhất theo cửa hàng | `username` duy nhất toàn hệ thống; email, SĐT tùy chọn | đăng ký và đăng nhập theo username |
+| Tạo nhân viên | ADMIN tạo thẳng, `mustChangePassword` | còn `/auth/invite-staff`, `/activate`, `/register-staff`, `/setup-initial-admin` | còn màn mời nhân viên, màn kích hoạt, DTO tương ứng |
+| Thu hồi token | `tokenVersion` | không có | `TokenManager` còn trường `refresh_token` (lưu rỗng) |
+| Phân quyền | cờ quyền `permissions` | theo vai trò; một số route dùng `CurrentManagerOrAdmin` cho việc đáng ra chỉ `user.manage` | `RoleAccessPolicy` theo vai trò |
+| Trạng thái người dùng | `ACTIVE`/`LOCKED` + `deletedAt` | `ACTIVE`/`INACTIVE`/`SUSPENDED` | dùng như backend |
+| Khóa tạm đăng nhập | 5 lần sai, 15 phút `[NHÁP]` | không có | không có |
+| Khóa chính | UUIDv7 (`D1`) | số nguyên (cửa hàng, người dùng, tài khoản, danh mục) | `String` hoặc `Long` |
+| Cửa hàng | `taxCode`, `businessType`, `settings`; `GET/PATCH /store`, `/store/settings` | chỉ tên, SĐT, email, địa chỉ; không có route | không có |
+| Đăng ký cửa hàng | tạo cửa hàng + ADMIN + quỹ tiền mặt + thuê bao `TRIAL` | chỉ cửa hàng + ADMIN | gọi `auth/register` |
+| Sổ quỹ | `AccountTransaction`; `POST …/close`, `GET …/transactions`, `POST /accounts/transfer` | cột `current_balance`, điều chỉnh ghi `AuditLog`, đóng bằng `DELETE`, không có chuyển quỹ | màn tài khoản đầy đủ trên API cũ |
+| Điều chỉnh quỹ | `id`, `actual_balance`, `reason` | `adjusted_balance`, `reason` | dùng `adjust` cũ |
+| Khung phản hồi, lỗi | `{success, data, message, error, requestId}`, `error.code` | trả trực tiếp và `detail` của FastAPI | `safeApiCall` đọc nội dung lỗi thô |
+| Thông báo mạng | không có chế độ offline | không áp dụng | "đã chuyển sang chế độ Offline" |
+
+### 3.2. M2: tài liệu, backend, frontend
+
+| Nội dung | Tài liệu (đích) | Backend hiện tại | Frontend hiện tại |
+|---|---|---|---|
+| Id sản phẩm | UUIDv7 do máy khách sinh | `uuid4` sinh ở máy chủ | chưa có API sản phẩm |
+| Tồn khi tạo, khi sửa | luôn 0; tồn chỉ đổi qua chứng từ (`BR-PRD-02`) | tạo và sửa đều nhận `stock_quantity`; tạo ghi `ADJUST_IN`; sửa gán thẳng không ghi sổ kho | đệm Room lưu `stockQuantity` |
+| Giá vốn với STAFF | ẩn hẳn trường | danh sách, barcode đặt `cost_price = 0`; **`/sync/catalog` trả đủ giá vốn và tồn** | đệm lưu `costPrice` |
+| Phân quyền ghi | `product.write` | `CurrentManagerOrAdmin` | `RoleAccessPolicy` |
+| Loại sản phẩm, combo | `GOODS`/`SERVICE`/`COMBO`, `ComboComponent` | không có | không có |
+| Danh mục | **một cấp**, mỗi sản phẩm một `category_id` (`D17`) | đã phẳng, một `category_id`, id số nguyên | chưa có |
+| Trạng thái sản phẩm | chỉ `business_status` (`ON_SALE`/`STOP_SELLING`) | thêm `status` (`ACTIVE`/`INACTIVE`/`OUT_OF_STOCK`) | `isActive` |
+| Tên trường | `snake_case` thống nhất (mục 4.7): `selling_price`, `purchase_price`, `average_cost`, `tax_category_code`, `warranty_days` | `price`, `cost_price`, `tax_category_id`; query dùng camelCase | `sellingPrice`, `costPrice`, `warrantyMonths` |
+| Phân trang | `limit` + `cursor` | `limit` + `offset` | kiểu `page`/`page_size` |
+| Đồng bộ danh mục | `updated_since`, trả `server_time`, danh mục đã xóa | có (đúng ý), thiếu danh mục đã xóa | chưa nối |
+| Barcode | `GET /products/by-barcode/{barcode}` | `/barcode/{barcode}` là đường chính, `by-barcode` bị ẩn | chưa nối |
+| Lô, sổ kho (đọc) | MANAGER/ADMIN | có, đúng | chưa có |
+| Ảnh, nhật ký đổi giá, hạn mức, mã lỗi riêng | có | chưa | chưa |
+
+### 3.3. Kế hoạch sửa M1, M2 theo thứ tự
+
+**Backend**
+
+| Bước | Việc | Kiểm chứng |
+|---|---|---|
+| B0 | Nền chung: khung phản hồi và bộ xử lý lỗi (`error.code`, `requestId`); `snake_case` cho JSON và query (bỏ alias camelCase); phân trang `cursor`; bộ kiểm cờ quyền và cột `permissions`; chỉ dùng Alembic (bỏ `create_all`) | Mọi API trả đúng khung; lỗi có `error.code`; test hiện có chạy lại sau khi đổi tên trường |
+| B1 | Đổi khóa chính sang UUIDv7 cho Store, User, Account, Category (migration có dữ liệu thử) `[CẦN DUYỆT phạm vi]` | Dữ liệu cũ nguyên vẹn sau migrate; tham chiếu không mồ côi |
+| B2 | M1 xác thực: đăng nhập email; ràng buộc duy nhất; `tokenVersion`; `mustChangePassword`; khóa tạm; `POST /users` tạo thẳng; khóa/mở khóa; xóa `/invite-staff`, `/activate`, `/register-staff`, `/setup-initial-admin`; `register-store` tạo quỹ tiền mặt (và thuê bao `TRIAL` khi có lõi M12); `/store`, `/store/settings` | Nghiệm thu M1 mục 1–5, 10 |
+| B3 | M1 quỹ: bảng `AccountTransaction`; `OPENING`, `ADJUSTMENT`, chuyển quỹ; `POST …/close`; `GET …/transactions`; đổi payload điều chỉnh; số dư = số dư đầu + Σ sổ cái | Nghiệm thu M1 mục 6–9 |
+| B4 | M2 vá khẩn: `/sync/catalog` che giá vốn và tồn cho người không có quyền; khóa nhập tồn tay (bỏ `stock_quantity` khỏi tạo, sửa) | Nghiệm thu M2 mục 6; test STAFF gọi sync không thấy giá vốn |
+| B5 | M2 hoàn thiện: `id` UUIDv7 từ máy khách; `product_type` và combo; `tax_category_code`; bỏ `status`; đổi tên trường; `by-barcode`; nhật ký đổi giá; ảnh; mã lỗi riêng; hạn mức gói | Nghiệm thu M2 mục 1–8 |
+
+**Frontend**
+
+| Bước | Việc | Kiểm chứng |
+|---|---|---|
+| F0 | Nền chung: `ApiEnvelope`, `AppError.Api` có `code`, `safeApiCall` mới; bỏ refresh token và thông báo offline; `AuthInterceptor` thêm `X-Device-Id` và xử lý 401; `PermissionChecker` theo cờ quyền thay `RoleAccessPolicy`; `@Json` theo `snake_case` | Unit test `safeApiCall`, `ErrorHandler` |
+| F1 | Đăng nhập email; xóa màn và DTO kích hoạt, mời nhân viên, đăng ký nhân viên cũ; màn đổi mật khẩu bắt buộc; khóa ứng dụng PIN/sinh trắc | QA UI-10, UI-11, UI-12 |
+| F2 | Nhân viên: màn tạo trực tiếp, khóa, đặt lại mật khẩu, cờ quyền. Quỹ: đổi id, thêm lịch sử sổ cái, chuyển quỹ, đóng tài khoản | Nghiệm thu M1 mục 5–9 trên giao diện |
+| F3 | Xóa `ThermalReceiptBuilder`, `HardwareBarcodeHandler`, `HardwareModule`, `DraftOrder*` | Dự án biên dịch được |
+| F4 | Sản phẩm: API service, DTO, repository, màn danh sách, chi tiết, thêm/sửa, quét camera; viết lại bộ đệm Room theo AGENT_FRONTEND 5.2 và `CatalogSyncManager` | QA UI-08, UI-19, UI-20, UI-21 |
+
+**Tiến độ (2026-10-05):** B0, B1, B2, B3, B4, B5 đã làm xong trong mã (67 test qua, migration `b1c0de7a0001`, `b2c0de7a0002`, `b3c0de7a0003` đã thử trên dữ liệu mẫu). Ghi chú thực hiện:
+* B0: khung phản hồi bọc bằng middleware; lỗi nghiệp vụ dùng `AppError(code)`; `cursor` là mã mờ mã hóa vị trí (không phải khóa phân trang); cờ quyền ở `app/core/permissions.py`, cột `User.permissions` lưu `{"grant":[…],"revoke":[…]}`; bỏ `create_all` (chỉ `alembic upgrade head` ở `entrypoint.sh`). Chưa làm: bí mật mặc định trong `config.py` (`BR-SEC-04`) và vô hiệu hóa webhook SePay cũ (thuộc M10).
+* B2: chưa có `StoreSubscription` nên `register-store` và `/auth/me` trả `subscription = null`, hạn mức số nhân viên chưa kiểm (chờ lõi M12); `defaultTaxCategoryCode` chưa tự gán theo ngành. Người dùng cũ chưa có email được gán email giữ chỗ `user-<id>@migrated.invalid`; ADMIN cần cấp lại tài khoản hoặc đặt email thật (chưa có API đổi email).
+* B3: `current_balance` = Σ dòng sổ cái (đã gồm `OPENING`). Các module khác (đơn hàng, đối soát, chi tiêu) **chưa** ghi sổ cái; khi làm M5/M9/M10 phải gọi `app/services/ledger.py::post_transaction`.
+* B4: `/sync/catalog` không trả giá vốn và tồn cho **mọi** vai trò (bộ đệm không chứa chúng, khớp AGENT_FRONTEND 5.2); `GET /products` ẩn `cost_price` với người không có `product.write`; `stock_quantity` trong body tạo/sửa bị từ chối `400 VALIDATION_FAILED`. Quyền ghi sản phẩm đã chuyển sang cờ `product.write`.
+* B5: `id` sản phẩm do máy khách sinh (UUIDv7, tùy chọn: bỏ trống thì máy chủ sinh); gửi lại cùng `id` và cùng nội dung trả `200` với sản phẩm cũ, khác nội dung `409 DUPLICATE_REQUEST`. Bảng `products` đổi `price` → `selling_price`, `cost_price` → `purchase_price` (thêm `average_cost`), `tax_category_id` → `tax_category_code`, thêm `product_type`, `is_inventory_tracked`; bỏ cột `status`; SKU và barcode duy nhất theo cửa hàng trong số sản phẩm chưa xóa (chỉ mục từng phần). Thêm bảng `combo_components` và `PUT /products/{id}/combo`. Tồn khả dụng của combo = **số nguyên** nhỏ nhất của `floor(tồn thành phần ÷ số lượng)` (thành phần `SERVICE` không giới hạn); giá nhập và giá vốn của combo hiển thị bằng tổng giá vốn thành phần (`BR-PRD-06`). `GET /products` và chi tiết ẩn hẳn `purchase_price`, `average_cost` (trường vắng, không phải `null`) với người không có `product.write`; `PUT /products/{id}` đã bỏ (chỉ `PATCH`); trường lạ và tên cũ (`price`, `cost_price`, `status`) bị từ chối `400`. Nhật ký đổi giá ghi vào `OperationHistory` (`audit_logs`, module `PRODUCT`, `changes_summary` là JSON `{"field","before","after"}`) cho `selling_price` và `purchase_price`. Ảnh: `POST /products/{id}/images` (multipart), nén về WebP cạnh dài ≤ 1600 px và ≤ 2 MB, tối đa 5 ảnh, lưu ở `MEDIA_DIR` và phục vụ tại `/media/...` (cần sao lưu và gắn ổ đĩa bền khi triển khai). Hạn mức gói qua `app/services/quota.py::enforce_limit` (khóa `max_products`); chưa có lõi M12 nên `get_entitlements` trả rỗng (không giới hạn). `/sync/catalog` trả thêm `deleted_category_ids`, `product_type`, `components`, `image_url`; sản phẩm `STOP_SELLING` chỉ nằm trong `deleted_product_ids`. Migration chuyển dữ liệu cũ: SKU trùng (chưa xóa) được thêm hậu tố `-n`, barcode trùng chỉ giữ dòng đầu, sản phẩm có `stock_quantity` lệch tổng sổ kho được thêm dòng `StockMovement` `ref_type = 'MIGRATION'` để I-01 đúng. Chưa làm: tên danh mục duy nhất mới kiểm ở tầng ứng dụng (chưa có chỉ mục), `GET` lịch sử đổi giá chưa có API riêng, đơn hàng (M5) chưa chụp `cost_price` theo `average_cost`.
+
+**Thứ tự:** B0 → B1 → B2/B3 song song với F0 → F1, F2 → B4 sớm (vá bảo mật) → B5 → F3, F4. B4 có thể làm ngay vì không phụ thuộc B1.
 
 ---
 
@@ -144,6 +216,11 @@ Ghi nhận ngày 2026-10-02 sau khi đọc mã nguồn backend. **Frontend Kotli
 
 ### 4.4. Phân trang và lọc
 Theo SYSTEM_SPECIFICATION 4.4: `limit` (tối đa 200) và `cursor`; phản hồi `{items, nextCursor, total?}`. Khoảng thời gian dùng `from`, `to` (ngày `YYYY-MM-DD` theo giờ Việt Nam; máy chủ quy đổi ranh giới ngày theo `Asia/Ho_Chi_Minh`, `D3`).
+
+### 4.7. Quy ước tên trường (`D18`)
+* Thân JSON (request và response) và tham số truy vấn dùng **`snake_case`**: `selling_price`, `category_id`, `updated_since`, `low_stock`, `account_type`. Id là chuỗi UUID; thời điểm ISO-8601 UTC; tiền là số nguyên; số lượng là chuỗi thập phân.
+* Quy tắc đổi tên từ các bảng API trong file này: `camelCase` → `snake_case` (`sellingPrice` → `selling_price`, `taxCategoryCode` → `tax_category_code`, `updatedSince` → `updated_since`). Mã lỗi (`error.code`) giữ nguyên chữ hoa; khung phản hồi giữ `success`, `data`, `message`, `error`, `requestId`→`request_id`.
+* Ánh xạ tên đã khác nhau giữa mã hiện có và tài liệu (xác nhận khi sửa): `price` → `selling_price`; `cost_price` tách thành `purchase_price` và `average_cost`; `tax_category_id` → `tax_category_code`; `stock_quantity` chỉ đọc; `deleted_product_ids` giữ nguyên.
 
 ### 4.5. Mã chứng từ
 Mã hiển thị (`invoiceCode`, `receiptCode`, `returnCode`, `adjustmentCode`, `expenseCode`) do **máy chủ** cấp, tăng dần trong cửa hàng, theo định dạng cấu hình `invoiceCodeFormat` `[CẦN DUYỆT]` (đề xuất `HD000123`, `PN000045`, `TH000007`, `KK000003`, `PC000210`). Mã này **không** dùng làm nội dung chuyển khoản (`BR-PAY-01`).
@@ -179,6 +256,8 @@ Mã lỗi là chuỗi cố định cho máy đọc; `message` tiếng Việt cho
 | `DUPLICATE_REQUEST` | 409 | Cùng `id` chứng từ nhưng khác nội dung |
 | `STATE_CONFLICT` | 409 | Trạng thái hiện tại không cho phép thao tác |
 | `RATE_LIMITED` | 429 | Gọi quá nhanh |
+| `AUTH_TOKEN_INVALID` | 401 | Thiếu token hoặc token sai định dạng/chữ ký |
+| `INTERNAL_ERROR` | 500 | Lỗi hệ thống không lường trước |
 
 *Mã riêng của từng module nằm ở mục 6 của module đó (mục 6.1 cho M1, 6.2 cho M2, … 6.13 cho M13), trong bảng API hoặc quy tắc riêng.*
 
@@ -205,14 +284,14 @@ Không phụ thuộc. Mã người dùng và tài khoản **đang chạy** (xem 
 | Thu hồi token | Không có | Cột `tokenVersion` |
 | Cờ quyền | Không có | `permissions` (jsonb), vai trò `MANAGER` |
 | Quỹ | Số dư là một cột | Sổ cái `AccountTransaction` |
-| Khóa chính | Số nguyên | UUIDv7 |
+| Khóa chính | Số nguyên | UUIDv7 (`D1`; bước B1 mục 3.3) |
 
 #### 3. Vai trò & cờ quyền
 `user.manage`, `account.manage` chỉ ADMIN. MANAGER **xem** danh sách tài khoản và số dư (không sửa). STAFF chỉ xem tên và loại tài khoản khi chọn nơi nhận tiền lúc bán (qua `GET /pos/payment-options` ở M5). Đăng nhập và đổi mật khẩu: mọi người.
 
 #### 4. Dữ liệu
 * **Ghi:** `Store`, `User`, `Account`, `AccountTransaction`, `OperationHistory`, `StoreSubscription` (tạo `TRIAL` khi đăng ký).
-* **Bất biến:** I-05 (số dư = số dư đầu + Σ giao dịch), I-12 (mỗi cửa hàng có đúng một thuê bao và ≥ 1 tài khoản tiền mặt hoạt động), I-13 (sổ cái chỉ ghi thêm).
+* **Bất biến:** I-05 (số dư = Σ dòng sổ cái, đã gồm dòng `OPENING`), I-12 (mỗi cửa hàng có đúng một thuê bao và ≥ 1 tài khoản tiền mặt hoạt động), I-13 (sổ cái chỉ ghi thêm).
 
 #### 5. Quy tắc nghiệp vụ
 `BR-CASH-01..06`, `BR-SEC-01..07`, `BR-SUB-01`, `D5`, `D7`, `D8`. Quy tắc riêng:
@@ -298,7 +377,7 @@ Số nhân viên tối đa theo gói (`UsageCounter` không cần; đếm trực
 3. ADMIN khóa A khi A đang đăng nhập → request kế tiếp của A trả `AUTH_TOKEN_REVOKED`/`AUTH_ACCOUNT_LOCKED`.
 4. Đăng nhập sai 5 lần liên tiếp → bị khóa tạm 15 phút; đúng mật khẩu sau thời gian đó thì vào được và bộ đếm về 0.
 5. STAFF gọi `GET /accounts` → `PERMISSION_DENIED`; MANAGER gọi được nhưng `POST /accounts` bị từ chối; ADMIN làm được cả hai.
-6. Tạo tài khoản tiền mặt số dư đầu 5.000.000 → có một dòng `OPENING`; chi 1.500.000 (qua M9) → số dư 3.500.000 và tổng các dòng sổ cái cộng số dư đầu bằng đúng số dư (I-05).
+6. Tạo tài khoản tiền mặt số dư đầu 5.000.000 → có một dòng `OPENING`; chi 1.500.000 (qua M9) → số dư 3.500.000 và tổng các dòng sổ cái (gồm dòng `OPENING`) bằng đúng số dư (I-05).
 7. Điều chỉnh số dư từ 3.500.000 về 3.400.000 → sinh dòng `ADJUSTMENT` −100.000 kèm lý do, có bản ghi `OperationHistory`.
 8. Đóng tài khoản còn số dư → `ACCOUNT_NOT_EMPTY`; số dư 0 thì đóng được và không dùng được cho chứng từ mới.
 9. Chuyển quỹ 2.000.000 từ tiền mặt sang ngân hàng → hai dòng sổ cái cùng `refId`, tổng số dư toàn cửa hàng không đổi.
@@ -315,17 +394,17 @@ Số nhân viên tối đa theo gói (`UsageCounter` không cần; đếm trực
 ### 6.2. MODULE M2 — DANH MỤC, SẢN PHẨM, COMBO, LÔ & SỔ KHO
 
 #### 1. Mục tiêu & phạm vi
-* **Làm:** danh mục (nhiều cấp); sản phẩm `GOODS`/`SERVICE`/`COMBO`; mã vạch (quét bằng camera); bảo hành và hạn dùng theo sản phẩm; combo; lô và hạn dùng (chỉ đọc, lô sinh từ phiếu nhập); **sổ kho `StockMovement`** (nguồn của tồn kho, `D4`); ảnh sản phẩm; tải danh mục về máy để mở nhanh.
+* **Làm:** danh mục (**một cấp**, mỗi sản phẩm thuộc một danh mục, `D17`); sản phẩm `GOODS`/`SERVICE`/`COMBO`; mã vạch (quét bằng camera); bảo hành và hạn dùng theo sản phẩm; combo; lô và hạn dùng (chỉ đọc, lô sinh từ phiếu nhập); **sổ kho `StockMovement`** (nguồn của tồn kho, `D4`); ảnh sản phẩm; tải danh mục về máy để mở nhanh.
 * **Không làm:** nhập kho trực tiếp từ màn sản phẩm (tồn chỉ đổi qua chứng từ, `BR-PRD-02`); in nhãn mã vạch `[HOÃN]` (không có máy in); sản phẩm theo biến thể (size, màu) — chưa có trong spec.
 
 #### 2. Phụ thuộc & hiện trạng
-Phụ thuộc M1, M12. Backend sản phẩm hiện có nhưng **đặt thuế suất trên sản phẩm** (`vatTaxRate`, `pitTaxRate`): làm lại để sản phẩm chỉ giữ `taxCategoryCode` (`BR-PRD-05`). Frontend: màn hình giữ chỗ.
+Phụ thuộc M1, M12. Backend đã có CRUD sản phẩm, danh mục phẳng, lô, sổ kho (đọc), `/sync/catalog` và test; còn các điểm lệch ở mục 3.2 (khóa nhập tồn tay, che giá vốn ở đồng bộ, combo, `product_type`, tên trường, cursor). Sản phẩm đã giữ `tax_category_id` thay vì thuế suất (đúng `BR-PRD-05`). Frontend: màn hình rỗng, đệm Room theo mẫu cũ (viết lại theo AGENT_FRONTEND 5.2).
 
 #### 3. Vai trò & cờ quyền
 Xem danh mục và giá: mọi vai trò. Tạo/sửa sản phẩm, combo: `product.write` (ADMIN, MANAGER; STAFF khi được ủy quyền). Xem sổ kho và giá vốn: MANAGER, ADMIN (STAFF không thấy `purchasePrice`, `averageCost`).
 
 #### 4. Dữ liệu
-* **Ghi:** `Category`, `CategoryDetail`, `Product`, `ProductImage`, `ComboComponent`, `OperationHistory`.
+* **Ghi:** `Category`, `Product`, `ProductImage`, `ComboComponent`, `OperationHistory`.
 * **Đọc:** `InventoryBatch`, `StockMovement` (do M3, M5, M8 ghi).
 * **Bất biến:** I-01, I-02, I-04.
 
@@ -339,7 +418,7 @@ Xem danh mục và giá: mọi vai trò. Tạo/sửa sản phẩm, combo: `produ
 * **M2-R6 Combo:** thành phần chỉ là `GOODS`/`SERVICE`, không lồng combo; sửa thành phần chỉ ảnh hưởng đơn bán sau đó. Tồn khả dụng của combo tính lúc truy vấn, không lưu.
 * **M2-R7 Ngừng kinh doanh** (`STOP_SELLING`): ẩn khỏi POS, vẫn xem được lịch sử. Xóa mềm chỉ khi không còn tồn (nếu còn thì yêu cầu ngừng kinh doanh).
 * **M2-R8 Nhóm thuế mặc định:** sản phẩm mới lấy `Store.defaultTaxCategoryCode`, người có quyền đổi được; giá trị phải tồn tại trong `TaxCategory` hiệu lực.
-* **M2-R9 Danh mục:** tối đa 3 cấp `[NHÁP]`; không xóa danh mục còn sản phẩm hoặc danh mục con.
+* **M2-R9 Danh mục:** **một cấp** (không danh mục cha), tên duy nhất trong cửa hàng (chưa xóa); mỗi sản phẩm tối đa một danh mục (`category_id`, có thể trống); không xóa danh mục còn sản phẩm (`CATEGORY_NOT_EMPTY`). Cần nhiều cấp hoặc nhiều danh mục mỗi sản phẩm: bàn lại sau V1.
 * **M2-R10 Ảnh:** tối đa 5 ảnh mỗi sản phẩm, mỗi ảnh ≤ 2 MB sau nén `[NHÁP]`.
 
 #### 6. API
@@ -348,9 +427,9 @@ Xem danh mục và giá: mọi vai trò. Tạo/sửa sản phẩm, combo: `produ
 
 | Phương thức, đường dẫn | Quyền | Nội dung |
 |---|---|---|
-| `GET /categories` | Đăng nhập | Cây danh mục |
-| `POST /categories` | `product.write` | `name`, `parentCategoryId?`, `description?` |
-| `PATCH /categories/{id}` | `product.write` | Sửa tên, danh mục cha, trạng thái |
+| `GET /categories` | Đăng nhập | Danh sách danh mục |
+| `POST /categories` | `product.write` | `name`, `description?` |
+| `PATCH /categories/{id}` | `product.write` | Sửa tên, mô tả, trạng thái |
 | `DELETE /categories/{id}` | `product.write` | Chỉ khi trống (`CATEGORY_NOT_EMPTY`) |
 
 **Sản phẩm**
@@ -359,7 +438,7 @@ Xem danh mục và giá: mọi vai trò. Tạo/sửa sản phẩm, combo: `produ
 |---|---|---|---|
 | `GET /products` | Đăng nhập | `q` (tên, SKU), `categoryId`, `productType`, `businessStatus`, `lowStock=true`, `nearExpiry=true`, `cursor` | danh sách; **ẩn giá nhập, giá vốn với người không có quyền** |
 | `GET /products/by-barcode/{barcode}` | Đăng nhập | — | sản phẩm (dùng khi quét camera) |
-| `POST /products` | `product.write` | `id` (UUID), `sku?`, `barcode?`, `name`, `unit?`, `productType`, `sellingPrice`, `purchasePrice?`, `minStockAlert?`, `taxCategoryCode?`, `trackWarranty?`, `warrantyDays?`, `trackExpiry?`, `categoryIds?` | sản phẩm (tồn = 0) |
+| `POST /products` | `product.write` | `id` (UUID), `sku?`, `barcode?`, `name`, `unit?`, `productType`, `sellingPrice`, `purchasePrice?`, `minStockAlert?`, `taxCategoryCode?`, `trackWarranty?`, `warrantyDays?`, `trackExpiry?`, `categoryId?` | sản phẩm (tồn = 0) |
 | `GET /products/{id}` | Đăng nhập | — | chi tiết, kèm thành phần combo, tồn khả dụng |
 | `PATCH /products/{id}` | `product.write` | các trường như trên, `businessStatus?` | sản phẩm; ghi nhật ký khi đổi giá |
 | `DELETE /products/{id}` | `product.write` | — | xóa mềm |
@@ -370,7 +449,7 @@ Xem danh mục và giá: mọi vai trò. Tạo/sửa sản phẩm, combo: `produ
 | `GET /products/{id}/stock-movements` | MANAGER, ADMIN | `from`, `to`, `movementType`, `cursor` | dòng sổ kho, có `balanceAfter` |
 | `GET /sync/catalog` | Đăng nhập | `updatedSince` (thời điểm ISO) | sản phẩm, danh mục thay đổi, kèm danh sách đã xóa/ngừng bán (bản **đệm để mở nhanh**, mọi giao dịch vẫn kiểm lại ở máy chủ) |
 
-**Mã lỗi riêng M2:** `SKU_ALREADY_USED` (409), `BARCODE_ALREADY_USED` (409), `PRODUCT_TYPE_LOCKED` (409), `COMBO_INVALID_COMPONENT` (422: lồng combo, thành phần trùng, thành phần không tồn tại), `CATEGORY_NOT_EMPTY` (422), `TAX_CATEGORY_UNKNOWN` (422), `PRODUCT_HAS_STOCK` (422: xóa khi còn tồn).
+**Mã lỗi riêng M2:** `SKU_ALREADY_USED` (409), `BARCODE_ALREADY_USED` (409), `PRODUCT_TYPE_LOCKED` (409), `COMBO_INVALID_COMPONENT` (422: lồng combo, thành phần trùng, thành phần không tồn tại), `CATEGORY_NOT_EMPTY` (422), `TAX_CATEGORY_UNKNOWN` (422), `PRODUCT_HAS_STOCK` (422: xóa khi còn tồn), `CATEGORY_NAME_ALREADY_USED` (409), `IMAGE_LIMIT_EXCEEDED` (422: quá 5 ảnh), `IMAGE_INVALID` (422: không phải ảnh JPEG/PNG/WebP), `IMAGE_TOO_LARGE` (413: tệp tải lên quá 10 MB hoặc còn quá 2 MB sau nén).
 
 #### 7. Luồng chính & ngoại lệ
 1. **Thêm hàng bằng camera:** quét mã vạch → nếu đã có trong cửa hàng thì mở sản phẩm; nếu chưa thì mở form thêm với mã vạch điền sẵn.
@@ -379,7 +458,7 @@ Xem danh mục và giá: mọi vai trò. Tạo/sửa sản phẩm, combo: `produ
 4. **Hàng ngừng bán:** chuyển `STOP_SELLING`, không thấy ở POS nhưng vẫn tra cứu và đổi trả được.
 
 #### 8. Màn hình trên điện thoại
-* **ADMIN, MANAGER (và STAFF khi được ủy quyền):** danh sách hàng (lọc: hàng thường, combo, dịch vụ, sắp hết, cận hạn), form thêm/sửa (tồn khóa cứng ở 0), chọn linh kiện combo, quét mã vạch bằng camera, chụp/tải ảnh, xem sổ kho và các lô.
+* **ADMIN, MANAGER (và STAFF khi được ủy quyền):** danh sách hàng (lọc: danh mục, hàng thường, combo, dịch vụ, sắp hết, cận hạn), form thêm/sửa (tồn khóa cứng ở 0), chọn linh kiện combo, quét mã vạch bằng camera, chụp/tải ảnh, xem sổ kho và các lô.
 * **STAFF:** xem danh sách và giá bán, tra nhanh bằng quét hoặc tìm tên.
 
 #### 9. Gói dịch vụ & hạn mức
@@ -988,7 +1067,7 @@ Phụ thuộc M5 (thanh toán, `transferCode`), M1 (tài khoản loại `BANK`),
 * **Nhập tay một giao dịch** khi không có tệp.
 
 #### 9. Gói dịch vụ & hạn mức
-Tính năng `BANK_RECONCILIATION` (gói BASIC không có, xem ma trận SYSTEM_SPECIFICATION mục 5). Hết hạn thuê bao (`EXPIRED`): chỉ xem, không nhập thêm hay xử lý. Hạn mức kích thước tệp nêu ở M10-R1.
+Tính năng `BANK_RECONCILIATION` (gói BASIC không có, xem ma trận gói ở SYSTEM_SPECIFICATION mục 3). Hết hạn thuê bao (`EXPIRED`): chỉ xem, không nhập thêm hay xử lý. Hạn mức kích thước tệp nêu ở M10-R1.
 
 #### 10. Tiêu chuẩn nghiệm thu
 1. Hóa đơn 379.000 gồm khoản VietQR 279.000 đang chờ; nhập sao kê có dòng tiền vào 279.000 với nội dung chứa đúng `transferCode` (viết hoa, thường, có khoảng trắng, không dấu): khoản `CONFIRMED` (`BANK_MATCH`), hóa đơn `COMPLETED`, đúng một dòng `AccountTransaction`; kết quả `MATCHED`.
@@ -1251,7 +1330,7 @@ Không đặt ngày. Giai đoạn chỉ được coi là xong khi **toàn bộ t
 | 5 | M11 | Báo cáo doanh thu, dòng tiền, dữ liệu thuế theo kỳ, xuất tệp | Doanh thu thuế khớp tổng hóa đơn `COMPLETED` trừ trả hàng trong kỳ; bản dữ liệu thuế lưu `ruleSnapshot` và tái hiện được; **kế toán xác nhận các mục `[XÁC MINH]` trước khi mở cho người dùng thật** |
 | 6 | M13 | Trợ lý AI hỏi đáp số liệu | Kiểm thử ẩn danh đạt; số trả lời khớp báo cáo; hạn mức hoạt động |
 
-**Việc xuyên suốt, làm trước giai đoạn 1:** migration cơ sở dữ liệu từ lược đồ cũ sang 37 bảng (kế hoạch chi tiết lập sau khi duyệt tài liệu); dọn mã M1 hiện có cho khớp đặc tả (email duy nhất toàn hệ thống, `username` duy nhất theo cửa hàng, thêm `tokenVersion`, `mustChangePassword`, xóa endpoint đăng ký nhân viên cũ không còn dùng).
+**Việc xuyên suốt, làm trước giai đoạn 1:** migration cơ sở dữ liệu từ lược đồ cũ sang 36 bảng (kế hoạch chi tiết lập sau khi duyệt tài liệu); dọn mã M1 hiện có cho khớp đặc tả (email duy nhất toàn hệ thống, `username` duy nhất theo cửa hàng, thêm `tokenVersion`, `mustChangePassword`, xóa endpoint đăng ký nhân viên cũ không còn dùng).
 
 ---
 
@@ -1311,3 +1390,6 @@ Chỉ liệt kê những gì chưa chốt; các mục đã chốt (D1–D16, Q1�
 | **2.0** | 2026-10-02 | Viết lại hoàn toàn: khung 11 mục cho từng module M1–M13; thêm M12 (gói dịch vụ) làm sớm; thêm M13 (AI); M10 đối soát (V1 bằng nhập sao kê, phần API ngân hàng `[HOÃN]`); theo hướng chỉ điện thoại, chỉ bán khi trực tuyến, đăng nhập bằng email, ngưỡng thuế là cấu hình; đồng bộ với SYSTEM_SPECIFICATION 2.4 và DATABASE_SPECIFICATION 2.4 (37 bảng) |
 | 2.0 (bổ sung) | 2026-10-02 | Thêm cờ `customer.manage` (SYSTEM 3.1) cho việc xóa khách hàng; thêm cột hủy phiếu `status`, `voidedAt`, `voidedBy`, `voidReason` cho `Expense` (DATABASE); sửa BR-TAX-03 cho khớp quyết định không có bảng quy tắc thuế |
 | 2.1 | 2026-10-02 | **Sửa M10 theo chỉ đạo:** đối soát làm được ở V1 bằng nhập sao kê Excel/CSV thủ công; chỉ hoãn phần cần API ngân hàng (webhook, đồng bộ số dư). Viết đầy đủ mục 6.10 (nhập hai bước, ánh xạ cột, chống trùng, khớp theo `transferCode`, xử lý lệch, rà soát xác nhận thủ công, API, nghiệm thu); đưa M10 vào giai đoạn 4; cập nhật các mục liên quan |
+| 2.4 | 2026-10-05 | Hoàn thành B5 (M2 hoàn thiện): loại sản phẩm, combo, đổi tên trường, nhật ký đổi giá, ảnh, hạn mức, mã lỗi riêng M2; thêm mã lỗi `CATEGORY_NAME_ALREADY_USED`, `IMAGE_*` |
+| 2.3 | 2026-10-05 | Hoàn thành B0–B4 trong mã backend; sửa I-05 (sổ cái đã gồm dòng `OPENING`); thêm mã lỗi `AUTH_TOKEN_INVALID`, `INTERNAL_ERROR` |
+| 2.2 | 2026-10-05 | Đối chiếu M1, M2 với mã nguồn mới: viết lại mục 3 (hiện trạng) và thêm 3.1, 3.2 (bảng lệch tài liệu – backend – frontend), 3.3 (kế hoạch sửa B0–B5, F0–F4); chốt `D17` danh mục một cấp, `D18` tên trường `snake_case` (mục 4.7); sửa M2 theo đó; bảng 36 |

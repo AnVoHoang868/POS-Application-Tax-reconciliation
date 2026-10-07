@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.splash
 
+import com.pos.tax.reconciliation.ui.common.BrandLogoMotion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -45,7 +46,8 @@ import com.pos.tax.reconciliation.ui.theme.SemanticSuccess
 fun SplashScreen(
     viewModel: SplashViewModel = hiltViewModel(),
     onNavigateToDashboard: () -> Unit,
-    onNavigateToLogin: () -> Unit
+    onNavigateToLogin: () -> Unit,
+    onNavigateToChangePassword: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -54,6 +56,7 @@ fun SplashScreen(
             when (effect) {
                 SplashUiEffect.NavigateToDashboard -> onNavigateToDashboard()
                 SplashUiEffect.NavigateToLogin -> onNavigateToLogin()
+                SplashUiEffect.NavigateToChangePassword -> onNavigateToChangePassword()
             }
         }
     }
@@ -92,6 +95,7 @@ private fun SplashContent() {
                     .scale(scaleAnim.value)
             ) {
                 // Logo Container Card
+                BrandLogoMotion {
                 Box(
                     modifier = Modifier
                         .size(112.dp)
@@ -113,8 +117,9 @@ private fun SplashContent() {
                             .clip(RoundedCornerShape(20.dp))
                     )
                 }
+                }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(32.dp))
 
                 // App Title
                 Text(

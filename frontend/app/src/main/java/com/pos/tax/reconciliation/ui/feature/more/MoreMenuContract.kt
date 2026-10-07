@@ -7,6 +7,7 @@ data class MoreMenuUiState(
     val storeName: String = "Cửa hàng Hộ Kinh Doanh",
     val userName: String = "User",
     val email: String = "",
+    val permissions: Set<String> = emptySet(),
     val isLoading: Boolean = false
 )
 
@@ -16,6 +17,8 @@ sealed interface MoreMenuUiEvent {
     data object OnNavigateToProducts : MoreMenuUiEvent
     data object OnNavigateToAiChat : MoreMenuUiEvent
     data object OnNavigateToAccounts : MoreMenuUiEvent
+    data object OnNavigateToChangePassword : MoreMenuUiEvent
+    data object OnNavigateToStoreProfile : MoreMenuUiEvent
     data object OnLogoutClick : MoreMenuUiEvent
 }
 
@@ -25,6 +28,8 @@ sealed interface MoreMenuUiEffect {
     data object NavigateToProducts : MoreMenuUiEffect
     data object NavigateToAiChat : MoreMenuUiEffect
     data object NavigateToAccounts : MoreMenuUiEffect
+    data object NavigateToChangePassword : MoreMenuUiEffect
+    data object NavigateToStoreProfile : MoreMenuUiEffect
     data object NavigateToLogin : MoreMenuUiEffect
     data class ShowToast(val message: String) : MoreMenuUiEffect
 }

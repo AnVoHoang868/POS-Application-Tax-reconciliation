@@ -5,7 +5,7 @@ import com.pos.tax.reconciliation.ui.navigation.BottomNavItem
 
 data class DashboardUiState(
     val currentRole: UserRole = UserRole.ADMIN,
-    val storeName: String = "Cửa hàng Hộ Kinh Doanh",
+    val storeName: String = "",
     val userName: String = "User",
     val availableNavItems: List<BottomNavItem> = emptyList(),
     val selectedRoute: String = ""

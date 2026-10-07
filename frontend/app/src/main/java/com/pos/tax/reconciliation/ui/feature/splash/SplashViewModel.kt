@@ -42,8 +42,11 @@ class SplashViewModel @Inject constructor(
             delay(1200)
 
             getCurrentUserUseCase()
-                .onSuccess {
-                    _uiEffect.send(SplashUiEffect.NavigateToDashboard)
+                .onSuccess { profile ->
+                    _uiEffect.send(
+                        if (profile.mustChangePassword) SplashUiEffect.NavigateToChangePassword
+                        else SplashUiEffect.NavigateToDashboard
+                    )
                 }
                 .onFailure {
                     _uiEffect.send(SplashUiEffect.NavigateToLogin)

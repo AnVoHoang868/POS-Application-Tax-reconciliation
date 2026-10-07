@@ -1,6 +1,11 @@
 package com.pos.tax.reconciliation.ui.feature.overview
 
-import android.widget.Toast
+import com.pos.tax.reconciliation.ui.common.LocalContentBottomInset
+import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
+import com.pos.tax.reconciliation.ui.common.rememberSnackMessage
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,13 +81,14 @@ fun OverviewScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val showMessage = rememberSnackMessage()
 
     LaunchedEffect(Unit) {
         viewModel.uiEffect.collect { effect ->
             when (effect) {
                 OverviewUiEffect.NavigateToPos -> onNavigateToPos()
                 OverviewUiEffect.NavigateToImports -> onNavigateToImports()
-                is OverviewUiEffect.ShowToast -> Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                is OverviewUiEffect.ShowToast -> showMessage(effect.message)
             }
         }
     }
@@ -109,8 +115,8 @@ private fun OverviewContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
             .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalContentBottomInset.current)
     ) {
         // Top Title & Filter Dropdown Row
         Row(

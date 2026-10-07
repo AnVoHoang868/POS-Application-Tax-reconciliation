@@ -12,5 +12,7 @@ data class UserProfile(
     val role: UserRole,
     val status: String,
     val avatar: String? = null,
-    val lastLoginAt: String? = null
+    val lastLoginAt: String? = null,
+    val permissions: Set<String> = emptySet(),
+    val mustChangePassword: Boolean = false
 )
