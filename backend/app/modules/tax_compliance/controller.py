@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.db import get_db
+from app.core.responses import ApiResponse, ok
 from app.db.models.tax import TaxDeclaration
 from app.modules.tax_compliance.schemas import (
     TaxCategoryResponse,
@@ -17,12 +18,12 @@ from app.modules.tax_compliance.service import TaxComplianceService
 router = APIRouter(prefix="/tax", tags=["Tax Compliance & Form 01/CNKD"])
 
 
-@router.get("/categories", response_model=List[TaxCategoryResponse])
+@router.get("/categories", response_model=ApiResponse[List[TaxCategoryResponse]])
 async def list_tax_categories(db: AsyncSession = Depends(get_db)):
-    return await TaxComplianceService.list_categories(db)
+    return ok(await TaxComplianceService.list_categories(db))
 
 
-@router.get("/calculate", response_model=TaxCalculationResponse)
+@router.get("/calculate", response_model=ApiResponse[TaxCalculationResponse])
 async def preview_tax_calculation(
     period: str = Query(..., description="Ví dụ: '2026-Q3'"),
     db: AsyncSession = Depends(get_db),
@@ -32,12 +33,12 @@ async def preview_tax_calculation(
     Kiểm tra ngưỡng 1.000.000.000 VNĐ theo Nghị định 141/2026/NĐ-CP.
     """
     try:
-        return await TaxComplianceService.calculate_period_tax(db, period)
+        return ok(await TaxComplianceService.calculate_period_tax(db, period))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.post("/declarations", response_model=TaxDeclarationResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/declarations", response_model=ApiResponse[TaxDeclarationResponse], status_code=status.HTTP_201_CREATED)
 async def create_tax_declaration(
     payload: TaxDeclarationCreate,
     db: AsyncSession = Depends(get_db),
@@ -47,18 +48,18 @@ async def create_tax_declaration(
     """
     try:
         declaration, _ = await TaxComplianceService.finalize_tax_declaration(db, payload.period)
-        return declaration
+        return ok(declaration, message="Chốt tờ khai thành công.")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.get("/declarations", response_model=List[TaxDeclarationResponse])
+@router.get("/declarations", response_model=ApiResponse[List[TaxDeclarationResponse]])
 async def list_tax_declarations(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
-    return await TaxComplianceService.list_declarations(db, limit, offset)
+    return ok(await TaxComplianceService.list_declarations(db, limit, offset))
 
 
 @router.get("/declarations/{declaration_id}/xml")

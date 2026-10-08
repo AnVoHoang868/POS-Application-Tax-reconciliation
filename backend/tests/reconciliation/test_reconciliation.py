@@ -19,7 +19,7 @@ async def get_admin_headers(client: AsyncClient) -> dict:
             "role": "ADMIN",
         },
     )
-    token = res.json()["access_token"]
+    token = res.json()["data"]["access_token"]
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -38,7 +38,7 @@ async def test_sepay_webhook_exact_match(client: AsyncClient):
         headers=admin_headers,
     )
     assert prod_res.status_code == 201
-    product_id = prod_res.json()["id"]
+    product_id = prod_res.json()["data"]["id"]
 
     order_res = await client.post(
         "/api/v1/orders/",
@@ -47,7 +47,7 @@ async def test_sepay_webhook_exact_match(client: AsyncClient):
             "discount_amount": 0,
         },
     )
-    order_data = order_res.json()
+    order_data = order_res.json()["data"]
     order_code = order_data["order_code"]
     order_id = order_data["id"]
 
@@ -61,7 +61,7 @@ async def test_sepay_webhook_exact_match(client: AsyncClient):
     }
     wh_res = await client.post("/api/v1/webhooks/sepay", json=webhook_payload)
     assert wh_res.status_code == 200
-    wh_data = wh_res.json()
+    wh_data = wh_res.json()["data"]
     assert wh_data["status"] == "MATCHED"
     assert wh_data["matched_order_code"] == order_code
     assert wh_data["reconciled"] is True
@@ -69,8 +69,8 @@ async def test_sepay_webhook_exact_match(client: AsyncClient):
 
     # Verify Order is PAID
     order_check = await client.get(f"/api/v1/orders/{order_id}")
-    assert order_check.json()["status"] == "PAID"
-    assert order_check.json()["completed_at"] is not None
+    assert order_check.json()["data"]["status"] == "PAID"
+    assert order_check.json()["data"]["completed_at"] is not None
 
 
 @pytest.mark.asyncio
@@ -88,7 +88,7 @@ async def test_sepay_webhook_discrepancy_and_resolve(client: AsyncClient):
         headers=admin_headers,
     )
     assert prod_res.status_code == 201
-    product_id = prod_res.json()["id"]
+    product_id = prod_res.json()["data"]["id"]
 
     order_res = await client.post(
         "/api/v1/orders/",
@@ -97,7 +97,7 @@ async def test_sepay_webhook_discrepancy_and_resolve(client: AsyncClient):
             "discount_amount": 0,
         },
     )
-    order_code = order_res.json()["order_code"]
+    order_code = order_res.json()["data"]["order_code"]
 
     # Customer underpays (80,000 instead of 100,000)
     webhook_payload = {
@@ -110,7 +110,7 @@ async def test_sepay_webhook_discrepancy_and_resolve(client: AsyncClient):
     }
     wh_res = await client.post("/api/v1/webhooks/sepay", json=webhook_payload)
     assert wh_res.status_code == 200
-    wh_data = wh_res.json()
+    wh_data = wh_res.json()["data"]
     assert wh_data["status"] == "DISCREPANCY"
     assert wh_data["reconciled"] is False
     assert wh_data["exception"] is not None
@@ -127,7 +127,7 @@ async def test_sepay_webhook_discrepancy_and_resolve(client: AsyncClient):
         },
     )
     assert resolve_res.status_code == 200
-    resolved_data = resolve_res.json()
+    resolved_data = resolve_res.json()["data"]
     assert resolved_data["status"] == "RESOLVED"
     assert "Khách hàng đã nộp bổ sung 20k" in resolved_data["note"]
 
@@ -144,7 +144,7 @@ async def test_sepay_webhook_syntax_error(client: AsyncClient):
     }
     wh_res = await client.post("/api/v1/webhooks/sepay", json=webhook_payload)
     assert wh_res.status_code == 200
-    wh_data = wh_res.json()
+    wh_data = wh_res.json()["data"]
     assert wh_data["status"] == "UNMATCHED"
     assert wh_data["reconciled"] is False
     assert wh_data["exception"] is not None

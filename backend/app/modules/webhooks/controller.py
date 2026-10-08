@@ -5,13 +5,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.security import verify_sepay_token
 from app.dependencies.db import get_db
+from app.core.responses import ApiResponse, ok
 from app.modules.webhooks.schemas import SePayWebhookPayload
 from app.modules.reconciliation.service import ReconciliationService
 
 router = APIRouter(prefix="/webhooks", tags=["Webhooks"])
 
 
-@router.post("/sepay", status_code=status.HTTP_200_OK)
+@router.post("/sepay", status_code=status.HTTP_200_OK, response_model=ApiResponse[dict])
 async def receive_sepay_webhook(
     payload: SePayWebhookPayload,
     authorization: Optional[str] = Header(None),
@@ -32,8 +33,7 @@ async def receive_sepay_webhook(
         db, payload
     )
 
-    return {
-        "success": True,
+    return ok({
         "bank_transaction_id": bank_tx.id,
         "bank_ref": bank_tx.bank_ref,
         "status": bank_tx.status,
@@ -49,4 +49,4 @@ async def receive_sepay_webhook(
             if exception
             else None
         ),
-    }
+    })

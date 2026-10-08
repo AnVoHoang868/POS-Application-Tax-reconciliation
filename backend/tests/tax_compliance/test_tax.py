@@ -6,7 +6,7 @@ from httpx import AsyncClient
 async def test_tax_categories_seeded(client: AsyncClient):
     res = await client.get("/api/v1/tax/categories")
     assert res.status_code == 200
-    categories = res.json()
+    categories = res.json()["data"]
     assert len(categories) >= 4
     cat_ids = [c["id"] for c in categories]
     assert "DISTRIBUTION_GOODS" in cat_ids
@@ -20,7 +20,7 @@ async def test_tax_calculation_and_xml_export(client: AsyncClient):
     # Preview tax calculation for 2026-Q3
     tax_calc_res = await client.get("/api/v1/tax/calculate?period=2026-Q3")
     assert tax_calc_res.status_code == 200
-    calc_data = tax_calc_res.json()
+    calc_data = tax_calc_res.json()["data"]
     assert calc_data["period"] == "2026-Q3"
     assert "threshold_limit" in calc_data
     assert calc_data["threshold_limit"] == 1000000000
@@ -30,7 +30,7 @@ async def test_tax_calculation_and_xml_export(client: AsyncClient):
         "/api/v1/tax/declarations", json={"period": "2026-Q3"}
     )
     assert decl_res.status_code == 201
-    decl_data = decl_res.json()
+    decl_data = decl_res.json()["data"]
     decl_id = decl_data["id"]
 
     # Download XML export

@@ -1,10 +1,11 @@
 from typing import Annotated, Sequence
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import AppException
 from app.core.security import decode_access_token
 from app.db.enum import UserRole, UserStatus
 from app.db.models.user import User
@@ -24,9 +25,10 @@ async def get_current_user(
     3. Checks soft-delete and account active status.
     """
     if credentials is None or not credentials.credentials:
-        raise HTTPException(
+        raise AppException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Chưa cung cấp token xác thực (Missing Bearer Token)",
+            code="AUTH_REQUIRED",
+            message="Chưa cung cấp token xác thực (Missing Bearer Token)",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -35,16 +37,25 @@ async def get_current_user(
         payload = decode_access_token(token)
         user_id_str: str = payload.get("sub")
         if not user_id_str:
-            raise HTTPException(
+            raise AppException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token không chứa thông tin định danh hợp lệ",
+                code="AUTH_TOKEN_INVALID",
+                message="Token không chứa thông tin định danh hợp lệ",
                 headers={"WWW-Authenticate": "Bearer"},
             )
         user_id = int(user_id_str)
-    except (jwt.PyJWTError, ValueError):
-        raise HTTPException(
+    except jwt.ExpiredSignatureError:
+        raise AppException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token không hợp lệ hoặc đã hết hạn",
+            code="AUTH_TOKEN_EXPIRED",
+            message="Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except (jwt.PyJWTError, ValueError):
+        raise AppException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            code="AUTH_TOKEN_INVALID",
+            message="Token không hợp lệ hoặc đã hết hạn",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -53,22 +64,25 @@ async def get_current_user(
     user = result.scalar_one_or_none()
 
     if user is None:
-        raise HTTPException(
+        raise AppException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Người dùng không tồn tại trong hệ thống",
+            code="AUTH_TOKEN_INVALID",
+            message="Người dùng không tồn tại trong hệ thống",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
     if user.deleted_at is not None:
-        raise HTTPException(
+        raise AppException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tài khoản này đã bị vô hiệu hóa / xóa",
+            code="AUTH_ACCOUNT_LOCKED",
+            message="Tài khoản này đã bị vô hiệu hóa / xóa",
         )
 
     if user.status != UserStatus.ACTIVE.value:
-        raise HTTPException(
+        raise AppException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Tài khoản không ở trạng thái hoạt động (Trạng thái: {user.status})",
+            code="AUTH_ACCOUNT_LOCKED",
+            message=f"Tài khoản không ở trạng thái hoạt động (Trạng thái: {user.status})",
         )
 
     return user
@@ -85,9 +99,10 @@ def require_role(*allowed_roles: UserRole):
         current_user: Annotated[User, Depends(get_current_user)],
     ) -> User:
         if current_user.role not in allowed_values:
-            raise HTTPException(
+            raise AppException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Không đủ quyền thực hiện thao tác này. Yêu cầu vai trò: {allowed_values}",
+                code="PERMISSION_DENIED",
+                message=f"Không đủ quyền thực hiện thao tác này. Yêu cầu vai trò: {allowed_values}",
             )
         return current_user
 

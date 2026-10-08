@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.db import get_db
+from app.core.responses import ApiResponse, ok
 from app.dependencies.auth import CurrentAdmin, CurrentManagerOrAdmin
 from app.db.enum import UserRole, UserStatus
 from app.modules.users.schemas import (
@@ -26,7 +27,7 @@ router = APIRouter(prefix="/users", tags=["Users & Staff Management (Quản lý 
 
 @router.get(
     "/",
-    response_model=UserListResponse,
+    response_model=ApiResponse[UserListResponse],
     summary="Danh sách nhân sự cửa hàng (Lọc theo vai trò, trạng thái, tìm kiếm & phân trang)",
 )
 async def list_users(
@@ -43,7 +44,7 @@ async def list_users(
     STAFF bị chặn (HTTP 403 Forbidden).
     Trả về danh sách nhân sự thuộc cửa hàng với đầy đủ thông tin trạng thái hoạt động.
     """
-    return await UserService.list_users(
+    result = await UserService.list_users(
         db=db,
         current_user=current_user,
         role=role,
@@ -52,11 +53,12 @@ async def list_users(
         limit=limit,
         offset=offset,
     )
+    return ok(result)
 
 
 @router.get(
     "/{user_id}",
-    response_model=UserResponse,
+    response_model=ApiResponse[UserResponse],
     summary="Xem chi tiết hồ sơ nhân sự",
 )
 async def get_user(
@@ -69,12 +71,12 @@ async def get_user(
     Xem thông tin chi tiết một nhân viên/quản lý theo ID trong cùng cửa hàng.
     """
     user = await UserService.get_user_by_id(db, current_user, user_id)
-    return UserResponse.model_validate(user)
+    return ok(UserResponse.model_validate(user))
 
 
 @router.post(
     "/",
-    response_model=UserCreateResponse,
+    response_model=ApiResponse[UserCreateResponse],
     status_code=status.HTTP_201_CREATED,
     summary="[Admin Only] Khởi tạo nhân sự mới (STAFF hoặc MANAGER)",
 )
@@ -88,21 +90,22 @@ async def create_user(
     Tạo tài khoản nhân viên hoặc quản lý mới trong cửa hàng.
     Tự động sinh mật khẩu tạm thời 12 ký tự ngẫu nhiên nếu không truyền mật khẩu.
     """
-    return await UserService.create_user(
+    result = await UserService.create_user(
         db=db,
         current_user=current_admin,
         payload=payload,
     )
+    return ok(result, message="Tạo nhân sự thành công.")
 
 
 @router.put(
     "/{user_id}",
-    response_model=UserResponse,
+    response_model=ApiResponse[UserResponse],
     summary="Cập nhật hồ sơ nhân sự",
 )
 @router.patch(
     "/{user_id}",
-    response_model=UserResponse,
+    response_model=ApiResponse[UserResponse],
     include_in_schema=False,
 )
 async def update_user(
@@ -121,12 +124,12 @@ async def update_user(
         user_id=user_id,
         payload=payload,
     )
-    return UserResponse.model_validate(updated_user)
+    return ok(UserResponse.model_validate(updated_user), message="Cập nhật nhân sự thành công.")
 
 
 @router.patch(
     "/{user_id}/status",
-    response_model=UserResponse,
+    response_model=ApiResponse[UserResponse],
     summary="Cập nhật trạng thái hoạt động nhân sự (ACTIVE, INACTIVE, SUSPENDED)",
 )
 async def update_user_status(
@@ -148,12 +151,12 @@ async def update_user_status(
         user_id=user_id,
         payload=payload,
     )
-    return UserResponse.model_validate(updated_user)
+    return ok(UserResponse.model_validate(updated_user), message="Cập nhật nhân sự thành công.")
 
 
 @router.patch(
     "/{user_id}/role",
-    response_model=UserResponse,
+    response_model=ApiResponse[UserResponse],
     summary="[Admin Only] Phân quyền vai trò nhân sự (STAFF <-> MANAGER)",
 )
 async def update_user_role(
@@ -173,12 +176,12 @@ async def update_user_role(
         user_id=user_id,
         payload=payload,
     )
-    return UserResponse.model_validate(updated_user)
+    return ok(UserResponse.model_validate(updated_user), message="Cập nhật nhân sự thành công.")
 
 
 @router.post(
     "/{user_id}/reset-password",
-    response_model=UserResetPasswordResponse,
+    response_model=ApiResponse[UserResetPasswordResponse],
     summary="[Admin Only] Đặt lại mật khẩu nhân sự",
 )
 async def reset_password(
@@ -191,17 +194,18 @@ async def reset_password(
     Quyền: ADMIN.
     Đặt lại mật khẩu cho nhân sự. Nếu không truyền mật khẩu mới, hệ thống tự sinh mật khẩu tạm thời 12 ký tự ngẫu nhiên.
     """
-    return await UserService.reset_password(
+    result = await UserService.reset_password(
         db=db,
         current_user=current_admin,
         user_id=user_id,
         payload=payload,
     )
+    return ok(result, message=result.message)
 
 
 @router.delete(
     "/{user_id}",
-    response_model=MessageResponse,
+    response_model=ApiResponse[None],
     summary="[Admin Only] Xóa tài khoản nhân sự (Xóa mềm - Soft Delete)",
 )
 async def delete_user(
@@ -214,8 +218,9 @@ async def delete_user(
     Xóa mềm tài khoản nhân sự (gán deleted_at và chuyển trạng thái sang INACTIVE).
     Ràng buộc: Không thể tự xóa chính mình, không thể xóa Chủ cửa hàng (ADMIN).
     """
-    return await UserService.delete_user(
+    result = await UserService.delete_user(
         db=db,
         current_user=current_admin,
         user_id=user_id,
     )
+    return ok(message=result.message)

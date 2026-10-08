@@ -18,8 +18,8 @@ async def register_merchant(client: AsyncClient, name_prefix: str = "Merchant"):
     }
     res = await client.post("/api/v1/auth/register", json=payload)
     assert res.status_code == 201, res.text
-    token = res.json()["access_token"]
-    user_info = res.json()["user"]
+    token = res.json()["data"]["access_token"]
+    user_info = res.json()["data"]["user"]
     return {
         "token": token,
         "headers": {"Authorization": f"Bearer {token}"},
@@ -48,7 +48,7 @@ async def test_account_creation_cash_bank_ewallet_and_listing(client: AsyncClien
     }
     cash_res = await client.post("/api/v1/accounts/", json=cash_payload, headers=headers)
     assert cash_res.status_code == 201, cash_res.text
-    cash_data = cash_res.json()
+    cash_data = cash_res.json()["data"]
     assert cash_data["name"] == "Két tiền mặt quầy thu ngân"
     assert cash_data["account_type"] == "CASH"
     assert cash_data["initial_balance"] == 5_000_000
@@ -71,7 +71,7 @@ async def test_account_creation_cash_bank_ewallet_and_listing(client: AsyncClien
     }
     bank_res = await client.post("/api/v1/accounts/", json=bank_payload, headers=headers)
     assert bank_res.status_code == 201, bank_res.text
-    bank_data = bank_res.json()
+    bank_data = bank_res.json()["data"]
     assert bank_data["account_type"] == "BANK"
     assert bank_data["bank_name"] == "MB"
     assert bank_data["account_number"] == "0987654321"
@@ -90,31 +90,31 @@ async def test_account_creation_cash_bank_ewallet_and_listing(client: AsyncClien
     }
     ewallet_res = await client.post("/api/v1/accounts/", json=ewallet_payload, headers=headers)
     assert ewallet_res.status_code == 201, ewallet_res.text
-    ewallet_data = ewallet_res.json()
+    ewallet_data = ewallet_res.json()["data"]
     assert ewallet_data["account_type"] == "E_WALLET"
     assert ewallet_data["current_balance"] == 1_000_000
 
     # 4. Lấy danh sách qua /api/v1/accounts
     list_res = await client.get("/api/v1/accounts/", headers=headers)
     assert list_res.status_code == 200
-    accounts = list_res.json()
+    accounts = list_res.json()["data"]
     assert len(accounts) == 3
 
     # 5. Lọc theo account_type
     cash_filter_res = await client.get("/api/v1/accounts/?account_type=CASH", headers=headers)
     assert cash_filter_res.status_code == 200
-    assert len(cash_filter_res.json()) == 1
-    assert cash_filter_res.json()[0]["id"] == cash_id
+    assert len(cash_filter_res.json()["data"]) == 1
+    assert cash_filter_res.json()["data"][0]["id"] == cash_id
 
     bank_filter_res = await client.get("/api/v1/accounts/?account_type=BANK", headers=headers)
     assert bank_filter_res.status_code == 200
-    assert len(bank_filter_res.json()) == 1
-    assert bank_filter_res.json()[0]["id"] == bank_id
+    assert len(bank_filter_res.json()["data"]) == 1
+    assert bank_filter_res.json()["data"][0]["id"] == bank_id
 
     # 6. Xem chi tiết tài khoản theo ID
     detail_res = await client.get(f"/api/v1/accounts/{bank_id}", headers=headers)
     assert detail_res.status_code == 200
-    assert detail_res.json()["name"] == "Tài khoản MB Bank Cửa Hàng"
+    assert detail_res.json()["data"]["name"] == "Tài khoản MB Bank Cửa Hàng"
 
 
 @pytest.mark.asyncio
@@ -136,7 +136,7 @@ async def test_accounts_rbac_and_dod_enforcement(client: AsyncClient):
         headers=admin_headers,
     )
     assert acc_res.status_code == 201
-    account_id = acc_res.json()["id"]
+    account_id = acc_res.json()["data"]["id"]
 
     # 2. Tạo nhân viên STAFF
     staff_suffix = uuid.uuid4().hex[:6]
@@ -160,7 +160,7 @@ async def test_accounts_rbac_and_dod_enforcement(client: AsyncClient):
         json={"username_or_phone": f"staff_{staff_suffix}", "password": "StaffPassword123!"},
     )
     assert staff_login.status_code == 200
-    staff_headers = {"Authorization": f"Bearer {staff_login.json()['access_token']}"}
+    staff_headers = {"Authorization": f"Bearer {staff_login.json()["data"]['access_token']}"}
 
     # 3. Tạo Quản lý MANAGER
     manager_suffix = uuid.uuid4().hex[:6]
@@ -184,7 +184,7 @@ async def test_accounts_rbac_and_dod_enforcement(client: AsyncClient):
         json={"username_or_phone": f"manager_{manager_suffix}", "password": "ManagerPassword123!"},
     )
     assert manager_login.status_code == 200
-    manager_headers = {"Authorization": f"Bearer {manager_login.json()['access_token']}"}
+    manager_headers = {"Authorization": f"Bearer {manager_login.json()["data"]['access_token']}"}
 
     # 4. Kiểm tra quyền của STAFF (Phải bị chặn 403 Forbidden)
     staff_get = await client.get("/api/v1/accounts/", headers=staff_headers)
@@ -206,11 +206,11 @@ async def test_accounts_rbac_and_dod_enforcement(client: AsyncClient):
     # 5. Kiểm tra quyền của MANAGER (Được xem danh sách và báo cáo, nhưng không được tạo/cấu hình)
     mgr_get = await client.get("/api/v1/accounts/", headers=manager_headers)
     assert mgr_get.status_code == 200
-    assert len(mgr_get.json()) == 1
+    assert len(mgr_get.json()["data"]) == 1
 
     mgr_summary = await client.get("/api/v1/accounts/summary", headers=manager_headers)
     assert mgr_summary.status_code == 200
-    assert mgr_summary.json()["cash_balance"] == 2_000_000
+    assert mgr_summary.json()["data"]["cash_balance"] == 2_000_000
 
     mgr_detail = await client.get(f"/api/v1/accounts/{account_id}", headers=manager_headers)
     assert mgr_detail.status_code == 200
@@ -243,7 +243,7 @@ async def test_accounts_multi_tenant_isolation(client: AsyncClient):
         headers=merchant_a["headers"],
     )
     assert res_a.status_code == 201
-    account_a_id = res_a.json()["id"]
+    account_a_id = res_a.json()["data"]["id"]
 
     # Store B tạo tài khoản
     res_b = await client.post(
@@ -252,19 +252,19 @@ async def test_accounts_multi_tenant_isolation(client: AsyncClient):
         headers=merchant_b["headers"],
     )
     assert res_b.status_code == 201
-    account_b_id = res_b.json()["id"]
+    account_b_id = res_b.json()["data"]["id"]
 
     # Store A chỉ thấy tài khoản của mình
     list_a = await client.get("/api/v1/accounts/", headers=merchant_a["headers"])
     assert list_a.status_code == 200
-    ids_a = [acc["id"] for acc in list_a.json()]
+    ids_a = [acc["id"] for acc in list_a.json()["data"]]
     assert account_a_id in ids_a
     assert account_b_id not in ids_a
 
     # Store B chỉ thấy tài khoản của mình
     list_b = await client.get("/api/v1/accounts/", headers=merchant_b["headers"])
     assert list_b.status_code == 200
-    ids_b = [acc["id"] for acc in list_b.json()]
+    ids_b = [acc["id"] for acc in list_b.json()["data"]]
     assert account_b_id in ids_b
     assert account_a_id not in ids_b
 
@@ -308,7 +308,7 @@ async def test_accounts_summary_and_balance_adjustment(client: AsyncClient):
         json={"name": "Két quầy 2", "account_type": "CASH", "initial_balance": 7_000_000},
         headers=headers,
     )
-    cash2_id = res_cash2.json()["id"]
+    cash2_id = res_cash2.json()["data"]["id"]
 
     await client.post(
         "/api/v1/accounts/",
@@ -325,7 +325,7 @@ async def test_accounts_summary_and_balance_adjustment(client: AsyncClient):
     # Xem tổng hợp
     summary_res = await client.get("/api/v1/accounts/summary", headers=headers)
     assert summary_res.status_code == 200
-    summary = summary_res.json()
+    summary = summary_res.json()["data"]
     assert summary["cash_balance"] == 10_000_000
     assert summary["bank_balance"] == 50_000_000
     assert summary["e_wallet_balance"] == 0
@@ -342,10 +342,10 @@ async def test_accounts_summary_and_balance_adjustment(client: AsyncClient):
         headers=headers,
     )
     assert adjust_res.status_code == 200
-    assert adjust_res.json()["current_balance"] == 6_500_000
+    assert adjust_res.json()["data"]["current_balance"] == 6_500_000
 
     # Kiểm tra lại tổng hợp số dư sau khi điều chỉnh
-    summary_after = (await client.get("/api/v1/accounts/summary", headers=headers)).json()
+    summary_after = (await client.get("/api/v1/accounts/summary", headers=headers)).json()["data"]
     assert summary_after["cash_balance"] == 9_500_000
     assert summary_after["total_balance"] == 59_500_000
 
@@ -368,7 +368,7 @@ async def test_accounts_update_and_soft_close(client: AsyncClient):
         },
         headers=headers,
     )
-    acc_id = create_res.json()["id"]
+    acc_id = create_res.json()["data"]["id"]
 
     # Cập nhật tên và ghi chú
     patch_res = await client.patch(
@@ -377,13 +377,13 @@ async def test_accounts_update_and_soft_close(client: AsyncClient):
         headers=headers,
     )
     assert patch_res.status_code == 200
-    assert patch_res.json()["name"] == "Két chính thức quầy 3"
-    assert patch_res.json()["description"] == "Đã đổi thành két chính thức"
+    assert patch_res.json()["data"]["name"] == "Két chính thức quầy 3"
+    assert patch_res.json()["data"]["description"] == "Đã đổi thành két chính thức"
 
     # Đóng tài khoản
     delete_res = await client.delete(f"/api/v1/accounts/{acc_id}", headers=headers)
     assert delete_res.status_code == 200
-    assert delete_res.json()["status"] == "CLOSED"
+    assert delete_res.json()["data"]["status"] == "CLOSED"
 
     # Đóng lần 2 -> Báo lỗi 400 Bad Request
     dup_delete = await client.delete(f"/api/v1/accounts/{acc_id}", headers=headers)
@@ -415,20 +415,22 @@ async def test_accounts_validation(client: AsyncClient):
         headers=headers,
     )
     assert dup_res.status_code == 400
-    assert "đã tồn tại" in dup_res.json()["detail"]
+    assert "đã tồn tại" in dup_res.json()["message"]
 
-    # 3. Số dư âm -> 422
+    # 3. Số dư âm -> 400 VALIDATION_FAILED
     neg_res = await client.post(
         "/api/v1/accounts/",
         json={"name": "Két âm tiền", "account_type": "CASH", "initial_balance": -100_000},
         headers=headers,
     )
-    assert neg_res.status_code == 422
+    assert neg_res.status_code == 400
+    assert neg_res.json()["error"]["code"] == "VALIDATION_FAILED"
 
-    # 4. Loại tài khoản không hợp lệ -> 422
+    # 4. Loại tài khoản không hợp lệ -> 400 VALIDATION_FAILED
     invalid_type = await client.post(
         "/api/v1/accounts/",
         json={"name": "Két ảo", "account_type": "CRYPTO_BITCOIN"},
         headers=headers,
     )
-    assert invalid_type.status_code == 422
+    assert invalid_type.status_code == 400
+    assert invalid_type.json()["error"]["details"]["fields"][0]["field"] == "account_type"

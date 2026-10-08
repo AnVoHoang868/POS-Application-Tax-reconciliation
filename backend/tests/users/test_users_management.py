@@ -18,8 +18,8 @@ async def register_merchant(client: AsyncClient, name_prefix: str = "Merchant"):
     }
     res = await client.post("/api/v1/auth/register", json=payload)
     assert res.status_code == 201, res.text
-    token = res.json()["access_token"]
-    user_info = res.json()["user"]
+    token = res.json()["data"]["access_token"]
+    user_info = res.json()["data"]["user"]
     return {
         "token": token,
         "headers": {"Authorization": f"Bearer {token}"},
@@ -45,7 +45,7 @@ async def create_staff(client: AsyncClient, admin_headers: dict, role: str = "ST
 
     res = await client.post("/api/v1/users/", json=payload, headers=admin_headers)
     assert res.status_code == 201, res.text
-    data = res.json()
+    data = res.json()["data"]
     user_data = data["user"]
     temp_pwd = data["temporary_password"]
     actual_pwd = password or temp_pwd
@@ -56,7 +56,7 @@ async def create_staff(client: AsyncClient, admin_headers: dict, role: str = "ST
         json={"username_or_phone": username, "password": actual_pwd},
     )
     assert login_res.status_code == 200, login_res.text
-    token = login_res.json()["access_token"]
+    token = login_res.json()["data"]["access_token"]
 
     return {
         "user": user_data,
@@ -87,7 +87,7 @@ async def test_user_creation_and_listing(client: AsyncClient):
         headers=admin_headers,
     )
     assert create_staff_res.status_code == 201
-    staff_res_data = create_staff_res.json()
+    staff_res_data = create_staff_res.json()["data"]
     assert staff_res_data["user"]["role"] == "STAFF"
     assert staff_res_data["user"]["status"] == "ACTIVE"
     assert staff_res_data["temporary_password"] is not None
@@ -106,7 +106,7 @@ async def test_user_creation_and_listing(client: AsyncClient):
         headers=admin_headers,
     )
     assert create_mgr_res.status_code == 201
-    mgr_res_data = create_mgr_res.json()
+    mgr_res_data = create_mgr_res.json()["data"]
     assert mgr_res_data["user"]["role"] == "MANAGER"
     assert mgr_res_data["temporary_password"] is None
 
@@ -125,7 +125,7 @@ async def test_user_creation_and_listing(client: AsyncClient):
     # 4. Lấy danh sách nhân sự
     list_res = await client.get("/api/v1/users/", headers=admin_headers)
     assert list_res.status_code == 200
-    list_data = list_res.json()
+    list_data = list_res.json()["data"]
     assert list_data["total"] >= 3  # Admin, Staff, Manager
     assert any(u["username"] == f"staff_{staff_suffix}" for u in list_data["items"])
     assert any(u["username"] == f"mgr_{mgr_suffix}" for u in list_data["items"])
@@ -133,13 +133,13 @@ async def test_user_creation_and_listing(client: AsyncClient):
     # 5. Lọc theo role=MANAGER
     filter_role_res = await client.get("/api/v1/users/?role=MANAGER", headers=admin_headers)
     assert filter_role_res.status_code == 200
-    mgr_items = filter_role_res.json()["items"]
+    mgr_items = filter_role_res.json()["data"]["items"]
     assert all(u["role"] == "MANAGER" for u in mgr_items)
 
     # 6. Tìm kiếm theo username
     search_res = await client.get(f"/api/v1/users/?search=mgr_{mgr_suffix}", headers=admin_headers)
     assert search_res.status_code == 200
-    search_items = search_res.json()["items"]
+    search_items = search_res.json()["data"]["items"]
     assert len(search_items) == 1
     assert search_items[0]["username"] == f"mgr_{mgr_suffix}"
 
@@ -203,7 +203,7 @@ async def test_status_management_and_suspended_lockout(client: AsyncClient):
     # 1. Staff gọi /auth/me thành công khi ACTIVE
     me_res = await client.get("/api/v1/auth/me", headers=staff_headers)
     assert me_res.status_code == 200
-    assert me_res.json()["status"] == "ACTIVE"
+    assert me_res.json()["data"]["status"] == "ACTIVE"
 
     # 2. Admin đổi trạng thái sang SUSPENDED (Tạm khóa nhân viên vi phạm)
     suspend_res = await client.patch(
@@ -212,7 +212,7 @@ async def test_status_management_and_suspended_lockout(client: AsyncClient):
         headers=admin_headers,
     )
     assert suspend_res.status_code == 200
-    assert suspend_res.json()["status"] == "SUSPENDED"
+    assert suspend_res.json()["data"]["status"] == "SUSPENDED"
 
     # 3. Token hiện tại của Staff lập tức bị chặn (HTTP 403 Forbidden)
     locked_res = await client.get("/api/v1/auth/me", headers=staff_headers)
@@ -235,7 +235,7 @@ async def test_status_management_and_suspended_lockout(client: AsyncClient):
         headers=manager["headers"],
     )
     assert activate_res.status_code == 200
-    assert activate_res.json()["status"] == "ACTIVE"
+    assert activate_res.json()["data"]["status"] == "ACTIVE"
 
     # 6. Staff đăng nhập lại thành công
     active_login_res = await client.post(
@@ -311,7 +311,7 @@ async def test_role_update_and_password_reset(client: AsyncClient):
         headers=admin_headers,
     )
     assert promote_res.status_code == 200
-    assert promote_res.json()["role"] == "MANAGER"
+    assert promote_res.json()["data"]["role"] == "MANAGER"
 
     # 2. Giáng cấp MANAGER về STAFF
     demote_res = await client.patch(
@@ -320,7 +320,7 @@ async def test_role_update_and_password_reset(client: AsyncClient):
         headers=admin_headers,
     )
     assert demote_res.status_code == 200
-    assert demote_res.json()["role"] == "STAFF"
+    assert demote_res.json()["data"]["role"] == "STAFF"
 
     # 3. Reset password ngẫu nhiên
     reset_auto_res = await client.post(
@@ -329,7 +329,7 @@ async def test_role_update_and_password_reset(client: AsyncClient):
         headers=admin_headers,
     )
     assert reset_auto_res.status_code == 200
-    new_temp_pwd = reset_auto_res.json()["temporary_password"]
+    new_temp_pwd = reset_auto_res.json()["data"]["temporary_password"]
     assert new_temp_pwd is not None
 
     # Đăng nhập bằng mật khẩu mới
@@ -347,7 +347,7 @@ async def test_role_update_and_password_reset(client: AsyncClient):
         headers=admin_headers,
     )
     assert reset_exp_res.status_code == 200
-    assert reset_exp_res.json()["temporary_password"] is None
+    assert reset_exp_res.json()["data"]["temporary_password"] is None
 
     # Đăng nhập bằng mật khẩu chỉ định
     exp_login_res = await client.post(
@@ -391,4 +391,4 @@ async def test_tenant_isolation_and_soft_delete(client: AsyncClient):
     # 5. Danh sách của Store 1 không còn chứa Staff 1
     list1_res = await client.get("/api/v1/users/", headers=store1["headers"])
     assert list1_res.status_code == 200
-    assert not any(u["id"] == staff1_id for u in list1_res.json()["items"])
+    assert not any(u["id"] == staff1_id for u in list1_res.json()["data"]["items"])

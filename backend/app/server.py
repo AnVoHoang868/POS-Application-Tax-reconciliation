@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.core.exceptions import RequestIdMiddleware, register_exception_handlers
 from app.db.session import engine, Base, AsyncSessionLocal
 from app.db.seeders.tax_categories import seed_tax_categories
 
@@ -50,7 +51,12 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Request-ID"],
     )
+    app.add_middleware(RequestIdMiddleware)
+
+    # Unified error envelope {success, data, message, error, requestId}
+    register_exception_handlers(app)
 
     # Mount System Controllers
     app.include_router(health_router)

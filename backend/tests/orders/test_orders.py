@@ -11,7 +11,7 @@ def random_sku(prefix: str = "ORDER_TEST") -> str:
 async def test_health_check(client: AsyncClient):
     res = await client.get("/health")
     assert res.status_code == 200
-    assert res.json()["status"] == "healthy"
+    assert res.json()["data"]["status"] == "healthy"
 
 
 @pytest.mark.asyncio
@@ -28,7 +28,7 @@ async def test_product_and_order_flow(client: AsyncClient):
             "role": "ADMIN",
         },
     )
-    admin_token = admin_setup.json()["access_token"]
+    admin_token = admin_setup.json()["data"]["access_token"]
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
     # 1. Create product as ADMIN
@@ -44,7 +44,7 @@ async def test_product_and_order_flow(client: AsyncClient):
         headers=admin_headers,
     )
     assert prod_res.status_code == 201, prod_res.text
-    product = prod_res.json()
+    product = prod_res.json()["data"]
     product_id = product["id"]
 
     # 2. Create POS order
@@ -55,7 +55,7 @@ async def test_product_and_order_flow(client: AsyncClient):
     }
     order_res = await client.post("/api/v1/orders/", json=order_payload)
     assert order_res.status_code == 201
-    order_data = order_res.json()
+    order_data = order_res.json()["data"]
     order_id = order_data["id"]
     order_code = order_data["order_code"]
     assert order_data["gross_amount"] == 500000
@@ -65,7 +65,7 @@ async def test_product_and_order_flow(client: AsyncClient):
     # 3. VietQR generation
     qr_res = await client.get(f"/api/v1/orders/{order_id}/vietqr")
     assert qr_res.status_code == 200
-    qr_data = qr_res.json()
+    qr_data = qr_res.json()["data"]
     assert qr_data["amount"] == 450000
     assert qr_data["order_code"] == order_code
     assert "img.vietqr.io" in qr_data["qr_url"]
@@ -86,7 +86,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
         },
     )
     assert admin_reg.status_code == 201
-    admin_token = admin_reg.json()["access_token"]
+    admin_token = admin_reg.json()["data"]["access_token"]
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
     # Setup 2: Admin creates a MANAGER user
@@ -106,7 +106,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
         json={"username_or_phone": f"mgr_{suffix}", "password": "ManagerPassword123!"},
     )
     assert mgr_login.status_code == 200
-    mgr_token = mgr_login.json()["access_token"]
+    mgr_token = mgr_login.json()["data"]["access_token"]
     mgr_headers = {"Authorization": f"Bearer {mgr_token}"}
 
     # Setup 3: Admin creates a STAFF user
@@ -126,7 +126,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
         json={"username_or_phone": f"staff_{suffix}", "password": "StaffPassword123!"},
     )
     assert staff_login.status_code == 200
-    staff_token = staff_login.json()["access_token"]
+    staff_token = staff_login.json()["data"]["access_token"]
     staff_headers = {"Authorization": f"Bearer {staff_token}"}
 
     # 1. Create product
@@ -143,7 +143,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
         headers=admin_headers,
     )
     assert create_res.status_code == 201
-    prod = create_res.json()
+    prod = create_res.json()["data"]
     product_id = prod["id"]
     assert prod["name"] == "Trà Shan Tuyết Cổ Thụ"
     assert prod["unit"] == "hộp"
@@ -152,7 +152,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
     # 2. Read single product
     get_res = await client.get(f"/api/v1/products/{product_id}", headers=admin_headers)
     assert get_res.status_code == 200
-    assert get_res.json()["sku"] == sku
+    assert get_res.json()["data"]["sku"] == sku
 
     # 3. RBAC Enforcement: Unauthenticated cannot update/delete -> 401
     unauth_put = await client.put(
@@ -171,7 +171,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
         json={"name": "Staff updated", "price": 1000},
     )
     assert staff_put.status_code == 403
-    assert "Không đủ quyền" in staff_put.json()["detail"]
+    assert "Không đủ quyền" in staff_put.json()["message"]
 
     staff_del = await client.delete(
         f"/api/v1/products/{product_id}",
@@ -191,7 +191,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
         },
     )
     assert put_res.status_code == 200
-    updated_prod = put_res.json()
+    updated_prod = put_res.json()["data"]
     assert updated_prod["name"] == "Trà Shan Tuyết Hà Giang Đặc Biệt"
     assert updated_prod["price"] == 350000
     assert updated_prod["cost_price"] == 200000
@@ -204,8 +204,8 @@ async def test_product_crud_lifecycle(client: AsyncClient):
         json={"price": 360000},
     )
     assert patch_res.status_code == 200
-    assert patch_res.json()["price"] == 360000
-    assert patch_res.json()["name"] == "Trà Shan Tuyết Hà Giang Đặc Biệt"
+    assert patch_res.json()["data"]["price"] == 360000
+    assert patch_res.json()["data"]["name"] == "Trà Shan Tuyết Hà Giang Đặc Biệt"
 
     # 7. Invalid tax category on update -> 400
     invalid_tax_res = await client.patch(
@@ -234,7 +234,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
         f"/api/v1/products/{product_id}",
         headers=mgr_headers,
     )
-    assert del_res.status_code == 204
+    assert del_res.status_code == 200
 
     # 10. Get deleted product -> 404
     get_del_res = await client.get(f"/api/v1/products/{product_id}", headers=admin_headers)
@@ -243,6 +243,6 @@ async def test_product_crud_lifecycle(client: AsyncClient):
     # 11. List products does not include soft-deleted product
     list_res = await client.get("/api/v1/products/?limit=100", headers=admin_headers)
     assert list_res.status_code == 200
-    items = list_res.json()
+    items = list_res.json()["data"]
     item_ids = [p["id"] for p in items["items"]] if isinstance(items, dict) and "items" in items else [p["id"] for p in items]
     assert product_id not in item_ids

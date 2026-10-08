@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import AppException
 from app.core.security import (
     hash_password,
     verify_password,
@@ -51,22 +52,25 @@ class AuthService:
         user = result.scalar_one_or_none()
 
         if not user or not verify_password(data.password, user.hashed_password):
-            raise HTTPException(
+            raise AppException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Tài khoản hoặc mật khẩu không chính xác",
+                code="AUTH_INVALID_CREDENTIALS",
+                message="Tài khoản hoặc mật khẩu không chính xác",
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
         if user.status == UserStatus.INACTIVE.value:
-            raise HTTPException(
+            raise AppException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Tài khoản chưa được kích hoạt. Vui lòng sử dụng mã kích hoạt để hoàn tất trước khi đăng nhập.",
+                code="AUTH_ACCOUNT_LOCKED",
+                message="Tài khoản chưa được kích hoạt. Vui lòng sử dụng mã kích hoạt để hoàn tất trước khi đăng nhập.",
             )
 
         if user.status != UserStatus.ACTIVE.value:
-            raise HTTPException(
+            raise AppException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Tài khoản của bạn đang bị khóa ({user.status}). Vui lòng liên hệ quản trị viên.",
+                code="AUTH_ACCOUNT_LOCKED",
+                message=f"Tài khoản của bạn đang bị khóa ({user.status}). Vui lòng liên hệ quản trị viên.",
             )
 
         # Update last login timestamp

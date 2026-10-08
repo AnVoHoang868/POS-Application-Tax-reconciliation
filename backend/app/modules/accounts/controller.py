@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.db import get_db
+from app.core.responses import ApiResponse, ok
 from app.dependencies.auth import CurrentAdmin, CurrentManagerOrAdmin
 from app.modules.accounts.schemas import (
     AccountCreateRequest,
@@ -21,7 +22,7 @@ router = APIRouter(prefix="/accounts", tags=["Accounts & Cashbook (Sổ quỹ)"]
 
 @router.get(
     "/",
-    response_model=List[AccountResponse],
+    response_model=ApiResponse[List[AccountResponse]],
     summary="Danh sách két tiền mặt và tài khoản ngân hàng",
 )
 async def list_accounts(
@@ -42,17 +43,18 @@ async def list_accounts(
     STAFF bị chặn truy cập (HTTP 403) theo chuẩn phân quyền Roadmap Module 1.
     Trả về danh sách tất cả két tiền mặt, tài khoản ngân hàng và ví điện tử của cửa hàng.
     """
-    return await AccountService.list_accounts(
+    result = await AccountService.list_accounts(
         db=db,
         current_user=current_user,
         account_type=account_type,
         status_filter=account_status,
     )
+    return ok(result)
 
 
 @router.post(
     "/",
-    response_model=AccountResponse,
+    response_model=ApiResponse[AccountResponse],
     status_code=status.HTTP_201_CREATED,
     summary="Tạo mới tài khoản (CASH, BANK, E_WALLET) kèm số dư ban đầu",
 )
@@ -66,16 +68,17 @@ async def create_account(
     Khai báo két tiền mặt mới hoặc tài khoản ngân hàng nhận tiền từ khách hàng.
     Khởi tạo số dư ban đầu (initial_balance) và gán mặc định cho phương thức thanh toán tương ứng.
     """
-    return await AccountService.create_account(
+    result = await AccountService.create_account(
         db=db,
         current_user=current_admin,
         payload=payload,
     )
+    return ok(result, message="Tạo tài khoản thành công.")
 
 
 @router.get(
     "/summary",
-    response_model=AccountSummaryResponse,
+    response_model=ApiResponse[AccountSummaryResponse],
     summary="Tổng hợp số dư các nguồn tiền (Sổ quỹ tiền mặt & Tài khoản ngân hàng)",
 )
 async def get_accounts_summary(
@@ -86,12 +89,12 @@ async def get_accounts_summary(
     Quyền: ADMIN hoặc MANAGER.
     Báo cáo tổng số dư hiện có trong két tiền mặt, tài khoản ngân hàng và ví điện tử.
     """
-    return await AccountService.get_summary(db=db, current_user=current_user)
+    return ok(await AccountService.get_summary(db=db, current_user=current_user))
 
 
 @router.get(
     "/{account_id}",
-    response_model=AccountResponse,
+    response_model=ApiResponse[AccountResponse],
     summary="Chi tiết tài khoản sổ quỹ",
 )
 async def get_account(
@@ -103,21 +106,22 @@ async def get_account(
     Quyền: ADMIN hoặc MANAGER.
     Xem thông tin chi tiết một tài khoản sổ quỹ theo ID.
     """
-    return await AccountService.get_account_by_id(
+    result = await AccountService.get_account_by_id(
         db=db,
         current_user=current_user,
         account_id=account_id,
     )
+    return ok(result)
 
 
 @router.put(
     "/{account_id}",
-    response_model=AccountResponse,
+    response_model=ApiResponse[AccountResponse],
     summary="Cập nhật toàn bộ thông tin tài khoản sổ quỹ",
 )
 @router.patch(
     "/{account_id}",
-    response_model=AccountResponse,
+    response_model=ApiResponse[AccountResponse],
     summary="Cập nhật từng phần thông tin tài khoản sổ quỹ",
 )
 async def update_account(
@@ -130,17 +134,18 @@ async def update_account(
     Quyền: ADMIN.
     Cập nhật tên gọi, số tài khoản, tên ngân hàng, chi nhánh hoặc trạng thái tài khoản.
     """
-    return await AccountService.update_account(
+    result = await AccountService.update_account(
         db=db,
         current_user=current_admin,
         account_id=account_id,
         payload=payload,
     )
+    return ok(result, message="Cập nhật tài khoản thành công.")
 
 
 @router.post(
     "/{account_id}/adjust",
-    response_model=AccountResponse,
+    response_model=ApiResponse[AccountResponse],
     summary="Điều chỉnh số dư sổ quỹ (Kiểm kê quỹ / Đối soát thực tế)",
 )
 async def adjust_account_balance(
@@ -154,17 +159,18 @@ async def adjust_account_balance(
     Cân đối lại số dư thực tế trong két hoặc tài khoản ngân hàng sau khi kiểm kê.
     Lưu nhật ký kiểm kê và chênh lệch vào Audit Log.
     """
-    return await AccountService.adjust_balance(
+    result = await AccountService.adjust_balance(
         db=db,
         current_user=current_admin,
         account_id=account_id,
         payload=payload,
     )
+    return ok(result, message="Điều chỉnh số dư thành công.")
 
 
 @router.delete(
     "/{account_id}",
-    response_model=AccountDeleteResponse,
+    response_model=ApiResponse[AccountDeleteResponse],
     summary="Đóng / Khóa tài khoản sổ quỹ",
 )
 async def close_account(
@@ -181,8 +187,8 @@ async def close_account(
         current_user=current_admin,
         account_id=account_id,
     )
-    return AccountDeleteResponse(
+    return ok(AccountDeleteResponse(
         message=f"Đã đóng tài khoản '{account.name}' thành công.",
         account_id=account.id,
         status=account.status,
-    )
+    ), message=f"Đã đóng tài khoản '{account.name}' thành công.")
