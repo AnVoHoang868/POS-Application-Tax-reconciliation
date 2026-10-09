@@ -31,11 +31,9 @@ import com.pos.tax.reconciliation.ui.feature.products.labelRes
 @Composable
 internal fun FilterRow(
     uiState: ProductsUiState,
-    onEvent: (ProductsUiEvent) -> Unit,
-    onOpenCategories: () -> Unit
+    onEvent: (ProductsUiEvent) -> Unit
 ) {
     val filter = uiState.filter
-    val selectedCategory = uiState.categories.firstOrNull { it.id == filter.categoryId }
     val hasChipFilter = filter.categoryId != null || filter.productType != null || filter.lowStock || filter.nearExpiry
     val check: @Composable () -> Unit = { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }
 
@@ -48,28 +46,6 @@ internal fun FilterRow(
                 onClick = { onEvent(ProductsUiEvent.OnClearFilters) },
                 label = { Text(stringResource(R.string.m2_filter_clear)) },
                 leadingIcon = { Icon(Icons.Default.Close, null, Modifier.size(18.dp)) }
-            )
-        }
-        FilterDropdownChip(
-            label = selectedCategory?.name ?: stringResource(R.string.m2_filter_category),
-            selected = selectedCategory != null
-        ) { dismiss ->
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.m2_filter_all_categories)) },
-                trailingIcon = if (filter.categoryId == null) check else null,
-                onClick = { dismiss(); onEvent(ProductsUiEvent.OnCategorySelected(null)) }
-            )
-            uiState.categories.forEach { category ->
-                DropdownMenuItem(
-                    text = { Text(category.name) },
-                    trailingIcon = if (category.id == filter.categoryId) check else null,
-                    onClick = { dismiss(); onEvent(ProductsUiEvent.OnCategorySelected(category.id)) }
-                )
-            }
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.m2_btn_categories), color = MaterialTheme.colorScheme.primary) },
-                onClick = { dismiss(); onOpenCategories() }
             )
         }
         FilterDropdownChip(

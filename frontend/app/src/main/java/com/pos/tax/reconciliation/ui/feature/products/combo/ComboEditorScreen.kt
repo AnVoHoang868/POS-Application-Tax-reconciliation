@@ -1,5 +1,11 @@
 package com.pos.tax.reconciliation.ui.feature.products.combo
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import com.pos.tax.reconciliation.ui.feature.products.combo.components.ComboHeaderCard
+import com.pos.tax.reconciliation.ui.feature.products.combo.components.ComboPickerSheet
+import androidx.compose.foundation.layout.WindowInsets
 import com.pos.tax.reconciliation.ui.common.AppBottomActionBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +54,6 @@ import com.pos.tax.reconciliation.ui.common.EmptyState
 import com.pos.tax.reconciliation.ui.common.ErrorState
 import com.pos.tax.reconciliation.ui.common.LoadingState
 import com.pos.tax.reconciliation.ui.feature.products.combo.components.ComboRowCard
-import com.pos.tax.reconciliation.ui.feature.products.components.ProductCard
 import kotlinx.coroutines.launch
 
 @Composable
@@ -84,6 +89,7 @@ private fun ComboEditorContent(
 ) {
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text(stringResource(R.string.m2_combo_title), fontWeight = FontWeight.Bold) },
@@ -106,27 +112,23 @@ private fun ComboEditorContent(
                     onRetry = { onEvent(ComboEditorUiEvent.OnRetryLoad) }
                 )
                 else -> Column(Modifier.fillMaxSize()) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            uiState.comboName,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            stringResource(R.string.m2_combo_summary, uiState.rows.size),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    ComboHeaderCard(
+                        name = uiState.comboName,
+                        componentCount = uiState.rows.size,
+                        modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp)
+                    )
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         if (uiState.rows.isEmpty()) {
-                            EmptyState(Icons.Default.Inventory2, stringResource(R.string.m2_combo_empty))
+                            EmptyState(
+                                icon = Icons.Default.Inventory2,
+                                title = stringResource(R.string.m2_combo_empty),
+                                message = stringResource(R.string.ux_combo_empty_hint),
+                                actionLabel = stringResource(R.string.m2_combo_add_component),
+                                onAction = { onEvent(ComboEditorUiEvent.OnOpenPicker) }
+                            )
                         } else {
                             LazyColumn(
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(uiState.rows, key = { it.productId }) { row ->
@@ -142,6 +144,7 @@ private fun ComboEditorContent(
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
                             Icon(Icons.Default.Add, null)
+                            Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.m2_combo_add_component))
                         }
                         AppPrimaryButton(
@@ -156,36 +159,6 @@ private fun ComboEditorContent(
     }
 
     if (uiState.pickerOpen) {
-        AppDialog(
-            title = stringResource(R.string.m2_combo_pick_title),
-            icon = Icons.Default.Search,
-            onDismiss = { onEvent(ComboEditorUiEvent.OnClosePicker) },
-            confirmLabel = stringResource(R.string.m1_lock_close),
-            onConfirm = { onEvent(ComboEditorUiEvent.OnClosePicker) }
-        ) {
-            AppTextField(
-                value = uiState.pickerQuery,
-                onValueChange = { onEvent(ComboEditorUiEvent.OnPickerQueryChanged(it)) },
-                label = stringResource(R.string.m2_search_hint),
-                leadingIcon = Icons.Default.Search,
-                imeAction = ImeAction.Search,
-                maxLength = 100
-            )
-            if (uiState.pickerLoading) {
-                Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.height(24.dp), strokeWidth = 2.dp)
-                }
-            }
-            if (uiState.pickerQuery.isNotBlank() && !uiState.pickerLoading && uiState.pickerResults.isEmpty()) {
-                Text(
-                    stringResource(R.string.m2_combo_pick_none),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            uiState.pickerResults.forEach { product ->
-                ProductCard(product = product, onClick = { onEvent(ComboEditorUiEvent.OnPickProduct(product)) })
-            }
-        }
+        ComboPickerSheet(uiState, onEvent)
     }
 }

@@ -1,5 +1,8 @@
 package com.pos.tax.reconciliation.ui.feature.products.form.components
 
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.HorizontalDivider
+import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -34,7 +37,9 @@ internal fun PickerField(
     valueText: String,
     options: List<Pair<String?, String>>,
     onSelect: (String?) -> Unit,
-    enabled: Boolean
+    enabled: Boolean,
+    footerLabel: String? = null,
+    onFooterClick: (() -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     Column {
@@ -58,9 +63,17 @@ internal fun PickerField(
                 Text(valueText, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 options.forEach { (key, text) ->
                     DropdownMenuItem(text = { Text(text) }, onClick = { expanded = false; onSelect(key) })
+                }
+                if (footerLabel != null && onFooterClick != null) {
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(footerLabel, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) },
+                        leadingIcon = { Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary) },
+                        onClick = { expanded = false; onFooterClick() }
+                    )
                 }
             }
         }

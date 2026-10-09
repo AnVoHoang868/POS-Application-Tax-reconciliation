@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.store
 
+import androidx.compose.material3.CenterAlignedTopAppBar
 import com.pos.tax.reconciliation.ui.common.AppPrimaryButton
 import com.pos.tax.reconciliation.ui.common.AppTextField
 import com.pos.tax.reconciliation.ui.common.ErrorState
@@ -84,7 +85,7 @@ private fun StoreProfileContent(
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = { Text(stringResource(R.string.m1_store_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {

@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.products.detail
 
+import com.pos.tax.reconciliation.ui.feature.products.detail.components.ComponentRow
+import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -134,7 +136,7 @@ private fun ProductDetailContent(
                             IconButton(onClick = { menuOpen = true }) {
                                 Icon(Icons.Default.MoreVert, stringResource(R.string.m1_staff_menu_more))
                             }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.m2_detail_delete), color = MaterialTheme.colorScheme.error) },
                                     leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
@@ -246,8 +248,9 @@ private fun DetailBody(
                 if (product.components.isEmpty()) {
                     Text(stringResource(R.string.m2_combo_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                product.components.forEach { c ->
-                    InfoRow(c.name, "× ${formatQuantity(c.quantity)}")
+                product.components.forEachIndexed { index, c ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ComponentRow(c)
                 }
             }
             if (uiState.canWrite) {

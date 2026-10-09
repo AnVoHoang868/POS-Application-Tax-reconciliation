@@ -1,5 +1,9 @@
 package com.pos.tax.reconciliation.ui.feature.more
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import com.pos.tax.reconciliation.ui.feature.more.components.MenuSection
+import com.pos.tax.reconciliation.ui.feature.more.components.MenuEntry
+import com.pos.tax.reconciliation.ui.feature.more.components.DarkModeRow
 import com.pos.tax.reconciliation.ui.common.LocalContentBottomInset
 import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
 import com.pos.tax.reconciliation.ui.common.rememberSnackMessage
@@ -111,269 +115,64 @@ private fun MoreMenuContent(
         AppLockSettingsDialog(onDismiss = { showLockSettings = false })
     }
 
-    // NO SCAFFOLD - Internal child tab inside DashboardScreen
+    val permissions = uiState.permissions
+    val adminEntries = buildList {
+        if (AppFeature.STAFF_MANAGEMENT.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.Badge, stringResource(R.string.nav_staff), stringResource(R.string.more_staff_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToStaff) })
+        )
+        if (AppFeature.ACCOUNTS_AND_CASHBOOK.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.AccountBalanceWallet, stringResource(R.string.nav_accounts), stringResource(R.string.nav_accounts_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToAccounts) })
+        )
+        add(
+            MenuEntry(Icons.Default.Store, stringResource(R.string.more_store_profile_title), stringResource(R.string.more_store_profile_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToStoreProfile) })
+        )
+    }
+    val toolEntries = buildList {
+        if (AppFeature.PRODUCTS.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.Inventory, stringResource(R.string.product_screen_title), stringResource(R.string.more_products_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToProducts) })
+        )
+        if (AppFeature.WARRANTY.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.Verified, stringResource(R.string.nav_warranty), stringResource(R.string.more_warranty_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToWarranty) })
+        )
+        if (AppFeature.AI_ASSISTANT.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.AutoAwesome, stringResource(R.string.ai_screen_title), stringResource(R.string.more_ai_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToAiChat) })
+        )
+    }
+    val systemEntries = listOf(
+        MenuEntry(Icons.Default.Fingerprint, stringResource(R.string.m1_lock_settings_title), stringResource(R.string.m1_more_lock_desc),
+            { showLockSettings = true }),
+        MenuEntry(Icons.Default.Lock, stringResource(R.string.m1_cp_title), stringResource(R.string.m1_more_change_password_desc),
+            { onEvent(MoreMenuUiEvent.OnNavigateToChangePassword) }),
+        MenuEntry(Icons.Default.Print, stringResource(R.string.more_printer_title), stringResource(R.string.more_printer_desc),
+            { /* Cài đặt máy in: làm ở module in ấn */ })
+    )
+    val logoutEntry = MenuEntry(
+        Icons.AutoMirrored.Filled.ExitToApp, stringResource(R.string.more_logout_title), stringResource(R.string.more_logout_desc),
+        { onEvent(MoreMenuUiEvent.OnLogoutClick) }, destructive = true
+    )
+
+    // Không bọc Scaffold: đây là tab con trong DashboardScreen. Thông tin người dùng đã có ở header Dashboard.
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalContentBottomInset.current)
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalContentBottomInset.current),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Top Banner Header Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(16.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = uiState.userName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text(
-                        text = uiState.storeName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                    )
-                }
-
-                RoleBadge(role = uiState.role)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // SECTION 1: Quản trị & Cửa hàng
-        Text(
-            text = stringResource(id = R.string.more_section_admin),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        if (AppFeature.STAFF_MANAGEMENT.isVisibleFor(uiState.permissions)) {
-            MenuTileItem(
-                icon = Icons.Default.Badge,
-                title = stringResource(id = R.string.nav_staff),
-                description = stringResource(id = R.string.more_staff_desc),
-                onClick = { onEvent(MoreMenuUiEvent.OnNavigateToStaff) }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        if (AppFeature.ACCOUNTS_AND_CASHBOOK.isVisibleFor(uiState.permissions)) {
-            MenuTileItem(
-                icon = Icons.Default.AccountBalanceWallet,
-                title = stringResource(id = R.string.nav_accounts),
-                description = stringResource(id = R.string.nav_accounts_desc),
-                onClick = { onEvent(MoreMenuUiEvent.OnNavigateToAccounts) }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        MenuTileItem(
-            icon = Icons.Default.Store,
-            title = stringResource(id = R.string.more_store_profile_title),
-            description = stringResource(id = R.string.more_store_profile_desc),
-            onClick = { onEvent(MoreMenuUiEvent.OnNavigateToStoreProfile) }
-        )
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // SECTION 2: Tiện ích & Hàng hóa
-        Text(
-            text = stringResource(id = R.string.more_section_tools),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        if (AppFeature.PRODUCTS.isVisibleFor(uiState.permissions)) {
-            MenuTileItem(
-                icon = Icons.Default.Inventory,
-                title = stringResource(id = R.string.product_screen_title),
-                description = stringResource(id = R.string.more_products_desc),
-                onClick = { onEvent(MoreMenuUiEvent.OnNavigateToProducts) }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        if (AppFeature.WARRANTY.isVisibleFor(uiState.permissions)) {
-            MenuTileItem(
-                icon = Icons.Default.Verified,
-                title = stringResource(id = R.string.nav_warranty),
-                description = stringResource(id = R.string.more_warranty_desc),
-                onClick = { onEvent(MoreMenuUiEvent.OnNavigateToWarranty) }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        if (AppFeature.AI_ASSISTANT.isVisibleFor(uiState.permissions)) {
-            MenuTileItem(
-                icon = Icons.Default.AutoAwesome,
-                title = stringResource(id = R.string.ai_screen_title),
-                description = stringResource(id = R.string.more_ai_desc),
-                onClick = { onEvent(MoreMenuUiEvent.OnNavigateToAiChat) }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // SECTION 3: Hệ thống & Đăng xuất
-        Text(
-            text = stringResource(id = R.string.more_section_system),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        MenuTileItem(
-            icon = Icons.Default.Fingerprint,
-            title = stringResource(id = R.string.m1_lock_settings_title),
-            description = stringResource(id = R.string.m1_more_lock_desc),
-            onClick = { showLockSettings = true }
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        MenuTileItem(
-            icon = Icons.Default.Lock,
-            title = stringResource(id = R.string.m1_cp_title),
-            description = stringResource(id = R.string.m1_more_change_password_desc),
-            onClick = { onEvent(MoreMenuUiEvent.OnNavigateToChangePassword) }
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        MenuTileItem(
-            icon = Icons.Default.Print,
-            title = stringResource(id = R.string.more_printer_title),
-            description = stringResource(id = R.string.more_printer_desc),
-            onClick = { /* Open Printer Settings */ }
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        MenuTileItem(
-            icon = Icons.AutoMirrored.Filled.ExitToApp,
-            title = "Đăng xuất",
-            description = stringResource(id = R.string.more_logout_desc),
-            iconTint = MaterialTheme.colorScheme.error,
-            onClick = { onEvent(MoreMenuUiEvent.OnLogoutClick) }
-        )
-    }
-}
-
-@Composable
-private fun MenuTileItem(
-    icon: ImageVector,
-    title: String,
-    description: String,
-    iconTint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(iconTint.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.outline
+        MenuSection(stringResource(R.string.more_section_admin), adminEntries)
+        MenuSection(stringResource(R.string.more_section_tools), toolEntries)
+        MenuSection(stringResource(R.string.more_section_appearance), emptyList()) {
+            DarkModeRow(
+                checked = uiState.darkMode ?: isSystemInDarkTheme(),
+                onCheckedChange = { onEvent(MoreMenuUiEvent.OnDarkModeChanged(it)) }
             )
         }
-    }
-}
-
-@Composable
-private fun RoleBadge(role: UserRole) {
-    val (bgColor, textColor) = when (role) {
-        UserRole.ADMIN -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-        UserRole.MANAGER -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        UserRole.STAFF -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(bgColor)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-    ) {
-        Text(
-            text = role.name,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = textColor
-        )
+        MenuSection(stringResource(R.string.more_section_system), systemEntries + logoutEntry)
     }
 }

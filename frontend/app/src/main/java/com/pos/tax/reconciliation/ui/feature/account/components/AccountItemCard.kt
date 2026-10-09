@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.account.components
 
+import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -201,7 +202,7 @@ fun AccountItemCard(
                         )
                     }
 
-                    DropdownMenu(
+                    AppDropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {

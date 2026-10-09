@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.products
 
+import com.pos.tax.reconciliation.ui.feature.products.components.CategoryChipsRow
+import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -109,7 +111,6 @@ private fun ProductsContent(
     snackbarHostState: SnackbarHostState
 ) {
     val listState = rememberLazyListState()
-    var menuOpen by remember { mutableStateOf(false) }
 
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
@@ -132,20 +133,6 @@ private fun ProductsContent(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.m1_back))
                     }
                 },
-                actions = {
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Default.MoreVert, stringResource(R.string.m1_staff_menu_more))
-                        }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.m2_btn_categories)) },
-                                leadingIcon = { Icon(Icons.Default.Category, null) },
-                                onClick = { menuOpen = false; onOpenCategories() }
-                            )
-                        }
-                    }
-                },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         },
@@ -166,7 +153,9 @@ private fun ProductsContent(
                 onScan = onScan
             )
             Spacer(Modifier.height(10.dp))
-            FilterRow(uiState, onEvent, onOpenCategories)
+            CategoryChipsRow(uiState, onEvent, onOpenCategories)
+            Spacer(Modifier.height(6.dp))
+            FilterRow(uiState, onEvent)
             Spacer(Modifier.height(8.dp))
 
             Box(Modifier.weight(1f).fillMaxWidth()) {

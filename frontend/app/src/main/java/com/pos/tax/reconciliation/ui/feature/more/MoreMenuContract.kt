@@ -8,7 +8,9 @@ data class MoreMenuUiState(
     val userName: String = "User",
     val email: String = "",
     val permissions: Set<String> = emptySet(),
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    /** true = tối, false = sáng, null = chưa chọn (theo hệ thống). */
+    val darkMode: Boolean? = null
 )
 
 sealed interface MoreMenuUiEvent {
@@ -20,6 +22,7 @@ sealed interface MoreMenuUiEvent {
     data object OnNavigateToChangePassword : MoreMenuUiEvent
     data object OnNavigateToStoreProfile : MoreMenuUiEvent
     data object OnLogoutClick : MoreMenuUiEvent
+    data class OnDarkModeChanged(val enabled: Boolean) : MoreMenuUiEvent
 }
 
 sealed interface MoreMenuUiEffect {

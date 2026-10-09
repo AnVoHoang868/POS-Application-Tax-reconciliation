@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.overview
 
+import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
 import com.pos.tax.reconciliation.ui.common.LocalContentBottomInset
 import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
 import com.pos.tax.reconciliation.ui.common.rememberSnackMessage
@@ -157,7 +158,7 @@ private fun OverviewContent(
                     )
                 }
 
-                DropdownMenu(
+                AppDropdownMenu(
                     expanded = filterMenuExpanded,
                     onDismissRequest = { filterMenuExpanded = false }
                 ) {

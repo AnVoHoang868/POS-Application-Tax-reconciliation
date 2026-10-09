@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import com.pos.tax.reconciliation.ui.theme.ThemeViewModel
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -25,7 +27,9 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            PosTaxTheme {
+            val themeViewModel: ThemeViewModel = hiltViewModel()
+            val darkMode by themeViewModel.darkMode.collectAsStateWithLifecycle()
+            PosTaxTheme(darkTheme = darkMode ?: isSystemInDarkTheme()) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.products.components
 
+import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.size
@@ -34,7 +35,7 @@ internal fun FilterDropdownChip(
             label = { Text(label) },
             trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) }
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             menu { open = false }
         }
     }

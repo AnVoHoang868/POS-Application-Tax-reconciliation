@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.products.form
 
+import com.pos.tax.reconciliation.domain.usecase.product.SaveCategoryUseCase
+import com.pos.tax.reconciliation.domain.model.product.Category
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
@@ -42,6 +44,7 @@ class ProductFormViewModelTest {
     private val getProduct = mockk<GetProductUseCase>()
     private val getCategories = mockk<GetCategoriesUseCase>()
     private val saveProduct = mockk<SaveProductUseCase>()
+    private val saveCategory = mockk<SaveCategoryUseCase>()
     private val uploadImage = mockk<UploadProductImageUseCase>()
     private val deleteImage = mockk<DeleteProductImageUseCase>()
     private val imageProcessor = mockk<ProductImageProcessor>()
@@ -64,7 +67,7 @@ class ProductFormViewModelTest {
         val checker = PermissionChecker()
         if (write) checker.update(listOf(Permissions.PRODUCT_WRITE))
         return ProductFormViewModel(
-            handle, context, checker, getProduct, getCategories, saveProduct, uploadImage, deleteImage, imageProcessor
+            handle, context, checker, getProduct, getCategories, saveCategory, saveProduct, uploadImage, deleteImage, imageProcessor
         )
     }
 
@@ -209,6 +212,59 @@ class ProductFormViewModelTest {
         assertEquals("SERVICES_CONSTRUCTION", s.taxCode)
         assertEquals("", s.purchasePrice)
         assertFalse(s.trackExpiry)
+    }
+
+    @Test
+    fun `doi sang combo tat bao hanh va khong gui bao hanh len may chu`() = runTest {
+        val form = io.mockk.slot<ProductForm>()
+        coEvery { saveProduct(capture(form), false) } returns AppResult.Success(sampleProduct("cb", type = ProductType.COMBO))
+        val vm = vm()
+        vm.fillValid()
+        vm.onEvent(ProductFormUiEvent.OnTrackWarrantyChanged(true))
+        vm.onEvent(ProductFormUiEvent.OnWarrantyDaysChanged("12"))
+        vm.onEvent(ProductFormUiEvent.OnTypeChanged(ProductType.COMBO))
+        assertFalse(vm.uiState.value.trackWarranty)
+        vm.onEvent(ProductFormUiEvent.OnSubmit)
+        assertFalse(form.captured.trackWarranty)
+        assertEquals(0, form.captured.warrantyDays)
+        assertFalse(form.captured.trackExpiry)
+    }
+
+    @Test
+    fun `them nhanh danh muc thanh cong thi chon luon cho san pham`() = runTest {
+        coEvery { saveCategory(null, "Phụ kiện", null) } returns AppResult.Success(Category("c9", "Phụ kiện", null, true))
+        val vm = vm()
+        vm.onEvent(ProductFormUiEvent.OnAddCategoryClick)
+        vm.onEvent(ProductFormUiEvent.OnNewCategoryNameChanged("  Phụ kiện "))
+        vm.onEvent(ProductFormUiEvent.OnSubmitNewCategory)
+        val s = vm.uiState.value
+        assertEquals("c9", s.categoryId)
+        assertEquals(listOf("c9"), s.categories.map { it.id })
+        assertNull(s.newCategory)
+    }
+
+    @Test
+    fun `them nhanh danh muc bo trong ten thi bao loi va khong goi may chu`() = runTest {
+        val vm = vm()
+        vm.onEvent(ProductFormUiEvent.OnAddCategoryClick)
+        vm.onEvent(ProductFormUiEvent.OnSubmitNewCategory)
+        assertEquals("msg", vm.uiState.value.newCategory?.error)
+        coVerify(exactly = 0) { saveCategory(any(), any(), any()) }
+    }
+
+    @Test
+    fun `them nhanh danh muc trung ten hien loi trong hop thoai va giu hop thoai`() = runTest {
+        coEvery { saveCategory(null, "Đồ uống", null) } returns AppResult.Failure(
+            AppError.Api(400, "CATEGORY_NAME_ALREADY_USED", "Tên đã dùng")
+        )
+        val vm = vm()
+        vm.onEvent(ProductFormUiEvent.OnAddCategoryClick)
+        vm.onEvent(ProductFormUiEvent.OnNewCategoryNameChanged("Đồ uống"))
+        vm.onEvent(ProductFormUiEvent.OnSubmitNewCategory)
+        val draft = vm.uiState.value.newCategory
+        assertEquals("Tên đã dùng", draft?.error)
+        assertFalse(draft?.isSaving == true)
+        assertNull(vm.uiState.value.categoryId)
     }
 
     @Test

@@ -1,5 +1,10 @@
 package com.pos.tax.reconciliation.ui.feature.staff
 
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import com.pos.tax.reconciliation.ui.common.AppSearchField
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -145,21 +150,42 @@ private fun StaffListContent(
                 )
 
                 else -> {
+                    var query by rememberSaveable { mutableStateOf("") }
+                    val visible = remember(uiState.staffList, query) {
+                        val q = query.trim()
+                        if (q.isEmpty()) uiState.staffList
+                        else uiState.staffList.filter {
+                            it.fullName.contains(q, ignoreCase = true) || it.username.contains(q, ignoreCase = true) ||
+                                (it.email?.contains(q, ignoreCase = true) == true)
+                        }
+                    }
                     StaffStatsRow(staffList = uiState.staffList)
-                    Spacer(modifier = Modifier.height(16.dp))
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        // chừa chỗ cho nút nổi để dòng cuối không bị che
-                        contentPadding = PaddingValues(bottom = 96.dp)
-                    ) {
-                        items(uiState.staffList, key = { it.id }) { staff ->
-                            StaffItemCard(
-                                staff = staff,
-                                canAct = uiState.canManage &&
-                                    staff.role != UserRole.ADMIN &&
-                                    staff.id != uiState.currentUserId,
-                                onEvent = onEvent
-                            )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    AppSearchField(
+                        query = query,
+                        onQueryChange = { query = it },
+                        placeholder = stringResource(R.string.ux_staff_search_hint),
+                        clearDescription = stringResource(R.string.m2_search_clear),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (visible.isEmpty()) {
+                        EmptyState(Icons.Default.SearchOff, stringResource(R.string.ux_staff_empty_search))
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            // chừa chỗ cho nút nổi để dòng cuối không bị che
+                            contentPadding = PaddingValues(bottom = 96.dp)
+                        ) {
+                            items(visible, key = { it.id }) { staff ->
+                                StaffItemCard(
+                                    staff = staff,
+                                    canAct = uiState.canManage &&
+                                        staff.role != UserRole.ADMIN &&
+                                        staff.id != uiState.currentUserId,
+                                    onEvent = onEvent
+                                )
+                            }
                         }
                     }
                 }

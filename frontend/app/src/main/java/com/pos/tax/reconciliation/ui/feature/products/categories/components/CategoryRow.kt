@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.products.categories.components
 
+import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.background
@@ -109,7 +110,7 @@ internal fun CategoryRow(
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Icons.Default.MoreVert, stringResource(R.string.m1_staff_menu_more))
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.m2_cat_edit)) },
                             leadingIcon = { Icon(Icons.Default.Edit, null) },

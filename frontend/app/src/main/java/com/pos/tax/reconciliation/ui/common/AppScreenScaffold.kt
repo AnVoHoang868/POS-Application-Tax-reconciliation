@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.common
 
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,6 +46,9 @@ fun AppScreenScaffold(
     floatingActionButton: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     containerColor: Color = MaterialTheme.colorScheme.background,
+    // Mặc định chừa chỗ cho thanh điều hướng của hệ thống (nút Back/Home) để nút nổi, danh sách không bị che.
+    // Màn có thanh nút riêng ở đáy tự xử lý inset thì truyền WindowInsets(0, 0, 0, 0).
+    contentWindowInsets: WindowInsets = WindowInsets.navigationBars,
     content: @Composable (PaddingValues) -> Unit
 ) {
     CompositionLocalProvider(LocalAppSnackbar provides snackbarHostState) {
@@ -55,7 +59,7 @@ fun AppScreenScaffold(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             floatingActionButton = floatingActionButton,
             containerColor = containerColor,
-            contentWindowInsets = WindowInsets(0,0,0,0)
+            contentWindowInsets = contentWindowInsets
         ) { padding ->
             Box(
                 modifier = Modifier

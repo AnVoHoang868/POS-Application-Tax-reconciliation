@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.products.combo
 
+import com.pos.tax.reconciliation.core.result.displayMessage
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -123,7 +124,7 @@ class ComboEditorViewModel @Inject constructor(
                 }
                 is AppResult.Failure -> {
                     _uiState.update { it.copy(pickerLoading = false) }
-                    _uiEffect.trySend(ComboEditorUiEffect.ShowToast(result.error.message))
+                    _uiEffect.trySend(ComboEditorUiEffect.ShowToast(result.error.displayMessage))
                 }
                 AppResult.Loading -> Unit
             }
@@ -165,7 +166,7 @@ class ComboEditorViewModel @Inject constructor(
                 }
                 is AppResult.Failure -> {
                     _uiState.update { it.copy(isSaving = false) }
-                    _uiEffect.send(ComboEditorUiEffect.ShowToast(result.error.message))
+                    _uiEffect.send(ComboEditorUiEffect.ShowToast(result.error.displayMessage))
                 }
                 AppResult.Loading -> Unit
             }

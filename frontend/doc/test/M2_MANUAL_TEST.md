@@ -76,7 +76,7 @@ Chuẩn bị: một tài khoản ADMIN và một tài khoản STAFF không có `
 | F3 | Mở lại bộ chọn | Không thấy combo khác và chính combo đang sửa |
 | F4 | Nhập số lượng 0 hoặc để trống | Báo lỗi ở dòng đó, không gửi |
 | F5 | Lưu combo không có thành phần | Báo cần ít nhất một thành phần |
-| F6 | Chi tiết combo: dòng Bán được tối đa | Bằng giá trị nhỏ nhất của (tồn thành phần ÷ số lượng) |
+| F6 | Chi tiết combo: dòng Bán được tối đa | **Chờ M3.** Chưa có phiếu nhập nên tồn thành phần = 0 và dòng này luôn là 0; công thức đã có test tự động ở backend |
 
 ## G. Chi tiết, lô và sổ kho
 | # | Bước | Kết quả mong đợi |
@@ -84,9 +84,9 @@ Chuẩn bị: một tài khoản ADMIN và một tài khoản STAFF không có `
 | G1 | ADMIN mở chi tiết hàng hóa | Thấy giá nhập, giá vốn bình quân, sổ kho |
 | G1b | Mở chi tiết sản phẩm nhiều ảnh | Ảnh trượt ngang có chấm báo vị trí; thẻ Tồn kho và Giá vốn nổi bật; nút Xóa nằm trong menu ba chấm |
 | G2 | STAFF mở chi tiết | **Không** thấy giá nhập, giá vốn, lô, sổ kho |
-| G3 | Hàng bật quản lý hạn dùng | Có mục Lô hàng còn tồn, đúng số lô và hạn |
-| G4 | Sổ kho hơn 50 dòng | Có nút Xem thêm, tải tiếp không lặp dòng |
-| G5 | Xóa sản phẩm còn tồn | Báo không xóa được (PRODUCT_HAS_STOCK), sản phẩm còn |
+| G3 | Hàng bật quản lý hạn dùng | Có mục Lô hàng còn tồn; **đúng số lô và hạn chờ M3** (chưa có phiếu nhập nên danh sách trống) |
+| G4 | Sổ kho hơn 50 dòng | **Chờ M3** (chưa có phiếu nhập để tạo biến động kho). Hiện chỉ kiểm tra sổ kho trống hiện dòng "Chưa có biến động kho" |
+| G5 | Xóa sản phẩm còn tồn | **Chờ M3.** Sản phẩm mới luôn tồn 0 nên chưa thể tạo ca còn tồn; luật PRODUCT_HAS_STOCK đã có test tự động ở backend |
 | G6 | Xóa sản phẩm tồn 0 | Quay về danh sách, sản phẩm biến mất |
 | G7 | Sửa rồi quay lại chi tiết | Dữ liệu mới hiển thị ngay |
 

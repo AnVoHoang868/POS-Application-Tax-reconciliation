@@ -23,6 +23,13 @@ data class ProductFormErrors(
     val warrantyDays: String? = null
 )
 
+/** Hộp thoại thêm nhanh danh mục ngay trong form sản phẩm. */
+data class NewCategoryDraft(
+    val name: String = "",
+    val error: String? = null,
+    val isSaving: Boolean = false
+)
+
 data class ProductFormUiState(
     val isEdit: Boolean = false,
     val isLoading: Boolean = false,
@@ -45,7 +52,8 @@ data class ProductFormUiState(
     val images: List<FormImage> = emptyList(),
     val isSaving: Boolean = false,
     val isUploadingImage: Boolean = false,
-    val errors: ProductFormErrors = ProductFormErrors()
+    val errors: ProductFormErrors = ProductFormErrors(),
+    val newCategory: NewCategoryDraft? = null
 ) {
     val isGoods: Boolean get() = productType == ProductType.GOODS
     val canAddImage: Boolean get() = images.size < MAX_PRODUCT_IMAGES && !isUploadingImage
@@ -69,6 +77,10 @@ sealed interface ProductFormUiEvent {
     data class OnOnSaleChanged(val value: Boolean) : ProductFormUiEvent
     data class OnImagePicked(val uri: Uri) : ProductFormUiEvent
     data class OnRemoveImage(val image: FormImage) : ProductFormUiEvent
+    data object OnAddCategoryClick : ProductFormUiEvent
+    data class OnNewCategoryNameChanged(val value: String) : ProductFormUiEvent
+    data object OnSubmitNewCategory : ProductFormUiEvent
+    data object OnDismissNewCategory : ProductFormUiEvent
     data object OnSubmit : ProductFormUiEvent
 }
 

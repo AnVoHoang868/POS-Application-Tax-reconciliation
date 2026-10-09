@@ -1,6 +1,8 @@
 package com.pos.tax.reconciliation.ui.feature.staff.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,15 +14,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,17 +32,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.domain.model.auth.UserProfile
+import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
+import com.pos.tax.reconciliation.ui.common.AppMenuItem
+import com.pos.tax.reconciliation.ui.feature.products.components.StatusBadge
 import com.pos.tax.reconciliation.ui.feature.staff.StaffListUiEvent
 import com.pos.tax.reconciliation.ui.feature.staff.roleLabelRes
 import com.pos.tax.reconciliation.ui.theme.SemanticSuccess
 import com.pos.tax.reconciliation.ui.theme.SemanticWarning
 
+/** Thẻ nhân viên: ảnh chữ cái đầu, tên, tài khoản, nhãn vai trò / trạng thái, menu thao tác. */
 @Composable
 internal fun StaffItemCard(
     staff: UserProfile,
@@ -48,118 +56,104 @@ internal fun StaffItemCard(
 ) {
     val isLocked = staff.status.equals("LOCKED", ignoreCase = true)
     var menuOpen by remember { mutableStateOf(false) }
+    val displayName = staff.fullName.ifEmpty { staff.username }
+    val roleColor = when (staff.role) {
+        UserRole.ADMIN -> MaterialTheme.colorScheme.error
+        UserRole.MANAGER -> MaterialTheme.colorScheme.primary
+        UserRole.STAFF -> MaterialTheme.colorScheme.secondary
+    }
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = if (canAct) 2.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+            Box(contentAlignment = Alignment.BottomEnd) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(roleColor.copy(alpha = 0.14f), CircleShape)
+                ) {
+                    Text(
+                        text = displayName.trim().firstOrNull()?.uppercase() ?: "?",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = roleColor
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(13.dp)
+                        .background(MaterialTheme.colorScheme.surface, CircleShape)
+                        .padding(2.dp)
+                        .background(if (isLocked) SemanticWarning else SemanticSuccess, CircleShape)
                 )
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(Modifier.width(12.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = staff.fullName.ifEmpty { staff.username },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (isLocked) SemanticWarning else SemanticSuccess)
-                    )
-                }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Text(
                     text = staff.email ?: staff.username,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (isLocked || staff.mustChangePassword) {
-                    Text(
-                        text = stringResource(
-                            id = if (isLocked) R.string.m1_staff_badge_locked else R.string.m1_staff_badge_must_change
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SemanticWarning
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
+                    StatusBadge(stringResource(roleLabelRes(staff.role)), roleColor)
+                    if (isLocked) {
+                        StatusBadge(stringResource(R.string.m1_staff_badge_locked), SemanticWarning)
+                    } else if (staff.mustChangePassword) {
+                        StatusBadge(stringResource(R.string.m1_staff_badge_must_change), SemanticWarning)
+                    }
                 }
-            }
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = stringResource(id = roleLabelRes(staff.role)),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
 
             if (canAct) {
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = stringResource(id = R.string.m1_staff_menu_more)
-                        )
+                        Icon(Icons.Default.MoreVert, stringResource(R.string.m1_staff_menu_more))
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(id = R.string.m1_staff_menu_edit)) },
+                    AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        AppMenuItem(
+                            text = stringResource(R.string.m1_staff_menu_edit),
+                            icon = Icons.Default.Edit,
                             onClick = { menuOpen = false; onEvent(StaffListUiEvent.OnEditClick(staff)) }
                         )
-                        DropdownMenuItem(
-                            text = {
-                                Text(stringResource(id = if (isLocked) R.string.m1_staff_menu_unlock else R.string.m1_staff_menu_lock))
-                            },
+                        AppMenuItem(
+                            text = stringResource(if (isLocked) R.string.m1_staff_menu_unlock else R.string.m1_staff_menu_lock),
+                            icon = if (isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
                             onClick = { menuOpen = false; onEvent(StaffListUiEvent.OnLockClick(staff)) }
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(id = R.string.m1_staff_menu_reset)) },
+                        AppMenuItem(
+                            text = stringResource(R.string.m1_staff_menu_reset),
+                            icon = Icons.Default.LockReset,
                             onClick = { menuOpen = false; onEvent(StaffListUiEvent.OnResetPasswordClick(staff)) }
                         )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(id = R.string.m1_staff_menu_delete),
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            },
+                        AppMenuItem(
+                            text = stringResource(R.string.m1_staff_menu_delete),
+                            icon = Icons.Default.Delete,
+                            destructive = true,
                             onClick = { menuOpen = false; onEvent(StaffListUiEvent.OnDeleteClick(staff)) }
                         )
                     }
                 }
-            } else {
-                Spacer(modifier = Modifier.width(12.dp))
             }
         }
     }

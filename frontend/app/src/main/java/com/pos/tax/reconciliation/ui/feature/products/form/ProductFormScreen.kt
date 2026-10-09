@@ -1,5 +1,8 @@
 package com.pos.tax.reconciliation.ui.feature.products.form
 
+import androidx.compose.material.icons.filled.Category
+import com.pos.tax.reconciliation.ui.common.AppDialog
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -118,6 +121,7 @@ private fun ProductFormContent(
 ) {
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
@@ -146,6 +150,29 @@ private fun ProductFormContent(
                 )
                 else -> FormBody(uiState, onEvent, newCaptureUri, onScanBarcode)
             }
+        }
+    }
+
+    uiState.newCategory?.let { draft ->
+        AppDialog(
+            title = stringResource(R.string.ux_cat_add_inline_title),
+            icon = Icons.Default.Category,
+            onDismiss = { onEvent(ProductFormUiEvent.OnDismissNewCategory) },
+            confirmLabel = stringResource(R.string.common_save),
+            dismissLabel = stringResource(R.string.m1_btn_cancel),
+            onConfirm = { onEvent(ProductFormUiEvent.OnSubmitNewCategory) },
+            loading = draft.isSaving
+        ) {
+            AppTextField(
+                value = draft.name,
+                onValueChange = { onEvent(ProductFormUiEvent.OnNewCategoryNameChanged(it)) },
+                label = stringResource(R.string.m2_cat_name),
+                error = draft.error,
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = ImeAction.Done,
+                onImeAction = { onEvent(ProductFormUiEvent.OnSubmitNewCategory) },
+                maxLength = 255
+            )
         }
     }
 }
@@ -221,7 +248,9 @@ private fun FormBody(
                 options = listOf<Pair<String?, String>>(null to stringResource(R.string.m2_form_category_none)) +
                     uiState.categories.map { it.id to it.name },
                 onSelect = { onEvent(ProductFormUiEvent.OnCategoryChanged(it)) },
-                enabled = !busy
+                enabled = !busy,
+                footerLabel = stringResource(R.string.ux_cat_add_inline),
+                onFooterClick = { onEvent(ProductFormUiEvent.OnAddCategoryClick) }
             )
         }
 
@@ -284,22 +313,22 @@ private fun FormBody(
         }
 
         SectionCard(stringResource(R.string.m2_form_section_extra), Icons.Default.VerifiedUser) {
-            SwitchRow(stringResource(R.string.m2_form_track_warranty), uiState.trackWarranty, !busy) {
-                onEvent(ProductFormUiEvent.OnTrackWarrantyChanged(it))
-            }
-            if (uiState.trackWarranty) {
-                AppTextField(
-                    value = uiState.warrantyDays,
-                    onValueChange = { onEvent(ProductFormUiEvent.OnWarrantyDaysChanged(it)) },
-                    label = stringResource(R.string.m2_form_warranty_days),
-                    error = uiState.errors.warrantyDays,
-                    keyboardType = KeyboardType.Number,
-                    maxLength = 4,
-                    imeAction = ImeAction.Done,
-                    enabled = !busy
-                )
-            }
             if (uiState.isGoods) {
+                SwitchRow(stringResource(R.string.m2_form_track_warranty), uiState.trackWarranty, !busy) {
+                    onEvent(ProductFormUiEvent.OnTrackWarrantyChanged(it))
+                }
+                if (uiState.trackWarranty) {
+                    AppTextField(
+                        value = uiState.warrantyDays,
+                        onValueChange = { onEvent(ProductFormUiEvent.OnWarrantyDaysChanged(it)) },
+                        label = stringResource(R.string.m2_form_warranty_days),
+                        error = uiState.errors.warrantyDays,
+                        keyboardType = KeyboardType.Number,
+                        maxLength = 4,
+                        imeAction = ImeAction.Done,
+                        enabled = !busy
+                    )
+                }
                 SwitchRow(stringResource(R.string.m2_form_track_expiry), uiState.trackExpiry, !busy) {
                     onEvent(ProductFormUiEvent.OnTrackExpiryChanged(it))
                 }

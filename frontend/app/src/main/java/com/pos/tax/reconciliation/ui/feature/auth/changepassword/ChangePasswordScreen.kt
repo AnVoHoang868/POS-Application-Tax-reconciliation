@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.auth.changepassword
 
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,7 +88,7 @@ private fun ChangePasswordContent(
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
                     Text(
                         text = stringResource(id = if (forced) R.string.m1_cp_forced_title else R.string.m1_cp_title),

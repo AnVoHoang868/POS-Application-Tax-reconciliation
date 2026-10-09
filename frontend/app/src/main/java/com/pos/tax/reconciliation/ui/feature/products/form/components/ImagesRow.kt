@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.products.form.components
 
+import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import android.Manifest
@@ -138,7 +139,7 @@ internal fun ImagesRow(
                             )
                         }
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.m2_image_take_photo)) },
                             leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },

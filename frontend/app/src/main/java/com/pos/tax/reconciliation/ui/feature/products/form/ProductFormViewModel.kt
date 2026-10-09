@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.products.form
 
+import com.pos.tax.reconciliation.domain.usecase.product.SaveCategoryUseCase
+import com.pos.tax.reconciliation.core.result.displayMessage
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -44,6 +46,7 @@ class ProductFormViewModel @Inject constructor(
     permissionChecker: PermissionChecker,
     private val getProduct: GetProductUseCase,
     private val getCategories: GetCategoriesUseCase,
+    private val saveCategory: SaveCategoryUseCase,
     private val saveProduct: SaveProductUseCase,
     private val uploadImage: UploadProductImageUseCase,
     private val deleteImage: DeleteProductImageUseCase,
@@ -102,6 +105,12 @@ class ProductFormViewModel @Inject constructor(
             is ProductFormUiEvent.OnOnSaleChanged -> change { it.copy(onSale = event.value) }
             is ProductFormUiEvent.OnImagePicked -> handleImagePicked(event)
             is ProductFormUiEvent.OnRemoveImage -> removeImage(event.image)
+            ProductFormUiEvent.OnAddCategoryClick -> change { it.copy(newCategory = NewCategoryDraft()) }
+            is ProductFormUiEvent.OnNewCategoryNameChanged ->
+                change { s -> s.newCategory?.let { s.copy(newCategory = it.copy(name = event.value, error = null)) } ?: s }
+            ProductFormUiEvent.OnSubmitNewCategory -> submitNewCategory()
+            ProductFormUiEvent.OnDismissNewCategory ->
+                change { if (it.newCategory?.isSaving == true) it else it.copy(newCategory = null) }
             ProductFormUiEvent.OnSubmit -> submit()
         }
     }
@@ -115,9 +124,43 @@ class ProductFormViewModel @Inject constructor(
                 productType = type,
                 taxCode = if (type == ProductType.SERVICE) "SERVICES_CONSTRUCTION" else "DISTRIBUTION_GOODS",
                 trackExpiry = if (type == ProductType.GOODS) it.trackExpiry else false,
+                trackWarranty = if (type == ProductType.GOODS) it.trackWarranty else false,
+                warrantyDays = if (type == ProductType.GOODS) it.warrantyDays else "",
                 purchasePrice = if (type == ProductType.GOODS) it.purchasePrice else "",
                 minStock = if (type == ProductType.GOODS) it.minStock else ""
             )
+        }
+    }
+
+    /** Tạo danh mục ngay trong form: thành công thì thêm vào danh sách và chọn luôn cho sản phẩm đang nhập. */
+    private fun submitNewCategory() {
+        val draft = _uiState.value.newCategory ?: return
+        if (draft.isSaving) return
+        val name = draft.name.trim()
+        if (name.isEmpty()) {
+            change { it.copy(newCategory = draft.copy(error = context.getString(R.string.m2_cat_name_required))) }
+            return
+        }
+        viewModelScope.launch {
+            change { it.copy(newCategory = draft.copy(isSaving = true, error = null)) }
+            when (val result = saveCategory(null, name, null)) {
+                is AppResult.Success -> {
+                    val created = result.data
+                    change {
+                        it.copy(
+                            categories = (it.categories + created).sortedBy { c -> c.name.lowercase() },
+                            categoryId = created.id,
+                            newCategory = null
+                        )
+                    }
+                    toast(context.getString(R.string.ux_cat_created))
+                }
+                is AppResult.Failure -> {
+                    val message = result.error.displayMessage
+                    change { it.copy(newCategory = draft.copy(isSaving = false, error = message)) }
+                }
+                AppResult.Loading -> Unit
+            }
         }
     }
 
@@ -232,7 +275,7 @@ class ProductFormViewModel @Inject constructor(
             sellingPrice = if (sell == null || sell < 0) context.getString(R.string.m2_form_error_price) else null,
             purchasePrice = if (s.purchasePrice.isNotBlank() && purchase == null) context.getString(R.string.m2_form_error_purchase_price) else null,
             minStock = if (s.minStock.isNotBlank() && parseQuantity(s.minStock) == null) context.getString(R.string.m2_form_error_min_stock) else null,
-            warrantyDays = if (s.trackWarranty && (s.warrantyDays.toIntOrNull() ?: 0) <= 0) context.getString(R.string.m2_form_error_warranty) else null
+            warrantyDays = if (s.isGoods && s.trackWarranty && (s.warrantyDays.toIntOrNull() ?: 0) <= 0) context.getString(R.string.m2_form_error_warranty) else null
         )
     }
 
@@ -257,8 +300,9 @@ class ProductFormViewModel @Inject constructor(
             purchasePrice = s.purchasePrice.toLongOrNull() ?: 0L,
             minStockAlert = parseQuantity(s.minStock) ?: 0.0,
             taxCategoryCode = s.taxCode,
-            trackWarranty = s.trackWarranty,
-            warrantyDays = if (s.trackWarranty) s.warrantyDays.toInt() else 0,
+            // Dịch vụ và combo không có bảo hành / hạn dùng (BR-PRD-01); máy chủ từ chối nếu gửi bật.
+            trackWarranty = s.isGoods && s.trackWarranty,
+            warrantyDays = if (s.isGoods && s.trackWarranty) s.warrantyDays.toInt() else 0,
             trackExpiry = s.isGoods && s.trackExpiry,
             categoryId = s.categoryId,
             businessStatus = if (s.onSale) BusinessStatus.ON_SALE else BusinessStatus.STOP_SELLING
@@ -271,7 +315,7 @@ class ProductFormViewModel @Inject constructor(
                     _uiState.update { it.copy(isSaving = false) }
                     when (result.error.apiCode) {
                         "BARCODE_ALREADY_USED" -> _uiState.update { it.copy(errors = it.errors.copy(barcode = result.error.message)) }
-                        else -> toast(result.error.message)
+                        else -> toast(result.error.displayMessage)
                     }
                 }
                 AppResult.Loading -> Unit
