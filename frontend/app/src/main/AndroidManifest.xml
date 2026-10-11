@@ -36,6 +36,9 @@
         android:name="android.hardware.usb.host"
         android:required="false" />
 
+    <!-- Khóa ứng dụng bằng sinh trắc học (BR-SEC-07) -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
     <application
         android:name=".PosApplication"
         android:allowBackup="false"
@@ -58,5 +61,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Cấp Uri tạm cho ứng dụng camera ghi ảnh sản phẩm vào bộ nhớ đệm -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

@@ -1,7 +1,9 @@
 package com.pos.tax.reconciliation.core.di
 
 import com.pos.tax.reconciliation.data.repository.AuthRepositoryImpl
+import com.pos.tax.reconciliation.data.repository.StaffRepositoryImpl
 import com.pos.tax.reconciliation.domain.repository.AuthRepository
+import com.pos.tax.reconciliation.domain.repository.StaffRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -20,7 +22,25 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindStaffRepository(
+        staffRepositoryImpl: StaffRepositoryImpl
+    ): StaffRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindStoreRepository(
+        storeRepositoryImpl: com.pos.tax.reconciliation.data.repository.StoreRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.StoreRepository
+
+    @Binds
+    @Singleton
     abstract fun bindAccountRepository(
         accountRepositoryImpl: com.pos.tax.reconciliation.data.repository.AccountRepositoryImpl
     ): com.pos.tax.reconciliation.domain.repository.AccountRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindProductRepository(
+        productRepositoryImpl: com.pos.tax.reconciliation.data.repository.ProductRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.ProductRepository
 }

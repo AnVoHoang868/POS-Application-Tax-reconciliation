@@ -1,5 +1,9 @@
 package com.pos.tax.reconciliation.domain.model
 
+import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.Permissions
+
+/** Vai trò chỉ dùng để hiển thị nhãn; quyết định hiện/ẩn chức năng dựa vào cờ quyền. */
 enum class UserRole(val value: String) {
     ADMIN("ADMIN"),
     MANAGER("MANAGER"),
@@ -12,52 +16,27 @@ enum class UserRole(val value: String) {
     }
 }
 
-enum class AppFeature(val key: String, val titleResName: String) {
-    POS("pos", "Bán hàng POS"),
-    WARRANTY("warranty", "Tra cứu bảo hành"),
-    PRODUCTS("products", "Danh mục sản phẩm"),
-    IMPORTS("imports", "Nhập kho hàng hóa"),
-    SUPPLIER_DEBTS("supplier_debts", "Sổ nợ nhà cung cấp"),
-    RECONCILIATION("reconciliation", "Đối soát ngân hàng"),
-    REPORTS("reports", "Báo cáo doanh thu & dòng tiền"),
-    TAX("tax", "Kê khai thuế"),
-    STAFF_MANAGEMENT("staff_management", "Quản lý nhân viên"),
-    AI_ASSISTANT("ai_assistant", "Trợ lý thông minh AI"),
-    ACCOUNTS_AND_CASHBOOK("accounts", "Tài khoản & Sổ quỹ")
-}
-
 /**
- * Đóng vai trò là Bộ quy tắc Phân quyền Role trên UI (Role-Based Visibility)
- * Tuân thủ tuyệt đối Section 2.3 của AGENT_FRONTEND.md
+ * Chức năng trên giao diện và cờ quyền cần có (chỉ cần một trong các cờ; rỗng = ai cũng thấy).
+ * Khớp SYSTEM_SPECIFICATION 3.2.
  */
-object RoleAccessPolicy {
-    fun isFeatureVisible(feature: AppFeature, role: UserRole): Boolean {
-        return when (role) {
-            UserRole.ADMIN -> true
-            UserRole.MANAGER -> when (feature) {
-                AppFeature.STAFF_MANAGEMENT -> false
-                else -> true
-            }
-            UserRole.STAFF -> when (feature) {
-                AppFeature.POS,
-                AppFeature.WARRANTY,
-                AppFeature.PRODUCTS -> true
-
-                AppFeature.IMPORTS,
-                AppFeature.SUPPLIER_DEBTS,
-                AppFeature.RECONCILIATION,
-                AppFeature.REPORTS,
-                AppFeature.TAX,
-                AppFeature.STAFF_MANAGEMENT,
-                AppFeature.AI_ASSISTANT,
-                AppFeature.ACCOUNTS_AND_CASHBOOK -> false
-            }
-        }
-    }
-
-    fun canCreateOrEditStock(role: UserRole): Boolean {
-        // Tồn kho ban đầu luôn = 0 tại danh mục sản phẩm (Quy tắc 1).
-        // Chỉ cho phép nhập kho qua phiếu nhập đối với MANAGER và ADMIN.
-        return role == UserRole.ADMIN || role == UserRole.MANAGER
-    }
+enum class AppFeature(val key: String, val titleResName: String, val anyOf: List<String>) {
+    MORE_MENU("more_menu", "Thêm", emptyList()),
+    POS("pos", "Bán hàng POS", listOf(Permissions.SALE_CREATE)),
+    WARRANTY("warranty", "Tra cứu bảo hành", listOf(Permissions.SALE_CREATE)),
+    PRODUCTS("products", "Danh mục sản phẩm", emptyList()),
+    IMPORTS("imports", "Nhập kho hàng hóa", listOf(Permissions.IMPORT_CREATE)),
+    SUPPLIER_DEBTS("supplier_debts", "Sổ nợ nhà cung cấp", listOf(Permissions.DEBT_PAY)),
+    RECONCILIATION("reconciliation", "Đối soát ngân hàng", listOf(Permissions.RECONCILIATION_MANAGE)),
+    REPORTS("reports", "Báo cáo doanh thu & dòng tiền", listOf(Permissions.REPORT_VIEW)),
+    TAX("tax", "Kê khai thuế", listOf(Permissions.TAX_MANAGE)),
+    STAFF_MANAGEMENT("staff_management", "Quản lý nhân viên", listOf(Permissions.USER_MANAGE)),
+    AI_ASSISTANT("ai_assistant", "Trợ lý thông minh AI", listOf(Permissions.AI_USE)),
+    // MANAGER được xem danh sách tài khoản (chỉ xem), nên cho phép cả cờ thu chi.
+    ACCOUNTS_AND_CASHBOOK("accounts", "Tài khoản & Sổ quỹ", listOf(Permissions.ACCOUNT_MANAGE, Permissions.CASHBOOK_WRITE))
 }
+
+fun AppFeature.isVisibleFor(permissions: Set<String>): Boolean =
+    anyOf.isEmpty() || anyOf.any { it in permissions }
+
+fun PermissionChecker.canSee(feature: AppFeature): Boolean = feature.isVisibleFor(permissions.value)

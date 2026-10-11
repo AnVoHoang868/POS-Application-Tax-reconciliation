@@ -15,7 +15,7 @@
     <string name="auth_welcome_subtitle">Đăng nhập để tiếp tục quản lý cửa hàng</string>
     <string name="auth_dont_have_account">Chưa có tài khoản?</string>
     <string name="auth_register_link">Đăng ký cửa hàng</string>
-    <string name="auth_username_label">Tên đăng nhập hoặc Email</string>
+    <string name="auth_username_label">Email đăng nhập</string>
     <string name="auth_password_label">Mật khẩu</string>
     <string name="auth_btn_login">Đăng nhập</string>
     <string name="auth_error_invalid_credentials">Tài khoản hoặc mật khẩu không chính xác</string>
@@ -85,7 +85,7 @@
     <string name="auth_activate_title">Kích Hoạt Tài Khoản Nhân Viên</string>
     <string name="auth_token_label">Mã kích hoạt (Token từ email)</string>
     <string name="auth_full_name_label">Họ và tên nhân viên</string>
-    <string name="auth_new_password_label">Mật khẩu mới</string>
+    <string name="auth_new_password_label">Mật khẩu</string>
     <string name="auth_btn_submit_activate">Kích hoạt tài khoản</string>
     <string name="auth_already_have_account">Đã có tài khoản? Đăng nhập ngay</string>
 
@@ -123,7 +123,7 @@
     <string name="more_section_admin">Quản trị &amp; Cửa hàng</string>
     <string name="more_section_tools">Tiện ích &amp; Hàng hóa</string>
     <string name="more_section_system">Hệ thống &amp; Cài đặt</string>
-    <string name="more_staff_desc">Phân quyền, mời &amp; quản lý tài khoản nhân viên</string>
+    <string name="more_staff_desc">Tạo tài khoản, phân quyền &amp; quản lý nhân viên</string>
     <string name="more_warranty_desc">Kiểm tra Serial/IMEI thiết bị bảo hành</string>
     <string name="more_products_desc">Danh mục mặt hàng, nhóm giá &amp; mã vạch</string>
     <string name="more_ai_desc">Hỏi đáp doanh thu, thuế &amp; báo cáo thông minh</string>
@@ -149,7 +149,7 @@
     <string name="register_section_admin_subtitle">Tài khoản này sẽ được sử dụng để quản lý cửa hàng.</string>
     <string name="register_admin_name_placeholder">VD: Nguyễn Văn Minh</string>
     <string name="register_admin_email_placeholder">VD: minhanh@example.com</string>
-    <string name="register_admin_password_placeholder">Tối thiểu 6 ký tự</string>
+    <string name="register_admin_password_placeholder">Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và chữ số</string>
     <string name="register_btn_submit">Tạo cửa hàng</string>
     <string name="register_have_account">Đã có tài khoản?</string>
     <string name="register_btn_login_link">Đăng nhập</string>
@@ -199,7 +199,7 @@
     <string name="account_btn_create_fab">Tạo mới</string>
     <string name="account_action_edit">Chỉnh sửa</string>
     <string name="account_action_adjust">Kiểm kê / Điều chỉnh</string>
-    <string name="account_action_close">Xóa tài khoản</string>
+    <string name="account_action_close">Đóng tài khoản</string>
     <string name="account_dialog_title_create">Thêm tài khoản mới</string>
     <string name="account_dialog_title_edit">Chỉnh sửa tài khoản</string>
     <string name="account_form_name_label">Tên tài khoản / két tiền *</string>
@@ -219,13 +219,13 @@
     <string name="account_adjust_diff_label">Chênh lệch: %1$s</string>
     <string name="account_adjust_reason_label">Lý do điều chỉnh *</string>
     <string name="account_adjust_reason_placeholder">VD: Kiểm kê quỹ cuối ngày chênh lệch 50.000đ...</string>
-    <string name="account_dialog_title_close">Xác nhận xóa tài khoản</string>
-    <string name="account_dialog_close_msg">Bạn có chắc chắn muốn xóa tài khoản \"%1$s\" không? Tài khoản sẽ bị đóng và không còn xuất hiện trong sổ quỹ.</string>
+    <string name="account_dialog_title_close">Xác nhận đóng tài khoản</string>
+    <string name="account_dialog_close_msg">Đóng tài khoản \"%1$s\"? Tài khoản sẽ không còn xuất hiện trong sổ quỹ; lịch sử giao dịch vẫn được giữ.</string>
     <string name="account_btn_cancel">Hủy</string>
     <string name="account_btn_save">Lưu thay đổi</string>
     <string name="account_btn_submit_create">Tạo tài khoản</string>
     <string name="account_btn_confirm_adjust">Xác nhận điều chỉnh</string>
-    <string name="account_btn_confirm_close">Xóa tài khoản</string>
+    <string name="account_btn_confirm_close">Đóng tài khoản</string>
     <string name="account_access_denied_title">Quyền truy cập bị hạn chế</string>
     <string name="account_access_denied_desc">Chức năng Quản lý Sổ quỹ chỉ dành cho Quản lý hoặc Chủ cửa hàng.</string>
     <string name="account_back_content_description">Quay lại</string>
@@ -236,5 +236,5 @@
     <string name="account_filter_count_cash">Tiền mặt (%1$d)</string>
     <string name="account_filter_count_bank">Ngân hàng (%1$d)</string>
     <string name="account_filter_count_wallet">Ví điện tử (%1$d)</string>
-    <string name="account_close_warning_has_balance">Lưu ý: Tài khoản này đang còn số dư %1$s. Xóa tài khoản sẽ ảnh hưởng đến báo cáo dòng tiền và quỹ khả dụng.</string>
-</resources>
+    <string name="account_close_warning_has_balance">Tài khoản còn số dư %1$s. Hãy chuyển quỹ hoặc kiểm kê về 0 trước khi đóng.</string>
+</resources>

@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.account.components
 
+import com.pos.tax.reconciliation.ui.common.clearFocusOnTapOutside
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,7 +68,7 @@ fun AccountAdjustDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().clearFocusOnTapOutside(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Account summary badge

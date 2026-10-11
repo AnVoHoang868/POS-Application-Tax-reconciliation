@@ -23,6 +23,10 @@ android {
         }
     }
 
+    // Địa chỉ backend cho bản debug. Mặc định là emulator (10.0.2.2). Máy thật: đặt posBaseUrl trong
+    // gradle.properties, ví dụ posBaseUrl=http://localhost:8002/api/v1/ (dùng adb reverse) hoặc IP LAN của PC.
+    val debugBaseUrl = (project.findProperty("posBaseUrl") as String?) ?: "http://192.168.1.56:8002/api/v1/"
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -35,7 +39,7 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8002/api/v1/\"")
+            buildConfigField("String", "BASE_URL", "\"$debugBaseUrl\"")
         }
     }
 
@@ -109,6 +113,7 @@ dependencies {
     ksp(libs.room.compiler)
     androidTestImplementation(libs.room.testing)
     implementation(libs.datastore.preferences)
+    implementation(libs.androidx.biometric)
 
     // --- 6. NETWORK & REST API (RETROFIT, MOSHI, OKHTTP) ---
     implementation(libs.retrofit)

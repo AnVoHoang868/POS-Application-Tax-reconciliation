@@ -21,6 +21,7 @@ hilt = "2.51.1"
 hiltNavigation = "1.2.0"
 room = "2.6.1"
 datastore = "1.1.1"
+biometric = "1.1.0"
 
 # --- Async & Image & Animations ---
 coroutines = "1.8.1"
@@ -44,6 +45,7 @@ mockk = "1.13.11"
 turbine = "1.1.0"
 
 [libraries]
+androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 # --- Core & UI ---
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }

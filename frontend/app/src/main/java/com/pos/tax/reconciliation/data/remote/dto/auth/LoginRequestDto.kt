@@ -5,6 +5,7 @@ import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
 data class LoginRequestDto(
-    @Json(name = "username_or_phone") val usernameOrPhone: String,
-    @Json(name = "password") val password: String
+    @Json(name = "email") val email: String,
+    @Json(name = "password") val password: String,
+    @Json(name = "device_id") val deviceId: String? = null
 )

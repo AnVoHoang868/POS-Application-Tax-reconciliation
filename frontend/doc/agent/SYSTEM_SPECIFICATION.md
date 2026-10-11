@@ -51,6 +51,8 @@
 | D14 | Hết hạn gói dịch vụ | Chế độ **chỉ đọc + xuất sổ sách**, không xóa dữ liệu; có thời gian ân hạn | Khóa hẳn |
 | D15 | Kênh thu phí thuê bao | Lõi chỉ hỏi bảng `entitlement`, tách khỏi kênh thu (xem 1.4). **V1 ưu tiên thu ngoài** (chuyển khoản/VietQR, web); Google Play Billing để sau, thêm cổng mà không đổi nghiệp vụ. Vấn đề Google Play tạm gác | — |
 | D16 | Đổi trả hàng lỗi | Mỗi dòng trả có cờ `restock`: có thì cộng lại tồn bán được, không thì ghi nhận hủy/hỏng | Luôn cộng lại tồn (bản cũ) |
+| D17 | Danh mục sản phẩm | **Một cấp**; mỗi sản phẩm tối đa một danh mục. Nhiều cấp, nhiều danh mục mỗi sản phẩm: bàn lại sau V1 | Đa cấp, nhiều-nhiều ngay từ đầu |
+| D18 | Quy ước tên trường API | **`snake_case`** cho JSON và tham số truy vấn (khớp mã nguồn đã có và cơ sở dữ liệu) | `camelCase` |
 
 ### 0.2. Câu hỏi cần kế toán / nguồn pháp lý xác nhận (`[XÁC MINH]`)
 1. Số hiệu và hiệu lực các văn bản đang được dẫn chiếu (xem mục 8) có còn đúng không.
@@ -364,7 +366,7 @@ Quy tắc: không khóa dữ liệu kế toán ở bất kỳ gói nào (`BR-SUB
 * **Tiền:** số nguyên VNĐ (`bigint`), không dùng số thực.
 * **Số lượng:** `numeric(18,3)`. **Thuế suất:** `numeric(6,4)` dạng thập phân.
 * **Thời gian:** lưu UTC (`timestamptz`), truyền ISO-8601 có múi giờ. Ngày nghiệp vụ (ngày, tháng, quý, năm, kỳ thuế, hạn bảo hành) tính theo `Asia/Ho_Chi_Minh`.
-* **Tên:** JSON dùng `camelCase`; cơ sở dữ liệu dùng `snake_case`; tài liệu mô tả dùng `camelCase` logic.
+* **Tên:** JSON (thân và tham số truy vấn) dùng `snake_case`, trùng tên cột cơ sở dữ liệu (`D18`); tài liệu mô tả dùng `camelCase` logic, đổi sang `snake_case` khi cài đặt (quy tắc ở PROJECT_MODULES_ROADMAP mục 4.7). Tên khung phản hồi `success`, `data`, `message`, `error`, `request_id`.
 
 ### 4.2. Đa cửa hàng (multi-tenancy)
 Mọi bảng nghiệp vụ có `storeId`; cách ly dữ liệu bắt buộc ở tầng truy vấn (`BR-SEC-02`). Một người dùng thuộc đúng một cửa hàng.
@@ -376,7 +378,7 @@ Mọi bảng nghiệp vụ có `storeId`; cách ly dữ liệu bắt buộc ở 
   "data": { },
   "message": "Thông báo cho người dùng",
   "error": null,
-  "requestId": "…"
+  "request_id": "…"
 }
 ```
 Lỗi:
@@ -386,7 +388,7 @@ Lỗi:
   "data": null,
   "message": "Không đủ tồn kho cho sản phẩm Chuột Logitech G102",
   "error": { "code": "STOCK_INSUFFICIENT", "details": { "productId": "…", "available": "2.000" } },
-  "requestId": "…"
+  "request_id": "…"
 }
 ```
 * `error.code` là chuỗi cố định cho máy đọc (ví dụ `AUTH_INVALID_CREDENTIALS`, `AUTH_TOKEN_EXPIRED`, `PERMISSION_DENIED`, `ENTITLEMENT_REQUIRED`, `SUBSCRIPTION_READ_ONLY`, `VALIDATION_FAILED`, `STOCK_INSUFFICIENT`, `PAYMENT_NOT_FULL`, `INVOICE_NOT_PENDING`, `ACCOUNT_BALANCE_INSUFFICIENT`, `DUPLICATE_REQUEST`, `NOT_FOUND`). `message` bằng tiếng Việt cho người dùng.
@@ -394,7 +396,7 @@ Lỗi:
 * Danh mục mã lỗi đầy đủ được duy trì trong PROJECT_MODULES_ROADMAP, mỗi module bổ sung mã của mình.
 
 ### 4.4. Phân trang, lọc, sắp xếp
-Danh sách lớn dùng `limit` (tối đa 200) và `cursor`; danh sách nhỏ có thể dùng `page`, `size`. Phản hồi gồm `items`, `nextCursor`, `total` (khi rẻ để tính). Bộ lọc dùng tên tham số `camelCase`.
+Danh sách lớn dùng `limit` (tối đa 200) và `cursor`; danh sách nhỏ có thể dùng `page`, `size`. Phản hồi gồm `items`, `nextCursor`, `total` (khi rẻ để tính). Bộ lọc dùng tên tham số `snake_case`.
 
 ### 4.5. Phiên bản API
 Tiền tố `/api/v1`. Thay đổi phá vỡ tương thích phải tăng phiên bản chính.
@@ -608,4 +610,5 @@ Các điểm dưới đây được ghi nhận từ chủ dự án làm hướng
 | 2.3 (nháp) | 2026-10-02 | Chủ dự án chốt D1–D16 và 10 câu hỏi sản phẩm: UUIDv7; `tokenVersion` (D8); V1 thu phí ngoài (D15); V1 chỉ online, hoãn bán offline; bỏ OTP email; nhân viên bắt buộc email; hoàn tiền theo ngưỡng; AI chỉ nhận dữ liệu tổng hợp; khóa ứng dụng cục bộ; chưa làm thông báo đẩy; thêm `BR-TAX-08`, mục 8.1 |
 | 2.4 (nháp) | 2026-10-02 | Chốt chỉ bán khi online (bỏ mã hóa đơn offline); bỏ bảng ngưỡng thuế, ngưỡng nằm trong cấu hình; hoãn kết nối API ngân hàng và đối soát tự động, V1 xác nhận chuyển khoản thủ công và số dư tài khoản ngân hàng là số dư sổ sách |
 | 2.5 (nháp) | 2026-10-02 | Sửa phạm vi hoãn: đối soát ngân hàng **làm ở V1 bằng nhập sao kê Excel/CSV thủ công**; chỉ hoãn webhook và đồng bộ số dư qua API ngân hàng. Cập nhật D10, mục 1, 2.7 (thêm `BR-REC-09`), ma trận gói, chỉ mục API M10, sơ đồ 7.4 |
+| 2.6 (nháp) | 2026-10-05 | Đối chiếu M1, M2 với mã nguồn: chốt `D17` (danh mục một cấp) và `D18` (tên trường API `snake_case`) |
 | 1.x | — | Bản gốc (đặc tả đầu tiên) |

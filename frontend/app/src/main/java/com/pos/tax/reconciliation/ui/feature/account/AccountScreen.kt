@@ -1,6 +1,11 @@
 package com.pos.tax.reconciliation.ui.feature.account
 
-import android.widget.Toast
+import com.pos.tax.reconciliation.ui.common.EmptyState
+import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
+import com.pos.tax.reconciliation.ui.common.rememberSnackMessage
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +40,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -53,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
-import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.domain.model.account.AccountStatus
 import com.pos.tax.reconciliation.domain.model.account.AccountType
 import com.pos.tax.reconciliation.ui.feature.account.components.AccountAdjustDialog
@@ -62,20 +65,24 @@ import com.pos.tax.reconciliation.ui.feature.account.components.AccountFormDialo
 import com.pos.tax.reconciliation.ui.feature.account.components.AccountItemCard
 import com.pos.tax.reconciliation.ui.feature.account.components.AccountSkeletonLoading
 import com.pos.tax.reconciliation.ui.feature.account.components.AccountSummaryWidget
+import com.pos.tax.reconciliation.ui.feature.account.components.AccountTransferDialog
 
 @Composable
 fun AccountScreen(
     viewModel: AccountViewModel = hiltViewModel(),
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onNavigateToTransactions: (accountId: String, accountName: String) -> Unit = { _, _ -> }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
         viewModel.uiEffect.collect { effect ->
             when (effect) {
                 is AccountUiEffect.ShowToast -> {
-                    Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    launch { snackbarHostState.showSnackbar(effect.message) }
                 }
                 AccountUiEffect.NavigateBack -> onNavigateBack()
             }
@@ -85,7 +92,9 @@ fun AccountScreen(
     AccountContent(
         uiState = uiState,
         onEvent = viewModel::onEvent,
-        onNavigateBack = onNavigateBack
+        onNavigateBack = onNavigateBack,
+        onNavigateToTransactions = onNavigateToTransactions,
+        snackbarHostState = snackbarHostState
     )
 }
 
@@ -94,9 +103,12 @@ fun AccountScreen(
 private fun AccountContent(
     uiState: AccountUiState,
     onEvent: (AccountUiEvent) -> Unit,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onNavigateToTransactions: (String, String) -> Unit,
+    snackbarHostState: SnackbarHostState
 ) {
-    Scaffold(
+    AppScreenScaffold(
+        snackbarHostState = snackbarHostState,
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
@@ -135,7 +147,7 @@ private fun AccountContent(
             )
         },
         floatingActionButton = {
-            if (uiState.currentUserRole == UserRole.ADMIN) {
+            if (uiState.canManage) {
                 ExtendedFloatingActionButton(
                     onClick = { onEvent(AccountUiEvent.OnOpenCreateDialog) },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -148,7 +160,7 @@ private fun AccountContent(
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         // Access Denied UI for STAFF
-        if (uiState.currentUserRole == UserRole.STAFF) {
+        if (!uiState.canView) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -200,7 +212,7 @@ private fun AccountContent(
                     }
                 }
             }
-            return@Scaffold
+            return@AppScreenScaffold
         }
 
         // Main Content for ADMIN & MANAGER
@@ -271,54 +283,16 @@ private fun AccountContent(
                 }
             } else if (uiState.accounts.isEmpty()) {
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 40.dp, horizontal = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AccountBalanceWallet,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Text(
-                            text = stringResource(id = R.string.account_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = stringResource(id = R.string.account_empty_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-
-                        if (uiState.currentUserRole == UserRole.ADMIN) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(onClick = { onEvent(AccountUiEvent.OnOpenCreateDialog) }) {
-                                Icon(Icons.Default.Add, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(id = R.string.account_btn_create))
-                            }
-                        }
-                    }
+                    EmptyState(
+                        icon = Icons.Default.AccountBalanceWallet,
+                        title = stringResource(id = R.string.account_empty_title),
+                        message = stringResource(id = R.string.account_empty_desc),
+                        actionLabel = if (uiState.canManage) stringResource(id = R.string.account_btn_create) else null,
+                        onAction = if (uiState.canManage) {
+                            { onEvent(AccountUiEvent.OnOpenCreateDialog) }
+                        } else null,
+                        modifier = Modifier.height(340.dp)
+                    )
                 }
             } else {
                 items(
@@ -327,8 +301,11 @@ private fun AccountContent(
                 ) { account ->
                     AccountItemCard(
                         account = account,
-                        currentUserRole = uiState.currentUserRole,
+                        canManage = uiState.canManage,
+                        canTransfer = uiState.canTransfer,
                         isBalanceHidden = uiState.isBalanceHidden,
+                        onOpen = { onNavigateToTransactions(it.id, it.name) },
+                        onTransfer = { onEvent(AccountUiEvent.OnOpenTransferDialog(it)) },
                         onEdit = { onEvent(AccountUiEvent.OnOpenEditDialog(it)) },
                         onAdjust = { onEvent(AccountUiEvent.OnOpenAdjustDialog(it)) },
                         onClose = { onEvent(AccountUiEvent.OnOpenCloseConfirmDialog(it)) }
@@ -346,5 +323,6 @@ private fun AccountContent(
     // Dialogs
     AccountFormDialog(uiState = uiState, onEvent = onEvent)
     AccountAdjustDialog(uiState = uiState, onEvent = onEvent)
+    AccountTransferDialog(uiState = uiState, onEvent = onEvent)
     AccountCloseConfirmDialog(uiState = uiState, onEvent = onEvent)
 }

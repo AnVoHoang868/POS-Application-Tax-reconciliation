@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="more_section_appearance">Giao diện</string>
+    <string name="more_dark_mode_title">Chế độ tối</string>
+    <string name="more_dark_mode_desc">Nền tối, dịu mắt khi dùng ban đêm</string>
+    <string name="more_logout_title">Đăng xuất</string>
+    <string name="ux_staff_search_hint">Tìm theo tên hoặc tài khoản</string>
+    <string name="ux_staff_empty_search">Không tìm thấy nhân viên phù hợp</string>
+    <string name="ux_staff_actions_title">Thao tác với %1$s</string>
+    <string name="ux_cat_add_inline">Thêm danh mục mới</string>
+    <string name="ux_cat_add_inline_title">Danh mục mới</string>
+    <string name="ux_cat_created">Đã thêm danh mục</string>
+    <string name="ux_cat_chip_all">Tất cả</string>
+    <string name="ux_cat_chip_manage">Quản lý danh mục</string>
+    <string name="ux_combo_subtitle">Chọn các sản phẩm tạo nên combo và số lượng của từng món</string>
+    <string name="ux_combo_pick_hint">Chạm vào sản phẩm để thêm vào combo</string>
+    <string name="ux_combo_added">Đã thêm</string>
+    <string name="ux_combo_quantity_decrease">Giảm số lượng</string>
+    <string name="ux_combo_quantity_increase">Tăng số lượng</string>
+    <string name="ux_combo_empty_hint">Thêm ít nhất một sản phẩm để combo có thể bán được</string>
+</resources>

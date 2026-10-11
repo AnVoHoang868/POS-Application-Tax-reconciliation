@@ -10,8 +10,7 @@ import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.AppFeature
-import com.pos.tax.reconciliation.domain.model.RoleAccessPolicy
-import com.pos.tax.reconciliation.domain.model.UserRole
+import com.pos.tax.reconciliation.domain.model.isVisibleFor
 
 data class BottomNavItem(
     val route: String,
@@ -50,11 +49,11 @@ object NavItemRegistry {
             route = ScreenDestination.MoreMenu.route,
             titleRes = R.string.more_menu_title,
             icon = Icons.Default.GridView,
-            feature = AppFeature.POS
+            feature = AppFeature.MORE_MENU
         )
     )
 
-    fun getItemsForRole(role: UserRole): List<BottomNavItem> {
-        return allItems.filter { RoleAccessPolicy.isFeatureVisible(it.feature, role) }
+    fun getItems(permissions: Set<String>): List<BottomNavItem> {
+        return allItems.filter { it.feature.isVisibleFor(permissions) }
     }
 }

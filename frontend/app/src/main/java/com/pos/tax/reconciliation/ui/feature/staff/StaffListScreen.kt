@@ -1,40 +1,40 @@
 package com.pos.tax.reconciliation.ui.feature.staff
 
-import android.widget.Toast
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import com.pos.tax.reconciliation.ui.common.AppSearchField
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,248 +42,153 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.UserRole
-import com.pos.tax.reconciliation.domain.model.auth.UserProfile
-import com.pos.tax.reconciliation.ui.theme.SemanticSuccess
-import com.pos.tax.reconciliation.ui.theme.SemanticWarning
+import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
+import com.pos.tax.reconciliation.ui.common.EmptyState
+import com.pos.tax.reconciliation.ui.common.ErrorState
+import com.pos.tax.reconciliation.ui.common.LoadingState
+import com.pos.tax.reconciliation.ui.feature.staff.components.StaffItemCard
+import com.pos.tax.reconciliation.ui.feature.staff.components.StaffStatsRow
+import kotlinx.coroutines.launch
 
+/** Màn quản lý nhân viên: route riêng (không nằm trong Dashboard). */
 @Composable
 fun StaffListScreen(
-    viewModel: StaffListViewModel = hiltViewModel()
+    viewModel: StaffListViewModel = hiltViewModel(),
+    onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
         viewModel.uiEffect.collect { effect ->
             when (effect) {
-                is StaffListUiEffect.ShowToast -> Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                is StaffListUiEffect.ShowToast -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    launch { snackbarHostState.showSnackbar(effect.message) }
+                }
             }
         }
     }
 
     StaffListContent(
         uiState = uiState,
-        onEvent = viewModel::onEvent
+        onEvent = viewModel::onEvent,
+        onNavigateBack = onNavigateBack,
+        snackbarHostState = snackbarHostState
     )
-
-    InviteStaffDialog(
-        uiState = uiState,
-        onEvent = viewModel::onEvent
-    )
+    StaffDialogs(uiState = uiState, onEvent = viewModel::onEvent)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StaffListContent(
     uiState: StaffListUiState,
-    onEvent: (StaffListUiEvent) -> Unit
+    onEvent: (StaffListUiEvent) -> Unit,
+    onNavigateBack: () -> Unit,
+    snackbarHostState: SnackbarHostState
 ) {
-    // NO SCAFFOLD - Internal child tab inside DashboardScreen
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        // Header Title Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = stringResource(id = R.string.staff_screen_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Quản lý & phân quyền tài khoản cửa hàng",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            if (uiState.currentUserRole == UserRole.ADMIN) {
-                Button(
-                    onClick = { onEvent(StaffListUiEvent.OnShowInviteDialog) },
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = stringResource(id = R.string.staff_btn_invite))
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Staff Statistics Top Card
-        StaffStatsRow(staffList = uiState.staffList)
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        if (uiState.isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
-        } else if (uiState.staffList.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.Badge,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.size(64.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+    AppScreenScaffold(
+        snackbarHostState = snackbarHostState,
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
                     Text(
-                        text = stringResource(id = R.string.staff_empty_list),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = stringResource(id = R.string.staff_screen_title),
+                        fontWeight = FontWeight.Bold
                     )
-                }
-            }
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(uiState.staffList) { staff ->
-                    StaffItemCard(staff = staff)
-                }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(id = R.string.m1_back))
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            )
+        },
+        floatingActionButton = {
+            if (uiState.canManage && uiState.staffList.isNotEmpty()) {
+                ExtendedFloatingActionButton(
+                    onClick = { onEvent(StaffListUiEvent.OnAddClick) },
+                    icon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
+                    text = { Text(stringResource(id = R.string.m1_staff_btn_add)) }
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun StaffStatsRow(staffList: List<UserProfile>) {
-    val totalCount = staffList.size
-    val adminManagerCount = staffList.count { it.role == UserRole.ADMIN || it.role == UserRole.MANAGER }
-    val pendingCount = staffList.count { it.status.equals("PENDING", ignoreCase = true) }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        StatMiniCard(
-            title = stringResource(id = R.string.staff_stat_total),
-            value = totalCount.toString(),
-            modifier = Modifier.weight(1f)
-        )
-        StatMiniCard(
-            title = stringResource(id = R.string.staff_stat_admins),
-            value = adminManagerCount.toString(),
-            modifier = Modifier.weight(1f)
-        )
-        StatMiniCard(
-            title = stringResource(id = R.string.staff_stat_pending),
-            value = pendingCount.toString(),
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun StatMiniCard(title: String, value: String, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-    ) {
+    ) { padding ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalAlignment = Alignment.Start
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp)
         ) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
+                text = stringResource(id = R.string.m1_staff_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-    }
-}
+            Spacer(modifier = Modifier.height(12.dp))
 
-@Composable
-private fun StaffItemCard(staff: UserProfile) {
-    val isPending = staff.status.equals("PENDING", ignoreCase = true)
+            when {
+                uiState.isLoading && uiState.staffList.isEmpty() -> LoadingState()
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                uiState.loadError != null && uiState.staffList.isEmpty() -> ErrorState(
+                    message = uiState.loadError,
+                    retryLabel = stringResource(id = R.string.m1_retry),
+                    onRetry = { onEvent(StaffListUiEvent.OnRefresh) }
                 )
-            }
 
-            Spacer(modifier = Modifier.width(12.dp))
+                !uiState.canManage -> EmptyState(
+                    icon = Icons.Default.Lock,
+                    title = stringResource(id = R.string.m1_staff_no_access)
+                )
 
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = staff.fullName.ifEmpty { staff.username },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                uiState.staffList.isEmpty() -> EmptyState(
+                    icon = Icons.Default.Badge,
+                    title = stringResource(id = R.string.staff_empty_list),
+                    actionLabel = stringResource(id = R.string.m1_staff_btn_add),
+                    onAction = { onEvent(StaffListUiEvent.OnAddClick) }
+                )
+
+                else -> {
+                    var query by rememberSaveable { mutableStateOf("") }
+                    val visible = remember(uiState.staffList, query) {
+                        val q = query.trim()
+                        if (q.isEmpty()) uiState.staffList
+                        else uiState.staffList.filter {
+                            it.fullName.contains(q, ignoreCase = true) || it.username.contains(q, ignoreCase = true) ||
+                                (it.email?.contains(q, ignoreCase = true) == true)
+                        }
+                    }
+                    StaffStatsRow(staffList = uiState.staffList)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    AppSearchField(
+                        query = query,
+                        onQueryChange = { query = it },
+                        placeholder = stringResource(R.string.ux_staff_search_hint),
+                        clearDescription = stringResource(R.string.m2_search_clear),
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (isPending) SemanticWarning else SemanticSuccess)
-                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (visible.isEmpty()) {
+                        EmptyState(Icons.Default.SearchOff, stringResource(R.string.ux_staff_empty_search))
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            // chừa chỗ cho nút nổi để dòng cuối không bị che
+                            contentPadding = PaddingValues(bottom = 96.dp)
+                        ) {
+                            items(visible, key = { it.id }) { staff ->
+                                StaffItemCard(
+                                    staff = staff,
+                                    canAct = uiState.canManage &&
+                                        staff.role != UserRole.ADMIN &&
+                                        staff.id != uiState.currentUserId,
+                                    onEvent = onEvent
+                                )
+                            }
+                        }
+                    }
                 }
-                Text(
-                    text = staff.email ?: staff.username,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = staff.role.name,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }

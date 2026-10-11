@@ -1,24 +1,29 @@
 package com.pos.tax.reconciliation.ui.feature.account
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.result.onFailure
 import com.pos.tax.reconciliation.core.result.onSuccess
-import com.pos.tax.reconciliation.domain.model.UserRole
+import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.Permissions
+import com.pos.tax.reconciliation.core.util.UuidV7
 import com.pos.tax.reconciliation.domain.model.account.Account
-import com.pos.tax.reconciliation.domain.model.account.AccountStatus
 import com.pos.tax.reconciliation.domain.model.account.AccountType
 import com.pos.tax.reconciliation.domain.model.account.AdjustAccountBalanceParams
 import com.pos.tax.reconciliation.domain.model.account.CreateAccountParams
+import com.pos.tax.reconciliation.domain.model.account.TransferParams
 import com.pos.tax.reconciliation.domain.model.account.UpdateAccountParams
 import com.pos.tax.reconciliation.domain.usecase.account.AdjustAccountBalanceUseCase
 import com.pos.tax.reconciliation.domain.usecase.account.CloseAccountUseCase
 import com.pos.tax.reconciliation.domain.usecase.account.CreateAccountUseCase
 import com.pos.tax.reconciliation.domain.usecase.account.GetAccountSummaryUseCase
 import com.pos.tax.reconciliation.domain.usecase.account.GetAccountsUseCase
+import com.pos.tax.reconciliation.domain.usecase.account.TransferBetweenAccountsUseCase
 import com.pos.tax.reconciliation.domain.usecase.account.UpdateAccountUseCase
-import com.pos.tax.reconciliation.domain.usecase.auth.GetCurrentUserUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,24 +35,35 @@ import javax.inject.Inject
 
 @HiltViewModel
 class AccountViewModel @Inject constructor(
-    private val getCurrentUserUseCase: GetCurrentUserUseCase,
+    @ApplicationContext private val context: Context,
+    private val permissionChecker: PermissionChecker,
     private val getAccountsUseCase: GetAccountsUseCase,
     private val getAccountSummaryUseCase: GetAccountSummaryUseCase,
     private val createAccountUseCase: CreateAccountUseCase,
     private val updateAccountUseCase: UpdateAccountUseCase,
     private val adjustAccountBalanceUseCase: AdjustAccountBalanceUseCase,
+    private val transferUseCase: TransferBetweenAccountsUseCase,
     private val closeAccountUseCase: CloseAccountUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AccountUiState())
     val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
 
-    private val _uiEffect = Channel<AccountUiEffect>()
+    private val _uiEffect = Channel<AccountUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()
 
     init {
-        loadData()
+        applyPermissions()
+        if (_uiState.value.canView) loadData()
     }
+
+    private fun applyPermissions() {
+        val manage = permissionChecker.has(Permissions.ACCOUNT_MANAGE)
+        val write = permissionChecker.has(Permissions.CASHBOOK_WRITE)
+        _uiState.update { it.copy(canManage = manage, canTransfer = write, canView = manage || write) }
+    }
+
+    private fun str(id: Int) = context.getString(id)
 
     fun onEvent(event: AccountUiEvent) {
         when (event) {
@@ -57,29 +73,62 @@ class AccountViewModel @Inject constructor(
                 _uiState.update { it.copy(selectedTypeFilter = event.type) }
                 loadAccounts()
             }
-            AccountUiEvent.OnOpenCreateDialog -> resetAndOpenCreateDialog()
-            is AccountUiEvent.OnOpenEditDialog -> populateAndOpenEditDialog(event.account)
+
+            AccountUiEvent.OnOpenCreateDialog -> openCreate()
+            is AccountUiEvent.OnOpenEditDialog -> openEdit(event.account)
             AccountUiEvent.OnDismissCreateEditDialog -> _uiState.update {
-                it.copy(showCreateEditDialog = false, formNameError = null, formInitialBalanceError = null)
+                it.copy(showCreateEditDialog = false, formNameError = null, formBankError = null, formInitialBalanceError = null)
             }
             is AccountUiEvent.OnFormNameChanged -> _uiState.update { it.copy(formName = event.value, formNameError = null) }
-            is AccountUiEvent.OnFormTypeChanged -> _uiState.update { it.copy(formType = event.type) }
-            is AccountUiEvent.OnFormAccountNumberChanged -> _uiState.update { it.copy(formAccountNumber = event.value) }
+            is AccountUiEvent.OnFormTypeChanged -> _uiState.update { it.copy(formType = event.type, formBankError = null) }
+            is AccountUiEvent.OnFormBankCodeChanged -> _uiState.update { it.copy(formBankCode = event.value, formBankError = null) }
+            is AccountUiEvent.OnFormAccountNumberChanged -> _uiState.update { it.copy(formAccountNumber = event.value, formBankError = null) }
             is AccountUiEvent.OnFormBankNameChanged -> _uiState.update { it.copy(formBankName = event.value) }
             is AccountUiEvent.OnFormBranchChanged -> _uiState.update { it.copy(formBranch = event.value) }
             is AccountUiEvent.OnFormHolderNameChanged -> _uiState.update { it.copy(formAccountHolderName = event.value) }
             is AccountUiEvent.OnFormInitialBalanceChanged -> _uiState.update { it.copy(formInitialBalance = event.value, formInitialBalanceError = null) }
             is AccountUiEvent.OnFormIsDefaultChanged -> _uiState.update { it.copy(formIsDefault = event.value) }
-            is AccountUiEvent.OnFormDescriptionChanged -> _uiState.update { it.copy(formDescription = event.value) }
             AccountUiEvent.OnSubmitForm -> submitForm()
 
-            is AccountUiEvent.OnOpenAdjustDialog -> populateAndOpenAdjustDialog(event.account)
+            is AccountUiEvent.OnOpenAdjustDialog -> _uiState.update {
+                it.copy(
+                    showAdjustDialog = true, adjustingAccount = event.account, adjustRequestId = UuidV7.generate(),
+                    adjustBalanceInput = event.account.currentBalance.toString(), adjustReasonInput = "",
+                    adjustBalanceError = null, adjustReasonError = null
+                )
+            }
             AccountUiEvent.OnDismissAdjustDialog -> _uiState.update {
                 it.copy(showAdjustDialog = false, adjustBalanceError = null, adjustReasonError = null)
             }
-            is AccountUiEvent.OnAdjustBalanceChanged -> _uiState.update { it.copy(adjustBalanceInput = event.value, adjustBalanceError = null) }
-            is AccountUiEvent.OnAdjustReasonChanged -> _uiState.update { it.copy(adjustReasonInput = event.value, adjustReasonError = null) }
+            // Đổi nội dung thì sinh id mới: một yêu cầu đã chốt trên máy chủ không bị gửi lại với số liệu khác.
+            is AccountUiEvent.OnAdjustBalanceChanged -> _uiState.update {
+                it.copy(adjustBalanceInput = event.value, adjustBalanceError = null, adjustRequestId = UuidV7.generate())
+            }
+            is AccountUiEvent.OnAdjustReasonChanged -> _uiState.update {
+                it.copy(adjustReasonInput = event.value, adjustReasonError = null, adjustRequestId = UuidV7.generate())
+            }
             AccountUiEvent.OnSubmitAdjust -> submitAdjust()
+
+            is AccountUiEvent.OnOpenTransferDialog -> _uiState.update {
+                it.copy(
+                    showTransferDialog = true, transferFrom = event.account, transferToId = null,
+                    transferRequestId = UuidV7.generate(), transferAmountInput = "", transferNoteInput = "",
+                    transferAmountError = null, transferToError = null
+                )
+            }
+            AccountUiEvent.OnDismissTransferDialog -> _uiState.update {
+                it.copy(showTransferDialog = false, transferAmountError = null, transferToError = null)
+            }
+            is AccountUiEvent.OnTransferToSelected -> _uiState.update {
+                it.copy(transferToId = event.accountId, transferToError = null, transferRequestId = UuidV7.generate())
+            }
+            is AccountUiEvent.OnTransferAmountChanged -> _uiState.update {
+                it.copy(transferAmountInput = event.value, transferAmountError = null, transferRequestId = UuidV7.generate())
+            }
+            is AccountUiEvent.OnTransferNoteChanged -> _uiState.update {
+                it.copy(transferNoteInput = event.value, transferRequestId = UuidV7.generate())
+            }
+            AccountUiEvent.OnSubmitTransfer -> submitTransfer()
 
             is AccountUiEvent.OnOpenCloseConfirmDialog -> _uiState.update {
                 it.copy(showCloseConfirmDialog = true, closingAccount = event.account)
@@ -87,222 +136,195 @@ class AccountViewModel @Inject constructor(
             AccountUiEvent.OnDismissCloseConfirmDialog -> _uiState.update {
                 it.copy(showCloseConfirmDialog = false, closingAccount = null)
             }
-            AccountUiEvent.OnConfirmCloseAccount -> confirmCloseAccount()
+            AccountUiEvent.OnConfirmCloseAccount -> confirmClose()
         }
     }
 
+    private fun toast(message: String) = viewModelScope.launch { _uiEffect.send(AccountUiEffect.ShowToast(message)) }
+
     private fun loadData(isRefresh: Boolean = false) {
         viewModelScope.launch {
-            if (isRefresh) {
-                _uiState.update { it.copy(isRefreshing = true) }
-            } else {
-                _uiState.update { it.copy(isLoading = true) }
-            }
-
-            // Load user profile for role checks
-            getCurrentUserUseCase().onSuccess { profile ->
-                _uiState.update { it.copy(currentUserRole = profile.role) }
-            }
-
-            // Load summary
+            _uiState.update { if (isRefresh) it.copy(isRefreshing = true) else it.copy(isLoading = true) }
             getAccountSummaryUseCase()
-                .onSuccess { summary ->
-                    _uiState.update { it.copy(summary = summary) }
-                }
-                .onFailure { error ->
-                    _uiEffect.send(AccountUiEffect.ShowToast(error.message))
-                }
-
-            // Load accounts
-            loadAccounts()
-
+                .onSuccess { s -> _uiState.update { it.copy(summary = s) } }
+                .onFailure { toast(it.message) }
+            loadAccountsNow()
             _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
         }
     }
 
     private fun loadAccounts() {
-        viewModelScope.launch {
-            val type = _uiState.value.selectedTypeFilter
-            val status = _uiState.value.selectedStatusFilter
-
-            getAccountsUseCase(accountType = type, status = status)
-                .onSuccess { list ->
-                    _uiState.update { it.copy(accounts = list) }
-                }
-                .onFailure { error ->
-                    _uiEffect.send(AccountUiEffect.ShowToast(error.message))
-                }
-        }
+        viewModelScope.launch { loadAccountsNow() }
     }
 
-    private fun resetAndOpenCreateDialog() {
+    private suspend fun loadAccountsNow() {
+        val s = _uiState.value
+        getAccountsUseCase(accountType = s.selectedTypeFilter, status = s.selectedStatusFilter)
+            .onSuccess { list -> _uiState.update { it.copy(accounts = list) } }
+            .onFailure { toast(it.message) }
+    }
+
+    private fun openCreate() {
         _uiState.update {
             it.copy(
-                showCreateEditDialog = true,
-                editingAccountId = null,
-                formName = "",
-                formType = AccountType.CASH,
-                formAccountNumber = "",
-                formBankName = "",
-                formBranch = "",
-                formAccountHolderName = "",
-                formInitialBalance = "0",
-                formIsDefault = false,
-                formDescription = "",
-                formNameError = null,
-                formInitialBalanceError = null
+                showCreateEditDialog = true, editingAccountId = null, formName = "", formType = AccountType.CASH,
+                formBankCode = "", formAccountNumber = "", formBankName = "", formBranch = "",
+                formAccountHolderName = "", formInitialBalance = "0", formIsDefault = false,
+                formNameError = null, formBankError = null, formInitialBalanceError = null
             )
         }
     }
 
-    private fun populateAndOpenEditDialog(account: Account) {
+    private fun openEdit(account: Account) {
         _uiState.update {
             it.copy(
-                showCreateEditDialog = true,
-                editingAccountId = account.id,
-                formName = account.name,
-                formType = account.accountType,
-                formAccountNumber = account.accountNumber.orEmpty(),
-                formBankName = account.bankName.orEmpty(),
-                formBranch = account.branch.orEmpty(),
-                formAccountHolderName = account.accountHolderName.orEmpty(),
-                formInitialBalance = account.initialBalance.toString(),
-                formIsDefault = account.isDefault,
-                formDescription = account.description.orEmpty(),
-                formNameError = null,
-                formInitialBalanceError = null
+                showCreateEditDialog = true, editingAccountId = account.id, formName = account.name,
+                formType = account.accountType, formBankCode = account.bankCode.orEmpty(),
+                formAccountNumber = account.accountNumber.orEmpty(), formBankName = account.bankName.orEmpty(),
+                formBranch = account.branch.orEmpty(), formAccountHolderName = account.accountHolderName.orEmpty(),
+                formInitialBalance = account.initialBalance.toString(), formIsDefault = account.isDefault,
+                formNameError = null, formBankError = null, formInitialBalanceError = null
             )
         }
     }
 
     private fun submitForm() {
-        val state = _uiState.value
-        val name = state.formName.trim()
+        val s = _uiState.value
+        val name = s.formName.trim()
         if (name.isEmpty()) {
-            _uiState.update { it.copy(formNameError = "Vui lòng nhập tên tài khoản") }
+            _uiState.update { it.copy(formNameError = str(R.string.m1_acc_err_name_required)) }
             return
         }
-
-        val editingId = state.editingAccountId
+        val bankCode = s.formBankCode.trim().ifEmpty { null }
+        val number = s.formAccountNumber.trim().ifEmpty { null }
+        if (s.formType == AccountType.BANK && (bankCode == null || number == null)) {
+            _uiState.update { it.copy(formBankError = str(R.string.m1_acc_err_bank_required)) }
+            return
+        }
+        val editingId = s.editingAccountId
         if (editingId != null) {
-            // Edit flow
             _uiState.update { it.copy(isSubmittingForm = true) }
             viewModelScope.launch {
                 val params = UpdateAccountParams(
-                    name = name,
-                    accountNumber = state.formAccountNumber.trim().ifEmpty { null },
-                    bankName = state.formBankName.trim().ifEmpty { null },
-                    branch = state.formBranch.trim().ifEmpty { null },
-                    accountHolderName = state.formAccountHolderName.trim().ifEmpty { null },
-                    isDefault = state.formIsDefault,
-                    description = state.formDescription.trim().ifEmpty { null }
+                    name = name, bankCode = bankCode, accountNumber = number,
+                    bankName = s.formBankName.trim().ifEmpty { null },
+                    branch = s.formBranch.trim().ifEmpty { null },
+                    accountHolderName = s.formAccountHolderName.trim().ifEmpty { null },
+                    isDefault = s.formIsDefault
                 )
                 updateAccountUseCase(editingId, params)
                     .onSuccess {
                         _uiState.update { it.copy(isSubmittingForm = false, showCreateEditDialog = false) }
-                        _uiEffect.send(AccountUiEffect.ShowToast("Cập nhật tài khoản thành công"))
+                        toast(str(R.string.m1_acc_updated))
                         loadData(isRefresh = true)
                     }
-                    .onFailure { error ->
+                    .onFailure {
                         _uiState.update { it.copy(isSubmittingForm = false) }
-                        _uiEffect.send(AccountUiEffect.ShowToast(error.message))
+                        toast(it.message)
                     }
             }
         } else {
-            // Create flow
-            val balance = state.formInitialBalance.toLongOrNull()
+            val balance = s.formInitialBalance.toLongOrNull()
             if (balance == null || balance < 0) {
-                _uiState.update { it.copy(formInitialBalanceError = "Số dư ban đầu không hợp lệ") }
+                _uiState.update { it.copy(formInitialBalanceError = str(R.string.m1_acc_err_balance_invalid)) }
                 return
             }
-
             _uiState.update { it.copy(isSubmittingForm = true) }
             viewModelScope.launch {
                 val params = CreateAccountParams(
-                    name = name,
-                    accountType = state.formType,
-                    accountNumber = state.formAccountNumber.trim().ifEmpty { null },
-                    bankName = state.formBankName.trim().ifEmpty { null },
-                    branch = state.formBranch.trim().ifEmpty { null },
-                    accountHolderName = state.formAccountHolderName.trim().ifEmpty { null },
-                    initialBalance = balance,
-                    isDefault = state.formIsDefault,
-                    description = state.formDescription.trim().ifEmpty { null }
+                    name = name, accountType = s.formType, bankCode = bankCode, accountNumber = number,
+                    bankName = s.formBankName.trim().ifEmpty { null },
+                    accountHolderName = s.formAccountHolderName.trim().ifEmpty { null },
+                    branch = s.formBranch.trim().ifEmpty { null },
+                    initialBalance = balance, isDefault = s.formIsDefault
                 )
                 createAccountUseCase(params)
                     .onSuccess {
                         _uiState.update { it.copy(isSubmittingForm = false, showCreateEditDialog = false) }
-                        _uiEffect.send(AccountUiEffect.ShowToast("Tạo tài khoản mới thành công"))
+                        toast(str(R.string.m1_acc_created))
                         loadData(isRefresh = true)
                     }
-                    .onFailure { error ->
+                    .onFailure {
                         _uiState.update { it.copy(isSubmittingForm = false) }
-                        _uiEffect.send(AccountUiEffect.ShowToast(error.message))
+                        toast(it.message)
                     }
             }
         }
     }
 
-    private fun populateAndOpenAdjustDialog(account: Account) {
-        _uiState.update {
-            it.copy(
-                showAdjustDialog = true,
-                adjustingAccount = account,
-                adjustBalanceInput = account.currentBalance.toString(),
-                adjustReasonInput = "",
-                adjustBalanceError = null,
-                adjustReasonError = null
-            )
-        }
-    }
-
     private fun submitAdjust() {
-        val state = _uiState.value
-        val account = state.adjustingAccount ?: return
-        val newBalance = state.adjustBalanceInput.toLongOrNull()
-        if (newBalance == null || newBalance < 0) {
-            _uiState.update { it.copy(adjustBalanceError = "Số dư điều chỉnh không hợp lệ") }
+        val s = _uiState.value
+        val account = s.adjustingAccount ?: return
+        val actual = s.adjustBalanceInput.toLongOrNull()
+        if (actual == null || actual < 0) {
+            _uiState.update { it.copy(adjustBalanceError = str(R.string.m1_acc_err_balance_invalid)) }
             return
         }
-
-        val reason = state.adjustReasonInput.trim()
+        val reason = s.adjustReasonInput.trim()
         if (reason.length < 3) {
-            _uiState.update { it.copy(adjustReasonError = "Vui lòng nhập lý do điều chỉnh (tối thiểu 3 ký tự)") }
+            _uiState.update { it.copy(adjustReasonError = str(R.string.m1_acc_err_reason_short)) }
             return
         }
-
         _uiState.update { it.copy(isSubmittingAdjust = true) }
         viewModelScope.launch {
-            val params = AdjustAccountBalanceParams(
-                adjustedBalance = newBalance,
-                reason = reason
-            )
-            adjustAccountBalanceUseCase(account.id, params)
+            adjustAccountBalanceUseCase(account.id, AdjustAccountBalanceParams(s.adjustRequestId, actual, reason))
                 .onSuccess {
                     _uiState.update { it.copy(isSubmittingAdjust = false, showAdjustDialog = false, adjustingAccount = null) }
-                    _uiEffect.send(AccountUiEffect.ShowToast("Cân đối số dư quỹ thành công"))
+                    toast(str(R.string.m1_acc_adjusted))
                     loadData(isRefresh = true)
                 }
-                .onFailure { error ->
+                .onFailure {
                     _uiState.update { it.copy(isSubmittingAdjust = false) }
-                    _uiEffect.send(AccountUiEffect.ShowToast(error.message))
+                    toast(it.message)
                 }
         }
     }
 
-    private fun confirmCloseAccount() {
+    private fun submitTransfer() {
+        val s = _uiState.value
+        val from = s.transferFrom ?: return
+        val toId = s.transferToId
+        if (toId == null) {
+            _uiState.update { it.copy(transferToError = str(R.string.m1_acc_err_transfer_to_required)) }
+            return
+        }
+        val amount = s.transferAmountInput.toLongOrNull()
+        if (amount == null || amount <= 0) {
+            _uiState.update { it.copy(transferAmountError = str(R.string.m1_acc_err_transfer_amount)) }
+            return
+        }
+        _uiState.update { it.copy(isSubmittingTransfer = true) }
+        viewModelScope.launch {
+            val params = TransferParams(
+                requestId = s.transferRequestId, fromAccountId = from.id, toAccountId = toId,
+                amount = amount, note = s.transferNoteInput.trim().ifEmpty { null }
+            )
+            transferUseCase(params)
+                .onSuccess {
+                    _uiState.update { it.copy(isSubmittingTransfer = false, showTransferDialog = false, transferFrom = null) }
+                    toast(str(R.string.m1_acc_transferred))
+                    loadData(isRefresh = true)
+                }
+                .onFailure {
+                    _uiState.update { it.copy(isSubmittingTransfer = false) }
+                    toast(it.message)
+                }
+        }
+    }
+
+    private fun confirmClose() {
         val account = _uiState.value.closingAccount ?: return
         _uiState.update { it.copy(isClosing = true) }
         viewModelScope.launch {
             closeAccountUseCase(account.id)
-                .onSuccess { result ->
+                .onSuccess {
                     _uiState.update { it.copy(isClosing = false, showCloseConfirmDialog = false, closingAccount = null) }
-                    _uiEffect.send(AccountUiEffect.ShowToast(result.message))
+                    toast(str(R.string.m1_acc_closed))
                     loadData(isRefresh = true)
                 }
-                .onFailure { error ->
-                    _uiState.update { it.copy(isClosing = false) }
-                    _uiEffect.send(AccountUiEffect.ShowToast(error.message))
+                .onFailure {
+                    _uiState.update { it.copy(isClosing = false, showCloseConfirmDialog = false, closingAccount = null) }
+                    toast(it.message)
                 }
         }
     }

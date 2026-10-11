@@ -10,6 +10,7 @@ data class RegisterStoreUiState(
     val isPasswordVisible: Boolean = false,
     val isLoading: Boolean = false,
     val storeNameError: String? = null,
+    val phoneError: String? = null,
     val adminEmailError: String? = null,
     val passwordError: String? = null
 )

@@ -7,7 +7,10 @@ data class MoreMenuUiState(
     val storeName: String = "Cửa hàng Hộ Kinh Doanh",
     val userName: String = "User",
     val email: String = "",
-    val isLoading: Boolean = false
+    val permissions: Set<String> = emptySet(),
+    val isLoading: Boolean = false,
+    /** true = tối, false = sáng, null = chưa chọn (theo hệ thống). */
+    val darkMode: Boolean? = null
 )
 
 sealed interface MoreMenuUiEvent {
@@ -16,7 +19,10 @@ sealed interface MoreMenuUiEvent {
     data object OnNavigateToProducts : MoreMenuUiEvent
     data object OnNavigateToAiChat : MoreMenuUiEvent
     data object OnNavigateToAccounts : MoreMenuUiEvent
+    data object OnNavigateToChangePassword : MoreMenuUiEvent
+    data object OnNavigateToStoreProfile : MoreMenuUiEvent
     data object OnLogoutClick : MoreMenuUiEvent
+    data class OnDarkModeChanged(val enabled: Boolean) : MoreMenuUiEvent
 }
 
 sealed interface MoreMenuUiEffect {
@@ -25,6 +31,8 @@ sealed interface MoreMenuUiEffect {
     data object NavigateToProducts : MoreMenuUiEffect
     data object NavigateToAiChat : MoreMenuUiEffect
     data object NavigateToAccounts : MoreMenuUiEffect
+    data object NavigateToChangePassword : MoreMenuUiEffect
+    data object NavigateToStoreProfile : MoreMenuUiEffect
     data object NavigateToLogin : MoreMenuUiEffect
     data class ShowToast(val message: String) : MoreMenuUiEffect
 }

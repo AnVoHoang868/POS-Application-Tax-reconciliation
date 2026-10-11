@@ -9,10 +9,6 @@ import javax.inject.Inject
 class UpdateAccountUseCase @Inject constructor(
     private val repository: AccountRepository
 ) {
-    suspend operator fun invoke(
-        accountId: Long,
-        params: UpdateAccountParams
-    ): AppResult<Account> {
-        return repository.updateAccount(accountId, params)
-    }
+    suspend operator fun invoke(accountId: String, params: UpdateAccountParams): AppResult<Account> =
+        repository.updateAccount(accountId, params)
 }
