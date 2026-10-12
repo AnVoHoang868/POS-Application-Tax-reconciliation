@@ -26,8 +26,8 @@ class Payment(Base):
     order_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    account_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("accounts.id"), index=True, nullable=True
+    account_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("accounts.id"), index=True, nullable=True
     )  # Tiền chảy vào két tiền mặt hay tài khoản nào
     payment_method: Mapped[str] = mapped_column(
         String(50), nullable=False

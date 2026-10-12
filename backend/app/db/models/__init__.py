@@ -2,6 +2,8 @@ from app.db.session import Base
 from app.db.models.store import Store
 from app.db.models.user import User
 from app.db.models.account import Account
+from app.db.models.account_transaction import AccountTransaction
+from app.db.models.subscription import StoreSubscription
 from app.db.models.category import Category
 from app.db.models.product import (
     Product,
@@ -29,6 +31,8 @@ __all__ = [
     "Store",
     "User",
     "Account",
+    "AccountTransaction",
+    "StoreSubscription",
     "Category",
     "Product",
     "ProductImage",

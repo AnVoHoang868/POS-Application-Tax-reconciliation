@@ -49,12 +49,12 @@ async def run_seed():
     print(f"   - Tên: {summary['store']['name']}")
 
     print(f"\n👤 TÀI KHOẢN NGƯỜI DÙNG THỬ NGHIỆM (Mật khẩu chung: '{DEFAULT_PASSWORD}'):")
-    print("   " + "-" * 66)
-    print(f"   | {'Username':<18} | {'Vai trò (Role)':<15} | {'Trạng thái':<12} | {'ID':<5} |")
-    print("   " + "-" * 66)
+    print("   " + "-" * 72)
+    print(f"   | {'Email (đăng nhập)':<24} | {'Vai trò (Role)':<15} | {'Trạng thái':<12} | {'ID':<5} |")
+    print("   " + "-" * 72)
     for u in summary["users"]:
-        print(f"   | {u['username']:<18} | {u['role']:<15} | {u['status']:<12} | {u['id']:<5} |")
-    print("   " + "-" * 66)
+        print(f"   | {u['email']:<24} | {u['role']:<15} | {u['status']:<12} | {u['id']:<5} |")
+    print("   " + "-" * 72)
 
     print(f"\n💰 SỔ QUỸ TIỀN MẶT & TÀI KHOẢN NGÂN HÀNG (Accounts):")
     for a in summary["accounts"]:

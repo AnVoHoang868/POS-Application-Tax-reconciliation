@@ -24,8 +24,8 @@ class Reconciliation(Base):
     __tablename__ = "reconciliations"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    store_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("stores.id"), index=True, nullable=True
+    store_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=True
     )
     order_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("orders.id"), index=True, nullable=True
@@ -49,8 +49,8 @@ class Reconciliation(Base):
     )  # MATCHED, DISCREPANCY, UNMATCHED, DUPLICATE
     discrepancy_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
-    handled_by: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("users.id"), nullable=True
+    handled_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
     handled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     handling_status: Mapped[str] = mapped_column(

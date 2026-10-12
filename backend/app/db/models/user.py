@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import uuid
+
 from datetime import datetime, timezone
 from typing import Optional, List, TYPE_CHECKING
-from sqlalchemy import String, BigInteger, DateTime, func, ForeignKey
+from sqlalchemy import String, BigInteger, Integer, Boolean, DateTime, Index, func, text, ForeignKey
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
+from app.core.ids import new_uuid7
 from app.db.enum import UserRole, UserStatus
 
 if TYPE_CHECKING:
@@ -26,26 +30,38 @@ class User(Base):
       - STAFF: Cashier / Nhân viên bán hàng thông thường
     """
     __tablename__ = "users"
+    __table_args__ = (
+        Index("uq_users_store_username", "store_id", "username", unique=True,
+              postgresql_where=text("deleted_at IS NULL")),
+        Index("uq_users_email", "email", unique=True,
+              postgresql_where=text("deleted_at IS NULL")),
+    )
 
     # Primary key & Multi-tenancy
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    store_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("stores.id"), index=True, nullable=False)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_uuid7)
+    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=False)
 
     # User identification & POS login
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
-    username: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
-    phone_number: Mapped[Optional[str]] = mapped_column(String(20), unique=True, index=True, nullable=True)
-    email: Mapped[Optional[str]] = mapped_column(String(255), unique=True, index=True, nullable=True)
+    username: Mapped[str] = mapped_column(String(100), nullable=False)
+    phone: Mapped[Optional[str]] = mapped_column(String(20), index=True, nullable=True)
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     avatar: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
 
     # Role & Status
     role: Mapped[str] = mapped_column(
         String(30), default=UserRole.STAFF.value, nullable=False
-    )  # ADMIN, STAFF
+    )  # ADMIN, MANAGER, STAFF
     status: Mapped[str] = mapped_column(
         String(30), default=UserStatus.ACTIVE.value, index=True, nullable=False
-    )  # ACTIVE, INACTIVE, SUSPENDED
+    )  # ACTIVE, LOCKED
+
+    permissions: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    failed_login_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Audit, Activity tracking & Soft delete
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

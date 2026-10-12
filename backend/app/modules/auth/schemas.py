@@ -1,151 +1,103 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
-from typing import Optional
+from typing import Any, List, Optional
+
 from pydantic import BaseModel, Field, field_validator
-from app.db.enum import UserRole, UserStatus
-from app.core.security import (
-    validate_email_format,
-    validate_vietnam_phone,
-    validate_strong_password,
-)
+
+from app.core.security import validate_email_format, validate_vietnam_phone
 
 
-class LoginRequest(BaseModel):
-    username_or_phone: str = Field(..., description="Tên đăng nhập hoặc số điện thoại")
-    password: str = Field(..., min_length=6, description="Mật khẩu tài khoản")
-
-
-class UserProfileResponse(BaseModel):
-    id: int
-    store_id: int
+class UserOut(BaseModel):
+    id: uuid.UUID
+    store_id: uuid.UUID
     full_name: str
     username: str
-    phone_number: Optional[str] = None
-    email: Optional[str] = None
+    email: str
+    phone: Optional[str] = None
     role: str
     status: str
     avatar: Optional[str] = None
+    must_change_password: bool = False
+    permissions: List[str] = []
     last_login_at: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+
+
+class StoreOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    tax_code: Optional[str] = None
+    business_type: Optional[str] = None
+    default_tax_category_code: Optional[str] = None
+    tax_filing_period: str = "QUARTER"
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    address: Optional[str] = None
+    timezone: str = "Asia/Ho_Chi_Minh"
+    status: str = "ACTIVE"
 
     model_config = {"from_attributes": True}
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., description="Email đăng nhập")
+    password: str = Field(..., min_length=1)
+    device_id: Optional[str] = Field(default=None, max_length=100)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+class RegisterStoreRequest(BaseModel):
+    store_name: Optional[str] = Field(default=None, max_length=255)
+    business_type: Optional[str] = Field(default=None, max_length=100)
+    tax_code: Optional[str] = Field(default=None, max_length=50)
+    admin_name: str = Field(..., min_length=2, max_length=255)
+    email: str = Field(..., max_length=255)
+    password: str = Field(..., description="Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, chữ số")
+    phone: Optional[str] = Field(default=None, max_length=20)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        out = validate_email_format(v)
+        if out is None:
+            raise ValueError("Email là bắt buộc")
+        return out
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v: Optional[str]) -> Optional[str]:
+        return validate_vietnam_phone(v)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
 
 
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
-    user: UserProfileResponse
+    expires_at: datetime
+    must_change_password: bool = False
+    user: UserOut
+    store: Optional[StoreOut] = None
+    subscription: Optional[dict[str, Any]] = None  # filled by M12 core when available
 
 
-class PublicRegisterRequest(BaseModel):
-    """
-    Dành cho người dùng công khai đăng ký mở tài khoản Chủ cửa hàng / Hộ kinh doanh.
-    """
-    full_name: str = Field(..., min_length=2, max_length=255, description="Họ và tên chủ cửa hàng")
-    username: str = Field(..., min_length=3, max_length=100, description="Tên đăng nhập duy nhất")
-    password: str = Field(..., min_length=8, description="Mật khẩu khởi tạo (tối thiểu 8 ký tự, gồm chữ hoa, thường, số)")
-    phone_number: Optional[str] = Field(default=None, max_length=20, description="Số điện thoại di động Việt Nam")
-    email: Optional[str] = Field(default=None, max_length=255, description="Email liên hệ hợp lệ")
-    store_name: Optional[str] = Field(default=None, description="Tên cửa hàng (Mặc định: Cửa hàng của <Họ tên>)")
-
-    @field_validator("email")
-    @classmethod
-    def validate_email(cls, v: Optional[str]) -> Optional[str]:
-        return validate_email_format(v)
-
-    @field_validator("phone_number")
-    @classmethod
-    def validate_phone(cls, v: Optional[str]) -> Optional[str]:
-        return validate_vietnam_phone(v)
-
-    @field_validator("password")
-    @classmethod
-    def validate_password(cls, v: str) -> str:
-        return validate_strong_password(v)
-
-
-class RegisterUserRequest(BaseModel):
-    store_id: int = Field(default=1, description="ID của cửa hàng / hộ kinh doanh")
-    full_name: str = Field(..., min_length=2, max_length=255)
-    username: str = Field(..., min_length=3, max_length=100)
-    phone_number: Optional[str] = Field(default=None, max_length=20)
-    email: Optional[str] = Field(default=None, max_length=255)
-    password: str = Field(..., min_length=8)
-    role: UserRole = Field(default=UserRole.STAFF, description="ADMIN, MANAGER hoặc STAFF")
-    avatar: Optional[str] = None
-
-    @field_validator("email")
-    @classmethod
-    def validate_email(cls, v: Optional[str]) -> Optional[str]:
-        return validate_email_format(v)
-
-    @field_validator("phone_number")
-    @classmethod
-    def validate_phone(cls, v: Optional[str]) -> Optional[str]:
-        return validate_vietnam_phone(v)
-
-    @field_validator("password")
-    @classmethod
-    def validate_password(cls, v: str) -> str:
-        return validate_strong_password(v)
-
-
-class InviteStaffRequest(BaseModel):
-    """
-    Admin gửi yêu cầu khởi tạo nhân viên theo cơ chế 2-phase Onboarding.
-    """
-    full_name: str = Field(..., min_length=2, max_length=255)
-    username: str = Field(..., min_length=3, max_length=100)
-    phone_number: Optional[str] = Field(default=None, max_length=20)
-    email: Optional[str] = Field(default=None, max_length=255)
-    avatar: Optional[str] = None
-
-    @field_validator("email")
-    @classmethod
-    def validate_email(cls, v: Optional[str]) -> Optional[str]:
-        return validate_email_format(v)
-
-    @field_validator("phone_number")
-    @classmethod
-    def validate_phone(cls, v: Optional[str]) -> Optional[str]:
-        return validate_vietnam_phone(v)
-
-
-class InviteStaffResponse(BaseModel):
-    user: UserProfileResponse
-    temporary_password: str = Field(..., description="Mật khẩu tạm thời được hệ thống sinh ngẫu nhiên")
-    activation_token: str = Field(..., description="Mã token kích hoạt (hiệu lực 24h)")
-
-
-class ActivateAccountRequest(BaseModel):
-    """
-    Nhân viên kích hoạt tài khoản lần đầu bằng token và đặt mật khẩu mới.
-    """
-    username_or_phone: str = Field(..., description="Tên đăng nhập hoặc số điện thoại")
-    activation_token: str = Field(..., description="Mã kích hoạt nhận qua email/admin")
-    new_password: str = Field(..., min_length=8, description="Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ hoa, thường, số)")
-
-    @field_validator("new_password")
-    @classmethod
-    def validate_new_password(cls, v: str) -> str:
-        return validate_strong_password(v)
-
-
-class ChangePasswordRequest(BaseModel):
-    """
-    Yêu cầu đổi mật khẩu cho tài khoản người dùng đang đăng nhập.
-    """
-    current_password: str = Field(..., min_length=6, description="Mật khẩu hiện tại của người dùng")
-    new_password: str = Field(..., min_length=8, description="Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ hoa, thường, số)")
-
-    @field_validator("new_password")
-    @classmethod
-    def validate_new_password(cls, v: str) -> str:
-        return validate_strong_password(v)
+class MeResponse(BaseModel):
+    user: UserOut
+    permissions: List[str]
+    store: StoreOut
+    subscription: Optional[dict[str, Any]] = None
+    entitlements: dict[str, Any] = {}
+    usage: dict[str, Any] = {}
 
 
 class MessageResponse(BaseModel):
-    """
-    Thông báo phản hồi kết quả thao tác.
-    """
-    message: str = Field(..., description="Nội dung thông báo")
+    message: str

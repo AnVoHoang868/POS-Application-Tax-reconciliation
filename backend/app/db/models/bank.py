@@ -26,11 +26,11 @@ class BankTransaction(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    store_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("stores.id"), index=True, nullable=True
+    store_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=True
     )
-    account_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("accounts.id"), index=True, nullable=True
+    account_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("accounts.id"), index=True, nullable=True
     )  # Tài khoản thụ hưởng trong sổ quỹ
     bank_ref: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
     gateway: Mapped[str] = mapped_column(String(50), nullable=False)

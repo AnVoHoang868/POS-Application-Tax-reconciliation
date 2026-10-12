@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import uuid
+
 from datetime import datetime, timezone
 from typing import Optional, List, TYPE_CHECKING
 from sqlalchemy import String, BigInteger, Text, Boolean, DateTime, func, ForeignKey, UniqueConstraint
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -20,7 +23,7 @@ class Voucher(Base):
     __tablename__ = "vouchers"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    store_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("stores.id"), index=True, nullable=False)
+    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=False)
     code: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
     name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     discount_type: Mapped[str] = mapped_column(String(30), nullable=False)  # PERCENT, FIXED_AMOUNT

@@ -32,11 +32,11 @@ class Order(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    store_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("stores.id"), index=True, nullable=True
+    store_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=True
     )
-    creator_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("users.id"), index=True, nullable=True
+    creator_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), index=True, nullable=True
     )
     customer_id: Mapped[Optional[int]] = mapped_column(
         BigInteger, ForeignKey("customers.id"), index=True, nullable=True

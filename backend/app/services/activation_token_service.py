@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 import json
 import secrets
 from datetime import datetime, timezone, timedelta
@@ -18,7 +20,7 @@ class ActivationTokenService:
     _memory_store: Dict[str, Dict[str, Any]] = {}
 
     @classmethod
-    async def create_token(cls, user_id: int | str, ttl_seconds: int = 86400) -> str:
+    async def create_token(cls, user_id: uuid.UUID | str, ttl_seconds: int = 86400) -> str:
         """
         Generate raw activation token, store its SHA-256 hash with TTL, and return raw token.
         """
@@ -42,7 +44,7 @@ class ActivationTokenService:
         return raw_token
 
     @classmethod
-    async def verify_token(cls, user_id: int | str, raw_token: str) -> bool:
+    async def verify_token(cls, user_id: uuid.UUID | str, raw_token: str) -> bool:
         """
         Verify raw token against stored hash using constant-time comparison.
         Checks expiration time.
@@ -64,7 +66,7 @@ class ActivationTokenService:
         return secrets.compare_digest(stored_hash, provided_hash)
 
     @classmethod
-    def invalidate_token(cls, user_id: int | str) -> None:
+    def invalidate_token(cls, user_id: uuid.UUID | str) -> None:
         """
         Remove token upon successful activation or revocation.
         """

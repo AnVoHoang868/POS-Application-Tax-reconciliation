@@ -1,466 +1,191 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import uuid
 from typing import Optional
-from fastapi import HTTPException, status
-from sqlalchemy import select, func, or_
+
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import (
-    hash_password,
-    generate_temporary_password,
-    validate_password_strength,
-)
+from app.core.errors import AppError
+from app.core.pagination import build_page, clamp_limit, decode_cursor
+from app.core.permissions import validate_overrides
+from app.core.security import hash_password
 from app.db.enum import UserRole, UserStatus
 from app.db.models.user import User
-from app.db.models.audit import AuditLog
+from app.modules.auth.schemas import UserOut
+from app.modules.auth.service import check_password_strength, user_out
 from app.modules.users.schemas import (
-    UserListResponse,
-    UserResponse,
+    LockRequest,
+    ResetPasswordRequest,
     UserCreateRequest,
-    UserCreateResponse,
     UserUpdateRequest,
-    UserStatusUpdateRequest,
-    UserRoleUpdateRequest,
-    UserResetPasswordRequest,
-    UserResetPasswordResponse,
-    MessageResponse,
 )
+from app.services.audit import audit
+
+PROTECTED = "STAFF_PROTECTED"
 
 
 class UserService:
     @staticmethod
-    async def list_users(
-        db: AsyncSession,
-        current_user: User,
-        role: Optional[UserRole] = None,
-        status_filter: Optional[UserStatus] = None,
-        search: Optional[str] = None,
-        limit: int = 20,
-        offset: int = 0,
-    ) -> UserListResponse:
-        """
-        Lấy danh sách nhân sự thuộc cửa hàng của người dùng hiện tại.
-        Hỗ trợ lọc theo vai trò (ADMIN, MANAGER, STAFF), trạng thái (ACTIVE, INACTIVE, SUSPENDED),
-        tìm kiếm theo từ khóa và phân trang.
-        """
-        base_filters = [
-            User.store_id == current_user.store_id,
-            User.deleted_at.is_(None),
-        ]
-
-        if role is not None:
-            base_filters.append(User.role == role.value)
-
-        if status_filter is not None:
-            base_filters.append(User.status == status_filter.value)
-
-        if search:
-            kw = f"%{search.strip()}%"
-            base_filters.append(
-                or_(
-                    User.full_name.ilike(kw),
-                    User.username.ilike(kw),
-                    User.phone_number.ilike(kw),
-                    User.email.ilike(kw),
-                )
-            )
-
-        # 1. Tính tổng số lượng bản ghi thỏa mãn điều kiện lọc
-        count_stmt = select(func.count(User.id)).where(*base_filters)
-        total_count = await db.scalar(count_stmt) or 0
-
-        # 2. Truy vấn dữ liệu có phân trang
-        data_stmt = (
-            select(User)
-            .where(*base_filters)
-            .order_by(User.id.desc())
-            .limit(limit)
-            .offset(offset)
-        )
-        result = await db.execute(data_stmt)
-        users = result.scalars().all()
-
-        return UserListResponse(
-            items=[UserResponse.model_validate(u) for u in users],
-            total=total_count,
-            limit=limit,
-            offset=offset,
-        )
+    async def _get(db: AsyncSession, actor: User, user_id: uuid.UUID) -> User:
+        u = (await db.execute(
+            select(User).where(User.id == user_id, User.store_id == actor.store_id,
+                               User.deleted_at.is_(None))
+        )).scalar_one_or_none()
+        if u is None:
+            raise AppError("NOT_FOUND", "Không tìm thấy người dùng", 404)
+        return u
 
     @staticmethod
-    async def get_user_by_id(
-        db: AsyncSession,
-        current_user: User,
-        user_id: int,
-    ) -> User:
-        """
-        Xem chi tiết hồ sơ một nhân sự theo ID, đảm bảo cô lập theo store_id.
-        """
-        stmt = select(User).where(
-            User.id == user_id,
-            User.store_id == current_user.store_id,
-            User.deleted_at.is_(None),
-        )
-        result = await db.execute(stmt)
-        target_user = result.scalar_one_or_none()
-
-        if target_user is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Không tìm thấy nhân sự có ID {user_id}",
-            )
-        return target_user
+    def _overrides(p) -> dict:
+        try:
+            return validate_overrides(p.model_dump() if p is not None else None)
+        except ValueError as e:
+            raise AppError("VALIDATION_FAILED", str(e), 400,
+                           {"fields": [{"field": "permissions", "message": str(e)}]})
 
     @staticmethod
-    async def create_user(
-        db: AsyncSession,
-        current_user: User,
-        payload: UserCreateRequest,
-    ) -> UserCreateResponse:
-        """
-        [Admin Only] Khởi tạo nhân sự mới (STAFF hoặc MANAGER).
-        """
-        # 1. Kiểm tra vai trò hợp lệ
-        if payload.role == UserRole.ADMIN:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Không thể tạo thêm tài khoản vai trò ADMIN qua API này",
-            )
+    async def list_users(db: AsyncSession, actor: User, role: Optional[UserRole],
+                         status_filter: Optional[UserStatus], q: Optional[str],
+                         limit: int, cursor: Optional[str]) -> dict:
+        limit = clamp_limit(limit)
+        offset = decode_cursor(cursor)
+        filters = [User.store_id == actor.store_id, User.deleted_at.is_(None)]
+        if role:
+            filters.append(User.role == role.value)
+        if status_filter:
+            filters.append(User.status == status_filter.value)
+        if q:
+            kw = f"%{q.strip()}%"
+            filters.append(or_(User.full_name.ilike(kw), User.username.ilike(kw),
+                               User.email.ilike(kw), User.phone.ilike(kw)))
+        total = await db.scalar(select(func.count(User.id)).where(*filters)) or 0
+        rows = (await db.execute(
+            select(User).where(*filters).order_by(User.id.desc()).limit(limit + 1).offset(offset)
+        )).scalars().all()
+        page = build_page(list(rows), limit, offset, total)
+        page["items"] = [user_out(u) for u in page["items"]]
+        return page
 
-        # 2. Kiểm tra trùng lặp tên đăng nhập
-        check_user = await db.scalar(
-            select(User).where(User.username == payload.username.strip())
+    @staticmethod
+    async def get(db: AsyncSession, actor: User, user_id: uuid.UUID) -> UserOut:
+        return user_out(await UserService._get(db, actor, user_id))
+
+    @staticmethod
+    async def create(db: AsyncSession, actor: User, data: UserCreateRequest) -> UserOut:
+        if data.role == UserRole.ADMIN:
+            raise AppError(PROTECTED, "Mỗi cửa hàng chỉ có một ADMIN (chủ cửa hàng)", 422)
+        check_password_strength(data.password)
+        if await db.scalar(select(User.id).where(func.lower(User.email) == data.email,
+                                                  User.deleted_at.is_(None))):
+            raise AppError("EMAIL_ALREADY_USED", "Email đã được sử dụng", 409)
+        username = data.username.strip()
+        if await db.scalar(select(User.id).where(User.store_id == actor.store_id,
+                                                  User.username == username,
+                                                  User.deleted_at.is_(None))):
+            raise AppError("USERNAME_ALREADY_USED", "Tên đăng nhập đã tồn tại trong cửa hàng", 409)
+        user = User(
+            store_id=actor.store_id, full_name=data.full_name.strip(), username=username,
+            email=data.email, phone=data.phone, hashed_password=hash_password(data.password),
+            role=data.role.value, status=UserStatus.ACTIVE.value, must_change_password=True,
+            permissions=UserService._overrides(data.permissions),
         )
-        if check_user is not None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Tên đăng nhập '{payload.username}' đã tồn tại trên hệ thống",
-            )
-
-        # 3. Kiểm tra trùng lặp số điện thoại nếu có
-        if payload.phone_number:
-            check_phone = await db.scalar(
-                select(User).where(User.phone_number == payload.phone_number.strip())
-            )
-            if check_phone is not None:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Số điện thoại '{payload.phone_number}' đã được sử dụng",
-                )
-
-        # 4. Xử lý mật khẩu
-        temporary_password: Optional[str] = None
-        if payload.password:
-            raw_password = payload.password
-        else:
-            temporary_password = generate_temporary_password(12)
-            raw_password = temporary_password
-
-        # 5. Khởi tạo đối tượng User
-        new_user = User(
-            store_id=current_user.store_id,
-            full_name=payload.full_name.strip(),
-            username=payload.username.strip(),
-            phone_number=payload.phone_number.strip() if payload.phone_number else None,
-            email=payload.email.strip() if payload.email else None,
-            hashed_password=hash_password(raw_password),
-            role=payload.role.value,
-            status=UserStatus.ACTIVE.value,
-            avatar=payload.avatar,
-        )
-        db.add(new_user)
+        db.add(user)
         await db.flush()
-
-        # 6. Ghi vết AuditLog
-        audit = AuditLog(
-            store_id=current_user.store_id,
-            user_id=current_user.id,
-            function_module="USERS",
-            action_type="CREATE",
-            target_entity="User",
-            target_id=str(new_user.id),
-            changes_summary=f"Tạo mới tài khoản {new_user.username} vai trò {new_user.role}",
-        )
-        db.add(audit)
+        audit(db, store_id=actor.store_id, user_id=actor.id, module="USER", action="CREATE",
+              entity="User", entity_id=user.id, summary=f"Tạo nhân viên {user.email} ({user.role})")
         await db.commit()
-        await db.refresh(new_user)
-
-        return UserCreateResponse(
-            user=UserResponse.model_validate(new_user),
-            temporary_password=temporary_password,
-        )
+        await db.refresh(user)
+        return user_out(user)
 
     @staticmethod
-    async def update_user(
-        db: AsyncSession,
-        current_user: User,
-        user_id: int,
-        payload: UserUpdateRequest,
-    ) -> User:
-        """
-        Cập nhật thông tin hồ sơ nhân sự (Họ tên, SĐT, Email, Avatar).
-        - ADMIN: có quyền cập nhật mọi nhân viên.
-        - MANAGER: chỉ có quyền cập nhật STAFF.
-        """
-        target_user = await UserService.get_user_by_id(db, current_user, user_id)
-
-        # Phân cấp quyền: Manager không được sửa Admin hoặc Manager khác
-        if current_user.role == UserRole.MANAGER.value:
-            if target_user.role in [UserRole.ADMIN.value, UserRole.MANAGER.value] and target_user.id != current_user.id:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Quản lý (MANAGER) chỉ có quyền cập nhật thông tin nhân viên (STAFF)",
-                )
-
-        # Kiểm tra trùng lặp SĐT nếu cập nhật
-        if payload.phone_number and payload.phone_number.strip() != target_user.phone_number:
-            check_phone = await db.scalar(
-                select(User).where(
-                    User.phone_number == payload.phone_number.strip(),
-                    User.id != target_user.id,
-                )
-            )
-            if check_phone is not None:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Số điện thoại '{payload.phone_number}' đã được sử dụng bởi người dùng khác",
-                )
-
-        if payload.full_name is not None:
-            target_user.full_name = payload.full_name.strip()
-        if payload.phone_number is not None:
-            target_user.phone_number = payload.phone_number.strip() if payload.phone_number else None
-        if payload.email is not None:
-            target_user.email = payload.email.strip() if payload.email else None
-        if payload.avatar is not None:
-            target_user.avatar = payload.avatar
-
-        target_user.updated_at = datetime.now(timezone.utc)
-
-        # Ghi log AuditLog
-        audit = AuditLog(
-            store_id=current_user.store_id,
-            user_id=current_user.id,
-            function_module="USERS",
-            action_type="UPDATE",
-            target_entity="User",
-            target_id=str(target_user.id),
-            changes_summary=f"Cập nhật thông tin hồ sơ nhân sự {target_user.username}",
-        )
-        db.add(audit)
+    async def update(db: AsyncSession, actor: User, user_id: uuid.UUID,
+                     data: UserUpdateRequest) -> UserOut:
+        user = await UserService._get(db, actor, user_id)
+        bump = False
+        if data.full_name is not None:
+            user.full_name = data.full_name.strip()
+        if data.email is not None and data.email != user.email.lower():
+            if await db.scalar(select(User.id).where(func.lower(User.email) == data.email,
+                                                     User.deleted_at.is_(None), User.id != user.id)):
+                raise AppError("EMAIL_ALREADY_USED", "Email đã được sử dụng", 409)
+            user.email = data.email
+        if data.phone is not None:
+            user.phone = data.phone
+        if data.role is not None and data.role.value != user.role:
+            if user.role == UserRole.ADMIN.value or data.role == UserRole.ADMIN:
+                raise AppError(PROTECTED, "Không thể đổi vai trò ADMIN hoặc tạo thêm ADMIN", 422)
+            user.role = data.role.value
+            bump = True
+        if data.permissions is not None:
+            if user.role == UserRole.ADMIN.value:
+                raise AppError(PROTECTED, "ADMIN luôn có đủ quyền", 422)
+            user.permissions = UserService._overrides(data.permissions)
+            bump = True
+        if bump:
+            user.token_version += 1
+        audit(db, store_id=actor.store_id, user_id=actor.id, module="USER", action="UPDATE",
+              entity="User", entity_id=user.id,
+              summary="Cập nhật người dùng" + (" (đổi vai trò/quyền)" if bump else ""))
         await db.commit()
-        await db.refresh(target_user)
-        return target_user
+        await db.refresh(user)
+        return user_out(user)
 
     @staticmethod
-    async def update_status(
-        db: AsyncSession,
-        current_user: User,
-        user_id: int,
-        payload: UserStatusUpdateRequest,
-    ) -> User:
-        """
-        Cập nhật trạng thái tài khoản (ACTIVE, INACTIVE, SUSPENDED).
-        Bảo vệ an toàn:
-        - Không thể tự đổi trạng thái của chính mình (chống self-lockout).
-        - Không được phép thay đổi trạng thái của ADMIN.
-        - MANAGER chỉ có quyền đổi trạng thái của STAFF.
-        """
-        target_user = await UserService.get_user_by_id(db, current_user, user_id)
-
-        # 1. Chống tự khóa chính mình
-        if target_user.id == current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Không thể tự thay đổi trạng thái hoạt động của chính tài khoản mình đang sử dụng",
-            )
-
-        # 2. Bảo vệ ADMIN
-        if target_user.role == UserRole.ADMIN.value:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Không được phép thay đổi trạng thái tài khoản Chủ cửa hàng (ADMIN)",
-            )
-
-        # 3. Phân cấp quyền: Manager chỉ đổi trạng thái STAFF
-        if current_user.role == UserRole.MANAGER.value:
-            if target_user.role != UserRole.STAFF.value:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Quản lý (MANAGER) chỉ có quyền thay đổi trạng thái của nhân viên (STAFF)",
-                )
-
-        old_status = target_user.status
-        new_status = payload.status.value
-        target_user.status = new_status
-        target_user.updated_at = datetime.now(timezone.utc)
-
-        # Ghi log AuditLog
-        audit = AuditLog(
-            store_id=current_user.store_id,
-            user_id=current_user.id,
-            function_module="USERS",
-            action_type="UPDATE",
-            target_entity="User",
-            target_id=str(target_user.id),
-            changes_summary=(
-                f"Thay đổi trạng thái của {target_user.username} từ {old_status} sang {new_status}. "
-                f"Lý do: {payload.reason or 'Không có lý do nêu cụ thể'}"
-            ),
-        )
-        db.add(audit)
-        await db.commit()
-        await db.refresh(target_user)
-        return target_user
+    def _guard_target(actor: User, user: User, what: str) -> None:
+        if user.role == UserRole.ADMIN.value or user.id == actor.id:
+            raise AppError(PROTECTED, f"Không thể {what} ADMIN hoặc chính mình", 422)
 
     @staticmethod
-    async def update_role(
-        db: AsyncSession,
-        current_user: User,
-        user_id: int,
-        payload: UserRoleUpdateRequest,
-    ) -> User:
-        """
-        [Admin Only] Phân quyền vai trò giữa STAFF và MANAGER.
-        """
-        target_user = await UserService.get_user_by_id(db, current_user, user_id)
-
-        # 1. Chống tự thay đổi vai trò của chính mình
-        if target_user.id == current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Quản trị viên không thể tự thay đổi vai trò của chính mình",
-            )
-
-        # 2. Không được thay đổi vai trò của ADMIN
-        if target_user.role == UserRole.ADMIN.value:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Không thể thay đổi vai trò của tài khoản Chủ cửa hàng (ADMIN)",
-            )
-
-        # 3. Không cho phép gán vai trò ADMIN
-        if payload.role == UserRole.ADMIN:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Không thể nâng cấp tài khoản lên ADMIN qua API này",
-            )
-
-        old_role = target_user.role
-        new_role = payload.role.value
-        target_user.role = new_role
-        target_user.updated_at = datetime.now(timezone.utc)
-
-        # Ghi log AuditLog
-        audit = AuditLog(
-            store_id=current_user.store_id,
-            user_id=current_user.id,
-            function_module="USERS",
-            action_type="UPDATE",
-            target_entity="User",
-            target_id=str(target_user.id),
-            changes_summary=f"Thay đổi vai trò của {target_user.username} từ {old_role} sang {new_role}",
-        )
-        db.add(audit)
+    async def lock(db: AsyncSession, actor: User, user_id: uuid.UUID, data: LockRequest) -> UserOut:
+        user = await UserService._get(db, actor, user_id)
+        UserService._guard_target(actor, user, "khóa")
+        user.status = UserStatus.LOCKED.value
+        user.token_version += 1
+        audit(db, store_id=actor.store_id, user_id=actor.id, module="USER", action="LOCK",
+              entity="User", entity_id=user.id, summary=data.reason or "Khóa tài khoản")
         await db.commit()
-        await db.refresh(target_user)
-        return target_user
+        await db.refresh(user)
+        return user_out(user)
 
     @staticmethod
-    async def reset_password(
-        db: AsyncSession,
-        current_user: User,
-        user_id: int,
-        payload: UserResetPasswordRequest,
-    ) -> UserResetPasswordResponse:
-        """
-        [Admin Only] Đặt lại mật khẩu cho nhân sự.
-        """
-        target_user = await UserService.get_user_by_id(db, current_user, user_id)
-
-        # Không được reset mật khẩu của ADMIN khác
-        if target_user.role == UserRole.ADMIN.value and target_user.id != current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Không được phép đặt lại mật khẩu của Quản trị viên khác",
-            )
-
-        temporary_password: Optional[str] = None
-        if payload.new_password:
-            is_strong, err_msg = validate_password_strength(payload.new_password)
-            if not is_strong:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=err_msg,
-                )
-            raw_password = payload.new_password
-        else:
-            temporary_password = generate_temporary_password(12)
-            raw_password = temporary_password
-
-        target_user.hashed_password = hash_password(raw_password)
-        target_user.updated_at = datetime.now(timezone.utc)
-
-        # Ghi log AuditLog
-        audit = AuditLog(
-            store_id=current_user.store_id,
-            user_id=current_user.id,
-            function_module="USERS",
-            action_type="UPDATE",
-            target_entity="User",
-            target_id=str(target_user.id),
-            changes_summary=f"Đặt lại mật khẩu cho nhân sự {target_user.username}",
-        )
-        db.add(audit)
+    async def unlock(db: AsyncSession, actor: User, user_id: uuid.UUID, data: LockRequest) -> UserOut:
+        user = await UserService._get(db, actor, user_id)
+        user.status = UserStatus.ACTIVE.value
+        user.locked_until = None
+        user.failed_login_count = 0
+        user.token_version += 1
+        audit(db, store_id=actor.store_id, user_id=actor.id, module="USER", action="UNLOCK",
+              entity="User", entity_id=user.id, summary=data.reason or "Mở khóa tài khoản")
         await db.commit()
-
-        return UserResetPasswordResponse(
-            message=f"Đã đặt lại mật khẩu cho nhân sự '{target_user.username}' thành công.",
-            temporary_password=temporary_password,
-        )
+        await db.refresh(user)
+        return user_out(user)
 
     @staticmethod
-    async def delete_user(
-        db: AsyncSession,
-        current_user: User,
-        user_id: int,
-    ) -> MessageResponse:
-        """
-        [Admin Only] Xóa mềm (Soft Delete) tài khoản nhân sự.
-        """
-        target_user = await UserService.get_user_by_id(db, current_user, user_id)
-
-        # 1. Chống tự xóa chính mình
-        if target_user.id == current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Không thể tự xóa tài khoản của chính mình",
-            )
-
-        # 2. Không được xóa ADMIN
-        if target_user.role == UserRole.ADMIN.value:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Không thể xóa tài khoản Quản trị viên tối cao (ADMIN)",
-            )
-
-        target_user.deleted_at = datetime.now(timezone.utc)
-        target_user.status = UserStatus.INACTIVE.value
-
-        # Ghi log AuditLog
-        audit = AuditLog(
-            store_id=current_user.store_id,
-            user_id=current_user.id,
-            function_module="USERS",
-            action_type="DELETE",
-            target_entity="User",
-            target_id=str(target_user.id),
-            changes_summary=f"Xóa mềm tài khoản nhân sự {target_user.username}",
-        )
-        db.add(audit)
+    async def reset_password(db: AsyncSession, actor: User, user_id: uuid.UUID,
+                             data: ResetPasswordRequest) -> UserOut:
+        user = await UserService._get(db, actor, user_id)
+        if user.role == UserRole.ADMIN.value and user.id != actor.id:
+            raise AppError(PROTECTED, "Không thể đặt lại mật khẩu của ADMIN khác", 422)
+        check_password_strength(data.new_password)
+        user.hashed_password = hash_password(data.new_password)
+        user.must_change_password = True
+        user.failed_login_count = 0
+        user.locked_until = None
+        user.token_version += 1
+        audit(db, store_id=actor.store_id, user_id=actor.id, module="USER", action="RESET_PASSWORD",
+              entity="User", entity_id=user.id, summary="Đặt lại mật khẩu")
         await db.commit()
+        await db.refresh(user)
+        return user_out(user)
 
-        return MessageResponse(
-            message=f"Đã xóa tài khoản nhân sự '{target_user.username}' thành công."
-        )
+    @staticmethod
+    async def delete(db: AsyncSession, actor: User, user_id: uuid.UUID) -> None:
+        from datetime import datetime, timezone
+        user = await UserService._get(db, actor, user_id)
+        UserService._guard_target(actor, user, "xóa")
+        user.deleted_at = datetime.now(timezone.utc)
+        user.token_version += 1
+        audit(db, store_id=actor.store_id, user_id=actor.id, module="USER", action="DELETE",
+              entity="User", entity_id=user.id, summary=f"Xóa mềm {user.email}")
+        await db.commit()
