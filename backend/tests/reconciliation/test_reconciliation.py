@@ -3,6 +3,25 @@ import pytest
 from httpx import AsyncClient
 
 
+async def new_store_id(client) -> str:
+    """Create a real store (UUIDv7) via public registration and return its id."""
+    import random as _r
+    sfx = uuid.uuid4().hex[:8]
+    res = await client.post(
+        "/api/v1/auth/register-store",
+        json={
+            "admin_name": f"Owner {sfx}",
+            "email": f"owner_{sfx}@test.com",
+            "password": "Password123!",
+            "phone": f"09{_r.randint(10000000, 99999999)}",
+            "store_name": f"Store {sfx}",
+        },
+    )
+    assert res.status_code == 201, res.text
+    return res.json()["user"]["store_id"]
+
+
+
 def random_sku(prefix: str = "RECON") -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8].upper()}"
 
@@ -10,13 +29,11 @@ def random_sku(prefix: str = "RECON") -> str:
 async def get_admin_headers(client: AsyncClient) -> dict:
     suffix = uuid.uuid4().hex[:6]
     res = await client.post(
-        "/api/v1/auth/setup-initial-admin",
+        "/api/v1/auth/register-store",
         json={
-            "store_id": 1,
-            "full_name": "Admin Recon",
-            "username": f"admin_recon_{suffix}",
+            "admin_name": "Admin Recon",
+            "email": f"admin_recon_{suffix}@test.com",
             "password": "Password123!",
-            "role": "ADMIN",
         },
     )
     token = res.json()["access_token"]
@@ -32,8 +49,8 @@ async def test_sepay_webhook_exact_match(client: AsyncClient):
         json={
             "sku": sku,
             "name": "Bánh mì Hội An",
-            "price": 35000,
-            "tax_category_id": "DISTRIBUTION_GOODS",
+            "selling_price": 35000,
+            "tax_category_code": "DISTRIBUTION_GOODS",
         },
         headers=admin_headers,
     )
@@ -82,8 +99,8 @@ async def test_sepay_webhook_discrepancy_and_resolve(client: AsyncClient):
         json={
             "sku": sku,
             "name": "Trà sen Tây Hồ",
-            "price": 100000,
-            "tax_category_id": "DISTRIBUTION_GOODS",
+            "selling_price": 100000,
+            "tax_category_code": "DISTRIBUTION_GOODS",
         },
         headers=admin_headers,
     )

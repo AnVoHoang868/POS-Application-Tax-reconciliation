@@ -1,434 +1,266 @@
 import uuid
-import random
+
 import pytest
 from httpx import AsyncClient
 
+from tests.helpers import db_execute, ready_staff, register_store
 
-async def register_merchant(client: AsyncClient, name_prefix: str = "Merchant"):
-    suffix = uuid.uuid4().hex[:6]
-    username = f"admin_{suffix}"
-    password = "AdminPassword123!"
-    payload = {
-        "full_name": f"{name_prefix} {suffix}",
-        "username": username,
-        "password": password,
-        "phone_number": f"097{random.randint(1000000, 9999999)}",
-        "email": f"merchant_{suffix}@test.com",
-        "store_name": f"Store {suffix}",
-    }
-    res = await client.post("/api/v1/auth/register", json=payload)
+API = "/api/v1/accounts"
+
+
+async def make_account(client, headers, **kw):
+    body = {"name": f"Acc {uuid.uuid4().hex[:6]}", "account_type": "CASH", **kw}
+    res = await client.post(API, headers=headers, json=body)
     assert res.status_code == 201, res.text
-    token = res.json()["access_token"]
-    user_info = res.json()["user"]
-    return {
-        "token": token,
-        "headers": {"Authorization": f"Bearer {token}"},
-        "user": user_info,
-        "username": username,
-        "password": password,
-        "store_id": user_info["store_id"],
-    }
+    return res.json()
+
+
+async def ledger_sum(account_id):
+    rows = await db_execute(
+        "SELECT a.opening_balance, a.current_balance, COALESCE(SUM(t.signed_amount), 0) "
+        "FROM accounts a LEFT JOIN account_transactions t ON t.account_id = a.id "
+        "WHERE a.id = :i GROUP BY a.id", i=account_id)
+    opening, current, total = rows[0]
+    return int(opening), int(current), int(total)
 
 
 @pytest.mark.asyncio
-async def test_account_creation_cash_bank_ewallet_and_listing(client: AsyncClient):
-    """
-    Test tạo mới các loại tài khoản sổ quỹ (CASH, BANK, E_WALLET) và truy vấn danh sách theo prefix chuẩn /api/v1/accounts.
-    """
-    merchant = await register_merchant(client, "Chu Cua Hang 1")
-    headers = merchant["headers"]
-
-    # 1. Tạo két tiền mặt (CASH)
-    cash_payload = {
-        "name": "Két tiền mặt quầy thu ngân",
-        "account_type": "CASH",
-        "initial_balance": 5_000_000,
-        "is_default": True,
-        "description": "Két tiền mặt đặt tại quầy 1",
-    }
-    cash_res = await client.post("/api/v1/accounts/", json=cash_payload, headers=headers)
-    assert cash_res.status_code == 201, cash_res.text
-    cash_data = cash_res.json()
-    assert cash_data["name"] == "Két tiền mặt quầy thu ngân"
-    assert cash_data["account_type"] == "CASH"
-    assert cash_data["initial_balance"] == 5_000_000
-    assert cash_data["current_balance"] == 5_000_000
-    assert cash_data["is_default"] is True
-    assert cash_data["status"] == "ACTIVE"
-    cash_id = cash_data["id"]
-
-    # 2. Tạo tài khoản ngân hàng (BANK)
-    bank_payload = {
-        "name": "Tài khoản MB Bank Cửa Hàng",
-        "account_type": "BANK",
-        "bank_name": "MB",
-        "account_number": "0987654321",
-        "branch": "Hội sở chính",
-        "account_holder_name": "HO KINH DOANH AN VO",
-        "initial_balance": 20_000_000,
-        "is_default": True,
-        "description": "Tài khoản nhận tiền chuyển khoản VietQR",
-    }
-    bank_res = await client.post("/api/v1/accounts/", json=bank_payload, headers=headers)
-    assert bank_res.status_code == 201, bank_res.text
-    bank_data = bank_res.json()
-    assert bank_data["account_type"] == "BANK"
-    assert bank_data["bank_name"] == "MB"
-    assert bank_data["account_number"] == "0987654321"
-    assert bank_data["account_holder_name"] == "HO KINH DOANH AN VO"
-    assert bank_data["initial_balance"] == 20_000_000
-    assert bank_data["current_balance"] == 20_000_000
-    bank_id = bank_data["id"]
-
-    # 3. Tạo ví điện tử (E_WALLET)
-    ewallet_payload = {
-        "name": "Ví MoMo Kinh Doanh",
-        "account_type": "E_WALLET",
-        "account_number": "0901234567",
-        "initial_balance": 1_000_000,
-        "is_default": False,
-    }
-    ewallet_res = await client.post("/api/v1/accounts/", json=ewallet_payload, headers=headers)
-    assert ewallet_res.status_code == 201, ewallet_res.text
-    ewallet_data = ewallet_res.json()
-    assert ewallet_data["account_type"] == "E_WALLET"
-    assert ewallet_data["current_balance"] == 1_000_000
-
-    # 4. Lấy danh sách qua /api/v1/accounts
-    list_res = await client.get("/api/v1/accounts/", headers=headers)
-    assert list_res.status_code == 200
-    accounts = list_res.json()
-    assert len(accounts) == 3
-
-    # 5. Lọc theo account_type
-    cash_filter_res = await client.get("/api/v1/accounts/?account_type=CASH", headers=headers)
-    assert cash_filter_res.status_code == 200
-    assert len(cash_filter_res.json()) == 1
-    assert cash_filter_res.json()[0]["id"] == cash_id
-
-    bank_filter_res = await client.get("/api/v1/accounts/?account_type=BANK", headers=headers)
-    assert bank_filter_res.status_code == 200
-    assert len(bank_filter_res.json()) == 1
-    assert bank_filter_res.json()[0]["id"] == bank_id
-
-    # 6. Xem chi tiết tài khoản theo ID
-    detail_res = await client.get(f"/api/v1/accounts/{bank_id}", headers=headers)
-    assert detail_res.status_code == 200
-    assert detail_res.json()["name"] == "Tài khoản MB Bank Cửa Hàng"
+async def test_opening_balance_writes_opening_ledger_row_and_invariant(client: AsyncClient):
+    o = await register_store(client)
+    acc = await make_account(client, o["headers"], opening_balance=5_000_000)
+    assert acc["opening_balance"] == 5_000_000 and acc["current_balance"] == 5_000_000
+    tx = (await client.get(f"{API}/{acc['id']}/transactions", headers=o["headers"])).json()
+    assert tx["total"] == 1
+    row = tx["items"][0]
+    assert row["txn_type"] == "OPENING" and row["signed_amount"] == 5_000_000 and row["balance_after"] == 5_000_000
+    opening, current, total = await ledger_sum(acc["id"])
+    assert current == opening  # OPENING row is the opening balance itself
+    # zero opening balance writes no row
+    zero = await make_account(client, o["headers"])
+    assert (await client.get(f"{API}/{zero['id']}/transactions", headers=o["headers"])).json()["total"] == 0
 
 
 @pytest.mark.asyncio
-async def test_accounts_rbac_and_dod_enforcement(client: AsyncClient):
-    """
-    Tiêu chuẩn hoàn thành (DoD) Module 1:
-    - Đăng nhập tài khoản với quyền STAFF thì không truy cập được màn hình cấu hình hệ thống hay báo cáo tài chính (HTTP 403).
-    - MANAGER được xem danh sách sổ quỹ, nhưng không được tạo/xóa tài khoản cấu hình hệ thống.
-    - ADMIN có toàn quyền cấu hình, tạo mới, chỉnh sửa và đóng tài khoản.
-    """
-    merchant = await register_merchant(client, "Store Boss")
-    admin_headers = merchant["headers"]
-    store_id = merchant["store_id"]
+async def test_adjust_writes_adjustment_row_is_idempotent_and_rejects_noop(client: AsyncClient):
+    o = await register_store(client)
+    acc = await make_account(client, o["headers"], opening_balance=3_500_000)
+    adj_id = str(uuid.uuid4())
+    body = {"id": adj_id, "actual_balance": 3_400_000, "reason": "Lệch tiền lẻ cuối ca"}
+    res = await client.post(f"{API}/{acc['id']}/adjust", headers=o["headers"], json=body)
+    assert res.status_code == 201
+    t = res.json()
+    assert t["txn_type"] == "ADJUSTMENT" and t["signed_amount"] == -100_000 and t["balance_after"] == 3_400_000
+    assert t["note"] == body["reason"]
 
-    # 1. Admin tạo trước 1 tài khoản két tiền
-    acc_res = await client.post(
-        "/api/v1/accounts/",
-        json={"name": "Két thu ngân", "account_type": "CASH", "initial_balance": 2_000_000},
-        headers=admin_headers,
-    )
-    assert acc_res.status_code == 201
-    account_id = acc_res.json()["id"]
+    replay = await client.post(f"{API}/{acc['id']}/adjust", headers=o["headers"], json=body)
+    assert replay.status_code == 200 and replay.json()["id"] == t["id"]
+    clash = await client.post(f"{API}/{acc['id']}/adjust", headers=o["headers"],
+                              json={**body, "actual_balance": 1})
+    assert clash.status_code == 409 and clash.json()["code"] == "DUPLICATE_REQUEST"
 
-    # 2. Tạo nhân viên STAFF
-    staff_suffix = uuid.uuid4().hex[:6]
-    staff_res = await client.post(
-        "/api/v1/auth/register-staff",
-        json={
-            "store_id": store_id,
-            "full_name": "Nguyen Van Staff",
-            "username": f"staff_{staff_suffix}",
-            "phone_number": f"092{random.randint(1000000, 9999999)}",
-            "email": f"staff_{staff_suffix}@test.com",
-            "password": "StaffPassword123!",
-            "role": "STAFF",
-        },
-        headers=admin_headers,
-    )
-    assert staff_res.status_code == 201
+    same = await client.post(f"{API}/{acc['id']}/adjust", headers=o["headers"],
+                             json={"id": str(uuid.uuid4()), "actual_balance": 3_400_000, "reason": "no change"})
+    assert same.status_code == 409 and same.json()["code"] == "STATE_CONFLICT"
 
-    staff_login = await client.post(
-        "/api/v1/auth/login",
-        json={"username_or_phone": f"staff_{staff_suffix}", "password": "StaffPassword123!"},
-    )
-    assert staff_login.status_code == 200
-    staff_headers = {"Authorization": f"Bearer {staff_login.json()['access_token']}"}
-
-    # 3. Tạo Quản lý MANAGER
-    manager_suffix = uuid.uuid4().hex[:6]
-    manager_res = await client.post(
-        "/api/v1/auth/register-staff",
-        json={
-            "store_id": store_id,
-            "full_name": "Tran Van Manager",
-            "username": f"manager_{manager_suffix}",
-            "phone_number": f"093{random.randint(1000000, 9999999)}",
-            "email": f"manager_{manager_suffix}@test.com",
-            "password": "ManagerPassword123!",
-            "role": "MANAGER",
-        },
-        headers=admin_headers,
-    )
-    assert manager_res.status_code == 201
-
-    manager_login = await client.post(
-        "/api/v1/auth/login",
-        json={"username_or_phone": f"manager_{manager_suffix}", "password": "ManagerPassword123!"},
-    )
-    assert manager_login.status_code == 200
-    manager_headers = {"Authorization": f"Bearer {manager_login.json()['access_token']}"}
-
-    # 4. Kiểm tra quyền của STAFF (Phải bị chặn 403 Forbidden)
-    staff_get = await client.get("/api/v1/accounts/", headers=staff_headers)
-    assert staff_get.status_code == 403, "STAFF không được phép xem danh sách sổ quỹ"
-
-    staff_post = await client.post(
-        "/api/v1/accounts/",
-        json={"name": "Két trái phép", "account_type": "CASH"},
-        headers=staff_headers,
-    )
-    assert staff_post.status_code == 403, "STAFF không được phép tạo tài khoản"
-
-    staff_summary = await client.get("/api/v1/accounts/summary", headers=staff_headers)
-    assert staff_summary.status_code == 403, "STAFF không được phép xem tổng hợp số dư sổ quỹ"
-
-    staff_detail = await client.get(f"/api/v1/accounts/{account_id}", headers=staff_headers)
-    assert staff_detail.status_code == 403
-
-    # 5. Kiểm tra quyền của MANAGER (Được xem danh sách và báo cáo, nhưng không được tạo/cấu hình)
-    mgr_get = await client.get("/api/v1/accounts/", headers=manager_headers)
-    assert mgr_get.status_code == 200
-    assert len(mgr_get.json()) == 1
-
-    mgr_summary = await client.get("/api/v1/accounts/summary", headers=manager_headers)
-    assert mgr_summary.status_code == 200
-    assert mgr_summary.json()["cash_balance"] == 2_000_000
-
-    mgr_detail = await client.get(f"/api/v1/accounts/{account_id}", headers=manager_headers)
-    assert mgr_detail.status_code == 200
-
-    # MANAGER cố tình tạo hoặc xóa tài khoản -> 403 Forbidden
-    mgr_post = await client.post(
-        "/api/v1/accounts/",
-        json={"name": "Tài khoản phụ", "account_type": "CASH"},
-        headers=manager_headers,
-    )
-    assert mgr_post.status_code == 403, "MANAGER không được phép cấu hình tài khoản mới"
-
-    mgr_delete = await client.delete(f"/api/v1/accounts/{account_id}", headers=manager_headers)
-    assert mgr_delete.status_code == 403, "MANAGER không được phép đóng/xóa tài khoản"
+    cur = (await client.get(f"{API}/{acc['id']}", headers=o["headers"])).json()
+    assert cur["current_balance"] == 3_400_000
+    opening, current, total = await ledger_sum(acc["id"])
+    assert current == total  # OPENING + ADJUSTMENT rows sum to the balance (I-05)
+    audit = await db_execute("SELECT count(*) FROM audit_logs WHERE function_module='ACCOUNT' AND action_type='ADJUST' AND store_id=:s",
+                             s=o["store_id"])
+    assert audit[0][0] == 1
 
 
 @pytest.mark.asyncio
-async def test_accounts_multi_tenant_isolation(client: AsyncClient):
-    """
-    Kiểm tra cô lập dữ liệu đa chi nhánh / cửa hàng (Multi-Tenant Isolation).
-    Dữ liệu cửa hàng A tuyệt đối không bị nhìn thấy hoặc thao tác bởi cửa hàng B.
-    """
-    merchant_a = await register_merchant(client, "Cua Hang A")
-    merchant_b = await register_merchant(client, "Cua Hang B")
+async def test_transfer_moves_money_between_accounts_with_two_linked_rows(client: AsyncClient):
+    o = await register_store(client)
+    cash = await make_account(client, o["headers"], opening_balance=5_000_000)
+    bank = await make_account(client, o["headers"], account_type="BANK", opening_balance=1_000_000,
+                              bank_code="MB", account_number=f"9{uuid.uuid4().int % 10**9}")
+    tid = str(uuid.uuid4())
+    body = {"id": tid, "from_account_id": cash["id"], "to_account_id": bank["id"], "amount": 2_000_000, "note": "nộp ngân hàng"}
+    res = await client.post(f"{API}/transfer", headers=o["headers"], json=body)
+    assert res.status_code == 201
+    out, inn = res.json()["transactions"]
+    assert out["txn_type"] == "TRANSFER_OUT" and out["signed_amount"] == -2_000_000
+    assert inn["txn_type"] == "TRANSFER_IN" and inn["signed_amount"] == 2_000_000
+    assert out["ref_id"] == inn["ref_id"] == tid and out["ref_type"] == "ACCOUNT_TRANSFER"
 
-    # Store A tạo tài khoản
-    res_a = await client.post(
-        "/api/v1/accounts/",
-        json={"name": "Két riêng của A", "account_type": "CASH", "initial_balance": 10_000_000},
-        headers=merchant_a["headers"],
-    )
-    assert res_a.status_code == 201
-    account_a_id = res_a.json()["id"]
+    summary = (await client.get(f"{API}/summary", headers=o["headers"])).json()
+    assert summary["cash_balance"] == 3_000_000 and summary["bank_balance"] == 3_000_000
+    assert summary["total_balance"] == 6_000_000  # unchanged by the transfer
 
-    # Store B tạo tài khoản
-    res_b = await client.post(
-        "/api/v1/accounts/",
-        json={"name": "Két riêng của B", "account_type": "CASH", "initial_balance": 5_000_000},
-        headers=merchant_b["headers"],
-    )
-    assert res_b.status_code == 201
-    account_b_id = res_b.json()["id"]
+    replay = await client.post(f"{API}/transfer", headers=o["headers"], json=body)
+    assert replay.status_code == 200
+    again = (await client.get(f"{API}/{cash['id']}", headers=o["headers"])).json()
+    assert again["current_balance"] == 3_000_000  # not applied twice
+    clash = await client.post(f"{API}/transfer", headers=o["headers"], json={**body, "amount": 5})
+    assert clash.json()["code"] == "DUPLICATE_REQUEST"
 
-    # Store A chỉ thấy tài khoản của mình
-    list_a = await client.get("/api/v1/accounts/", headers=merchant_a["headers"])
-    assert list_a.status_code == 200
-    ids_a = [acc["id"] for acc in list_a.json()]
-    assert account_a_id in ids_a
-    assert account_b_id not in ids_a
-
-    # Store B chỉ thấy tài khoản của mình
-    list_b = await client.get("/api/v1/accounts/", headers=merchant_b["headers"])
-    assert list_b.status_code == 200
-    ids_b = [acc["id"] for acc in list_b.json()]
-    assert account_b_id in ids_b
-    assert account_a_id not in ids_b
-
-    # Store B cố tình truy cập tài khoản của Store A -> 404 Not Found
-    attack_get = await client.get(f"/api/v1/accounts/{account_a_id}", headers=merchant_b["headers"])
-    assert attack_get.status_code == 404
-
-    # Store B cố tình cập nhật tài khoản của Store A -> 404 Not Found
-    attack_put = await client.put(
-        f"/api/v1/accounts/{account_a_id}",
-        json={"name": "Tấn công đổi tên"},
-        headers=merchant_b["headers"],
-    )
-    assert attack_put.status_code == 404
-
-    # Store B cố tình điều chỉnh số dư của Store A -> 404 Not Found
-    attack_adjust = await client.post(
-        f"/api/v1/accounts/{account_a_id}/adjust",
-        json={"adjusted_balance": 0, "reason": "Tấn công rút ruột"},
-        headers=merchant_b["headers"],
-    )
-    assert attack_adjust.status_code == 404
+    for a in (cash, bank):
+        opening, current, total = await ledger_sum(a["id"])
+        assert current == total
 
 
 @pytest.mark.asyncio
-async def test_accounts_summary_and_balance_adjustment(client: AsyncClient):
-    """
-    Test tính năng tổng hợp số dư (Cashbook Summary) và điều chỉnh số dư (Audit balance).
-    """
-    merchant = await register_merchant(client, "Chu Cua Hang Tong Hop")
-    headers = merchant["headers"]
-
-    # Khởi tạo 2 két tiền mặt và 1 tài khoản ngân hàng
-    await client.post(
-        "/api/v1/accounts/",
-        json={"name": "Két quầy 1", "account_type": "CASH", "initial_balance": 3_000_000},
-        headers=headers,
-    )
-    res_cash2 = await client.post(
-        "/api/v1/accounts/",
-        json={"name": "Két quầy 2", "account_type": "CASH", "initial_balance": 7_000_000},
-        headers=headers,
-    )
-    cash2_id = res_cash2.json()["id"]
-
-    await client.post(
-        "/api/v1/accounts/",
-        json={
-            "name": "Techcombank Công ty",
-            "account_type": "BANK",
-            "bank_name": "Techcombank",
-            "account_number": "19033334444",
-            "initial_balance": 50_000_000,
-        },
-        headers=headers,
-    )
-
-    # Xem tổng hợp
-    summary_res = await client.get("/api/v1/accounts/summary", headers=headers)
-    assert summary_res.status_code == 200
-    summary = summary_res.json()
-    assert summary["cash_balance"] == 10_000_000
-    assert summary["bank_balance"] == 50_000_000
-    assert summary["e_wallet_balance"] == 0
-    assert summary["total_balance"] == 60_000_000
-    assert summary["total_accounts"] == 3
-
-    # Kiểm kê phát hiện két 2 thiếu 500k -> Điều chỉnh số dư còn 6.500.000
-    adjust_res = await client.post(
-        f"/api/v1/accounts/{cash2_id}/adjust",
-        json={
-            "adjusted_balance": 6_500_000,
-            "reason": "Kiểm kê két cuối ca 2 phát hiện thiếu hụt tiền lẻ",
-        },
-        headers=headers,
-    )
-    assert adjust_res.status_code == 200
-    assert adjust_res.json()["current_balance"] == 6_500_000
-
-    # Kiểm tra lại tổng hợp số dư sau khi điều chỉnh
-    summary_after = (await client.get("/api/v1/accounts/summary", headers=headers)).json()
-    assert summary_after["cash_balance"] == 9_500_000
-    assert summary_after["total_balance"] == 59_500_000
+async def test_transfer_validations(client: AsyncClient):
+    o = await register_store(client)
+    a = await make_account(client, o["headers"], opening_balance=1000)
+    b = await make_account(client, o["headers"])
+    same = await client.post(f"{API}/transfer", headers=o["headers"], json={
+        "id": str(uuid.uuid4()), "from_account_id": a["id"], "to_account_id": a["id"], "amount": 1})
+    assert same.status_code == 422 and same.json()["code"] == "ACCOUNT_SAME_TRANSFER"
+    short = await client.post(f"{API}/transfer", headers=o["headers"], json={
+        "id": str(uuid.uuid4()), "from_account_id": a["id"], "to_account_id": b["id"], "amount": 5000})
+    assert short.status_code == 422 and short.json()["code"] == "ACCOUNT_BALANCE_INSUFFICIENT"
+    zero = await client.post(f"{API}/transfer", headers=o["headers"], json={
+        "id": str(uuid.uuid4()), "from_account_id": a["id"], "to_account_id": b["id"], "amount": 0})
+    assert zero.status_code == 400
+    # allow_negative lets a ledger go below zero
+    neg = await make_account(client, o["headers"], allow_negative=True)
+    ok = await client.post(f"{API}/transfer", headers=o["headers"], json={
+        "id": str(uuid.uuid4()), "from_account_id": neg["id"], "to_account_id": b["id"], "amount": 700})
+    assert ok.status_code == 201
+    assert (await client.get(f"{API}/{neg['id']}", headers=o["headers"])).json()["current_balance"] == -700
 
 
 @pytest.mark.asyncio
-async def test_accounts_update_and_soft_close(client: AsyncClient):
-    """
-    Test cập nhật metadata tài khoản và đóng tài khoản (soft-close).
-    """
-    merchant = await register_merchant(client, "Chu Shop Update")
-    headers = merchant["headers"]
+async def test_close_account_rules(client: AsyncClient):
+    o = await register_store(client)
+    cash = (await client.get(API, headers=o["headers"])).json()[0]
+    # last active cash account cannot be closed
+    last = await client.post(f"{API}/{cash['id']}/close", headers=o["headers"])
+    assert last.status_code == 409 and last.json()["code"] == "STATE_CONFLICT"
 
-    create_res = await client.post(
-        "/api/v1/accounts/",
-        json={
-            "name": "Két tạm",
-            "account_type": "CASH",
-            "initial_balance": 1_000_000,
-            "description": "Két thử nghiệm",
-        },
-        headers=headers,
-    )
-    acc_id = create_res.json()["id"]
+    wallet = await make_account(client, o["headers"], account_type="E_WALLET", opening_balance=100)
+    full = await client.post(f"{API}/{wallet['id']}/close", headers=o["headers"])
+    assert full.status_code == 422 and full.json()["code"] == "ACCOUNT_NOT_EMPTY"
+    await client.post(f"{API}/{wallet['id']}/adjust", headers=o["headers"],
+                      json={"id": str(uuid.uuid4()), "actual_balance": 0, "reason": "rút hết"})
+    closed = await client.post(f"{API}/{wallet['id']}/close", headers=o["headers"])
+    assert closed.status_code == 200 and closed.json()["status"] == "CLOSED" and closed.json()["closed_at"]
 
-    # Cập nhật tên và ghi chú
-    patch_res = await client.patch(
-        f"/api/v1/accounts/{acc_id}",
-        json={"name": "Két chính thức quầy 3", "description": "Đã đổi thành két chính thức"},
-        headers=headers,
-    )
-    assert patch_res.status_code == 200
-    assert patch_res.json()["name"] == "Két chính thức quầy 3"
-    assert patch_res.json()["description"] == "Đã đổi thành két chính thức"
-
-    # Đóng tài khoản
-    delete_res = await client.delete(f"/api/v1/accounts/{acc_id}", headers=headers)
-    assert delete_res.status_code == 200
-    assert delete_res.json()["status"] == "CLOSED"
-
-    # Đóng lần 2 -> Báo lỗi 400 Bad Request
-    dup_delete = await client.delete(f"/api/v1/accounts/{acc_id}", headers=headers)
-    assert dup_delete.status_code == 400
+    again = await client.post(f"{API}/{wallet['id']}/close", headers=o["headers"])
+    assert again.json()["code"] == "ACCOUNT_CLOSED"
+    patch = await client.patch(f"{API}/{wallet['id']}", headers=o["headers"], json={"name": "x"})
+    assert patch.json()["code"] == "ACCOUNT_CLOSED"
+    adj = await client.post(f"{API}/{wallet['id']}/adjust", headers=o["headers"],
+                            json={"id": str(uuid.uuid4()), "actual_balance": 5, "reason": "closed acct"})
+    assert adj.json()["code"] == "ACCOUNT_CLOSED"
+    other = await make_account(client, o["headers"])
+    tr = await client.post(f"{API}/transfer", headers=o["headers"], json={
+        "id": str(uuid.uuid4()), "from_account_id": other["id"], "to_account_id": wallet["id"], "amount": 1})
+    assert tr.json()["code"] == "ACCOUNT_CLOSED"
 
 
 @pytest.mark.asyncio
-async def test_accounts_validation(client: AsyncClient):
-    """
-    Test các ràng buộc kiểm tra hợp lệ dữ liệu:
-    - Trùng tên tài khoản trong cùng 1 cửa hàng.
-    - Số dư ban đầu không được âm.
-    - Loại tài khoản không hợp lệ.
-    """
-    merchant = await register_merchant(client, "Chu Shop Validation")
-    headers = merchant["headers"]
+async def test_bank_account_rules(client: AsyncClient):
+    a = await register_store(client, "a")
+    b = await register_store(client, "b")
+    number = f"7{uuid.uuid4().int % 10**9}"
+    miss = await client.post(API, headers=a["headers"], json={"name": "NoCode", "account_type": "BANK"})
+    assert miss.status_code == 400
+    first = await make_account(client, a["headers"], account_type="BANK", bank_code="VCB", account_number=number)
+    dup = await client.post(API, headers=b["headers"], json={
+        "name": "Mine", "account_type": "BANK", "bank_code": "VCB", "account_number": number})
+    assert dup.status_code == 409 and dup.json()["code"] == "BANK_ACCOUNT_DUPLICATE"
+    # closing frees the number
+    await client.post(f"{API}/{first['id']}/close", headers=a["headers"])
+    reuse = await client.post(API, headers=b["headers"], json={
+        "name": "Mine", "account_type": "BANK", "bank_code": "VCB", "account_number": number})
+    assert reuse.status_code == 201
 
-    # 1. Tạo tài khoản hợp lệ
-    await client.post(
-        "/api/v1/accounts/",
-        json={"name": "Két duy nhất", "account_type": "CASH", "initial_balance": 500_000},
-        headers=headers,
-    )
 
-    # 2. Tạo trùng tên trong cùng cửa hàng -> 400
-    dup_res = await client.post(
-        "/api/v1/accounts/",
-        json={"name": "Két duy nhất", "account_type": "BANK"},
-        headers=headers,
-    )
-    assert dup_res.status_code == 400
-    assert "đã tồn tại" in dup_res.json()["detail"]
+@pytest.mark.asyncio
+async def test_account_permissions_by_role(client: AsyncClient):
+    o = await register_store(client)
+    mgr = await ready_staff(client, o["headers"], "MANAGER", "mgr")
+    staff = await ready_staff(client, o["headers"], "STAFF", "st")
+    acc = (await client.get(API, headers=o["headers"])).json()[0]
+    # STAFF: nothing
+    for r in (await client.get(API, headers=staff["headers"]),
+              await client.get(f"{API}/summary", headers=staff["headers"]),
+              await client.get(f"{API}/{acc['id']}/transactions", headers=staff["headers"])):
+        assert r.status_code == 403 and r.json()["code"] == "PERMISSION_DENIED"
+    # MANAGER: view yes, mutate no (transfer allowed via cashbook.write)
+    assert (await client.get(API, headers=mgr["headers"])).status_code == 200
+    assert (await client.get(f"{API}/summary", headers=mgr["headers"])).status_code == 200
+    assert (await client.post(API, headers=mgr["headers"], json={"name": "m"})).status_code == 403
+    assert (await client.patch(f"{API}/{acc['id']}", headers=mgr["headers"], json={"name": "m"})).status_code == 403
+    assert (await client.post(f"{API}/{acc['id']}/close", headers=mgr["headers"])).status_code == 403
+    assert (await client.post(f"{API}/{acc['id']}/adjust", headers=mgr["headers"],
+                              json={"id": str(uuid.uuid4()), "actual_balance": 9, "reason": "nope"})).status_code == 403
+    other = await make_account(client, o["headers"], opening_balance=50)
+    tr = await client.post(f"{API}/transfer", headers=mgr["headers"], json={
+        "id": str(uuid.uuid4()), "from_account_id": other["id"], "to_account_id": acc["id"], "amount": 10})
+    assert tr.status_code == 201
+    # STAFF cannot transfer
+    nope = await client.post(f"{API}/transfer", headers=staff["headers"], json={
+        "id": str(uuid.uuid4()), "from_account_id": other["id"], "to_account_id": acc["id"], "amount": 10})
+    assert nope.status_code == 403
 
-    # 3. Số dư âm -> 422
-    neg_res = await client.post(
-        "/api/v1/accounts/",
-        json={"name": "Két âm tiền", "account_type": "CASH", "initial_balance": -100_000},
-        headers=headers,
-    )
-    assert neg_res.status_code == 422
 
-    # 4. Loại tài khoản không hợp lệ -> 422
-    invalid_type = await client.post(
-        "/api/v1/accounts/",
-        json={"name": "Két ảo", "account_type": "CRYPTO_BITCOIN"},
-        headers=headers,
-    )
-    assert invalid_type.status_code == 422
+@pytest.mark.asyncio
+async def test_account_tenant_isolation(client: AsyncClient):
+    a = await register_store(client, "a")
+    b = await register_store(client, "b")
+    victim = await make_account(client, b["headers"], opening_balance=100)
+    mine = await make_account(client, a["headers"], opening_balance=100)
+    for method, path, body in [
+        ("get", f"{API}/{victim['id']}", None),
+        ("get", f"{API}/{victim['id']}/transactions", None),
+        ("patch", f"{API}/{victim['id']}", {"name": "pwn"}),
+        ("post", f"{API}/{victim['id']}/close", None),
+        ("post", f"{API}/{victim['id']}/adjust", {"id": str(uuid.uuid4()), "actual_balance": 0, "reason": "pwn"}),
+        ("post", f"{API}/transfer", {"id": str(uuid.uuid4()), "from_account_id": mine["id"],
+                                      "to_account_id": victim["id"], "amount": 1}),
+    ]:
+        r = await getattr(client, method)(path, headers=a["headers"], **({"json": body} if body else {}))
+        assert r.status_code == 404 and r.json()["code"] == "NOT_FOUND", (method, path)
+    assert (await client.get(f"{API}/{victim['id']}", headers=b["headers"])).json()["current_balance"] == 100
+    assert (await client.get(f"{API}/{mine['id']}", headers=a["headers"])).json()["current_balance"] == 100
+
+
+@pytest.mark.asyncio
+async def test_transactions_filters_and_cursor(client: AsyncClient):
+    o = await register_store(client)
+    acc = await make_account(client, o["headers"], opening_balance=1000)
+    for i, target in enumerate([900, 1500, 1200]):
+        await client.post(f"{API}/{acc['id']}/adjust", headers=o["headers"],
+                          json={"id": str(uuid.uuid4()), "actual_balance": target, "reason": f"adj {i}"})
+    allrows = (await client.get(f"{API}/{acc['id']}/transactions", headers=o["headers"])).json()
+    assert allrows["total"] == 4
+    assert [r["balance_after"] for r in allrows["items"]] == [1200, 1500, 900, 1000]  # newest first
+    adj_only = (await client.get(f"{API}/{acc['id']}/transactions?txn_type=ADJUSTMENT", headers=o["headers"])).json()
+    assert adj_only["total"] == 3
+
+    p1 = (await client.get(f"{API}/{acc['id']}/transactions?limit=3", headers=o["headers"])).json()
+    assert len(p1["items"]) == 3 and p1["next_cursor"]
+    p2 = (await client.get(f"{API}/{acc['id']}/transactions?limit=3&cursor={p1['next_cursor']}", headers=o["headers"])).json()
+    assert len(p2["items"]) == 1 and p2["next_cursor"] is None
+
+    # dates are Vietnam business days: today is included, a past window is not
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    today = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
+    inc = (await client.get(f"{API}/{acc['id']}/transactions?from={today}&to={today}", headers=o["headers"])).json()
+    assert inc["total"] == 4
+    old = today - timedelta(days=10)
+    exc = (await client.get(f"{API}/{acc['id']}/transactions?from={old}&to={old}", headers=o["headers"])).json()
+    assert exc["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_account_update_default_flag_and_duplicate_names(client: AsyncClient):
+    o = await register_store(client)
+    a = await make_account(client, o["headers"], name="Két 2", is_default=True)
+    default_cash = [x for x in (await client.get(API, headers=o["headers"])).json() if x["is_default"]]
+    assert [x["id"] for x in default_cash] == [a["id"]]  # the original default was cleared
+    dup = await client.post(API, headers=o["headers"], json={"name": "Két 2"})
+    assert dup.status_code == 409
+    upd = await client.patch(f"{API}/{a['id']}", headers=o["headers"], json={"name": "Két chính", "fee_rate": "0.005"})
+    assert upd.status_code == 200 and upd.json()["name"] == "Két chính"
+    off = await client.patch(f"{API}/{a['id']}", headers=o["headers"], json={"status": "INACTIVE"})
+    assert off.json()["status"] == "INACTIVE" and off.json()["is_default"] is False
+    bad = await client.patch(f"{API}/{a['id']}", headers=o["headers"], json={"status": "CLOSED"})
+    assert bad.status_code == 400  # closing goes through POST /close

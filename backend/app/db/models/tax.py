@@ -44,11 +44,11 @@ class TaxDeclaration(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    store_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("stores.id"), index=True, nullable=True
+    store_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=True
     )
-    created_by: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("users.id"), index=True, nullable=True
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), index=True, nullable=True
     )
 
     period: Mapped[str] = mapped_column(String(20), index=True, nullable=False)  # e.g., '2026-Q3'

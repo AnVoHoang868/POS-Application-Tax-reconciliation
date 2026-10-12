@@ -47,3 +47,4 @@ htmlcov/
 *.sqlite
 *.sqlite3
 Docs/
+media/

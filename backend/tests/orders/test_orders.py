@@ -2,6 +2,8 @@ import uuid
 import pytest
 from httpx import AsyncClient
 
+from tests.helpers import ready_staff
+
 
 def random_sku(prefix: str = "ORDER_TEST") -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8].upper()}"
@@ -19,13 +21,11 @@ async def test_product_and_order_flow(client: AsyncClient):
     # Setup admin to get auth header
     admin_suffix = uuid.uuid4().hex[:6]
     admin_setup = await client.post(
-        "/api/v1/auth/setup-initial-admin",
+        "/api/v1/auth/register-store",
         json={
-            "store_id": 1,
-            "full_name": "Admin Order Flow",
-            "username": f"admin_order_{admin_suffix}",
+            "admin_name": "Admin Order Flow",
+            "email": f"admin_order_{admin_suffix}@test.com",
             "password": "Password123!",
-            "role": "ADMIN",
         },
     )
     admin_token = admin_setup.json()["access_token"]
@@ -38,8 +38,8 @@ async def test_product_and_order_flow(client: AsyncClient):
         json={
             "sku": sku,
             "name": "Cà phê Robusta Buôn Ma Thuột",
-            "price": 250000,
-            "tax_category_id": "DISTRIBUTION_GOODS",
+            "selling_price": 250000,
+            "tax_category_code": "DISTRIBUTION_GOODS",
         },
         headers=admin_headers,
     )
@@ -77,10 +77,10 @@ async def test_product_crud_lifecycle(client: AsyncClient):
 
     # Setup 1: Register ADMIN
     admin_reg = await client.post(
-        "/api/v1/auth/register",
+        "/api/v1/auth/register-store",
         json={
-            "full_name": "Admin Owner",
-            "username": f"admin_prod_{suffix}",
+            "admin_name": "Admin Owner",
+            "email": f"admin_prod_{suffix}@test.com",
             "password": "AdminPassword123!",
             "store_name": "Product Store Test",
         },
@@ -89,45 +89,9 @@ async def test_product_crud_lifecycle(client: AsyncClient):
     admin_token = admin_reg.json()["access_token"]
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
-    # Setup 2: Admin creates a MANAGER user
-    mgr_reg = await client.post(
-        "/api/v1/auth/register-staff",
-        headers=admin_headers,
-        json={
-            "full_name": "Store Manager",
-            "username": f"mgr_{suffix}",
-            "password": "ManagerPassword123!",
-            "role": "MANAGER",
-        },
-    )
-    assert mgr_reg.status_code == 201
-    mgr_login = await client.post(
-        "/api/v1/auth/login",
-        json={"username_or_phone": f"mgr_{suffix}", "password": "ManagerPassword123!"},
-    )
-    assert mgr_login.status_code == 200
-    mgr_token = mgr_login.json()["access_token"]
-    mgr_headers = {"Authorization": f"Bearer {mgr_token}"}
-
-    # Setup 3: Admin creates a STAFF user
-    staff_reg = await client.post(
-        "/api/v1/auth/register-staff",
-        headers=admin_headers,
-        json={
-            "full_name": "Cashier Staff",
-            "username": f"staff_{suffix}",
-            "password": "StaffPassword123!",
-            "role": "STAFF",
-        },
-    )
-    assert staff_reg.status_code == 201
-    staff_login = await client.post(
-        "/api/v1/auth/login",
-        json={"username_or_phone": f"staff_{suffix}", "password": "StaffPassword123!"},
-    )
-    assert staff_login.status_code == 200
-    staff_token = staff_login.json()["access_token"]
-    staff_headers = {"Authorization": f"Bearer {staff_token}"}
+    # Setup 2/3: Admin creates a MANAGER and a STAFF (forced password change completed)
+    mgr_headers = (await ready_staff(client, admin_headers, "MANAGER", "mgr"))["headers"]
+    staff_headers = (await ready_staff(client, admin_headers, "STAFF", "staff"))["headers"]
 
     # 1. Create product
     sku = random_sku("TEA")
@@ -136,9 +100,9 @@ async def test_product_crud_lifecycle(client: AsyncClient):
         json={
             "sku": sku,
             "name": "Trà Shan Tuyết Cổ Thụ",
-            "price": 320000,
+            "selling_price": 320000,
             "unit": "hộp",
-            "tax_category_id": "DISTRIBUTION_GOODS",
+            "tax_category_code": "DISTRIBUTION_GOODS",
         },
         headers=admin_headers,
     )
@@ -147,7 +111,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
     product_id = prod["id"]
     assert prod["name"] == "Trà Shan Tuyết Cổ Thụ"
     assert prod["unit"] == "hộp"
-    assert prod["status"] == "ACTIVE"
+    assert prod["business_status"] == "ON_SALE"
 
     # 2. Read single product
     get_res = await client.get(f"/api/v1/products/{product_id}", headers=admin_headers)
@@ -155,9 +119,9 @@ async def test_product_crud_lifecycle(client: AsyncClient):
     assert get_res.json()["sku"] == sku
 
     # 3. RBAC Enforcement: Unauthenticated cannot update/delete -> 401
-    unauth_put = await client.put(
+    unauth_put = await client.patch(
         f"/api/v1/products/{product_id}",
-        json={"name": "Hacked Product", "price": 1000},
+        json={"name": "Hacked Product", "selling_price": 1000},
     )
     assert unauth_put.status_code == 401
 
@@ -165,13 +129,13 @@ async def test_product_crud_lifecycle(client: AsyncClient):
     assert unauth_del.status_code == 401
 
     # 4. RBAC Enforcement: STAFF cannot update/delete -> 403
-    staff_put = await client.put(
+    staff_put = await client.patch(
         f"/api/v1/products/{product_id}",
         headers=staff_headers,
-        json={"name": "Staff updated", "price": 1000},
+        json={"name": "Staff updated", "selling_price": 1000},
     )
     assert staff_put.status_code == 403
-    assert "Không đủ quyền" in staff_put.json()["detail"]
+    assert "không có quyền" in staff_put.json()["detail"]
 
     staff_del = await client.delete(
         f"/api/v1/products/{product_id}",
@@ -180,46 +144,46 @@ async def test_product_crud_lifecycle(client: AsyncClient):
     assert staff_del.status_code == 403
 
     # 5. MANAGER updates product (PUT) -> 200 OK
-    put_res = await client.put(
+    put_res = await client.patch(
         f"/api/v1/products/{product_id}",
         headers=mgr_headers,
         json={
             "name": "Trà Shan Tuyết Hà Giang Đặc Biệt",
-            "price": 350000,
-            "cost_price": 200000,
+            "selling_price": 350000,
+            "purchase_price": 200000,
             "unit": "gói",
         },
     )
     assert put_res.status_code == 200
     updated_prod = put_res.json()
     assert updated_prod["name"] == "Trà Shan Tuyết Hà Giang Đặc Biệt"
-    assert updated_prod["price"] == 350000
-    assert updated_prod["cost_price"] == 200000
+    assert updated_prod["selling_price"] == 350000
+    assert updated_prod["purchase_price"] == 200000
     assert updated_prod["unit"] == "gói"
 
     # 6. ADMIN partially updates product (PATCH) -> 200 OK
     patch_res = await client.patch(
         f"/api/v1/products/{product_id}",
         headers=admin_headers,
-        json={"price": 360000},
+        json={"selling_price": 360000},
     )
     assert patch_res.status_code == 200
-    assert patch_res.json()["price"] == 360000
+    assert patch_res.json()["selling_price"] == 360000
     assert patch_res.json()["name"] == "Trà Shan Tuyết Hà Giang Đặc Biệt"
 
     # 7. Invalid tax category on update -> 400
     invalid_tax_res = await client.patch(
         f"/api/v1/products/{product_id}",
         headers=mgr_headers,
-        json={"tax_category_id": "NON_EXISTENT_CATEGORY"},
+        json={"tax_category_code": "NON_EXISTENT_CATEGORY"},
     )
-    assert invalid_tax_res.status_code == 400
+    assert invalid_tax_res.status_code == 422
 
     # 8. Duplicate SKU on update -> 400
     sku_other = random_sku("OTHER")
     await client.post(
         "/api/v1/products/",
-        json={"sku": sku_other, "name": "Sản phẩm khác", "price": 100000},
+        json={"sku": sku_other, "name": "Sản phẩm khác", "selling_price": 100000},
         headers=admin_headers,
     )
     dup_sku_res = await client.patch(
@@ -227,7 +191,7 @@ async def test_product_crud_lifecycle(client: AsyncClient):
         headers=mgr_headers,
         json={"sku": sku_other},
     )
-    assert dup_sku_res.status_code == 400
+    assert dup_sku_res.status_code == 409
 
     # 9. MANAGER deletes product (DELETE) -> 204 No Content
     del_res = await client.delete(

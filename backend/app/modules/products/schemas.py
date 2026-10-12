@@ -1,11 +1,18 @@
 from __future__ import annotations
 
-from uuid import UUID
+import uuid
 from datetime import datetime, date
 from decimal import Decimal
-from typing import Optional, List
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated, List, Literal, Optional
+from uuid import UUID
+
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
+
 from app.modules.tax_compliance.schemas import TaxCategoryResponse
+
+ProductType = Literal["GOODS", "SERVICE", "COMBO"]
+BusinessStatus = Literal["ON_SALE", "STOP_SELLING"]
+Money = Annotated[int, Field(ge=0, le=999_999_999_999)]
 
 
 # ==========================================
@@ -19,12 +26,12 @@ class CategoryCreate(BaseModel):
 class CategoryUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     description: Optional[str] = Field(None, max_length=1000)
-    status: Optional[str] = Field(None, max_length=30)
+    status: Optional[Literal["ACTIVE", "INACTIVE"]] = None
 
 
 class CategoryResponse(BaseModel):
-    id: int
-    store_id: int
+    id: uuid.UUID
+    store_id: uuid.UUID
     name: str
     description: Optional[str] = None
     status: str = "ACTIVE"
@@ -39,106 +46,174 @@ class CategoryListResponse(BaseModel):
 
 
 # ==========================================
-# PRODUCT SCHEMAS
+# PRODUCT REQUESTS
 # ==========================================
-class ProductBase(BaseModel):
-    sku: Optional[str] = Field(None, max_length=100, description="Mã SKU (tự sinh nếu để trống)")
-    name: str = Field(..., min_length=1, max_length=255, description="Tên sản phẩm")
-    price: int = Field(..., ge=0, description="Giá bán lẻ (VNĐ, kiểu BIGINT)")
-    cost_price: Optional[int] = Field(default=0, ge=0, description="Giá vốn / giá nhập (VNĐ)")
-    unit: Optional[str] = Field(default="cái", max_length=50, description="Đơn vị tính")
-    barcode: Optional[str] = Field(default=None, max_length=100, description="Mã vạch sản phẩm")
-    category_id: Optional[int] = Field(default=None, description="ID nhóm danh mục")
-    tax_category_id: str = Field(
-        default="DISTRIBUTION_GOODS",
-        description="Mã nhóm thuế TT40 (mặc định: DISTRIBUTION_GOODS)",
-    )
-    min_stock_alert: Optional[Decimal] = Field(default=Decimal("0.000"), ge=0, description="Ngưỡng cảnh báo tồn kho tối thiểu")
-    track_warranty: Optional[bool] = Field(default=False, description="Theo dõi bảo hành")
-    warranty_days: Optional[int] = Field(default=0, ge=0, description="Số ngày bảo hành")
-    track_expiry: Optional[bool] = Field(default=False, description="Theo dõi hạn sử dụng (FEFO)")
-    status: Optional[str] = Field(default="ACTIVE", max_length=30, description="ACTIVE, INACTIVE, OUT_OF_STOCK")
-    business_status: Optional[str] = Field(default="ON_SALE", max_length=30, description="ON_SALE, STOP_SELLING")
+def _reject_direct_stock(values):
+    """BR-PRD-02: stock changes only through documents (receipts, counts, sales)."""
+    if isinstance(values, dict) and "stock_quantity" in values:
+        raise ValueError("Không được nhập hoặc sửa tồn kho trực tiếp; hãy dùng phiếu nhập hoặc kiểm kê")
+    return values
 
 
-class ProductCreate(ProductBase):
-    stock_quantity: Optional[Decimal] = Field(default=Decimal("0.000"), description="Số lượng tồn khởi tạo (khóa mặc định = 0)")
+class ProductCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: Optional[uuid.UUID] = Field(default=None, description="UUIDv7 do máy khách sinh; bỏ trống thì máy chủ sinh")
+    sku: Optional[str] = Field(default=None, max_length=100, description="Bỏ trống thì máy chủ tự sinh (M2-R2)")
+    barcode: Optional[str] = Field(default=None, max_length=100)
+    name: str = Field(..., min_length=1, max_length=255)
+    unit: Optional[str] = Field(default=None, max_length=50)
+    product_type: ProductType = "GOODS"
+    selling_price: Money
+    purchase_price: Money = 0
+    min_stock_alert: Decimal = Field(default=Decimal("0"), ge=0)
+    tax_category_code: Optional[str] = Field(default=None, max_length=50, description="Bỏ trống: nhóm thuế mặc định của cửa hàng (M2-R8)")
+    track_warranty: bool = False
+    warranty_days: int = Field(default=0, ge=0, le=36500)
+    track_expiry: bool = False
+    category_id: Optional[uuid.UUID] = None
+    business_status: BusinessStatus = "ON_SALE"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_direct_stock(cls, values):
+        return _reject_direct_stock(values)
+
+    @field_validator("id")
+    @classmethod
+    def _v7(cls, v):
+        if v is not None and v.version != 7:
+            raise ValueError("id phải là UUIDv7")
+        return v
 
 
 class ProductUpdate(BaseModel):
+    """Partial update. Fields present with null clear the value only for `barcode` and `category_id`."""
+    model_config = ConfigDict(extra="forbid")
+
     sku: Optional[str] = Field(default=None, max_length=100)
-    name: Optional[str] = Field(default=None, max_length=255)
-    price: Optional[int] = Field(default=None, ge=0)
-    cost_price: Optional[int] = Field(default=None, ge=0)
-    unit: Optional[str] = Field(default=None, max_length=50)
     barcode: Optional[str] = Field(default=None, max_length=100)
-    category_id: Optional[int] = Field(default=None)
-    tax_category_id: Optional[str] = Field(default=None)
-    stock_quantity: Optional[Decimal] = Field(default=None)
+    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    unit: Optional[str] = Field(default=None, max_length=50)
+    product_type: Optional[ProductType] = None
+    selling_price: Optional[Money] = None
+    purchase_price: Optional[Money] = None
     min_stock_alert: Optional[Decimal] = Field(default=None, ge=0)
+    tax_category_code: Optional[str] = Field(default=None, max_length=50)
     track_warranty: Optional[bool] = None
-    warranty_days: Optional[int] = None
+    warranty_days: Optional[int] = Field(default=None, ge=0, le=36500)
     track_expiry: Optional[bool] = None
-    status: Optional[str] = Field(default=None, max_length=30)
-    business_status: Optional[str] = Field(default=None, max_length=30)
+    category_id: Optional[uuid.UUID] = None
+    business_status: Optional[BusinessStatus] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_direct_stock(cls, values):
+        return _reject_direct_stock(values)
 
 
-class ProductResponse(ProductBase):
-    id: UUID
-    store_id: Optional[int] = None
-    stock_quantity: Decimal = Decimal("0.000")
-    status: str = "ACTIVE"
-    business_status: str = "ON_SALE"
-    is_deleted: bool = False
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
-    tax_category: Optional[TaxCategoryResponse] = None
-
-    model_config = ConfigDict(from_attributes=True)
+class ComboComponentIn(BaseModel):
+    product_id: uuid.UUID
+    quantity: Decimal = Field(..., gt=0, max_digits=18, decimal_places=3)
 
 
-class ProductStaffResponse(BaseModel):
-    """
-    Masked product response for Cashier/Staff (hides cost_price).
-    """
-    id: UUID
-    store_id: Optional[int] = None
-    sku: str
-    name: str
-    price: int
-    unit: Optional[str] = None
-    barcode: Optional[str] = None
-    category_id: Optional[int] = None
-    tax_category_id: str
-    stock_quantity: Decimal = Decimal("0.000")
-    min_stock_alert: Decimal = Decimal("0.000")
-    track_warranty: bool = False
-    warranty_days: int = 0
-    track_expiry: bool = False
-    status: str = "ACTIVE"
-    business_status: str = "ON_SALE"
-    is_deleted: bool = False
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
-    tax_category: Optional[TaxCategoryResponse] = None
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class ProductListResponse(BaseModel):
-    items: List[ProductResponse]
-    total: int
-    limit: int
-    offset: int
-
-
-class ProductDeleteResponse(BaseModel):
-    message: str = "Xóa sản phẩm thành công."
-    product_id: UUID
+class ComboUpdate(BaseModel):
+    components: List[ComboComponentIn] = Field(..., min_length=1, max_length=50)
 
 
 # ==========================================
-# BATCH & STOCK MOVEMENT SCHEMAS
+# PRODUCT RESPONSES
+# ==========================================
+class ProductImageOut(BaseModel):
+    id: UUID
+    url: str = Field(validation_alias=AliasChoices("url", "image_url"))
+    is_primary: bool = False
+
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+
+class ComboComponentOut(BaseModel):
+    product_id: UUID
+    sku: str
+    name: str
+    product_type: str
+    quantity: Decimal
+
+
+class ProductView(BaseModel):
+    """What every authenticated role sees: no purchase_price, no average_cost (field absent)."""
+    id: UUID
+    store_id: Optional[uuid.UUID] = None
+    sku: str
+    barcode: Optional[str] = None
+    name: str
+    unit: Optional[str] = None
+    product_type: str = "GOODS"
+    is_inventory_tracked: bool = True
+    selling_price: int
+    stock_quantity: Decimal = Decimal("0.000")
+    available_quantity: Optional[Decimal] = None  # COMBO only: min over components, null if no tracked component
+    min_stock_alert: Decimal = Decimal("0.000")
+    tax_category_code: str
+    tax_category: Optional[TaxCategoryResponse] = None
+    track_warranty: bool = False
+    warranty_days: int = 0
+    track_expiry: bool = False
+    category_id: Optional[uuid.UUID] = None
+    business_status: str = "ON_SALE"
+    images: List[ProductImageOut] = []
+    components: List[ComboComponentOut] = []
+    is_deleted: bool = False
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ProductDetail(ProductView):
+    """Adds cost fields; returned only to users with product.write."""
+    purchase_price: int = 0
+    average_cost: int = 0
+
+
+class CatalogComponent(BaseModel):
+    product_id: UUID
+    quantity: Decimal
+
+
+class CatalogProductResponse(BaseModel):
+    """Catalog cache row: never carries cost or stock (AGENT_FRONTEND 5.2)."""
+    id: UUID
+    store_id: Optional[uuid.UUID] = None
+    sku: str
+    barcode: Optional[str] = None
+    name: str
+    unit: Optional[str] = None
+    product_type: str = "GOODS"
+    is_inventory_tracked: bool = True
+    selling_price: int
+    min_stock_alert: Decimal = Decimal("0.000")
+    tax_category_code: str
+    track_warranty: bool = False
+    warranty_days: int = 0
+    track_expiry: bool = False
+    category_id: Optional[uuid.UUID] = None
+    business_status: str = "ON_SALE"
+    image_url: Optional[str] = None
+    components: List[CatalogComponent] = []
+    updated_at: Optional[datetime] = None
+
+
+class CatalogSyncResponse(BaseModel):
+    categories: List[CategoryResponse]
+    deleted_category_ids: List[UUID]
+    products: List[CatalogProductResponse]
+    deleted_product_ids: List[UUID]  # soft-deleted or STOP_SELLING
+    server_time: datetime
+
+
+# ==========================================
+# BATCH & STOCK MOVEMENT
 # ==========================================
 class InventoryBatchResponse(BaseModel):
     id: UUID
@@ -167,23 +242,7 @@ class StockMovementResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class StockMovementListResponse(BaseModel):
-    items: List[StockMovementResponse]
-    total: int
-
-
-class CatalogSyncResponse(BaseModel):
-    categories: List[CategoryResponse]
-    products: List[ProductResponse]
-    deleted_product_ids: List[UUID]
-    server_time: datetime
-
-
-class ProductImageResponse(BaseModel):
-    id: UUID
-    product_id: UUID
-    image_url: str
+class ProductImageUploaded(BaseModel):
+    image_id: UUID
+    url: str
     is_primary: bool
-    created_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)

@@ -4,11 +4,12 @@ import uuid
 from datetime import datetime, timezone, date
 from decimal import Decimal
 from typing import Optional, List, TYPE_CHECKING
-from sqlalchemy import String, BigInteger, Numeric, Integer, Boolean, DateTime, Date, func, ForeignKey
+from sqlalchemy import String, BigInteger, Numeric, Integer, Boolean, DateTime, Date, func, ForeignKey, Index, text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
+from app.core.ids import new_uuid7
 
 if TYPE_CHECKING:
     from app.db.models.store import Store
@@ -28,25 +29,40 @@ class Product(Base):
     Tax category defaults to DISTRIBUTION_GOODS per Circular 40/2021/TT-BTC & TT 50/2026.
     """
     __tablename__ = "products"
+    __table_args__ = (
+        Index("uq_products_store_sku", "store_id", "sku", unique=True,
+              postgresql_where=text("is_deleted = false")),
+        Index("uq_products_store_barcode", "store_id", "barcode", unique=True,
+              postgresql_where=text("is_deleted = false AND barcode IS NOT NULL")),
+        Index("ix_products_store_business_status", "store_id", "business_status"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+        UUID(as_uuid=True), primary_key=True, default=new_uuid7
     )
-    store_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("stores.id"), index=True, nullable=False
+    store_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=False
     )
-    category_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("categories.id"), index=True, nullable=True
+    category_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("categories.id"), index=True, nullable=True
     )
 
-    sku: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
-    barcode: Mapped[Optional[str]] = mapped_column(String(100), index=True, nullable=True)
+    sku: Mapped[str] = mapped_column(String(100), nullable=False)
+    barcode: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     unit: Mapped[Optional[str]] = mapped_column(String(50), default="cái", nullable=True)
 
+    product_type: Mapped[str] = mapped_column(
+        String(20), default="GOODS", server_default="GOODS", nullable=False
+    )  # GOODS, SERVICE, COMBO (BR-PRD-01)
+    is_inventory_tracked: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )  # false for SERVICE and COMBO
+
     # Prices (VNĐ - BigInteger)
-    price: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Selling price
-    cost_price: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Purchase / Average cost
+    selling_price: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    purchase_price: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # latest purchase price
+    average_cost: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # moving average (BR-PRD-06)
     stock_quantity: Mapped[Decimal] = mapped_column(
         Numeric(18, 3), default=Decimal("0.000"), nullable=False
     )  # Cache = sum(StockMovement)
@@ -60,14 +76,11 @@ class Product(Base):
     track_expiry: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     # Status
-    status: Mapped[str] = mapped_column(
-        String(30), default="ACTIVE", index=True, nullable=False
-    )  # ACTIVE, INACTIVE, OUT_OF_STOCK
     business_status: Mapped[str] = mapped_column(
         String(30), default="ON_SALE", nullable=False
     )  # ON_SALE, STOP_SELLING
-    tax_category_id: Mapped[str] = mapped_column(
-        String(50), ForeignKey("tax_categories.id"), default="DISTRIBUTION_GOODS", nullable=False
+    tax_category_code: Mapped[str] = mapped_column(
+        "tax_category_code", String(50), ForeignKey("tax_categories.id"), default="DISTRIBUTION_GOODS", nullable=False
     )
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
 
@@ -89,6 +102,10 @@ class Product(Base):
     store: Mapped[Optional[Store]] = relationship("Store", back_populates="products")
     category: Mapped[Optional[Category]] = relationship("Category", back_populates="products")
     tax_category: Mapped[TaxCategory] = relationship("TaxCategory", back_populates="products")
+    combo_components: Mapped[List["ComboComponent"]] = relationship(
+        "ComboComponent", back_populates="parent", cascade="all, delete-orphan",
+        foreign_keys="ComboComponent.parent_product_id", lazy="selectin",
+    )
     images: Mapped[List[ProductImage]] = relationship(
         "ProductImage", back_populates="product", cascade="all, delete-orphan"
     )
@@ -103,6 +120,27 @@ class Product(Base):
     return_order_items: Mapped[List[ReturnOrderDetail]] = relationship("ReturnOrderDetail", back_populates="product")
 
 
+class ComboComponent(Base):
+    """Combo composition (BR-PRD-01): components are GOODS/SERVICE only, never nested combos."""
+    __tablename__ = "combo_components"
+    __table_args__ = (
+        UniqueConstraint("parent_product_id", "component_product_id", name="uq_combo_parent_component"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_uuid7)
+    parent_product_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    component_product_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("products.id"), index=True, nullable=False
+    )
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), default=Decimal("1.000"), nullable=False)
+
+    parent: Mapped[Product] = relationship("Product", back_populates="combo_components",
+                                           foreign_keys=[parent_product_id])
+    component: Mapped[Product] = relationship("Product", foreign_keys=[component_product_id], lazy="selectin")
+
+
 class ProductImage(Base):
     """
     Product image entity. Maximum 5 images per product.
@@ -110,7 +148,7 @@ class ProductImage(Base):
     __tablename__ = "product_images"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+        UUID(as_uuid=True), primary_key=True, default=new_uuid7
     )
     product_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), index=True, nullable=False
@@ -134,9 +172,9 @@ class InventoryBatch(Base):
     __tablename__ = "inventory_batches"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+        UUID(as_uuid=True), primary_key=True, default=new_uuid7
     )
-    store_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("stores.id"), index=True, nullable=False)
+    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=False)
     product_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), index=True, nullable=False
     )
@@ -163,9 +201,9 @@ class StockMovement(Base):
     __tablename__ = "stock_movements"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+        UUID(as_uuid=True), primary_key=True, default=new_uuid7
     )
-    store_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("stores.id"), index=True, nullable=False)
+    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=False)
     product_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), index=True, nullable=False
     )
@@ -179,7 +217,7 @@ class StockMovement(Base):
     unit_cost: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     ref_type: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     ref_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
-    created_by: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=True)
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -204,10 +242,10 @@ class StockAdjustment(Base):
     __tablename__ = "stock_adjustments"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+        UUID(as_uuid=True), primary_key=True, default=new_uuid7
     )
-    store_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("stores.id"), index=True, nullable=False)
-    created_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), index=True, nullable=False)
+    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), index=True, nullable=False)
     adjustment_time: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

@@ -10,8 +10,7 @@ class UserRole(StrEnum):
 
 class UserStatus(StrEnum):
     ACTIVE = "ACTIVE"
-    INACTIVE = "INACTIVE"
-    SUSPENDED = "SUSPENDED"
+    LOCKED = "LOCKED"
 
 
 class AccountType(StrEnum):
@@ -26,3 +25,15 @@ class AccountStatus(StrEnum):
     CLOSED = "CLOSED"
 
 
+
+
+class AccountTxnType(StrEnum):
+    OPENING = "OPENING"
+    ADJUSTMENT = "ADJUSTMENT"
+    TRANSFER_IN = "TRANSFER_IN"
+    TRANSFER_OUT = "TRANSFER_OUT"
+    PAYMENT_IN = "PAYMENT_IN"
+    REFUND_OUT = "REFUND_OUT"
+    EXPENSE_OUT = "EXPENSE_OUT"
+    SUPPLIER_PAYMENT_OUT = "SUPPLIER_PAYMENT_OUT"
+    INCOME_IN = "INCOME_IN"

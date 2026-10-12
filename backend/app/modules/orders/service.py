@@ -46,15 +46,15 @@ class OrderService:
 
         for item in payload.items:
             product = products_by_id[item.product_id]
-            item_total = product.price * item.quantity
+            item_total = product.selling_price * item.quantity
             gross_amount += item_total
 
             order_item = OrderItem(
                 product_id=product.id,
                 quantity=item.quantity,
-                unit_price=product.price,
+                unit_price=product.selling_price,
                 total_price=item_total,
-                tax_category_id=product.tax_category_id,
+                tax_category_id=product.tax_category_code,
                 vat_rate_snapshot=product.tax_category.vat_rate,
                 pit_rate_snapshot=product.tax_category.pit_rate,
             )

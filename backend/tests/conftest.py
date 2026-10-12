@@ -45,8 +45,42 @@ async def client():
     app.dependency_overrides[get_db] = override_get_db
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+    async with EnvelopeClient(transport=transport, base_url="http://test") as ac:
         yield ac
 
     app.dependency_overrides.clear()
     await test_engine.dispose()
+
+
+# ---------------------------------------------------------------------------
+# Envelope-aware client: tests read `res.json()` as the unwrapped payload
+# (`data` on success; {"detail", "code", "details"} on error). The raw envelope
+# stays available as `res.envelope`.
+# ---------------------------------------------------------------------------
+import pytest_asyncio as _pa
+from httpx import AsyncClient as _AsyncClient
+
+
+def _unwrap(response):
+    try:
+        body = response.__dict__["_raw_json"]()
+    except Exception:
+        return None
+    if isinstance(body, dict) and "success" in body and "request_id" in body:
+        response.envelope = body
+        if body["success"]:
+            return body["data"]
+        err = body.get("error") or {}
+        return {"detail": body.get("message"), "code": err.get("code"),
+                "details": err.get("details")}
+    return body
+
+
+class EnvelopeClient(_AsyncClient):
+    async def request(self, *args, **kwargs):
+        response = await super().request(*args, **kwargs)
+        response.__dict__["_raw_json"] = response.json
+        response.envelope = None
+        unwrapped = _unwrap(response)  # also populates response.envelope
+        response.json = lambda **kw: unwrapped
+        return response

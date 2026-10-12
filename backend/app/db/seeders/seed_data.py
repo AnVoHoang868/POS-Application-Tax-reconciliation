@@ -11,8 +11,9 @@ from app.db.enum import UserRole, UserStatus, AccountType, AccountStatus
 from app.db.models.store import Store
 from app.db.models.user import User
 from app.db.models.account import Account
+from app.services.ledger import post_transaction
 from app.db.models.category import Category
-from app.db.models.product import Product
+from app.db.models.product import Product, StockMovement
 from app.db.models.customer import Customer
 from app.db.models.order import Order, OrderItem
 from app.db.models.payment import Payment
@@ -60,7 +61,7 @@ async def seed_all_data(db: AsyncSession) -> dict:
         )
         db.add(store)
         await db.flush()
-    summary["store"] = {"id": store.id, "name": store.name}
+    summary["store"] = {"id": str(store.id), "name": store.name}
 
     # 3. Seed Users (Tài khoản thử nghiệm đủ 3 Roles & 3 Statuses)
     hashed_pwd = hash_password(DEFAULT_PASSWORD)
@@ -90,44 +91,38 @@ async def seed_all_data(db: AsyncSession) -> dict:
             "status": UserStatus.ACTIVE.value,
         },
         {
-            "username": "staff_inactive",
-            "full_name": "Phạm Chờ Kích Hoạt (Inactive Staff)",
+            "username": "staff_locked",
+            "full_name": "Hoàng Bị Khóa (Locked Staff)",
             "phone_number": "0900000004",
-            "email": "inactive@postax.vn",
+            "email": "locked@postax.vn",
             "role": UserRole.STAFF.value,
-            "status": UserStatus.INACTIVE.value,
-        },
-        {
-            "username": "staff_suspended",
-            "full_name": "Hoàng Bị Khóa (Suspended Staff)",
-            "phone_number": "0900000005",
-            "email": "suspended@postax.vn",
-            "role": UserRole.STAFF.value,
-            "status": UserStatus.SUSPENDED.value,
+            "status": UserStatus.LOCKED.value,
         },
     ]
 
     seeded_users = {}
     for u_data in sample_users:
-        stmt_user = select(User).where(User.username == u_data["username"])
+        stmt_user = select(User).where(User.email == u_data["email"])
         user = (await db.execute(stmt_user)).scalar_one_or_none()
         if not user:
             user = User(
                 store_id=store.id,
                 username=u_data["username"],
                 full_name=u_data["full_name"],
-                phone_number=u_data["phone_number"],
+                phone=u_data["phone_number"],
                 email=u_data["email"],
                 hashed_password=hashed_pwd,
                 role=u_data["role"],
                 status=u_data["status"],
+                must_change_password=False,
             )
             db.add(user)
             await db.flush()
         seeded_users[u_data["username"]] = user
         summary["users"].append({
-            "id": user.id,
+            "id": str(user.id),
             "username": user.username,
+            "email": user.email,
             "role": user.role,
             "status": user.status,
             "password": DEFAULT_PASSWORD,
@@ -138,8 +133,7 @@ async def seed_all_data(db: AsyncSession) -> dict:
         {
             "name": "Két tiền mặt quầy thu ngân",
             "account_type": AccountType.CASH.value,
-            "initial_balance": 10_000_000,
-            "current_balance": 10_000_000,
+            "opening_balance": 10_000_000,
             "is_default": True,
             "description": "Két đựng tiền mặt chính tại quầy 1",
         },
@@ -147,10 +141,10 @@ async def seed_all_data(db: AsyncSession) -> dict:
             "name": "Tài khoản Quân Đội MB Bank (VietQR)",
             "account_type": AccountType.BANK.value,
             "bank_name": "MB",
+            "bank_code": "MB",
             "account_number": "0987654321",
-            "account_holder_name": "HO KINH DOANH AN VO",
-            "initial_balance": 50_000_000,
-            "current_balance": 50_000_000,
+            "account_holder": "HO KINH DOANH AN VO",
+            "opening_balance": 50_000_000,
             "is_default": False,
             "description": "Tài khoản ngân hàng nhận tiền chuyển khoản QR",
         },
@@ -159,9 +153,8 @@ async def seed_all_data(db: AsyncSession) -> dict:
             "account_type": AccountType.E_WALLET.value,
             "bank_name": "MOMO",
             "account_number": "0901234567",
-            "account_holder_name": "HO KINH DOANH AN VO",
-            "initial_balance": 5_000_000,
-            "current_balance": 5_000_000,
+            "account_holder": "HO KINH DOANH AN VO",
+            "opening_balance": 5_000_000,
             "is_default": False,
             "description": "Ví điện tử thu tiền mã QR tĩnh MoMo",
         },
@@ -180,16 +173,19 @@ async def seed_all_data(db: AsyncSession) -> dict:
                 account_type=acc_data["account_type"],
                 bank_name=acc_data.get("bank_name"),
                 account_number=acc_data.get("account_number"),
-                account_holder_name=acc_data.get("account_holder_name"),
-                initial_balance=acc_data["initial_balance"],
-                current_balance=acc_data["current_balance"],
+                bank_code=acc_data.get("bank_code"),
+                account_holder=acc_data.get("account_holder"),
+                opening_balance=acc_data["opening_balance"],
+                current_balance=0,
                 is_default=acc_data["is_default"],
                 status=AccountStatus.ACTIVE.value,
                 description=acc_data.get("description"),
             )
             db.add(acc)
             await db.flush()
-        summary["accounts"].append({"id": acc.id, "name": acc.name, "type": acc.account_type})
+            await post_transaction(db, acc, txn_type="OPENING", signed_amount=acc.opening_balance,
+                                   ref_type="ACCOUNT_OPENING", ref_id=acc.id, note="Số dư đầu kỳ (seed)")
+        summary["accounts"].append({"id": str(acc.id), "name": acc.name, "type": acc.account_type})
 
     # 5. Seed Danh mục sản phẩm (Categories)
     sample_categories = [
@@ -214,7 +210,7 @@ async def seed_all_data(db: AsyncSession) -> dict:
             db.add(cat)
             await db.flush()
         seeded_categories[cat_data["name"]] = cat
-        summary["categories"].append({"id": cat.id, "name": cat.name})
+        summary["categories"].append({"id": str(cat.id), "name": cat.name})
 
     # 6. Seed Sản phẩm (Products)
     sample_products = [
@@ -288,16 +284,22 @@ async def seed_all_data(db: AsyncSession) -> dict:
                 barcode=p_data["barcode"],
                 name=p_data["name"],
                 unit=p_data["unit"],
-                price=p_data["price"],
-                cost_price=p_data["cost_price"],
+                selling_price=p_data["price"],
+                purchase_price=p_data["cost_price"],
+                average_cost=p_data["cost_price"],
                 stock_quantity=p_data["stock_quantity"],
-                tax_category_id=p_data["tax_category_id"],
-                status="ACTIVE",
+                tax_category_code=p_data["tax_category_id"],
             )
             db.add(prod)
             await db.flush()
+            # I-01: cached stock must equal the sum of the stock ledger, so seed an opening movement.
+            db.add(StockMovement(
+                store_id=store.id, product_id=prod.id, movement_type="ADJUST_IN",
+                quantity=p_data["stock_quantity"], balance_after=p_data["stock_quantity"],
+                unit_cost=p_data["cost_price"], ref_type="SEED",
+            ))
         seeded_products[p_data["sku"]] = prod
-        summary["products"].append({"id": str(prod.id), "sku": prod.sku, "name": prod.name, "price": prod.price})
+        summary["products"].append({"id": str(prod.id), "sku": prod.sku, "name": prod.name, "price": prod.selling_price})
 
     # 7. Seed Khách hàng (Customers)
     sample_customers = [
@@ -356,8 +358,8 @@ async def seed_all_data(db: AsyncSession) -> dict:
         cust = seeded_customers[1] if len(seeded_customers) > 1 else seeded_customers[0]
 
         # 2 lon Coca (24,000) + 1 gói Cosy (35,000) = 59,000 VND
-        line1_total = p_coca.price * 2
-        line2_total = p_cosy.price * 1
+        line1_total = p_coca.selling_price * 2
+        line2_total = p_cosy.selling_price * 1
         total_amount = line1_total + line2_total
 
         order = Order(
@@ -380,10 +382,10 @@ async def seed_all_data(db: AsyncSession) -> dict:
             order_id=order.id,
             product_id=p_coca.id,
             quantity=2,
-            unit_price=p_coca.price,
-            cost_price=p_coca.cost_price,
+            unit_price=p_coca.selling_price,
+            cost_price=p_coca.average_cost,
             total_price=line1_total,
-            tax_category_id=p_coca.tax_category_id,
+            tax_category_id=p_coca.tax_category_code,
             vat_rate_snapshot=Decimal("0.0100"),
             pit_rate_snapshot=Decimal("0.0050"),
         )
@@ -391,10 +393,10 @@ async def seed_all_data(db: AsyncSession) -> dict:
             order_id=order.id,
             product_id=p_cosy.id,
             quantity=1,
-            unit_price=p_cosy.price,
-            cost_price=p_cosy.cost_price,
+            unit_price=p_cosy.selling_price,
+            cost_price=p_cosy.average_cost,
             total_price=line2_total,
-            tax_category_id=p_cosy.tax_category_id,
+            tax_category_id=p_cosy.tax_category_code,
             vat_rate_snapshot=Decimal("0.0100"),
             pit_rate_snapshot=Decimal("0.0050"),
         )

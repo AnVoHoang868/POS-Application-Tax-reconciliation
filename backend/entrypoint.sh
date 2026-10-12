@@ -1,8 +1,8 @@
 #!/bin/sh
 set -e
 
-echo "Running Alembic migrations..."
-alembic upgrade head
+echo "Preparing database schema..."
+python bootstrap_db.py
 
-echo "Starting Uvicorn application..."
+echo "Starting application..."
 exec "$@"

@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional, List, TYPE_CHECKING
 from sqlalchemy import String, BigInteger, Text, DateTime, func, ForeignKey
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -23,7 +24,7 @@ class SupplierDebt(Base):
     __tablename__ = "supplier_debts"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    store_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("stores.id"), index=True, nullable=False)
+    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=False)
     supplier_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("suppliers.id"), index=True, nullable=False)
     purchase_order_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("purchase_orders.id"), index=True, nullable=False)
 
@@ -68,7 +69,7 @@ class SupplierDebtPayment(Base):
     debt_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("supplier_debts.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    account_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("accounts.id"), index=True, nullable=False)
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("accounts.id"), index=True, nullable=False)
     paid_amount: Mapped[int] = mapped_column(BigInteger, nullable=False)  # Số tiền trả đợt này
     payment_method: Mapped[str] = mapped_column(String(50), nullable=False)  # CASH, BANK_TRANSFER
     payment_time: Mapped[datetime] = mapped_column(

@@ -1,9 +1,15 @@
+import json
+import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
-from app.db.session import engine, Base, AsyncSessionLocal
+from app.core.errors import register_exception_handlers, success_body
+from app.core.ids import new_uuid7
+from app.db.session import engine, AsyncSessionLocal
 from app.db.seeders.tax_categories import seed_tax_categories
 
 # System Controller
@@ -18,14 +24,12 @@ from app.modules.reconciliation import reconciliation_router
 from app.modules.tax_compliance import tax_router
 from app.modules.accounts import accounts_router
 from app.modules.users.controller import router as users_router
+from app.modules.store import store_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: Initialize DB schema & seed tax categories
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
+    # Startup: schema is managed by Alembic only (BR-SEC-04); seed reference data.
     async with AsyncSessionLocal() as session:
         await seed_tax_categories(session)
 
@@ -43,6 +47,35 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    register_exception_handlers(app)
+
+    api_prefix = settings.API_V1_STR
+
+    @app.middleware("http")
+    async def envelope_middleware(request: Request, call_next):
+        """Assign request_id and wrap successful JSON responses in the standard envelope."""
+        request.state.request_id = str(new_uuid7())
+        response = await call_next(request)
+        response.headers["X-Request-Id"] = request.state.request_id
+        ctype = response.headers.get("content-type", "")
+        if (
+            request.url.path.startswith(api_prefix)
+            and response.status_code < 400
+            and response.status_code != 204
+            and ctype.startswith("application/json")
+        ):
+            body = b"".join([chunk async for chunk in response.body_iterator])
+            try:
+                data = json.loads(body) if body else None
+            except ValueError:
+                return Response(body, status_code=response.status_code,
+                                headers=dict(response.headers), media_type=ctype)
+            wrapped = json.dumps(success_body(request, data)).encode()
+            headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
+            return Response(wrapped, status_code=response.status_code,
+                            headers=headers, media_type="application/json")
+        return response
+
     # Middlewares
     app.add_middleware(
         CORSMiddleware,
@@ -51,6 +84,10 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # Product images (M2-R10); file names are unguessable UUIDv7 values
+    os.makedirs(settings.MEDIA_DIR, exist_ok=True)
+    app.mount(settings.MEDIA_URL, StaticFiles(directory=settings.MEDIA_DIR), name="media")
 
     # Mount System Controllers
     app.include_router(health_router)
@@ -66,6 +103,7 @@ def create_app() -> FastAPI:
     app.include_router(tax_router, prefix=settings.API_V1_STR)
     app.include_router(accounts_router, prefix=settings.API_V1_STR)
     app.include_router(users_router, prefix=settings.API_V1_STR)
+    app.include_router(store_router, prefix=settings.API_V1_STR)
 
     return app
 

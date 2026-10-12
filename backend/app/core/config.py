@@ -25,6 +25,13 @@ class Settings(BaseSettings):
     VIETQR_ACCOUNT_NAME: str = "HO KINH DOANH AN VO"
     VIETQR_TEMPLATE: str = "compact2"
 
+    # Product images (M2-R10 [NHÁP])
+    MEDIA_DIR: str = "media"
+    MEDIA_URL: str = "/media"
+    PRODUCT_IMAGE_MAX_COUNT: int = 5
+    PRODUCT_IMAGE_MAX_BYTES: int = 2 * 1024 * 1024      # after compression
+    PRODUCT_IMAGE_MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # raw upload
+
     # Tax Threshold (Decree 141/2026/ND-CP) - 1 Billion VND
     TAX_ANNUAL_THRESHOLD: int = 1_000_000_000
 

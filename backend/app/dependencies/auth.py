@@ -1,10 +1,14 @@
-from typing import Annotated, Sequence
-from fastapi import Depends, HTTPException, status
+import uuid
+from typing import Annotated
+
+from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import AppError
+from app.core.permissions import effective_permissions
 from app.core.security import decode_access_token
 from app.db.enum import UserRole, UserStatus
 from app.db.models.user import User
@@ -13,90 +17,75 @@ from app.dependencies.db import get_db
 security_scheme = HTTPBearer(auto_error=False)
 
 
-async def get_current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security_scheme)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> User:
-    """
-    FastAPI Security Dependency:
-    1. Extracts and decodes Bearer JWT token.
-    2. Validates user existence in database.
-    3. Checks soft-delete and account active status.
-    """
+async def _load_user(credentials, db: AsyncSession) -> User:
+    """Steps 1 of ROADMAP 4.2: token, tokenVersion, status, soft-delete."""
     if credentials is None or not credentials.credentials:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Chưa cung cấp token xác thực (Missing Bearer Token)",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    token = credentials.credentials
+        raise AppError("AUTH_TOKEN_INVALID", "Chưa cung cấp token xác thực", 401)
     try:
-        payload = decode_access_token(token)
-        user_id_str: str = payload.get("sub")
-        if not user_id_str:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token không chứa thông tin định danh hợp lệ",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        user_id = int(user_id_str)
-    except (jwt.PyJWTError, ValueError):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token không hợp lệ hoặc đã hết hạn",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        payload = decode_access_token(credentials.credentials)
+        user_id = uuid.UUID(str(payload.get("sub")))
+        token_version = int(payload.get("tv", -1))
+    except jwt.ExpiredSignatureError:
+        raise AppError("AUTH_TOKEN_EXPIRED", "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại", 401)
+    except (jwt.PyJWTError, ValueError, TypeError):
+        raise AppError("AUTH_TOKEN_INVALID", "Token không hợp lệ", 401)
 
-    stmt = select(User).where(User.id == user_id)
-    result = await db.execute(stmt)
-    user = result.scalar_one_or_none()
-
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Người dùng không tồn tại trong hệ thống",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    if user.deleted_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tài khoản này đã bị vô hiệu hóa / xóa",
-        )
-
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if user is None or user.deleted_at is not None or user.token_version != token_version:
+        raise AppError("AUTH_TOKEN_REVOKED", "Phiên đăng nhập đã bị thu hồi, vui lòng đăng nhập lại", 401)
     if user.status != UserStatus.ACTIVE.value:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Tài khoản không ở trạng thái hoạt động (Trạng thái: {user.status})",
-        )
-
+        raise AppError("AUTH_ACCOUNT_LOCKED", "Tài khoản đang bị khóa. Vui lòng liên hệ quản trị viên", 403)
     return user
 
 
+async def get_current_user_any(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security_scheme)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> User:
+    """Authenticated user, even while a password change is still required (M1-R6)."""
+    return await _load_user(credentials, db)
+
+
+async def get_current_user(
+    user: Annotated[User, Depends(get_current_user_any)],
+) -> User:
+    if user.must_change_password:
+        raise AppError("AUTH_MUST_CHANGE_PASSWORD", "Bạn phải đổi mật khẩu trước khi sử dụng", 403)
+    return user
+
+
+def permissions_of(user: User) -> set[str]:
+    return effective_permissions(user.role, user.permissions)
+
+
+def require_permission(*flags: str):
+    """Permission-flag guard (SYSTEM_SPECIFICATION 3.1)."""
+
+    async def checker(user: Annotated[User, Depends(get_current_user)]) -> User:
+        have = permissions_of(user)
+        missing = [f for f in flags if f not in have]
+        if missing:
+            raise AppError("PERMISSION_DENIED", "Bạn không có quyền thực hiện thao tác này", 403,
+                           {"required": missing})
+        return user
+
+    return checker
+
+
 def require_role(*allowed_roles: UserRole):
-    """
-    Role Guard Dependency factory:
-    Enforces that current_user has one of the allowed roles (ADMIN or STAFF).
-    """
+    """Legacy role guard, kept for modules not yet moved to flags."""
     allowed_values = [r.value for r in allowed_roles]
 
-    async def role_checker(
-        current_user: Annotated[User, Depends(get_current_user)],
-    ) -> User:
-        if current_user.role not in allowed_values:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Không đủ quyền thực hiện thao tác này. Yêu cầu vai trò: {allowed_values}",
-            )
-        return current_user
+    async def role_checker(user: Annotated[User, Depends(get_current_user)]) -> User:
+        if user.role not in allowed_values:
+            raise AppError("PERMISSION_DENIED", "Bạn không có quyền thực hiện thao tác này", 403)
+        return user
 
     return role_checker
 
 
-# Type aliases for clean controller signatures
 CurrentUser = Annotated[User, Depends(get_current_user)]
+CurrentUserAny = Annotated[User, Depends(get_current_user_any)]
 CurrentAdmin = Annotated[User, Depends(require_role(UserRole.ADMIN))]
 CurrentManagerOrAdmin = Annotated[User, Depends(require_role(UserRole.ADMIN, UserRole.MANAGER))]
 CurrentStaff = Annotated[User, Depends(require_role(UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF))]
-

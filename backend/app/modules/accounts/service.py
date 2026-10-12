@@ -1,313 +1,266 @@
 from __future__ import annotations
 
-from typing import List, Optional
-from fastapi import HTTPException, status
-from sqlalchemy import select, update
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from typing import Optional
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import AppError
+from app.core.ids import new_uuid7
+from app.core.pagination import build_page, clamp_limit, decode_cursor
+from app.db.enum import AccountStatus, AccountTxnType, AccountType
 from app.db.models.account import Account
-from app.db.models.audit import AuditLog
+from app.db.models.account_transaction import AccountTransaction
 from app.db.models.user import User
-from app.db.enum import AccountType, AccountStatus
 from app.modules.accounts.schemas import (
+    AccountAdjustRequest,
     AccountCreateRequest,
-    AccountUpdateRequest,
-    AccountAdjustBalanceRequest,
-    AccountSummaryResponse,
     AccountResponse,
+    AccountSummaryResponse,
+    AccountTransferRequest,
+    AccountUpdateRequest,
+    TransactionResponse,
+    TransferResponse,
 )
+from app.services.audit import audit
+from app.services.ledger import lock_account, post_transaction
+
+VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def _vn_day_start_utc(d: date) -> datetime:
+    return datetime(d.year, d.month, d.day, tzinfo=VN_TZ).astimezone(timezone.utc)
 
 
 class AccountService:
     @staticmethod
-    async def create_account(
-        db: AsyncSession,
-        current_user: User,
-        payload: AccountCreateRequest,
-    ) -> Account:
-        """
-        Khai báo tài khoản sổ quỹ mới (Két tiền mặt, Ngân hàng, Ví điện tử).
-        Đảm bảo cô lập đa chi nhánh/hộ kinh doanh (Multi-Tenancy) theo store_id.
-        """
-        # Kiểm tra trùng tên tài khoản trong cùng cửa hàng
-        existing = await db.scalar(
-            select(Account).where(
-                Account.store_id == current_user.store_id,
-                Account.name == payload.name,
-            )
-        )
-        if existing:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Tài khoản với tên '{payload.name}' đã tồn tại trong cửa hàng.",
-            )
+    async def _get(db: AsyncSession, user: User, account_id: uuid.UUID) -> Account:
+        acc = (await db.execute(
+            select(Account).where(Account.id == account_id, Account.store_id == user.store_id)
+        )).scalar_one_or_none()
+        if acc is None:
+            raise AppError("NOT_FOUND", "Không tìm thấy tài khoản", 404)
+        return acc
 
-        # Nếu đặt làm tài khoản mặc định, hủy cờ mặc định của các tài khoản cùng loại
-        if payload.is_default:
-            await db.execute(
-                update(Account)
-                .where(
-                    Account.store_id == current_user.store_id,
-                    Account.account_type == payload.account_type.value,
-                )
-                .values(is_default=False)
-            )
+    @staticmethod
+    async def get(db: AsyncSession, user: User, account_id: uuid.UUID) -> Account:
+        return await AccountService._get(db, user, account_id)
 
-        # Khởi tạo bản ghi Account
-        account = Account(
-            store_id=current_user.store_id,
-            name=payload.name,
-            account_type=payload.account_type.value,
-            account_number=payload.account_number,
-            bank_name=payload.bank_name,
-            branch=payload.branch,
-            account_holder_name=payload.account_holder_name,
-            initial_balance=payload.initial_balance,
-            current_balance=payload.initial_balance,
-            currency=payload.currency,
-            is_default=payload.is_default,
-            status=AccountStatus.ACTIVE.value,
-            description=payload.description,
+    @staticmethod
+    async def _check_bank_unique(db: AsyncSession, bank_code, number, exclude: Optional[uuid.UUID] = None):
+        q = select(Account.id).where(
+            Account.account_type == AccountType.BANK.value, Account.bank_code == bank_code,
+            Account.account_number == number, Account.status != AccountStatus.CLOSED.value)
+        if exclude:
+            q = q.where(Account.id != exclude)
+        if await db.scalar(q):
+            raise AppError("BANK_ACCOUNT_DUPLICATE", "Tài khoản ngân hàng này đã được đăng ký", 409)
+
+    @staticmethod
+    async def create(db: AsyncSession, user: User, data: AccountCreateRequest) -> Account:
+        if await db.scalar(select(Account.id).where(Account.store_id == user.store_id,
+                                                     Account.name == data.name)):
+            raise AppError("STATE_CONFLICT", f"Tài khoản '{data.name}' đã tồn tại", 409)
+        if data.account_type == AccountType.BANK:
+            if not data.bank_code or not data.account_number:
+                raise AppError("VALIDATION_FAILED", "Tài khoản ngân hàng cần bank_code và account_number", 400,
+                               {"fields": [{"field": "bank_code", "message": "required"},
+                                           {"field": "account_number", "message": "required"}]})
+            await AccountService._check_bank_unique(db, data.bank_code, data.account_number)
+        if data.is_default:
+            await db.execute(update(Account).where(
+                Account.store_id == user.store_id, Account.account_type == data.account_type.value
+            ).values(is_default=False))
+        acc = Account(
+            store_id=user.store_id, name=data.name, account_type=data.account_type.value,
+            bank_code=data.bank_code, bank_name=data.bank_name, account_number=data.account_number,
+            account_holder=data.account_holder, branch=data.branch,
+            opening_balance=data.opening_balance, current_balance=0,
+            allow_negative=data.allow_negative, fee_rate=data.fee_rate,
+            is_default=data.is_default, status=AccountStatus.ACTIVE.value,
         )
-        db.add(account)
+        db.add(acc)
         await db.flush()
-
-        # Ghi nhận lịch sử thao tác (Audit Log / Operation History)
-        audit = AuditLog(
-            store_id=current_user.store_id,
-            user_id=current_user.id,
-            function_module="ACCOUNT",
-            action_type="CREATE",
-            target_entity="Account",
-            target_id=str(account.id),
-            changes_summary=(
-                f"Khai báo tài khoản '{account.name}' loại {account.account_type} "
-                f"với số dư ban đầu {account.initial_balance:,} {account.currency}"
-            ),
-        )
-        db.add(audit)
+        if data.opening_balance != 0:
+            await post_transaction(db, acc, txn_type=AccountTxnType.OPENING.value,
+                                   signed_amount=data.opening_balance, ref_type="ACCOUNT_OPENING",
+                                   ref_id=acc.id, note="Số dư đầu kỳ", created_by=user.id)
+        audit(db, store_id=user.store_id, user_id=user.id, module="ACCOUNT", action="CREATE",
+              entity="Account", entity_id=acc.id,
+              summary=f"Tạo tài khoản '{acc.name}' ({acc.account_type}), số dư đầu {data.opening_balance:,}")
         await db.commit()
-        await db.refresh(account)
-        return account
+        await db.refresh(acc)
+        return acc
 
     @staticmethod
-    async def list_accounts(
-        db: AsyncSession,
-        current_user: User,
-        account_type: Optional[str] = None,
-        status_filter: Optional[str] = None,
-    ) -> List[Account]:
-        """
-        Lấy danh sách tài khoản sổ quỹ thuộc cửa hàng hiện tại.
-        Hỗ trợ lọc theo loại tài khoản (CASH, BANK, E_WALLET) và trạng thái.
-        """
-        stmt = select(Account).where(Account.store_id == current_user.store_id)
-
+    async def list(db: AsyncSession, user: User, account_type: Optional[str],
+                   status_filter: Optional[str]) -> list[Account]:
+        q = select(Account).where(Account.store_id == user.store_id)
         if account_type:
-            stmt = stmt.where(Account.account_type == account_type.upper())
+            q = q.where(Account.account_type == account_type)
         if status_filter:
-            stmt = stmt.where(Account.status == status_filter.upper())
-
-        stmt = stmt.order_by(Account.is_default.desc(), Account.id.asc())
-        res = await db.execute(stmt)
-        return list(res.scalars().all())
+            q = q.where(Account.status == status_filter)
+        return list((await db.execute(q.order_by(Account.created_at, Account.id))).scalars().all())
 
     @staticmethod
-    async def get_account_by_id(
-        db: AsyncSession,
-        current_user: User,
-        account_id: int,
-    ) -> Account:
-        """
-        Xem chi tiết tài khoản sổ quỹ.
-        Kiểm tra quyền sở hữu đa người dùng (Multi-tenant isolation).
-        """
-        stmt = select(Account).where(
-            Account.id == account_id,
-            Account.store_id == current_user.store_id,
-        )
-        account = await db.scalar(stmt)
-        if not account:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Không tìm thấy tài khoản sổ quỹ với ID {account_id}.",
-            )
-        return account
-
-    @staticmethod
-    async def update_account(
-        db: AsyncSession,
-        current_user: User,
-        account_id: int,
-        payload: AccountUpdateRequest,
-    ) -> Account:
-        """
-        Cập nhật thông tin tài khoản sổ quỹ (Tên, STK, Ngân hàng, Chủ TK, Ghi chú).
-        """
-        account = await AccountService.get_account_by_id(db, current_user, account_id)
-
-        # Kiểm tra trùng lặp tên nếu đổi tên
-        if payload.name is not None and payload.name != account.name:
-            dup = await db.scalar(
-                select(Account).where(
-                    Account.store_id == current_user.store_id,
-                    Account.name == payload.name,
-                    Account.id != account_id,
-                )
-            )
-            if dup:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Tài khoản với tên '{payload.name}' đã tồn tại trong cửa hàng.",
-                )
-            account.name = payload.name
-
-        if payload.is_default is not None:
-            if payload.is_default:
-                # Bỏ mặc định các tài khoản cùng loại
-                await db.execute(
-                    update(Account)
-                    .where(
-                        Account.store_id == current_user.store_id,
-                        Account.account_type == account.account_type,
-                        Account.id != account_id,
-                    )
-                    .values(is_default=False)
-                )
-            account.is_default = payload.is_default
-
-        if payload.account_number is not None:
-            account.account_number = payload.account_number
-        if payload.bank_name is not None:
-            account.bank_name = payload.bank_name
-        if payload.branch is not None:
-            account.branch = payload.branch
-        if payload.account_holder_name is not None:
-            account.account_holder_name = payload.account_holder_name
-        if payload.status is not None:
-            account.status = payload.status.value
-        if payload.description is not None:
-            account.description = payload.description
-
-        audit = AuditLog(
-            store_id=current_user.store_id,
-            user_id=current_user.id,
-            function_module="ACCOUNT",
-            action_type="UPDATE",
-            target_entity="Account",
-            target_id=str(account.id),
-            changes_summary=f"Cập nhật thông tin tài khoản sổ quỹ ID {account.id} ('{account.name}')",
-        )
-        db.add(audit)
+    async def update(db: AsyncSession, user: User, account_id: uuid.UUID,
+                     data: AccountUpdateRequest) -> Account:
+        acc = await AccountService._get(db, user, account_id)
+        if acc.status == AccountStatus.CLOSED.value:
+            raise AppError("ACCOUNT_CLOSED", "Tài khoản đã đóng", 422)
+        changes = data.model_dump(exclude_unset=True)
+        if "name" in changes and changes["name"] != acc.name:
+            if await db.scalar(select(Account.id).where(
+                    Account.store_id == user.store_id, Account.name == changes["name"],
+                    Account.id != acc.id)):
+                raise AppError("STATE_CONFLICT", f"Tài khoản '{changes['name']}' đã tồn tại", 409)
+        if acc.account_type == AccountType.BANK.value and (
+                "bank_code" in changes or "account_number" in changes):
+            await AccountService._check_bank_unique(
+                db, changes.get("bank_code", acc.bank_code),
+                changes.get("account_number", acc.account_number), exclude=acc.id)
+        if changes.get("is_default"):
+            await db.execute(update(Account).where(
+                Account.store_id == user.store_id, Account.account_type == acc.account_type,
+                Account.id != acc.id).values(is_default=False))
+        for k, v in changes.items():
+            setattr(acc, k, v)
+        if acc.status == AccountStatus.INACTIVE.value:
+            acc.is_default = False
+        audit(db, store_id=user.store_id, user_id=user.id, module="ACCOUNT", action="UPDATE",
+              entity="Account", entity_id=acc.id, summary=f"Cập nhật tài khoản '{acc.name}'")
         await db.commit()
-        await db.refresh(account)
-        return account
+        await db.refresh(acc)
+        return acc
 
     @staticmethod
-    async def adjust_balance(
-        db: AsyncSession,
-        current_user: User,
-        account_id: int,
-        payload: AccountAdjustBalanceRequest,
-    ) -> Account:
-        """
-        Điều chỉnh số dư sổ quỹ (dùng khi kiểm đếm két tiền hoặc phát hiện sai lệch).
-        Lưu vết toàn bộ chênh lệch vào AuditLog.
-        """
-        account = await AccountService.get_account_by_id(db, current_user, account_id)
-        old_balance = account.current_balance
-        new_balance = payload.adjusted_balance
-        diff = new_balance - old_balance
-
-        account.current_balance = new_balance
-
-        audit = AuditLog(
-            store_id=current_user.store_id,
-            user_id=current_user.id,
-            function_module="ACCOUNT",
-            action_type="UPDATE",
-            target_entity="Account",
-            target_id=str(account.id),
-            changes_summary=(
-                f"Điều chỉnh số dư tài khoản '{account.name}' từ {old_balance:,} "
-                f"thành {new_balance:,} {account.currency} (Chênh lệch: {diff:+,}). "
-                f"Lý do: {payload.reason}"
-            ),
-        )
-        db.add(audit)
+    async def close(db: AsyncSession, user: User, account_id: uuid.UUID) -> Account:
+        acc = await lock_account(db, user.store_id, account_id)
+        if acc.status == AccountStatus.CLOSED.value:
+            raise AppError("ACCOUNT_CLOSED", "Tài khoản đã đóng", 422)
+        if acc.current_balance != 0:
+            raise AppError("ACCOUNT_NOT_EMPTY", "Tài khoản còn số dư, hãy chuyển hoặc điều chỉnh về 0 trước khi đóng",
+                           422, {"balance": acc.current_balance})
+        if acc.account_type == AccountType.CASH.value:
+            others = await db.scalar(select(func.count(Account.id)).where(
+                Account.store_id == user.store_id, Account.account_type == AccountType.CASH.value,
+                Account.status == AccountStatus.ACTIVE.value, Account.id != acc.id))
+            if not others:
+                raise AppError("STATE_CONFLICT", "Cửa hàng phải còn ít nhất một tài khoản tiền mặt hoạt động", 409)
+        acc.status = AccountStatus.CLOSED.value
+        acc.is_default = False
+        acc.closed_at = datetime.now(timezone.utc)
+        audit(db, store_id=user.store_id, user_id=user.id, module="ACCOUNT", action="CLOSE",
+              entity="Account", entity_id=acc.id, summary=f"Đóng tài khoản '{acc.name}'")
         await db.commit()
-        await db.refresh(account)
-        return account
+        await db.refresh(acc)
+        return acc
 
     @staticmethod
-    async def close_account(
-        db: AsyncSession,
-        current_user: User,
-        account_id: int,
-    ) -> Account:
-        """
-        Đóng / khóa tài khoản sổ quỹ.
-        Không xóa cứng (hard delete) nhằm đảm bảo toàn vẹn dữ liệu cho các báo cáo sổ quỹ S1-HKD.
-        """
-        account = await AccountService.get_account_by_id(db, current_user, account_id)
-        if account.status == AccountStatus.CLOSED.value:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tài khoản này đã ở trạng thái đóng (CLOSED).",
-            )
-
-        account.status = AccountStatus.CLOSED.value
-        account.is_default = False
-
-        audit = AuditLog(
-            store_id=current_user.store_id,
-            user_id=current_user.id,
-            function_module="ACCOUNT",
-            action_type="DELETE",
-            target_entity="Account",
-            target_id=str(account.id),
-            changes_summary=f"Đóng tài khoản sổ quỹ ID {account.id} ('{account.name}')",
-        )
-        db.add(audit)
+    async def adjust(db: AsyncSession, user: User, account_id: uuid.UUID,
+                     data: AccountAdjustRequest) -> tuple[AccountTransaction, bool]:
+        """M1-R9. Returns (transaction, created). Replay with the same id is idempotent."""
+        acc = await lock_account(db, user.store_id, account_id)
+        prev = (await db.execute(select(AccountTransaction).where(
+            AccountTransaction.id == data.id))).scalar_one_or_none()
+        if prev is not None:
+            same = (prev.store_id == user.store_id and prev.account_id == acc.id
+                    and prev.txn_type == AccountTxnType.ADJUSTMENT.value
+                    and prev.balance_after == data.actual_balance and prev.note == data.reason)
+            if not same:
+                raise AppError("DUPLICATE_REQUEST", "Mã yêu cầu đã dùng cho nội dung khác", 409)
+            return prev, False
+        if acc.status == AccountStatus.CLOSED.value:
+            raise AppError("ACCOUNT_CLOSED", "Tài khoản đã đóng", 422)
+        diff = data.actual_balance - acc.current_balance
+        if diff == 0:
+            raise AppError("STATE_CONFLICT", "Số dư thực tế trùng số dư sổ sách, không cần điều chỉnh", 409)
+        txn = await post_transaction(
+            db, acc, txn_type=AccountTxnType.ADJUSTMENT.value, signed_amount=diff,
+            ref_type="ACCOUNT_ADJUST", ref_id=data.id, note=data.reason,
+            created_by=user.id, txn_id=data.id, enforce_balance=False)
+        audit(db, store_id=user.store_id, user_id=user.id, module="ACCOUNT", action="ADJUST",
+              entity="Account", entity_id=acc.id,
+              summary=f"Điều chỉnh '{acc.name}' về {data.actual_balance:,} (chênh {diff:+,}). Lý do: {data.reason}")
         await db.commit()
-        await db.refresh(account)
-        return account
+        await db.refresh(txn)
+        return txn, True
 
     @staticmethod
-    async def get_summary(
-        db: AsyncSession,
-        current_user: User,
-    ) -> AccountSummaryResponse:
-        """
-        Tổng hợp tình hình số dư các nguồn tiền (Két tiền mặt, Ngân hàng, Ví điện tử) của cửa hàng.
-        """
-        accounts = await AccountService.list_accounts(db, current_user)
+    async def transfer(db: AsyncSession, user: User,
+                       data: AccountTransferRequest) -> tuple[TransferResponse, bool]:
+        """M1-R10: two ledger rows sharing ref_type ACCOUNT_TRANSFER and ref_id = data.id."""
+        if data.from_account_id == data.to_account_id:
+            raise AppError("ACCOUNT_SAME_TRANSFER", "Hai tài khoản phải khác nhau", 422)
+        existing = (await db.execute(select(AccountTransaction).where(
+            AccountTransaction.ref_type == "ACCOUNT_TRANSFER",
+            AccountTransaction.ref_id == data.id).order_by(AccountTransaction.signed_amount))).scalars().all()
+        if existing:
+            out, inn = existing[0], existing[-1]
+            same = (out.store_id == user.store_id and out.account_id == data.from_account_id
+                    and inn.account_id == data.to_account_id and inn.signed_amount == data.amount)
+            if not same:
+                raise AppError("DUPLICATE_REQUEST", "Mã yêu cầu đã dùng cho nội dung khác", 409)
+            return TransferResponse(id=data.id, transactions=[
+                TransactionResponse.model_validate(out), TransactionResponse.model_validate(inn)]), False
+        # lock in a stable order to avoid deadlocks between opposite transfers
+        first, second = sorted([data.from_account_id, data.to_account_id])
+        locked = {first: await lock_account(db, user.store_id, first)}
+        locked[second] = await lock_account(db, user.store_id, second)
+        src, dst = locked[data.from_account_id], locked[data.to_account_id]
+        for a in (src, dst):
+            if a.status != AccountStatus.ACTIVE.value:
+                raise AppError("ACCOUNT_CLOSED", f"Tài khoản '{a.name}' không hoạt động", 422)
+        out = await post_transaction(db, src, txn_type=AccountTxnType.TRANSFER_OUT.value,
+                                     signed_amount=-data.amount, ref_type="ACCOUNT_TRANSFER",
+                                     ref_id=data.id, note=data.note, created_by=user.id)
+        inn = await post_transaction(db, dst, txn_type=AccountTxnType.TRANSFER_IN.value,
+                                     signed_amount=data.amount, ref_type="ACCOUNT_TRANSFER",
+                                     ref_id=data.id, note=data.note, created_by=user.id)
+        audit(db, store_id=user.store_id, user_id=user.id, module="ACCOUNT", action="TRANSFER",
+              entity="AccountTransfer", entity_id=data.id,
+              summary=f"Chuyển {data.amount:,} từ '{src.name}' sang '{dst.name}'")
+        await db.commit()
+        return TransferResponse(id=data.id, transactions=[
+            TransactionResponse.model_validate(out), TransactionResponse.model_validate(inn)]), True
 
-        total_balance = 0
-        cash_balance = 0
-        bank_balance = 0
-        e_wallet_balance = 0
-        active_count = 0
+    @staticmethod
+    async def transactions(db: AsyncSession, user: User, account_id: uuid.UUID,
+                           date_from: Optional[date], date_to: Optional[date],
+                           txn_type: Optional[str], limit: int, cursor: Optional[str]) -> dict:
+        acc = await AccountService._get(db, user, account_id)
+        limit = clamp_limit(limit)
+        offset = decode_cursor(cursor)
+        filters = [AccountTransaction.account_id == acc.id]
+        if date_from:
+            filters.append(AccountTransaction.occurred_at >= _vn_day_start_utc(date_from))
+        if date_to:
+            filters.append(AccountTransaction.occurred_at < _vn_day_start_utc(date_to + timedelta(days=1)))
+        if txn_type:
+            filters.append(AccountTransaction.txn_type == txn_type)
+        total = await db.scalar(select(func.count(AccountTransaction.id)).where(*filters)) or 0
+        rows = (await db.execute(
+            select(AccountTransaction).where(*filters)
+            .order_by(AccountTransaction.occurred_at.desc(), AccountTransaction.id.desc())
+            .limit(limit + 1).offset(offset))).scalars().all()
+        page = build_page(list(rows), limit, offset, total)
+        page["items"] = [TransactionResponse.model_validate(r) for r in page["items"]]
+        return page
 
-        account_responses = []
-        for acc in accounts:
-            if acc.status == AccountStatus.ACTIVE.value:
-                active_count += 1
-                total_balance += acc.current_balance
-                if acc.account_type == AccountType.CASH.value:
-                    cash_balance += acc.current_balance
-                elif acc.account_type == AccountType.BANK.value:
-                    bank_balance += acc.current_balance
-                elif acc.account_type == AccountType.E_WALLET.value:
-                    e_wallet_balance += acc.current_balance
-
-            account_responses.append(AccountResponse.model_validate(acc))
-
+    @staticmethod
+    async def summary(db: AsyncSession, user: User) -> AccountSummaryResponse:
+        accounts = await AccountService.list(db, user, None, None)
+        totals = {AccountType.CASH.value: 0, AccountType.BANK.value: 0, AccountType.E_WALLET.value: 0}
+        active = 0
+        for a in accounts:
+            if a.status == AccountStatus.ACTIVE.value:
+                active += 1
+                totals[a.account_type] = totals.get(a.account_type, 0) + a.current_balance
         return AccountSummaryResponse(
-            total_balance=total_balance,
-            cash_balance=cash_balance,
-            bank_balance=bank_balance,
-            e_wallet_balance=e_wallet_balance,
-            total_accounts=active_count,
-            accounts=account_responses,
-        )
+            total_balance=sum(totals.values()), cash_balance=totals[AccountType.CASH.value],
+            bank_balance=totals[AccountType.BANK.value],
+            e_wallet_balance=totals[AccountType.E_WALLET.value], total_accounts=active,
+            accounts=[AccountResponse.model_validate(a) for a in accounts])
