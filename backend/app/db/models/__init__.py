@@ -4,6 +4,7 @@ from app.db.models.user import User
 from app.db.models.account import Account
 from app.db.models.account_transaction import AccountTransaction
 from app.db.models.subscription import StoreSubscription
+from app.db.models.sequence import DocumentSequence
 from app.db.models.category import Category
 from app.db.models.product import (
     Product,
@@ -15,7 +16,7 @@ from app.db.models.product import (
 )
 from app.db.models.customer import Customer
 from app.db.models.voucher import Voucher
-from app.db.models.inventory import Supplier, PurchaseOrder, PurchaseOrderItem
+from app.db.models.inventory import Supplier, ImportReceipt, ImportReceiptDetail
 from app.db.models.debt import SupplierDebt, SupplierDebtPayment
 from app.db.models.expense import ExpenseCategory, Expense
 from app.db.models.order import Order, OrderItem
@@ -33,6 +34,7 @@ __all__ = [
     "Account",
     "AccountTransaction",
     "StoreSubscription",
+    "DocumentSequence",
     "Category",
     "Product",
     "ProductImage",
@@ -43,8 +45,8 @@ __all__ = [
     "Customer",
     "Voucher",
     "Supplier",
-    "PurchaseOrder",
-    "PurchaseOrderItem",
+    "ImportReceipt",
+    "ImportReceiptDetail",
     "SupplierDebt",
     "SupplierDebtPayment",
     "ExpenseCategory",

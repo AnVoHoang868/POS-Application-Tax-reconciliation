@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from app.db.models.category import Category
     from app.db.models.product import Product
     from app.db.models.customer import Customer
-    from app.db.models.inventory import Supplier, PurchaseOrder
+    from app.db.models.inventory import Supplier, ImportReceipt
     from app.db.models.voucher import Voucher
     from app.db.models.order import Order
     from app.db.models.bank import BankTransaction
@@ -72,7 +72,7 @@ class Store(Base):
     products: Mapped[List[Product]] = relationship("Product", back_populates="store")
     customers: Mapped[List[Customer]] = relationship("Customer", back_populates="store")
     suppliers: Mapped[List[Supplier]] = relationship("Supplier", back_populates="store")
-    purchase_orders: Mapped[List[PurchaseOrder]] = relationship("PurchaseOrder", back_populates="store")
+    import_receipts: Mapped[List[ImportReceipt]] = relationship("ImportReceipt", back_populates="store")
     vouchers: Mapped[List[Voucher]] = relationship("Voucher", back_populates="store")
     orders: Mapped[List[Order]] = relationship("Order", back_populates="store")
     bank_transactions: Mapped[List[BankTransaction]] = relationship("BankTransaction", back_populates="store")

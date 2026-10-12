@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from app.db.models.category import Category
     from app.db.models.tax import TaxCategory
     from app.db.models.order import OrderItem
-    from app.db.models.inventory import PurchaseOrderItem
+    from app.db.models.inventory import ImportReceiptDetail
     from app.db.models.return_order import ReturnOrderDetail
     from app.db.models.user import User
 
@@ -116,7 +116,9 @@ class Product(Base):
         "StockMovement", back_populates="product", cascade="all, delete-orphan"
     )
     order_items: Mapped[List[OrderItem]] = relationship("OrderItem", back_populates="product")
-    purchase_order_items: Mapped[List[PurchaseOrderItem]] = relationship("PurchaseOrderItem", back_populates="product")
+    import_receipt_details: Mapped[List[ImportReceiptDetail]] = relationship(
+        "ImportReceiptDetail", back_populates="product"
+    )
     return_order_items: Mapped[List[ReturnOrderDetail]] = relationship("ReturnOrderDetail", back_populates="product")
 
 
@@ -170,6 +172,11 @@ class InventoryBatch(Base):
     Inventory Batch entity for FEFO (First-Expired-First-Out) expiry tracking.
     """
     __tablename__ = "inventory_batches"
+    __table_args__ = (
+        UniqueConstraint(
+            "store_id", "product_id", "batch_code", name="uq_inventory_batches_store_product_code"
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=new_uuid7
