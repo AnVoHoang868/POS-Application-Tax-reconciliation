@@ -72,6 +72,18 @@ def require_permission(*flags: str):
     return checker
 
 
+def require_any_permission(*flags: str):
+    """Passes when the user holds AT LEAST ONE of the flags (e.g. read access for import.create or debt.pay)."""
+
+    async def checker(user: Annotated[User, Depends(get_current_user)]) -> User:
+        if not permissions_of(user) & set(flags):
+            raise AppError("PERMISSION_DENIED", "Bạn không có quyền thực hiện thao tác này", 403,
+                           {"required_any": sorted(flags)})
+        return user
+
+    return checker
+
+
 def require_role(*allowed_roles: UserRole):
     """Legacy role guard, kept for modules not yet moved to flags."""
     allowed_values = [r.value for r in allowed_roles]

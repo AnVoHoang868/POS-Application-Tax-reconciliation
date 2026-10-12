@@ -1,17 +1,39 @@
-"""Money ledger writer (I-05, I-13). Every balance change goes through post_transaction()."""
+"""Ledger writers shared by every document (M1 accounts, M3 import receipts, later M5 / M7 / M8).
+
+- Every balance change goes through post_transaction() (I-05, I-13).
+- Every stock change goes through post_stock_movement() (I-01, I-02).
+- Callers lock the Product / InventoryBatch / Account rows (SELECT ... FOR UPDATE) first and
+  commit once for the whole document.
+"""
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Optional
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.core.ids import new_uuid7
 from app.db.models.account import Account
 from app.db.models.account_transaction import AccountTransaction
+from app.db.models.product import InventoryBatch, Product, StockMovement
+from app.db.models.sequence import DocumentSequence
+
+# Vietnam has no daylight saving time: fixed UTC+7 (D3)
+VN_TZ = timezone(timedelta(hours=7))
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def round_vnd(value: Decimal) -> int:
+    """Round half up to a whole VND."""
+    return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
 async def lock_account(db: AsyncSession, store_id: uuid.UUID, account_id: uuid.UUID) -> Account:
@@ -24,6 +46,13 @@ async def lock_account(db: AsyncSession, store_id: uuid.UUID, account_id: uuid.U
     return acc
 
 
+def ensure_balance_sufficient(account: Account, signed_amount: int) -> None:
+    """An outflow may not take the balance below zero unless the account allows it (BR-CASH-01)."""
+    if signed_amount < 0 and account.current_balance + signed_amount < 0 and not account.allow_negative:
+        raise AppError("ACCOUNT_BALANCE_INSUFFICIENT", "Số dư tài khoản không đủ", 422,
+                       {"balance": account.current_balance, "required": -signed_amount})
+
+
 async def post_transaction(
     db: AsyncSession, account: Account, *, txn_type: str, signed_amount: int,
     ref_type: Optional[str] = None, ref_id: Optional[uuid.UUID] = None, note: Optional[str] = None,
@@ -31,10 +60,9 @@ async def post_transaction(
     occurred_at: Optional[datetime] = None, enforce_balance: bool = True,
 ) -> AccountTransaction:
     """Append one ledger row and move current_balance. The account row must already be locked."""
+    if enforce_balance:
+        ensure_balance_sufficient(account, signed_amount)
     new_balance = account.current_balance + signed_amount
-    if enforce_balance and signed_amount < 0 and new_balance < 0 and not account.allow_negative:
-        raise AppError("ACCOUNT_BALANCE_INSUFFICIENT", "Số dư tài khoản không đủ", 422,
-                       {"balance": account.current_balance, "required": -signed_amount})
     account.current_balance = new_balance
     row = AccountTransaction(
         id=txn_id or new_uuid7(), store_id=account.store_id, account_id=account.id,
@@ -45,3 +73,59 @@ async def post_transaction(
     db.add(row)
     await db.flush()
     return row
+
+
+async def next_document_code(
+    db: AsyncSession, store_id: uuid.UUID, doc_type: str, prefix: str, width: int = 6,
+) -> str:
+    """
+    Next document code of the store (PN000001...). The counter row stays locked until commit,
+    so concurrent transactions never get the same number; a rollback gives the number back.
+    """
+    stmt = (
+        pg_insert(DocumentSequence)
+        .values(store_id=store_id, doc_type=doc_type, last_value=1)
+        .on_conflict_do_update(
+            index_elements=[DocumentSequence.store_id, DocumentSequence.doc_type],
+            set_={"last_value": DocumentSequence.last_value + 1},
+        )
+        .returning(DocumentSequence.last_value)
+    )
+    value = (await db.execute(stmt)).scalar_one()
+    return f"{prefix}{value:0{width}d}"
+
+
+def post_stock_movement(
+    db: AsyncSession, *, product: Product, quantity: Decimal, movement_type: str, unit_cost: int,
+    ref_type: Optional[str], ref_id: Optional[uuid.UUID], created_by: Optional[uuid.UUID],
+    batch: Optional[InventoryBatch] = None, occurred_at: Optional[datetime] = None,
+) -> StockMovement:
+    """
+    Append one stock ledger row (positive = in, negative = out) and move the product / batch cache.
+    Product or batch stock may never go below zero.
+    """
+    new_stock = product.stock_quantity + quantity
+    if new_stock < 0:
+        raise AppError("STOCK_INSUFFICIENT", f"Không đủ tồn kho cho sản phẩm {product.name}.", 422,
+                       {"product_id": str(product.id), "available": f"{product.stock_quantity:.3f}"})
+    if batch is not None:
+        new_batch_qty = batch.quantity + quantity
+        if new_batch_qty < 0:
+            raise AppError(
+                "STOCK_INSUFFICIENT",
+                f"Không đủ tồn trong lô {batch.batch_code} của sản phẩm {product.name}.", 422,
+                {"product_id": str(product.id), "batch_id": str(batch.id), "available": f"{batch.quantity:.3f}"},
+            )
+        batch.quantity = new_batch_qty
+
+    product.stock_quantity = new_stock
+    product.updated_at = utcnow()
+    movement = StockMovement(
+        id=new_uuid7(), store_id=product.store_id, product_id=product.id,
+        batch_id=batch.id if batch is not None else None, movement_type=movement_type,
+        quantity=quantity, balance_after=new_stock, unit_cost=unit_cost,
+        ref_type=ref_type, ref_id=ref_id, created_by=created_by,
+        occurred_at=occurred_at or utcnow(),
+    )
+    db.add(movement)
+    return movement
