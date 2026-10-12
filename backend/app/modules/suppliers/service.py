@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+import uuid
+from typing import Optional
+from sqlalchemy import select, func, or_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError, not_found
+from app.core.pagination import build_page
+from app.db.enum import SupplierStatus, ImportReceiptStatus, SupplierDebtStatus
+from app.db.models.debt import SupplierDebt
+from app.db.models.inventory import Supplier, ImportReceipt
+from app.db.models.user import User
+from app.modules.suppliers.schemas import (
+    SupplierCreate,
+    SupplierUpdate,
+    SupplierResponse,
+    SupplierDetailResponse,
+    SupplierReceiptBrief,
+    SupplierDebtBrief,
+)
+from app.services.audit import audit
+from app.services.ledger import utcnow
+
+RECENT_RECEIPTS_LIMIT = 10
+
+
+class SupplierService:
+    @staticmethod
+    async def get_supplier(
+        db: AsyncSession,
+        store_id: uuid.UUID,
+        supplier_id: int,
+        for_update: bool = False,
+    ) -> Supplier:
+        """
+        Lấy NCC chưa xóa thuộc cửa hàng. Không phân biệt 'không tồn tại' và 'thuộc cửa hàng khác'.
+        """
+        stmt = select(Supplier).where(
+            Supplier.id == supplier_id,
+            Supplier.store_id == store_id,
+            Supplier.deleted_at.is_(None),
+        )
+        if for_update:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
+        supplier = await db.scalar(stmt)
+        if supplier is None:
+            raise not_found("Không tìm thấy nhà cung cấp.")
+        return supplier
+
+    @staticmethod
+    async def list_suppliers(
+        db: AsyncSession,
+        current_user: User,
+        q: Optional[str] = None,
+        status_filter: Optional[str] = None,
+        has_debt: Optional[bool] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict:
+        filters = [
+            Supplier.store_id == current_user.store_id,
+            Supplier.deleted_at.is_(None),
+        ]
+        if q and q.strip():
+            kw = f"%{q.strip()}%"
+            filters.append(or_(Supplier.name.ilike(kw), Supplier.phone.ilike(kw)))
+        if status_filter:
+            filters.append(Supplier.status == status_filter.upper())
+        if has_debt is True:
+            filters.append(Supplier.current_debt > 0)
+        elif has_debt is False:
+            filters.append(Supplier.current_debt == 0)
+
+        total = await db.scalar(select(func.count(Supplier.id)).where(*filters)) or 0
+        rows = await db.execute(
+            select(Supplier)
+            .where(*filters)
+            .order_by(Supplier.name.asc(), Supplier.id.asc())
+            .limit(limit + 1)
+            .offset(offset)
+        )
+        items = [SupplierResponse.model_validate(s) for s in rows.scalars().all()]
+        return build_page(items, limit, offset, total)
+
+    @staticmethod
+    async def create_supplier(
+        db: AsyncSession,
+        current_user: User,
+        payload: SupplierCreate,
+    ) -> Supplier:
+        supplier = Supplier(
+            store_id=current_user.store_id,
+            name=payload.name,
+            phone=payload.phone,
+            email=payload.email,
+            address=payload.address.strip() if payload.address else None,
+            note=payload.note,
+            current_debt=0,
+            status=SupplierStatus.ACTIVE.value,
+        )
+        db.add(supplier)
+        await db.flush()
+
+        audit(db, store_id=current_user.store_id, user_id=current_user.id, module="SUPPLIER", action="CREATE",
+              entity="Supplier", entity_id=supplier.id, summary=f"Tạo nhà cung cấp '{supplier.name}'")
+        await db.commit()
+        await db.refresh(supplier)
+        return supplier
+
+    @staticmethod
+    async def get_detail(
+        db: AsyncSession,
+        current_user: User,
+        supplier_id: int,
+    ) -> SupplierDetailResponse:
+        supplier = await SupplierService.get_supplier(db, current_user.store_id, supplier_id)
+
+        receipts = await db.execute(
+            select(ImportReceipt)
+            .where(
+                ImportReceipt.store_id == current_user.store_id,
+                ImportReceipt.supplier_id == supplier.id,
+            )
+            .order_by(ImportReceipt.import_time.desc(), ImportReceipt.created_at.desc())
+            .limit(RECENT_RECEIPTS_LIMIT)
+        )
+        debts = await db.execute(
+            select(SupplierDebt)
+            .where(
+                SupplierDebt.store_id == current_user.store_id,
+                SupplierDebt.supplier_id == supplier.id,
+                SupplierDebt.status.in_([SupplierDebtStatus.UNPAID.value, SupplierDebtStatus.PARTIAL.value]),
+            )
+            .order_by(SupplierDebt.created_at.asc())
+        )
+
+        base = SupplierResponse.model_validate(supplier).model_dump()
+        return SupplierDetailResponse(
+            **base,
+            recent_receipts=[SupplierReceiptBrief.model_validate(r) for r in receipts.scalars().all()],
+            open_debts=[SupplierDebtBrief.model_validate(d) for d in debts.scalars().all()],
+        )
+
+    @staticmethod
+    async def update_supplier(
+        db: AsyncSession,
+        current_user: User,
+        supplier_id: int,
+        payload: SupplierUpdate,
+    ) -> Supplier:
+        supplier = await SupplierService.get_supplier(db, current_user.store_id, supplier_id, for_update=True)
+        changes = payload.model_dump(exclude_unset=True)
+
+        old_status = supplier.status
+        for field in ("phone", "email", "address", "note"):
+            if field in changes:
+                value = changes[field]
+                setattr(supplier, field, value.strip() if isinstance(value, str) else value)
+        if changes.get("name") is not None:
+            supplier.name = changes["name"]
+        if changes.get("status") is not None:
+            # INACTIVE được phép kể cả khi còn nợ: vẫn trả nợ ở M7, chỉ chặn lập phiếu nhập mới
+            supplier.status = SupplierStatus(changes["status"]).value
+        supplier.updated_at = utcnow()
+
+        summary = f"Cập nhật nhà cung cấp '{supplier.name}' (các trường: {', '.join(sorted(changes)) or 'không có'})"
+        if supplier.status != old_status:
+            summary += f"; trạng thái {old_status} → {supplier.status}, nợ hiện tại {supplier.current_debt:,}"
+        audit(db, store_id=current_user.store_id, user_id=current_user.id, module="SUPPLIER", action="UPDATE",
+              entity="Supplier", entity_id=supplier.id, summary=summary)
+        await db.commit()
+        await db.refresh(supplier)
+        return supplier
+
+    @staticmethod
+    async def delete_supplier(
+        db: AsyncSession,
+        current_user: User,
+        supplier_id: int,
+    ) -> None:
+        """
+        Xóa mềm: chỉ dành cho NCC tạo nhầm. NCC còn nợ hoặc đã có phiếu nhập hoàn tất
+        thì chuyển INACTIVE thay vì xóa (M3-R7, D-M3-01).
+        """
+        supplier = await SupplierService.get_supplier(db, current_user.store_id, supplier_id, for_update=True)
+
+        if supplier.current_debt > 0:
+            raise AppError(
+                "SUPPLIER_HAS_DEBT",
+                "Không thể xóa nhà cung cấp khi còn công nợ.",
+                422,
+                {"current_debt": supplier.current_debt},
+            )
+
+        completed_receipts = await db.scalar(
+            select(func.count(ImportReceipt.id)).where(
+                ImportReceipt.store_id == current_user.store_id,
+                ImportReceipt.supplier_id == supplier.id,
+                ImportReceipt.status == ImportReceiptStatus.COMPLETED.value,
+            )
+        ) or 0
+        if completed_receipts > 0:
+            raise AppError(
+                "SUPPLIER_HAS_RECEIPTS",
+                "Nhà cung cấp đã có phiếu nhập, hãy chuyển sang Ngừng hợp tác thay vì xóa.",
+                422,
+                {"completed_receipts": completed_receipts},
+            )
+
+        supplier.deleted_at = utcnow()
+        supplier.updated_at = supplier.deleted_at
+        audit(db, store_id=current_user.store_id, user_id=current_user.id, module="SUPPLIER", action="DELETE",
+              entity="Supplier", entity_id=supplier.id, summary=f"Xóa mềm nhà cung cấp '{supplier.name}'")
+        await db.commit()

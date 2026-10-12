@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, date
+from decimal import Decimal
+from typing import Optional, List
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.limits import MAX_MONEY_VND, MAX_QUANTITY
+
+
+# ==========================================
+# REQUEST SCHEMAS
+# ==========================================
+class ImportReceiptLineCreate(BaseModel):
+    product_id: uuid.UUID
+    quantity: Decimal = Field(
+        ..., gt=0, le=MAX_QUANTITY, max_digits=18, decimal_places=3, description='Số lượng nhập, ví dụ "10.000"'
+    )
+    unit_price: int = Field(..., ge=0, le=MAX_MONEY_VND, description="Đơn giá nhập (VNĐ)")
+    batch_code: Optional[str] = Field(None, max_length=100, description="Số lô (bắt buộc với hàng có hạn dùng)")
+    expiry_date: Optional[date] = Field(None, description="Hạn dùng (bắt buộc với hàng có hạn dùng)")
+
+    @field_validator("batch_code")
+    @classmethod
+    def strip_batch_code(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        return v.strip() or None
+
+
+class ImportReceiptCreate(BaseModel):
+    """
+    Phiếu nhập kho. `id` (UUID) do máy khách sinh để chống gửi trùng:
+    gửi lại cùng `id` và cùng nội dung → trả phiếu cũ (HTTP 200); khác nội dung → 409 DUPLICATE_REQUEST.
+    """
+    id: uuid.UUID = Field(..., description="UUID chứng từ do máy khách sinh (khuyến nghị UUIDv7)")
+    supplier_id: int
+    import_time: Optional[datetime] = Field(
+        None, description="Ngày chứng từ (ISO-8601 có múi giờ); mặc định lúc lưu, lùi tối đa 30 ngày"
+    )
+    lines: List[ImportReceiptLineCreate] = Field(..., min_length=1, max_length=200)
+    paid_amount: int = Field(0, ge=0, le=MAX_MONEY_VND, description="Số tiền trả ngay (VNĐ)")
+    account_id: Optional[uuid.UUID] = Field(None, description="Tài khoản chi, bắt buộc khi paid_amount > 0")
+    due_date: Optional[date] = Field(None, description="Hạn trả phần còn nợ")
+    note: Optional[str] = Field(None, max_length=1000)
+
+    @field_validator("import_time")
+    @classmethod
+    def require_timezone(cls, v: Optional[datetime]) -> Optional[datetime]:
+        if v is not None and v.tzinfo is None:
+            raise ValueError("import_time phải kèm múi giờ (ví dụ 2026-10-08T03:15:00Z).")
+        return v
+
+
+class ImportReceiptCancelRequest(BaseModel):
+    reason: str = Field(..., min_length=1, max_length=500, description="Lý do hủy phiếu (bắt buộc)")
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reason(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Lý do hủy phiếu không được để trống.")
+        return cleaned
+
+
+# ==========================================
+# RESPONSE SCHEMAS
+# ==========================================
+class SupplierBrief(BaseModel):
+    id: int
+    name: str
+
+
+class ImportReceiptResponse(BaseModel):
+    id: uuid.UUID
+    receipt_code: str
+    supplier: SupplierBrief
+    import_time: datetime
+    total_amount: int
+    paid_amount: int
+    debt_amount: int
+    account_id: Optional[uuid.UUID] = None
+    supplier_debt_id: Optional[uuid.UUID] = None
+    status: str
+    note: Optional[str] = None
+    created_by: uuid.UUID
+    created_at: datetime
+    cancelled_at: Optional[datetime] = None
+    cancelled_by: Optional[uuid.UUID] = None
+    cancel_reason: Optional[str] = None
+
+
+class ImportReceiptLineResponse(BaseModel):
+    line_no: int
+    product_id: uuid.UUID
+    product_name: str
+    sku: str
+    unit: Optional[str] = None
+    quantity: Decimal
+    unit_price: int
+    amount: int
+    batch_id: Optional[uuid.UUID] = None
+    batch_code: Optional[str] = None
+    expiry_date: Optional[date] = None
+
+
+class ImportReceiptDebtResponse(BaseModel):
+    id: uuid.UUID
+    total_amount: int
+    paid_amount: int
+    remain_amount: int
+    due_date: Optional[date] = None
+    status: str
+
+
+class ImportReceiptDetailResponse(ImportReceiptResponse):
+    lines: List[ImportReceiptLineResponse]
+    debt: Optional[ImportReceiptDebtResponse] = None

@@ -25,6 +25,8 @@ from app.modules.tax_compliance import tax_router
 from app.modules.accounts import accounts_router
 from app.modules.users.controller import router as users_router
 from app.modules.store import store_router
+from app.modules.suppliers import suppliers_router
+from app.modules.import_receipts import import_receipts_router
 
 
 @asynccontextmanager
@@ -104,6 +106,8 @@ def create_app() -> FastAPI:
     app.include_router(accounts_router, prefix=settings.API_V1_STR)
     app.include_router(users_router, prefix=settings.API_V1_STR)
     app.include_router(store_router, prefix=settings.API_V1_STR)
+    app.include_router(suppliers_router, prefix=settings.API_V1_STR)
+    app.include_router(import_receipts_router, prefix=settings.API_V1_STR)
 
     return app
 
