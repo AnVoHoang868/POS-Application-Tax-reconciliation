@@ -85,6 +85,24 @@ val AppTransparent = Color.Transparent
 
 /*
  * ============================================================
+ * Avatar
+ * ============================================================
+ *
+ * Màu nhấn cho ảnh đại diện chữ cái (khách hàng...). Dùng với độ trong suốt thấp làm nền,
+ * màu đặc làm chữ nên đọc được ở cả giao diện sáng và tối.
+ */
+
+val AvatarTeal = Color(0xFF087E8B)
+val AvatarBlue = Color(0xFF3A7CA5)
+val AvatarPurple = Color(0xFF7B5EA7)
+val AvatarOrange = Color(0xFFD9822B)
+val AvatarPink = Color(0xFFC2548A)
+val AvatarGreen = Color(0xFF3F9F6B)
+val AvatarPalette = listOf(AvatarTeal, AvatarBlue, AvatarPurple, AvatarOrange, AvatarPink, AvatarGreen)
+
+
+/*
+ * ============================================================
  * Material 3 Light Color Scheme
  * ============================================================
  *

@@ -30,6 +30,8 @@ enum class AppFeature(val key: String, val titleResName: String, val anyOf: List
     RECONCILIATION("reconciliation", "Đối soát ngân hàng", listOf(Permissions.RECONCILIATION_MANAGE)),
     REPORTS("reports", "Báo cáo doanh thu & dòng tiền", listOf(Permissions.REPORT_VIEW)),
     TAX("tax", "Kê khai thuế", listOf(Permissions.TAX_MANAGE)),
+    CUSTOMERS("customers", "Khách hàng", listOf(Permissions.SALE_CREATE, Permissions.CUSTOMER_MANAGE)),
+    VOUCHERS("vouchers", "Voucher", listOf(Permissions.DISCOUNT_MANUAL)),
     STAFF_MANAGEMENT("staff_management", "Quản lý nhân viên", listOf(Permissions.USER_MANAGE)),
     AI_ASSISTANT("ai_assistant", "Trợ lý thông minh AI", listOf(Permissions.AI_USE)),
     // MANAGER được xem danh sách tài khoản (chỉ xem), nên cho phép cả cờ thu chi.

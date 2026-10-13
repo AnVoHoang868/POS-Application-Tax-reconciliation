@@ -13,3 +13,9 @@ class GetStoreUseCase @Inject constructor(private val repository: StoreRepositor
 class UpdateStoreUseCase @Inject constructor(private val repository: StoreRepository) {
     suspend operator fun invoke(params: UpdateStoreParams): AppResult<Store> = repository.updateStore(params)
 }
+
+/** Đọc cấu hình tích điểm; lỗi thì coi như tắt, không chặn màn hình gọi. */
+class GetLoyaltyConfigUseCase @Inject constructor(private val repository: StoreRepository) {
+    suspend operator fun invoke(): AppResult<com.pos.tax.reconciliation.domain.model.store.LoyaltyConfig> =
+        repository.getLoyaltyConfig()
+}

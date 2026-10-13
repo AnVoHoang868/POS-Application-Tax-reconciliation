@@ -37,6 +37,11 @@ import com.pos.tax.reconciliation.ui.feature.auth.register.RegisterStoreScreen
 import com.pos.tax.reconciliation.ui.feature.dashboard.DashboardScreen
 import com.pos.tax.reconciliation.ui.feature.splash.SplashScreen
 import com.pos.tax.reconciliation.ui.feature.staff.StaffListScreen
+import com.pos.tax.reconciliation.ui.feature.customers.CustomerDetailScreen
+import com.pos.tax.reconciliation.ui.feature.customers.CustomerFormScreen
+import com.pos.tax.reconciliation.ui.feature.customers.CustomerListScreen
+import com.pos.tax.reconciliation.ui.feature.vouchers.VoucherFormScreen
+import com.pos.tax.reconciliation.ui.feature.vouchers.VoucherListScreen
 import com.pos.tax.reconciliation.ui.feature.products.ProductsScreen
 import com.pos.tax.reconciliation.ui.feature.products.categories.CategoriesScreen
 import com.pos.tax.reconciliation.ui.feature.products.combo.ComboEditorScreen
@@ -260,8 +265,54 @@ fun AppNavGraph(
                     navController.navigate(ScreenDestination.StoreProfile.route)
                 },
                 onNavigateToStaff = { navController.navigate(ScreenDestination.Staff.route) },
-                onNavigateToProducts = { navController.navigate(ScreenDestination.ProductList.route) }
+                onNavigateToProducts = { navController.navigate(ScreenDestination.ProductList.route) },
+                onNavigateToCustomers = { navController.navigate(ScreenDestination.CustomerList.route) },
+                onNavigateToVouchers = { navController.navigate(ScreenDestination.VoucherList.route) }
             )
+        }
+
+        composable(route = ScreenDestination.CustomerList.route) {
+            CustomerListScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenCustomer = { id -> navController.navigate(ScreenDestination.CustomerDetail.createRoute(id)) },
+                onAddCustomer = { navController.navigate(ScreenDestination.CustomerForm.createRoute()) }
+            )
+        }
+
+        composable(
+            route = ScreenDestination.CustomerDetail.route,
+            arguments = listOf(navArgument("customerId") { type = NavType.StringType })
+        ) {
+            CustomerDetailScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onEdit = { id -> navController.navigate(ScreenDestination.CustomerForm.createRoute(id)) }
+            )
+        }
+
+        composable(
+            route = ScreenDestination.CustomerForm.route,
+            arguments = listOf(
+                navArgument("customerId") { type = NavType.StringType; nullable = true; defaultValue = null }
+            )
+        ) {
+            CustomerFormScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        composable(route = ScreenDestination.VoucherList.route) {
+            VoucherListScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenVoucher = { id -> navController.navigate(ScreenDestination.VoucherForm.createRoute(id)) },
+                onAddVoucher = { navController.navigate(ScreenDestination.VoucherForm.createRoute()) }
+            )
+        }
+
+        composable(
+            route = ScreenDestination.VoucherForm.route,
+            arguments = listOf(
+                navArgument("voucherId") { type = NavType.StringType; nullable = true; defaultValue = null }
+            )
+        ) {
+            VoucherFormScreen(onNavigateBack = { navController.popBackStack() })
         }
 
         composable(route = ScreenDestination.Staff.route) {

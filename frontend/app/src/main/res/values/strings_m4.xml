@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu Thêm -->
+    <string name="m4_more_customers_desc">Danh bạ khách hàng, điểm tích lũy &amp; lịch sử mua</string>
+    <string name="m4_more_vouchers_desc">Tạo và quản lý mã giảm giá</string>
+
+    <!-- Danh sách khách hàng -->
+    <string name="m4_customers_title">Khách hàng</string>
+    <string name="m4_customers_search_hint">Tìm theo tên hoặc số điện thoại</string>
+    <string name="m4_customers_btn_add">Thêm khách hàng</string>
+    <string name="m4_customers_empty_title">Chưa có khách hàng nào</string>
+    <string name="m4_customers_empty_message">Thêm khách hàng đầu tiên để tích điểm và theo dõi lịch sử mua.</string>
+    <string name="m4_customers_empty_search">Không tìm thấy khách hàng phù hợp</string>
+    <string name="m4_customers_search_clear">Xóa nội dung tìm kiếm</string>
+    <string name="m4_customers_total_count">%1$d khách hàng</string>
+    <string name="m4_customers_filter_all">Tất cả</string>
+    <string name="m4_customers_filter_active">Đang hoạt động</string>
+    <string name="m4_customers_filter_inactive">Ngừng hoạt động</string>
+    <string name="m4_customer_badge_inactive">Ngừng hoạt động</string>
+    <string name="m4_customer_no_phone">Chưa có số điện thoại</string>
+    <string name="m4_customer_points_short">%1$s điểm</string>
+    <string name="m4_load_more">Xem thêm</string>
+
+    <string name="m4_action_call">Gọi</string>
+    <string name="m4_action_email">Email</string>
+    <string name="m4_action_edit">Sửa</string>
+    <string name="m4_action_unavailable">Thiết bị không hỗ trợ thao tác này</string>
+    <string name="m4_customer_status_active">Đang hoạt động</string>
+    <string name="m4_customer_since">Khách từ %1$s</string>
+    <string name="m4_customer_history_subtitle">Các hóa đơn gần đây của khách hàng</string>
+    <string name="m4_customer_section_main">Thông tin chính</string>
+    <string name="m4_customer_section_more">Liên hệ thêm</string>
+    <string name="m4_customer_section_note">Ghi chú</string>
+    <string name="m4_customer_section_status">Trạng thái</string>
+    <string name="m4_voucher_section_basic">Thông tin voucher</string>
+    <string name="m4_voucher_section_discount">Mức giảm</string>
+    <string name="m4_voucher_section_conditions">Điều kiện áp dụng</string>
+    <string name="m4_voucher_section_period">Thời gian áp dụng</string>
+    <string name="m4_voucher_preview_title">Xem trước</string>
+    <string name="m4_voucher_preview_code_placeholder">MÃ VOUCHER</string>
+    <string name="m4_voucher_unlimited">Không giới hạn</string>
+    <string name="m4_voucher_stub_off">GIẢM</string>
+    <string name="m4_voucher_per_customer">Mỗi khách %1$d lần</string>
+
+    <!-- Chi tiết khách hàng -->
+    <string name="m4_customer_detail_title">Chi tiết khách hàng</string>
+    <string name="m4_customer_edit">Sửa khách hàng</string>
+    <string name="m4_customer_delete">Xóa khách hàng</string>
+    <string name="m4_customer_delete_title">Xóa khách hàng?</string>
+    <string name="m4_customer_delete_message">Khách hàng \"%1$s\" sẽ bị xóa khỏi danh sách. Lịch sử hóa đơn vẫn được giữ lại.</string>
+    <string name="m4_customer_deleted">Đã xóa khách hàng</string>
+    <string name="m4_customer_stat_orders">Số đơn</string>
+    <string name="m4_customer_stat_spent">Tổng chi tiêu</string>
+    <string name="m4_customer_stat_points">Điểm tích lũy</string>
+    <string name="m4_customer_loyalty_rule">Mỗi %1$s đ được 1 điểm, 1 điểm giảm %2$s đ</string>
+    <string name="m4_customer_section_info">Thông tin liên hệ</string>
+    <string name="m4_customer_info_phone">Số điện thoại</string>
+    <string name="m4_customer_info_email">Email</string>
+    <string name="m4_customer_info_address">Địa chỉ</string>
+    <string name="m4_customer_info_note">Ghi chú</string>
+    <string name="m4_customer_info_created">Ngày tạo</string>
+    <string name="m4_customer_info_empty">Chưa có</string>
+    <string name="m4_customer_history_title">Lịch sử mua hàng</string>
+    <string name="m4_customer_history_empty">Khách hàng chưa có hóa đơn nào</string>
+    <string name="m4_invoice_status_completed">Hoàn tất</string>
+    <string name="m4_invoice_status_pending">Chờ thanh toán</string>
+    <string name="m4_invoice_status_cancelled">Đã hủy</string>
+    <string name="m4_invoice_status_refunded">Đã hoàn</string>
+    <string name="m4_invoice_status_other">Khác</string>
+
+    <!-- Form khách hàng -->
+    <string name="m4_customer_form_add_title">Thêm khách hàng</string>
+    <string name="m4_customer_form_edit_title">Sửa khách hàng</string>
+    <string name="m4_customer_field_name">Tên khách hàng</string>
+    <string name="m4_customer_field_phone">Số điện thoại</string>
+    <string name="m4_customer_field_email">Email</string>
+    <string name="m4_customer_field_address">Địa chỉ</string>
+    <string name="m4_customer_field_note">Ghi chú</string>
+    <string name="m4_customer_field_active">Đang hoạt động</string>
+    <string name="m4_customer_field_active_hint">Khách ngừng hoạt động không hiện khi chọn ở màn bán hàng</string>
+    <string name="m4_customer_btn_save">Lưu</string>
+    <string name="m4_customer_error_name_required">Vui lòng nhập tên khách hàng</string>
+    <string name="m4_customer_error_phone_used">Số điện thoại đã thuộc về khách hàng khác</string>
+    <string name="m4_customer_saved">Đã lưu khách hàng</string>
+    <string name="m4_customer_no_permission">Tài khoản của bạn không có quyền thực hiện thao tác này</string>
+
+    <!-- Danh sách voucher -->
+    <string name="m4_vouchers_title">Voucher</string>
+    <string name="m4_vouchers_search_hint">Tìm theo mã hoặc tên voucher</string>
+    <string name="m4_vouchers_btn_add">Thêm voucher</string>
+    <string name="m4_vouchers_empty_title">Chưa có voucher nào</string>
+    <string name="m4_vouchers_empty_message">Tạo mã giảm giá để dùng khi bán hàng.</string>
+    <string name="m4_vouchers_empty_search">Không tìm thấy voucher phù hợp</string>
+    <string name="m4_vouchers_total_count">%1$d voucher</string>
+    <string name="m4_vouchers_filter_all">Tất cả</string>
+    <string name="m4_voucher_status_active">Đang áp dụng</string>
+    <string name="m4_voucher_status_inactive">Đã tắt</string>
+    <string name="m4_voucher_status_expired">Hết hạn</string>
+    <string name="m4_voucher_discount_percent">Giảm %1$s%%</string>
+    <string name="m4_voucher_discount_fixed">Giảm %1$s</string>
+    <string name="m4_voucher_max_discount">Tối đa %1$s</string>
+    <string name="m4_voucher_min_order">Đơn từ %1$s</string>
+    <string name="m4_voucher_usage">Đã dùng %1$d/%2$d</string>
+    <string name="m4_voucher_usage_unlimited">Đã dùng %1$d lượt</string>
+    <string name="m4_voucher_period">%1$s - %2$s</string>
+    <string name="m4_voucher_toggle_on">Bật voucher</string>
+    <string name="m4_voucher_toggle_off">Tắt voucher</string>
+    <string name="m4_voucher_toggled_on">Đã bật voucher</string>
+    <string name="m4_voucher_toggled_off">Đã tắt voucher</string>
+
+    <!-- Form voucher -->
+    <string name="m4_voucher_form_add_title">Thêm voucher</string>
+    <string name="m4_voucher_form_edit_title">Sửa voucher</string>
+    <string name="m4_voucher_field_code">Mã voucher</string>
+    <string name="m4_voucher_field_code_hint">Chỉ gồm chữ, số, dấu gạch ngang và gạch dưới</string>
+    <string name="m4_voucher_field_name">Tên voucher</string>
+    <string name="m4_voucher_field_type">Loại giảm giá</string>
+    <string name="m4_voucher_type_percent">Theo phần trăm</string>
+    <string name="m4_voucher_type_fixed">Số tiền cố định</string>
+    <string name="m4_voucher_field_value_percent">Phần trăm giảm</string>
+    <string name="m4_voucher_field_value_fixed">Số tiền giảm</string>
+    <string name="m4_voucher_field_max_discount">Giảm tối đa</string>
+    <string name="m4_voucher_field_min_order">Đơn tối thiểu</string>
+    <string name="m4_voucher_field_usage_limit">Tổng số lượt dùng</string>
+    <string name="m4_voucher_field_per_customer">Lượt dùng mỗi khách</string>
+    <string name="m4_voucher_field_unlimited_hint">Để trống nếu không giới hạn</string>
+    <string name="m4_voucher_field_start">Ngày bắt đầu</string>
+    <string name="m4_voucher_field_end">Ngày kết thúc</string>
+    <string name="m4_voucher_pick_date">Chọn ngày</string>
+    <string name="m4_voucher_locked_hint">Voucher đã được dùng nên không đổi được mã và loại giảm giá</string>
+    <string name="m4_voucher_btn_save">Lưu voucher</string>
+    <string name="m4_voucher_saved">Đã lưu voucher</string>
+    <string name="m4_voucher_error_code_required">Vui lòng nhập mã voucher</string>
+    <string name="m4_voucher_error_code_format">Mã chỉ gồm chữ, số, dấu - và _</string>
+    <string name="m4_voucher_error_code_used">Mã voucher đã tồn tại</string>
+    <string name="m4_voucher_error_value_required">Vui lòng nhập giá trị giảm</string>
+    <string name="m4_voucher_error_percent_range">Phần trăm giảm phải từ 1 đến 100</string>
+    <string name="m4_voucher_error_value_min">Giá trị giảm phải lớn hơn 0</string>
+    <string name="m4_voucher_error_limit_min">Phải từ 1 trở lên</string>
+    <string name="m4_voucher_error_start_required">Vui lòng chọn ngày bắt đầu</string>
+    <string name="m4_voucher_error_end_required">Vui lòng chọn ngày kết thúc</string>
+    <string name="m4_voucher_error_date_order">Ngày kết thúc phải sau ngày bắt đầu</string>
+
+    <!-- Nhập mã voucher / chọn khách (dùng ở màn bán hàng) -->
+    <string name="m4_voucher_apply_label">Mã giảm giá</string>
+    <string name="m4_voucher_apply_btn">Áp dụng</string>
+    <string name="m4_voucher_apply_success">Giảm %1$s</string>
+    <string name="m4_voucher_remove">Bỏ mã</string>
+    <string name="m4_voucher_reason_not_found">Mã voucher không tồn tại</string>
+    <string name="m4_voucher_reason_inactive">Voucher đang bị tắt</string>
+    <string name="m4_voucher_reason_not_started">Voucher chưa đến ngày áp dụng</string>
+    <string name="m4_voucher_reason_expired">Voucher đã hết hạn</string>
+    <string name="m4_voucher_reason_min_order">Đơn hàng chưa đạt giá trị tối thiểu</string>
+    <string name="m4_voucher_reason_usage_exceeded">Voucher đã hết lượt dùng</string>
+    <string name="m4_voucher_reason_customer_limit">Khách hàng đã dùng hết lượt của voucher này</string>
+    <string name="m4_voucher_reason_unknown">Không áp dụng được voucher</string>
+    <string name="m4_picker_title">Chọn khách hàng</string>
+    <string name="m4_date_pick_confirm">Chọn</string>
+    <string name="m4_suffix_percent">%</string>
+    <string name="m4_picker_search_hint">Tìm theo tên hoặc số điện thoại</string>
+    <string name="m4_picker_empty">Không tìm thấy khách hàng phù hợp</string>
+    <string name="m4_picker_none">Khách lẻ (không chọn)</string>
+</resources>

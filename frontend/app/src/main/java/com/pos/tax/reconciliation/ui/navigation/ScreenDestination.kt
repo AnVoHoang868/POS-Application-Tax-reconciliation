@@ -11,6 +11,19 @@ sealed class ScreenDestination(val route: String) {
     data object Accounts : ScreenDestination("accounts")
     data object StoreProfile : ScreenDestination("store_profile")
     data object Staff : ScreenDestination("staff")
+    data object VoucherList : ScreenDestination("vouchers")
+    data object VoucherForm : ScreenDestination("voucher_form?voucherId={voucherId}") {
+        fun createRoute(voucherId: String? = null): String =
+            if (voucherId == null) "voucher_form" else "voucher_form?voucherId=${android.net.Uri.encode(voucherId)}"
+    }
+    data object CustomerList : ScreenDestination("customers")
+    data object CustomerDetail : ScreenDestination("customers/{customerId}") {
+        fun createRoute(customerId: String) = "customers/$customerId"
+    }
+    data object CustomerForm : ScreenDestination("customer_form?customerId={customerId}") {
+        fun createRoute(customerId: String? = null): String =
+            if (customerId == null) "customer_form" else "customer_form?customerId=${android.net.Uri.encode(customerId)}"
+    }
     data object AccountTransactions : ScreenDestination("accounts/{accountId}/transactions") {
         fun createRoute(accountId: String) = "accounts/$accountId/transactions"
     }

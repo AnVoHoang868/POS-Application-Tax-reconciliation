@@ -69,7 +69,9 @@ fun DashboardScreen(
     onNavigateToChangePassword: () -> Unit = {},
     onNavigateToStoreProfile: () -> Unit = {},
     onNavigateToStaff: () -> Unit = {},
-    onNavigateToProducts: () -> Unit = {}
+    onNavigateToProducts: () -> Unit = {},
+    onNavigateToCustomers: () -> Unit = {},
+    onNavigateToVouchers: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -97,6 +99,8 @@ fun DashboardScreen(
         onNavigateToStoreProfile = onNavigateToStoreProfile,
         onNavigateToStaff = onNavigateToStaff,
         onNavigateToProducts = onNavigateToProducts,
+        onNavigateToCustomers = onNavigateToCustomers,
+        onNavigateToVouchers = onNavigateToVouchers,
         snackbarHostState = snackbarHostState
     )
 }
@@ -111,6 +115,8 @@ private fun DashboardContent(
     onNavigateToStoreProfile: () -> Unit = {},
     onNavigateToStaff: () -> Unit = {},
     onNavigateToProducts: () -> Unit = {},
+    onNavigateToCustomers: () -> Unit = {},
+    onNavigateToVouchers: () -> Unit = {},
     snackbarHostState: SnackbarHostState
 ) {
     val online by rememberIsOnline()
@@ -165,6 +171,8 @@ private fun DashboardContent(
                     onNavigateToStaff = onNavigateToStaff,
                     onNavigateToWarranty = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Warranty.route)) },
                     onNavigateToProducts = onNavigateToProducts,
+                    onNavigateToCustomers = onNavigateToCustomers,
+                    onNavigateToVouchers = onNavigateToVouchers,
                     onNavigateToAiChat = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.AiChat.route)) },
                     onNavigateToAccounts = onNavigateToAccounts,
                     onNavigateToChangePassword = onNavigateToChangePassword,
