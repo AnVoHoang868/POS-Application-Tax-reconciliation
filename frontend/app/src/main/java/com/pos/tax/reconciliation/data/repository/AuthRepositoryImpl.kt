@@ -2,6 +2,7 @@ package com.pos.tax.reconciliation.data.repository
 
 import com.pos.tax.reconciliation.core.network.safeApiCall
 import com.pos.tax.reconciliation.core.result.AppResult
+import com.pos.tax.reconciliation.core.result.map
 import com.pos.tax.reconciliation.core.security.PermissionChecker
 import com.pos.tax.reconciliation.data.local.datastore.TokenManager
 import com.pos.tax.reconciliation.data.remote.api.AuthApiService
@@ -9,13 +10,19 @@ import com.pos.tax.reconciliation.data.remote.dto.auth.ChangePasswordRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.LoginRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.RegisterStoreRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.TokenResponseDto
+import com.pos.tax.reconciliation.data.remote.dto.auth.UpdateProfileRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.toDomain
 import com.pos.tax.reconciliation.domain.model.auth.ChangePasswordParams
 import com.pos.tax.reconciliation.domain.model.auth.LoginParams
 import com.pos.tax.reconciliation.domain.model.auth.RegisterStoreParams
+import com.pos.tax.reconciliation.domain.model.auth.UpdateProfileParams
 import com.pos.tax.reconciliation.domain.model.auth.UserProfile
 import com.pos.tax.reconciliation.domain.model.auth.UserSession
 import com.pos.tax.reconciliation.domain.repository.AuthRepository
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -67,6 +74,25 @@ class AuthRepositoryImpl @Inject constructor(
             is AppResult.Failure -> result
             is AppResult.Loading -> result
         }
+    }
+
+    override suspend fun updateProfile(params: UpdateProfileParams): AppResult<UserProfile> {
+        val dto = UpdateProfileRequestDto(
+            fullName = params.fullName.trim(),
+            phone = params.phone.trim().replace(" ", ""),
+            email = params.email?.trim()?.lowercase()?.ifEmpty { null },
+            currentPassword = params.currentPassword?.ifEmpty { null }
+        )
+        return safeApiCall { apiService.updateProfile(dto) }.map { it.toDomain() }
+    }
+
+    override suspend fun uploadAvatar(file: File): AppResult<UserProfile> {
+        val part = MultipartBody.Part.createFormData(
+            name = "file",
+            filename = file.name,
+            body = file.asRequestBody("image/jpeg".toMediaType())
+        )
+        return safeApiCall { apiService.uploadAvatar(part) }.map { it.toDomain() }
     }
 
     override suspend fun logout() {

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -31,9 +32,15 @@ class TokenManager @Inject constructor(
 
     val accessTokenFlow: Flow<String?> = context.dataStore.data.map { it[KEY_ACCESS_TOKEN] }
 
+    /** (token, userId) của phiên hiện tại, phát cùng lúc từ một lần đọc nên không bị lệch nhau. */
+    val sessionFlow: Flow<Pair<String?, String?>> =
+        context.dataStore.data.map { it[KEY_ACCESS_TOKEN] to it[KEY_USER_ID] }.distinctUntilChanged()
+
     val userRoleFlow: Flow<String?> = context.dataStore.data.map { it[KEY_USER_ROLE] }
 
     suspend fun getAccessToken(): String? = accessTokenFlow.firstOrNull()
+
+    suspend fun getUserId(): String? = context.dataStore.data.firstOrNull()?.get(KEY_USER_ID)
 
     /** Mã thiết bị ổn định, sinh một lần và giữ qua các lần đăng xuất. */
     suspend fun getDeviceId(): String {

@@ -101,3 +101,31 @@ class MeResponse(BaseModel):
 
 class MessageResponse(BaseModel):
     message: str
+
+
+class ProfileUpdateRequest(BaseModel):
+    """Người dùng tự sửa hồ sơ: họ tên, số điện thoại, email (đổi email phải nhập lại mật khẩu hiện tại)."""
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=255)
+    phone: Optional[str] = Field(default=None, max_length=20)
+    email: Optional[str] = Field(default=None, max_length=255)
+    current_password: Optional[str] = Field(default=None, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: Optional[str]) -> Optional[str]:
+        return None if v is None else validate_email_format(v)
+
+    @field_validator("full_name")
+    @classmethod
+    def _name(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("full_name_too_short")
+        return v
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v: Optional[str]) -> Optional[str]:
+        return validate_vietnam_phone(v)

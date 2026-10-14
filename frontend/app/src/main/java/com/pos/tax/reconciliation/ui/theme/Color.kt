@@ -18,6 +18,16 @@ val BrandSecondaryDark = Color(0xFF123B50)
 
 
 /*
+ * Màu cho đầu trang thương hiệu của nhóm màn xác thực (luôn là nền teal đậm ở cả sáng/tối).
+ */
+val BrandDeep = Color(0xFF053F47)
+val BrandGlow = Color(0xFF12A9B8)
+val BrandAccent = Color(0xFFF5B544)
+val OnBrandMuted = Color(0xFFCFEEF1)
+val SuccessDark = Color(0xFF0A5C3D)
+
+
+/*
  * ============================================================
  * Semantic Colors
  * ============================================================

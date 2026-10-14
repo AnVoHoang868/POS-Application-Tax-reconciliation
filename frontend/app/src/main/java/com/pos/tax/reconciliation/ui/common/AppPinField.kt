@@ -29,10 +29,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -58,6 +61,7 @@ fun AppPinField(
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
     if (autoFocus) {
         LaunchedEffect(Unit) {
@@ -78,7 +82,13 @@ fun AppPinField(
             // Ô nhập thật được ẩn; các ô tròn bên dưới chỉ hiển thị.
             BasicTextField(
                 value = value,
-                onValueChange = { raw -> onValueChange(raw.filter { it in '0'..'9' }.take(length)) },
+                onValueChange = { raw ->
+                    val digits = raw.filter { it in '0'..'9' }.take(length)
+                    val justCompleted = digits.length == length && value.length < length
+                    onValueChange(digits)
+                    // Nhập đủ số ký tự thì tự sang ô tiếp theo (chỉ khi ô này không phải ô cuối).
+                    if (justCompleted && imeAction == ImeAction.Next) focusManager.moveFocus(FocusDirection.Next)
+                },
                 enabled = enabled,
                 singleLine = true,
                 cursorBrush = SolidColor(androidx.compose.ui.graphics.Color.Transparent),
@@ -95,7 +105,7 @@ fun AppPinField(
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.clickable(
+                modifier = Modifier.focusProperties { canFocus = false }.clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     enabled = enabled

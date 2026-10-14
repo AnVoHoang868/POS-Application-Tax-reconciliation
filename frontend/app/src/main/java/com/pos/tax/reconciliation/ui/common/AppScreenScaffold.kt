@@ -5,9 +5,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -49,11 +54,19 @@ fun AppScreenScaffold(
     // Mặc định chừa chỗ cho thanh điều hướng của hệ thống (nút Back/Home) để nút nổi, danh sách không bị che.
     // Màn có thanh nút riêng ở đáy tự xử lý inset thì truyền WindowInsets(0, 0, 0, 0).
     contentWindowInsets: WindowInsets = WindowInsets.navigationBars,
+    // true: nội dung (đầu trang teal) được vẽ tràn lên dưới thanh trạng thái; màn tự chừa chỗ bằng statusBarsPadding().
+    drawBehindStatusBar: Boolean = false,
     content: @Composable (PaddingValues) -> Unit
 ) {
     CompositionLocalProvider(LocalAppSnackbar provides snackbarHostState) {
         Scaffold(
-            modifier = modifier,
+            modifier = if (drawBehindStatusBar) {
+                modifier.windowInsetsPadding(
+                    WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                )
+            } else {
+                modifier.systemBarsPadding()
+            },
             topBar = topBar,
             bottomBar = bottomBar,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },

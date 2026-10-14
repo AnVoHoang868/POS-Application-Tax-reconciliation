@@ -4,6 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,12 +72,26 @@ fun LockScreen(
     }
     LaunchedEffect(canUseBiometric) { if (canUseBiometric) promptBiometric() }
 
-    Column(
+    // Nền phủ kín nhưng nội dung nằm trên vùng không bị bàn phím che; thấp quá thì cuộn được.
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             // nuốt chạm để không thao tác được màn hình bên dưới
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .systemBarsPadding()
+            .imePadding()
+    ) {
+    val viewportHeight = maxHeight
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = viewportHeight)
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -114,5 +134,7 @@ fun LockScreen(
         TextButton(onClick = onLogout) {
             Text(stringResource(R.string.m1_lock_forgot), textAlign = TextAlign.Center)
         }
+    }
+    }
     }
 }

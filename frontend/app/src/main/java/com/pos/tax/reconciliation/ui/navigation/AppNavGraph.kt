@@ -32,10 +32,12 @@ import com.pos.tax.reconciliation.ui.feature.account.AccountScreen
 import com.pos.tax.reconciliation.ui.feature.store.StoreProfileScreen
 import com.pos.tax.reconciliation.ui.feature.account.transactions.AccountTransactionsScreen
 import com.pos.tax.reconciliation.ui.feature.auth.changepassword.ChangePasswordScreen
+import com.pos.tax.reconciliation.ui.feature.auth.forgot.ForgotPasswordScreen
 import com.pos.tax.reconciliation.ui.feature.auth.login.LoginScreen
 import com.pos.tax.reconciliation.ui.feature.auth.register.RegisterStoreScreen
 import com.pos.tax.reconciliation.ui.feature.dashboard.DashboardScreen
 import com.pos.tax.reconciliation.ui.feature.splash.SplashScreen
+import com.pos.tax.reconciliation.ui.feature.profile.ProfileScreen
 import com.pos.tax.reconciliation.ui.feature.staff.StaffListScreen
 import com.pos.tax.reconciliation.ui.feature.customers.CustomerDetailScreen
 import com.pos.tax.reconciliation.ui.feature.customers.CustomerFormScreen
@@ -202,15 +204,24 @@ fun AppNavGraph(
                     }
                 },
                 onNavigateToRegisterStore = {
-                    navController.navigate(ScreenDestination.RegisterStore.route)
+                    navController.navigateSafely(ScreenDestination.RegisterStore.route)
+                },
+                onNavigateToForgotPassword = {
+                    navController.navigateSafely(ScreenDestination.ForgotPassword.route)
                 }
+            )
+        }
+
+        composable(ScreenDestination.ForgotPassword.route) {
+            ForgotPasswordScreen(
+                onNavigateBack = { navController.popBackStackSafely() }
             )
         }
 
         composable(ScreenDestination.RegisterStore.route) {
             RegisterStoreScreen(
                 onNavigateToLogin = {
-                    navController.popBackStack()
+                    navController.popBackStackSafely()
                 },
                 onRegistered = {
                     navController.navigate(ScreenDestination.Dashboard.route) {
@@ -236,7 +247,7 @@ fun AppNavGraph(
             ChangePasswordScreen(
                 forced = false,
                 onDone = { navController.popBackStack() },
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStackSafely() }
             )
         }
 
@@ -256,26 +267,27 @@ fun AppNavGraph(
                     }
                 },
                 onNavigateToAccounts = {
-                    navController.navigate(ScreenDestination.Accounts.route)
+                    navController.navigateSafely(ScreenDestination.Accounts.route)
                 },
                 onNavigateToChangePassword = {
-                    navController.navigate(ScreenDestination.ChangePassword.route)
+                    navController.navigateSafely(ScreenDestination.ChangePassword.route)
                 },
                 onNavigateToStoreProfile = {
-                    navController.navigate(ScreenDestination.StoreProfile.route)
+                    navController.navigateSafely(ScreenDestination.StoreProfile.route)
                 },
-                onNavigateToStaff = { navController.navigate(ScreenDestination.Staff.route) },
-                onNavigateToProducts = { navController.navigate(ScreenDestination.ProductList.route) },
-                onNavigateToCustomers = { navController.navigate(ScreenDestination.CustomerList.route) },
-                onNavigateToVouchers = { navController.navigate(ScreenDestination.VoucherList.route) }
+                onNavigateToStaff = { navController.navigateSafely(ScreenDestination.Staff.route) },
+                onNavigateToProfile = { navController.navigateSafely(ScreenDestination.Profile.route) },
+                onNavigateToProducts = { navController.navigateSafely(ScreenDestination.ProductList.route) },
+                onNavigateToCustomers = { navController.navigateSafely(ScreenDestination.CustomerList.route) },
+                onNavigateToVouchers = { navController.navigateSafely(ScreenDestination.VoucherList.route) }
             )
         }
 
         composable(route = ScreenDestination.CustomerList.route) {
             CustomerListScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onOpenCustomer = { id -> navController.navigate(ScreenDestination.CustomerDetail.createRoute(id)) },
-                onAddCustomer = { navController.navigate(ScreenDestination.CustomerForm.createRoute()) }
+                onNavigateBack = { navController.popBackStackSafely() },
+                onOpenCustomer = { id -> navController.navigateSafely(ScreenDestination.CustomerDetail.createRoute(id)) },
+                onAddCustomer = { navController.navigateSafely(ScreenDestination.CustomerForm.createRoute()) }
             )
         }
 
@@ -284,8 +296,8 @@ fun AppNavGraph(
             arguments = listOf(navArgument("customerId") { type = NavType.StringType })
         ) {
             CustomerDetailScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onEdit = { id -> navController.navigate(ScreenDestination.CustomerForm.createRoute(id)) }
+                onNavigateBack = { navController.popBackStackSafely() },
+                onEdit = { id -> navController.navigateSafely(ScreenDestination.CustomerForm.createRoute(id)) }
             )
         }
 
@@ -295,14 +307,14 @@ fun AppNavGraph(
                 navArgument("customerId") { type = NavType.StringType; nullable = true; defaultValue = null }
             )
         ) {
-            CustomerFormScreen(onNavigateBack = { navController.popBackStack() })
+            CustomerFormScreen(onNavigateBack = { navController.popBackStackSafely() })
         }
 
         composable(route = ScreenDestination.VoucherList.route) {
             VoucherListScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onOpenVoucher = { id -> navController.navigate(ScreenDestination.VoucherForm.createRoute(id)) },
-                onAddVoucher = { navController.navigate(ScreenDestination.VoucherForm.createRoute()) }
+                onNavigateBack = { navController.popBackStackSafely() },
+                onOpenVoucher = { id -> navController.navigateSafely(ScreenDestination.VoucherForm.createRoute(id)) },
+                onAddVoucher = { navController.navigateSafely(ScreenDestination.VoucherForm.createRoute()) }
             )
         }
 
@@ -312,15 +324,22 @@ fun AppNavGraph(
                 navArgument("voucherId") { type = NavType.StringType; nullable = true; defaultValue = null }
             )
         ) {
-            VoucherFormScreen(onNavigateBack = { navController.popBackStack() })
+            VoucherFormScreen(onNavigateBack = { navController.popBackStackSafely() })
+        }
+
+        composable(route = ScreenDestination.Profile.route) {
+            ProfileScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onNavigateToChangePassword = { navController.navigateSafely(ScreenDestination.ChangePassword.route) }
+            )
         }
 
         composable(route = ScreenDestination.Staff.route) {
-            StaffListScreen(onNavigateBack = { navController.popBackStack() })
+            StaffListScreen(onNavigateBack = { navController.popBackStackSafely() })
         }
 
         composable(route = ScreenDestination.StoreProfile.route) {
-            StoreProfileScreen(onNavigateBack = { navController.popBackStack() })
+            StoreProfileScreen(onNavigateBack = { navController.popBackStackSafely() })
         }
 
         composable(
@@ -328,10 +347,10 @@ fun AppNavGraph(
         ) {
             AccountScreen(
                 onNavigateBack = {
-                    navController.popBackStack()
+                    navController.popBackStackSafely()
                 },
                 onNavigateToTransactions = { accountId, _ ->
-                    navController.navigate(ScreenDestination.AccountTransactions.createRoute(accountId))
+                    navController.navigateSafely(ScreenDestination.AccountTransactions.createRoute(accountId))
                 }
             )
         }
@@ -340,21 +359,21 @@ fun AppNavGraph(
             route = ScreenDestination.AccountTransactions.route,
             arguments = listOf(navArgument("accountId") { type = NavType.StringType })
         ) {
-            AccountTransactionsScreen(onNavigateBack = { navController.popBackStack() })
+            AccountTransactionsScreen(onNavigateBack = { navController.popBackStackSafely() })
         }
 
         composable(route = ScreenDestination.ProductList.route) {
             ProductsScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onOpenProduct = { id -> navController.navigate(ScreenDestination.ProductDetail.createRoute(id)) },
-                onAddProduct = { navController.navigate(ScreenDestination.ProductForm.createRoute()) },
-                onScan = { navController.navigate(ScreenDestination.Scanner.createRoute(pick = false)) },
-                onOpenCategories = { navController.navigate(ScreenDestination.Categories.route) }
+                onNavigateBack = { navController.popBackStackSafely() },
+                onOpenProduct = { id -> navController.navigateSafely(ScreenDestination.ProductDetail.createRoute(id)) },
+                onAddProduct = { navController.navigateSafely(ScreenDestination.ProductForm.createRoute()) },
+                onScan = { navController.navigateSafely(ScreenDestination.Scanner.createRoute(pick = false)) },
+                onOpenCategories = { navController.navigateSafely(ScreenDestination.Categories.route) }
             )
         }
 
         composable(route = ScreenDestination.Categories.route) {
-            CategoriesScreen(onNavigateBack = { navController.popBackStack() })
+            CategoriesScreen(onNavigateBack = { navController.popBackStackSafely() })
         }
 
         composable(
@@ -362,9 +381,9 @@ fun AppNavGraph(
             arguments = listOf(navArgument("productId") { type = NavType.StringType })
         ) {
             ProductDetailScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onEdit = { id -> navController.navigate(ScreenDestination.ProductForm.createRoute(productId = id)) },
-                onEditCombo = { id -> navController.navigate(ScreenDestination.ComboEditor.createRoute(id)) }
+                onNavigateBack = { navController.popBackStackSafely() },
+                onEdit = { id -> navController.navigateSafely(ScreenDestination.ProductForm.createRoute(productId = id)) },
+                onEditCombo = { id -> navController.navigateSafely(ScreenDestination.ComboEditor.createRoute(id)) }
             )
         }
 
@@ -382,11 +401,11 @@ fun AppNavGraph(
             ProductFormScreen(
                 scannedBarcode = scanned,
                 onScannedConsumed = { entry.savedStateHandle[KEY_SCANNED_BARCODE] = null },
-                onNavigateBack = { navController.popBackStack() },
-                onScanBarcode = { navController.navigate(ScreenDestination.Scanner.createRoute(pick = true)) },
+                onNavigateBack = { navController.popBackStackSafely() },
+                onScanBarcode = { navController.navigateSafely(ScreenDestination.Scanner.createRoute(pick = true)) },
                 onSaved = { id, openCombo ->
                     if (openCombo) {
-                        navController.navigate(ScreenDestination.ComboEditor.createRoute(id)) {
+                        navController.navigateSafely(ScreenDestination.ComboEditor.createRoute(id)) {
                             popUpTo(ScreenDestination.ProductForm.route) { inclusive = true }
                         }
                     } else {
@@ -401,7 +420,7 @@ fun AppNavGraph(
             arguments = listOf(navArgument("productId") { type = NavType.StringType })
         ) {
             ComboEditorScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.popBackStackSafely() },
                 onSaved = { navController.popBackStack() }
             )
         }
@@ -413,18 +432,18 @@ fun AppNavGraph(
             val pickMode = entry.arguments?.getBoolean("pick") ?: false
             ScannerScreen(
                 pickMode = pickMode,
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.popBackStackSafely() },
                 onPicked = { code ->
                     navController.previousBackStackEntry?.savedStateHandle?.set(KEY_SCANNED_BARCODE, code)
                     navController.popBackStack()
                 },
                 onOpenProduct = { id ->
-                    navController.navigate(ScreenDestination.ProductDetail.createRoute(id)) {
+                    navController.navigateSafely(ScreenDestination.ProductDetail.createRoute(id)) {
                         popUpTo(ScreenDestination.Scanner.route) { inclusive = true }
                     }
                 },
                 onAddProduct = { code ->
-                    navController.navigate(ScreenDestination.ProductForm.createRoute(barcode = code)) {
+                    navController.navigateSafely(ScreenDestination.ProductForm.createRoute(barcode = code)) {
                         popUpTo(ScreenDestination.Scanner.route) { inclusive = true }
                     }
                 }

@@ -35,8 +35,21 @@ class DashboardViewModel @Inject constructor(
     private val _uiEffect = Channel<DashboardUiEffect>()
     val uiEffect = _uiEffect.receiveAsFlow()
 
+    private var firstResumeSeen = false
+
     init {
         loadUserSession()
+    }
+
+    /** Làm mới riêng tên và ảnh đại diện (không đụng tới tab đang chọn). */
+    private fun refreshIdentity() {
+        viewModelScope.launch {
+            getCurrentUserUseCase().onSuccess { profile ->
+                _uiState.update {
+                    it.copy(userName = profile.fullName.ifEmpty { profile.username }, avatarUrl = profile.avatar)
+                }
+            }
+        }
     }
 
     private fun loadUserSession() {
@@ -50,7 +63,8 @@ class DashboardViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             currentRole = role,
-                                                        userName = profile.fullName.ifEmpty { profile.username },
+                            userName = profile.fullName.ifEmpty { profile.username },
+                            avatarUrl = profile.avatar,
                             availableNavItems = navItems,
                             selectedRoute = initialRoute
                         )
@@ -84,6 +98,10 @@ class DashboardViewModel @Inject constructor(
         when (event) {
             is DashboardUiEvent.OnTabSelected -> {
                 _uiState.update { it.copy(selectedRoute = event.route) }
+            }
+            DashboardUiEvent.OnResume -> {
+                // Lần resume đầu trùng với lúc khởi tạo (đã nạp ở init) nên bỏ qua.
+                if (firstResumeSeen) refreshIdentity() else firstResumeSeen = true
             }
             DashboardUiEvent.OnLogoutClick -> {
                 viewModelScope.launch {

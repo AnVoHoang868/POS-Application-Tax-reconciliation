@@ -9,10 +9,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.pos.tax.reconciliation.ui.theme.AvatarPalette
 
 /** Màu nhấn ổn định theo tên: cùng một tên luôn ra cùng một màu. */
@@ -29,19 +32,24 @@ fun initialsOf(name: String): String {
     }
 }
 
-/** Ảnh đại diện tròn bằng chữ cái, màu theo tên. */
+/**
+ * Ảnh đại diện tròn: có [imageUrl] thì hiện ảnh (chữ cái nằm dưới làm dự phòng lúc đang tải hoặc khi lỗi),
+ * không có thì chỉ hiện chữ cái đầu, màu theo tên.
+ */
 @Composable
 fun AppAvatar(
     name: String,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
-    muted: Boolean = false
+    muted: Boolean = false,
+    imageUrl: String? = null
 ) {
     val accent = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else avatarColorFor(name)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
+            .clip(CircleShape)
             .background(accent.copy(alpha = 0.16f), CircleShape)
     ) {
         Text(
@@ -50,5 +58,13 @@ fun AppAvatar(
             fontWeight = FontWeight.Bold,
             style = if (size >= 64.dp) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium
         )
+        if (!imageUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+        }
     }
 }
