@@ -338,3 +338,30 @@ def test_effective_status_helper():
     assert effective_status(V) == "INACTIVE"
     V.status = "ACTIVE"; V.end_date = None
     assert effective_status(V) == "ACTIVE"
+
+
+# ------------------------------------------------------------------ delete
+@pytest.mark.asyncio
+async def test_delete_unused_voucher_frees_the_code(client: AsyncClient):
+    o = await register_store(client)
+    v = await mk(client, o["headers"], code="THANG1O")
+    res = await client.delete(f"{API}/{v['id']}", headers=o["headers"])
+    assert res.status_code == 204
+    assert (await client.get(f"{API}/{v['id']}", headers=o["headers"])).status_code == 404
+    again = await client.post(API, headers=o["headers"], json={
+        "code": "THANG10", "discount_type": "PERCENT", "discount_value": 10,
+        "start_date": iso(-1), "end_date": iso(30)})
+    assert again.status_code == 201
+    await mk(client, o["headers"], code="THANG1O")  # mã đã xóa dùng lại được
+
+
+@pytest.mark.asyncio
+async def test_cannot_delete_used_voucher_and_needs_permission(client: AsyncClient):
+    o = await register_store(client)
+    v = await mk(client, o["headers"])
+    await db_execute("UPDATE vouchers SET used_count = 1 WHERE id = :i", i=v["id"])
+    res = await client.delete(f"{API}/{v['id']}", headers=o["headers"])
+    assert res.status_code == 409 and res.json()["code"] == "VOUCHER_IN_USE"
+    assert (await client.get(f"{API}/{v['id']}", headers=o["headers"])).status_code == 200
+    missing = await client.delete(f"{API}/{uuid.uuid4()}", headers=o["headers"])
+    assert missing.status_code == 404

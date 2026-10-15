@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
+import com.pos.tax.reconciliation.ui.common.AppHero
 import com.pos.tax.reconciliation.ui.common.AppAvatar
 import com.pos.tax.reconciliation.ui.common.AppBottomActionBar
 import com.pos.tax.reconciliation.ui.common.AppPrimaryButton
@@ -93,16 +95,14 @@ private fun CustomerFormContent(
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        drawBehindStatusBar = true,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(title), fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.m1_back))
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
+            AppHero {
+                AppHeroTopBar(
+                    title = stringResource(title),
+                    onBack = onNavigateBack
+                )
+            }
         },
         bottomBar = {
             if (!uiState.isLoading && uiState.loadError == null && uiState.canWrite) {
@@ -143,7 +143,7 @@ private fun FormBody(uiState: CustomerFormUiState, onEvent: (CustomerFormUiEvent
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Ảnh đại diện xem trước: đổi theo tên đang nhập.

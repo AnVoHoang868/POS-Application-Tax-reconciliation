@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.core.ids import new_uuid7
 from app.db.models.customer import Customer
+from app.db.models.order import Order
 from app.db.models.user import User
 from app.db.models.voucher import Voucher
 from app.modules.vouchers.schemas import (
@@ -19,6 +20,7 @@ from app.modules.vouchers.schemas import (
 from app.services.audit import audit
 from app.services.vouchers import effective_status, evaluate_voucher, normalize_code
 
+VOUCHER_IN_USE = ("VOUCHER_IN_USE", "Voucher đã được sử dụng nên không xóa được, chỉ có thể tắt", 409)
 CODE_USED = ("VOUCHER_CODE_USED", "Mã voucher đã tồn tại trong cửa hàng", 409)
 
 
@@ -156,6 +158,20 @@ class VoucherService:
             raise AppError(*CODE_USED)
         await db.refresh(voucher)
         return voucher
+
+    @staticmethod
+    async def delete(db: AsyncSession, user: User, voucher_id: uuid.UUID) -> None:
+        """Xóa cứng, chỉ khi chưa từng được dùng (used_count = 0 và không có đơn nào gắn voucher). Đã dùng thì chỉ tắt."""
+        voucher = await VoucherService.get(db, user, voucher_id)
+        linked = (await db.execute(
+            select(Order.id).where(Order.store_id == user.store_id, Order.voucher_id == voucher.id).limit(1)
+        )).first()
+        if voucher.used_count > 0 or linked is not None:
+            raise AppError(*VOUCHER_IN_USE)
+        audit(db, store_id=user.store_id, user_id=user.id, module="VOUCHER", action="DELETE",
+              entity="Voucher", entity_id=voucher.id, summary=f"Xóa voucher {voucher.code}")
+        await db.delete(voucher)
+        await db.commit()
 
     @staticmethod
     async def validate(db: AsyncSession, user: User, payload: VoucherValidateRequest) -> VoucherValidateResponse:

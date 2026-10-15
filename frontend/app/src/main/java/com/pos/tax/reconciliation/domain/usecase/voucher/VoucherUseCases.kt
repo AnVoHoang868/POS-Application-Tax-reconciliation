@@ -36,3 +36,7 @@ class ValidateVoucherUseCase @Inject constructor(private val repository: Voucher
     suspend operator fun invoke(code: String, orderAmount: Long, customerId: String?): AppResult<VoucherCheck> =
         repository.validate(code, orderAmount, customerId)
 }
+
+class DeleteVoucherUseCase @Inject constructor(private val repository: VoucherRepository) {
+    suspend operator fun invoke(id: String): AppResult<Unit> = repository.delete(id)
+}

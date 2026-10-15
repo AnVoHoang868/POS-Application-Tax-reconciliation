@@ -1,6 +1,5 @@
 package com.pos.tax.reconciliation.ui.feature.account.components
 
-import com.pos.tax.reconciliation.ui.common.clearFocusOnTapOutside
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,188 +8,160 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ShortText
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.ui.common.AppPrimaryButton
+import com.pos.tax.reconciliation.ui.common.AppTextField
+import com.pos.tax.reconciliation.ui.common.clearFocusOnTapOutside
 import com.pos.tax.reconciliation.ui.feature.account.AccountUiEvent
 import com.pos.tax.reconciliation.ui.feature.account.AccountUiState
 import com.pos.tax.reconciliation.ui.theme.SemanticError
 import com.pos.tax.reconciliation.ui.theme.SemanticSuccess
 
+/** Kiểm kê / điều chỉnh số dư dưới dạng bảng trượt lên: số dư hệ thống, số thực tế, chênh lệch tức thời, lý do. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountAdjustDialog(
     uiState: AccountUiState,
     onEvent: (AccountUiEvent) -> Unit
 ) {
     if (!uiState.showAdjustDialog) return
-
     val account = uiState.adjustingAccount ?: return
-    val currentBalance = account.currentBalance
+    val busy = uiState.isSubmittingAdjust
 
-    // Compute live difference
-    val actualBalance = uiState.adjustBalanceInput.trim().toLongOrNull()
-    val diff = actualBalance?.let { it - currentBalance }
+    val actual = uiState.adjustBalanceInput.trim().toLongOrNull()
+    val diff = actual?.let { it - account.currentBalance }
 
-    AlertDialog(
-        onDismissRequest = {
-            if (!uiState.isSubmittingAdjust) {
-                onEvent(AccountUiEvent.OnDismissAdjustDialog)
-            }
-        },
-        title = {
+    ModalBottomSheet(
+        onDismissRequest = { if (!busy) onEvent(AccountUiEvent.OnDismissAdjustDialog) },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clearFocusOnTapOutside()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             Text(
-                text = stringResource(id = R.string.account_dialog_title_adjust),
+                text = stringResource(R.string.account_dialog_title_adjust),
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
             )
-        },
-        text = {
+
             Column(
-                modifier = Modifier.fillMaxWidth().clearFocusOnTapOutside(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                    .padding(14.dp)
             ) {
-                // Account summary badge
-                Box(
+                Text(account.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        stringResource(R.string.acc_ui_adjust_system),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        CurrencyFormatter.formatVnd(account.currentBalance),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+
+            AppTextField(
+                value = uiState.adjustBalanceInput,
+                onValueChange = { onEvent(AccountUiEvent.OnAdjustBalanceChanged(it.filter(Char::isDigit).take(15))) },
+                label = stringResource(R.string.account_adjust_actual_balance_label),
+                maxLength = 15,
+                error = uiState.adjustBalanceError,
+                enabled = !busy,
+                keyboardType = KeyboardType.Number,
+                thousandsSeparator = true,
+                suffixText = "đ",
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (diff != null) {
+                val color = when {
+                    diff > 0L -> SemanticSuccess
+                    diff < 0L -> SemanticError
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        .padding(12.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(color.copy(alpha = 0.12f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = stringResource(id = R.string.account_adjust_target_label, account.name),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(
-                                id = R.string.account_adjust_current_balance_label,
-                                CurrencyFormatter.formatVnd(currentBalance)
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                // Actual Balance Input with Live Currency Formatting
-                OutlinedTextField(
-                    value = uiState.adjustBalanceInput,
-                    onValueChange = { input ->
-                        val digits = input.filter { it.isDigit() }
-                        onEvent(AccountUiEvent.OnAdjustBalanceChanged(digits))
-                    },
-                    label = { Text(stringResource(id = R.string.account_adjust_actual_balance_label)) },
-                    leadingIcon = { Icon(Icons.Default.Payments, contentDescription = null) },
-                    visualTransformation = CurrencyAmountVisualTransformation(),
-                    isError = uiState.adjustBalanceError != null,
-                    supportingText = uiState.adjustBalanceError?.let { { Text(it) } },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    enabled = !uiState.isSubmittingAdjust,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Live difference preview
-                if (diff != null) {
-                    val diffColor = when {
-                        diff > 0L -> SemanticSuccess
-                        diff < 0L -> SemanticError
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(diffColor.copy(alpha = 0.1f))
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.account_adjust_diff_label, ""),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = CurrencyFormatter.formatDiffVnd(diff),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = diffColor
-                            )
-                        }
-                    }
-                }
-
-                // Reason input
-                OutlinedTextField(
-                    value = uiState.adjustReasonInput,
-                    onValueChange = { onEvent(AccountUiEvent.OnAdjustReasonChanged(it)) },
-                    label = { Text(stringResource(id = R.string.account_adjust_reason_label)) },
-                    placeholder = { Text(stringResource(id = R.string.account_adjust_reason_placeholder)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ShortText, contentDescription = null) },
-                    isError = uiState.adjustReasonError != null,
-                    supportingText = uiState.adjustReasonError?.let { { Text(it) } },
-                    singleLine = false,
-                    maxLines = 2,
-                    enabled = !uiState.isSubmittingAdjust,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onEvent(AccountUiEvent.OnSubmitAdjust) },
-                enabled = !uiState.isSubmittingAdjust &&
-                        uiState.adjustBalanceInput.isNotBlank() &&
-                        uiState.adjustReasonInput.isNotBlank()
-            ) {
-                if (uiState.isSubmittingAdjust) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
+                    Text(
+                        stringResource(if (diff == 0L) R.string.acc_ui_adjust_match else R.string.acc_ui_adjust_diff),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    if (diff != 0L) {
+                        Text(
+                            CurrencyFormatter.formatDiffVnd(diff),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = color
+                        )
+                    }
                 }
-                Text(stringResource(id = R.string.account_btn_confirm_adjust))
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = { onEvent(AccountUiEvent.OnDismissAdjustDialog) },
-                enabled = !uiState.isSubmittingAdjust
-            ) {
-                Text(stringResource(id = R.string.account_btn_cancel))
-            }
+
+            AppTextField(
+                value = uiState.adjustReasonInput,
+                onValueChange = { onEvent(AccountUiEvent.OnAdjustReasonChanged(it)) },
+                label = stringResource(R.string.account_adjust_reason_label),
+                maxLength = 500,
+                placeholder = stringResource(R.string.account_adjust_reason_placeholder),
+                error = uiState.adjustReasonError,
+                enabled = !busy,
+                imeAction = ImeAction.Done,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            AppPrimaryButton(
+                text = stringResource(R.string.account_btn_confirm_adjust),
+                onClick = { onEvent(AccountUiEvent.OnSubmitAdjust) },
+                enabled = !busy && uiState.adjustBalanceInput.isNotBlank() && uiState.adjustReasonInput.isNotBlank(),
+                loading = busy,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
-    )
+    }
 }

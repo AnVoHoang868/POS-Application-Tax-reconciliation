@@ -1,6 +1,5 @@
 package com.pos.tax.reconciliation.ui.feature.products.combo.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,14 +30,14 @@ import com.pos.tax.reconciliation.ui.feature.products.components.ProductThumb
 @Composable
 internal fun ComboRowCard(row: ComboRow, onEvent: (ComboEditorUiEvent) -> Unit, enabled: Boolean) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(start = 14.dp, top = 12.dp, end = 6.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ProductThumb(null, row.name, Modifier.size(44.dp))
+                ProductThumb(row.imageUrl, row.name, Modifier.size(52.dp), cornerRadius = 14.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         row.name,
@@ -50,7 +49,7 @@ internal fun ComboRowCard(row: ComboRow, onEvent: (ComboEditorUiEvent) -> Unit, 
                     Text(row.sku, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = { onEvent(ComboEditorUiEvent.OnRemoveRow(row.productId)) }, enabled = enabled) {
-                    Icon(Icons.Default.Close, stringResource(R.string.m2_combo_remove), tint = MaterialTheme.colorScheme.error)
+                    Icon(Icons.Default.DeleteOutline, stringResource(R.string.m2_combo_remove), tint = MaterialTheme.colorScheme.error)
                 }
             }
             Row(

@@ -49,7 +49,7 @@ data class ProductDto(
         categoryId = categoryId,
         businessStatus = BusinessStatus.fromValue(businessStatus),
         images = images.map { it.toDomain(resolveUrl) },
-        components = components.map { it.toDomain() },
+        components = components.map { it.toDomain(resolveUrl) },
         purchasePrice = purchasePrice,
         averageCost = averageCost
     )

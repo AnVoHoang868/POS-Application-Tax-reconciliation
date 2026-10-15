@@ -15,5 +15,7 @@ interface VoucherRepository {
     suspend fun update(id: String, form: VoucherForm): AppResult<Voucher>
     /** Bật hoặc tắt voucher (ACTIVE/INACTIVE). */
     suspend fun setStatus(id: String, status: VoucherStatus): AppResult<Voucher>
+    /** Xóa voucher chưa từng được dùng. */
+    suspend fun delete(id: String): AppResult<Unit>
     suspend fun validate(code: String, orderAmount: Long, customerId: String?): AppResult<VoucherCheck>
 }

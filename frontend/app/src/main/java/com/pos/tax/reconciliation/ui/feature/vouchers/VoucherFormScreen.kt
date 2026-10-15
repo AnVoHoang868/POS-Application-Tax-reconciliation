@@ -1,6 +1,17 @@
 package com.pos.tax.reconciliation.ui.feature.vouchers
 
 import androidx.compose.animation.AnimatedVisibility
+import com.pos.tax.reconciliation.ui.theme.AppWhite
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
+import com.pos.tax.reconciliation.ui.common.boldArgText
+import com.pos.tax.reconciliation.ui.common.DialogMessage
+import com.pos.tax.reconciliation.ui.common.AppDialog
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
@@ -44,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
+import com.pos.tax.reconciliation.ui.common.AppHero
 import com.pos.tax.reconciliation.domain.model.voucher.DiscountType
 import com.pos.tax.reconciliation.core.util.IsoDate
 import com.pos.tax.reconciliation.ui.common.AppBottomActionBar
@@ -81,6 +94,10 @@ fun VoucherFormScreen(
                     launch { snackbarHostState.showSnackbar(effect.message) }
                 }
                 VoucherFormUiEffect.Saved -> onNavigateBack()
+                VoucherFormUiEffect.Deleted -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    onNavigateBack()
+                }
             }
         }
     }
@@ -100,16 +117,25 @@ private fun VoucherFormContent(
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        drawBehindStatusBar = true,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(title), fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.m1_back))
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
+            AppHero {
+                AppHeroTopBar(
+                    title = stringResource(title),
+                    onBack = onNavigateBack,
+                    trailing = if (uiState.canDelete) {
+                        {
+                            IconButton(onClick = { onEvent(VoucherFormUiEvent.OnDeleteClick) }) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.ui_voucher_delete_btn),
+                                    tint = AppWhite
+                                )
+                            }
+                        }
+                    } else null
+                )
+            }
         },
         bottomBar = {
             if (!uiState.isLoading && uiState.loadError == null && uiState.canWrite) {
@@ -141,6 +167,22 @@ private fun VoucherFormContent(
             }
         }
     }
+
+    if (uiState.confirmDelete) {
+        AppDialog(
+            title = stringResource(R.string.ui_voucher_delete_title),
+            icon = Icons.Default.Delete,
+            destructive = true,
+            centered = true,
+            onDismiss = { onEvent(VoucherFormUiEvent.OnDismissDelete) },
+            confirmLabel = stringResource(R.string.m1_btn_delete),
+            dismissLabel = stringResource(R.string.m1_btn_cancel),
+            onConfirm = { onEvent(VoucherFormUiEvent.OnConfirmDelete) },
+            loading = uiState.isDeleting
+        ) {
+            DialogMessage(boldArgText(R.string.ui_voucher_delete_message, uiState.code), centered = true)
+        }
+    }
 }
 
 @Composable
@@ -151,7 +193,7 @@ private fun FormBody(uiState: VoucherFormUiState, onEvent: (VoucherFormUiEvent) 
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Xem trước thẻ voucher, đổi theo từng ô đang nhập.
@@ -203,6 +245,14 @@ private fun FormBody(uiState: VoucherFormUiState, onEvent: (VoucherFormUiEvent) 
                 capitalization = KeyboardCapitalization.Characters,
                 enabled = !busy && !uiState.isLocked
             )
+            if (!uiState.isLocked) {
+                CodeSuggestions(
+                    uiState = uiState,
+                    enabled = !busy,
+                    onRandom = { onEvent(VoucherFormUiEvent.OnRandomCode) },
+                    onPick = { onEvent(VoucherFormUiEvent.OnCodeChanged(it)) }
+                )
+            }
             AppTextField(
                 value = uiState.name,
                 onValueChange = { onEvent(VoucherFormUiEvent.OnNameChanged(it)) },
@@ -316,6 +366,52 @@ private fun FormBody(uiState: VoucherFormUiState, onEvent: (VoucherFormUiEvent) 
     }
 }
 
+/** Gợi ý mã (chỉ ở giao diện): mã ngẫu nhiên và vài mẫu theo loại giảm giá / tháng bắt đầu. */
+@Composable
+private fun CodeSuggestions(
+    uiState: VoucherFormUiState,
+    enabled: Boolean,
+    onRandom: () -> Unit,
+    onPick: (String) -> Unit
+) {
+    val samples = remember(uiState.discountType, uiState.value, uiState.startPick) {
+        buildList {
+            val n = uiState.value.toLongOrNull()
+            if (n != null && n > 0) {
+                add(if (uiState.discountType == DiscountType.PERCENT) "GIAM$n" else "GIAM${compactVnd(n)}")
+            } else {
+                add(if (uiState.discountType == DiscountType.PERCENT) "GIAM10" else "GIAM50K")
+            }
+            uiState.startPick?.let { pick ->
+                val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = pick }
+                add("THANG%02d".format(cal.get(java.util.Calendar.MONTH) + 1))
+            }
+            add("KHACHMOI")
+        }.map { it.take(VOUCHER_CODE_MAX_LENGTH) }.distinct()
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            stringResource(R.string.ui_voucher_suggest_label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+        ) {
+            PillChip(
+                label = stringResource(R.string.ui_voucher_suggest_random),
+                selected = false,
+                onClick = { if (enabled) onRandom() },
+                leadingIcon = Icons.Default.Refresh
+            )
+            samples.forEach { code ->
+                PillChip(label = code, selected = false, onClick = { if (enabled) onPick(code) })
+            }
+        }
+    }
+}
+
 /** Dựng nội dung thẻ xem trước từ các ô đang nhập (chưa hợp lệ cũng hiện được). */
 @Composable
 private fun previewOf(s: VoucherFormUiState): VoucherTicketData {
@@ -323,12 +419,12 @@ private fun previewOf(s: VoucherFormUiState): VoucherTicketData {
     val value = s.value.toLongOrNull() ?: 0L
     val details = buildList {
         s.maxDiscount.toLongOrNull()?.takeIf { percent && it > 0 }?.let {
-            add(stringResource(R.string.m4_voucher_max_discount, CurrencyFormatter.formatVnd(it)))
+            add(stringResource(R.string.m4_voucher_max_discount, compactVnd(it)))
         }
         s.minOrder.toLongOrNull()?.takeIf { it > 0 }?.let {
-            add(stringResource(R.string.m4_voucher_min_order, CurrencyFormatter.formatVnd(it)))
+            add(stringResource(R.string.m4_voucher_min_order, compactVnd(it)))
         }
-        s.perCustomerLimit.toIntOrNull()?.let { add(stringResource(R.string.m4_voucher_per_customer, it)) }
+        s.perCustomerLimit.toIntOrNull()?.let { add(stringResource(R.string.ui_voucher_per_customer, it)) }
     }
     val start = IsoDate.formatPickerDate(s.startPick)
     val end = IsoDate.formatPickerDate(s.endPick)
@@ -337,11 +433,11 @@ private fun previewOf(s: VoucherFormUiState): VoucherTicketData {
         code = s.code.ifBlank { stringResource(R.string.m4_voucher_preview_code_placeholder) },
         name = s.name.trim().ifEmpty { null },
         details = details,
-        usageText = s.usageLimit.toIntOrNull()?.let { stringResource(R.string.m4_voucher_usage, 0, it) }
+        usageText = s.usageLimit.toIntOrNull()?.let { stringResource(R.string.ui_voucher_usage, 0, it) }
             ?: stringResource(R.string.m4_voucher_unlimited),
         usageProgress = null,
-        period = if (start.isNotEmpty() && end.isNotEmpty()) stringResource(R.string.m4_voucher_period, start, end) else null,
-        statusLabel = stringResource(R.string.m4_voucher_status_active),
+        period = if (start.isNotEmpty() && end.isNotEmpty()) shortPeriod(start, end) else null,
+        statusLabel = null,
         statusTone = ChipTone.Success,
         dimmed = s.code.isBlank()
     )

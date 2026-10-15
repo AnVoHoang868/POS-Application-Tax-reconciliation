@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Khách hàng, voucher, cửa hàng, đổi mật khẩu: chuỗi cho giao diện mới -->
+    <string name="m4_customers_subtitle">Danh bạ và lịch sử mua hàng</string>
+    <string name="m4_vouchers_subtitle">Mã giảm giá dùng khi bán hàng</string>
+    <string name="ui_customer_delete_message">Khách hàng %1$s sẽ bị xóa khỏi danh sách. Lịch sử hóa đơn vẫn được giữ lại.</string>
+    <string name="ui_voucher_per_customer">%1$d lần/khách</string>
+    <string name="ui_voucher_usage">%1$d/%2$d lượt</string>
+    <string name="ui_voucher_usage_unlimited">%1$d lượt</string>
+    <string name="ui_store_tax_chip">MST %1$s</string>
+    <string name="ui_store_section_legal">Thông tin pháp lý</string>
+    <string name="ui_store_section_contact">Liên hệ</string>
+    <string name="ui_store_period_month_sub">Kê khai hằng tháng</string>
+    <string name="ui_store_period_quarter_sub">Kê khai mỗi quý</string>
+    <string name="ui_cp_section">Mật khẩu</string>
+    <string name="ui_voucher_delete_title">Xóa voucher?</string>
+    <string name="ui_voucher_delete_message">Voucher %1$s sẽ bị xóa. Chỉ xóa được khi voucher chưa từng được dùng.</string>
+    <string name="ui_voucher_delete_btn">Xóa voucher</string>
+    <string name="ui_voucher_suggest_label">Gợi ý mã</string>
+    <string name="ui_voucher_suggest_random">Mã ngẫu nhiên</string>
+</resources>

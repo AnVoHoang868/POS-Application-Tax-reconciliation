@@ -1,5 +1,16 @@
 package com.pos.tax.reconciliation.ui.feature.products.detail
 
+import androidx.compose.material3.Surface
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Layers
+import com.pos.tax.reconciliation.ui.theme.WarningContainer
+import com.pos.tax.reconciliation.ui.theme.SemanticWarning
+import com.pos.tax.reconciliation.ui.theme.AppWhite
+import com.pos.tax.reconciliation.ui.common.AppPrimaryButton
+import com.pos.tax.reconciliation.ui.common.AppBottomActionBar
+import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
+import com.pos.tax.reconciliation.ui.common.AppHero
 import com.pos.tax.reconciliation.ui.feature.products.detail.components.ComponentRow
 import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
@@ -8,6 +19,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import com.pos.tax.reconciliation.ui.feature.products.detail.components.ImageGallery
+import com.pos.tax.reconciliation.ui.feature.products.detail.components.InfoNote
+import com.pos.tax.reconciliation.ui.feature.products.detail.components.ProductImageViewer
 import com.pos.tax.reconciliation.ui.feature.products.detail.components.DetailHeader
 import com.pos.tax.reconciliation.ui.feature.products.detail.components.StatTile
 import androidx.compose.foundation.background
@@ -63,6 +76,7 @@ import com.pos.tax.reconciliation.domain.model.product.BusinessStatus
 import com.pos.tax.reconciliation.domain.model.product.Product
 import com.pos.tax.reconciliation.domain.model.product.ProductType
 import com.pos.tax.reconciliation.ui.common.AppDialog
+import com.pos.tax.reconciliation.ui.common.boldArgText
 import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
 import com.pos.tax.reconciliation.ui.common.DialogMessage
 import com.pos.tax.reconciliation.ui.common.ErrorState
@@ -119,35 +133,54 @@ private fun ProductDetailContent(
     var menuOpen by remember { mutableStateOf(false) }
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
+        drawBehindStatusBar = true,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.m2_detail_title), fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.m1_back))
-                    }
-                },
-                actions = {
-                    if (uiState.canWrite && product != null) {
-                        IconButton(onClick = { onEdit(product.id) }) {
-                            Icon(Icons.Default.Edit, stringResource(R.string.m2_detail_edit))
-                        }
-                        Box {
-                            IconButton(onClick = { menuOpen = true }) {
-                                Icon(Icons.Default.MoreVert, stringResource(R.string.m1_staff_menu_more))
-                            }
-                            AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.m2_detail_delete), color = MaterialTheme.colorScheme.error) },
-                                    leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                                    onClick = { menuOpen = false; onEvent(ProductDetailUiEvent.OnDeleteClick) }
-                                )
+            AppHero {
+                AppHeroTopBar(
+                    title = stringResource(R.string.m2_detail_title),
+                    onBack = onNavigateBack,
+                    bottomPadding = 12.dp,
+                    trailing = if (uiState.canWrite && product != null) {
+                        {
+                            Box {
+                                IconButton(onClick = { menuOpen = true }) {
+                                    Icon(Icons.Default.MoreVert, stringResource(R.string.m1_staff_menu_more), tint = AppWhite)
+                                }
+                                AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.m2_detail_delete), color = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                        onClick = { menuOpen = false; onEvent(ProductDetailUiEvent.OnDeleteClick) }
+                                    )
+                                }
                             }
                         }
+                    } else null
+                )
+            }
+        },
+        bottomBar = {
+            if (uiState.canWrite && product != null) {
+                AppBottomActionBar {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            onClick = { onEvent(ProductDetailUiEvent.OnDeleteClick) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.size(56.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Delete, stringResource(R.string.m2_detail_delete), tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        AppPrimaryButton(
+                            text = stringResource(R.string.prod_ui_edit_product),
+                            onClick = { onEdit(product.id) },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
+                }
+            }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -168,13 +201,14 @@ private fun ProductDetailContent(
             title = stringResource(R.string.m2_detail_delete_title),
             icon = Icons.Default.Delete,
             destructive = true,
+            centered = true,
             onDismiss = { onEvent(ProductDetailUiEvent.OnDismissDialog) },
             confirmLabel = stringResource(R.string.m1_btn_delete),
             dismissLabel = stringResource(R.string.m1_btn_cancel),
             onConfirm = { onEvent(ProductDetailUiEvent.OnConfirmDelete) },
             loading = uiState.isDeleting
         ) {
-            DialogMessage(stringResource(R.string.m2_detail_delete_message, product.name))
+            DialogMessage(boldArgText(R.string.prod_ui_delete_message, product.name), centered = true)
         }
     }
 }
@@ -187,15 +221,16 @@ private fun DetailBody(
     onEditCombo: (String) -> Unit
 ) {
     val unit = product.unit?.takeIf { it.isNotBlank() } ?: stringResource(R.string.m2_unit_default)
+    var viewerIndex by remember { mutableStateOf<Int?>(null) }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (product.images.isNotEmpty()) {
-            ImageGallery(product.images.map { it.url })
+            ImageGallery(product.images.map { it.url }, onImageClick = { viewerIndex = it })
         }
         DetailHeader(product)
 
@@ -208,6 +243,7 @@ private fun DetailBody(
                         label = stringResource(if (product.productType == ProductType.COMBO) R.string.m2_detail_available_combo else R.string.m2_detail_stock),
                         value = "${formatQuantity(qty)} $unit",
                         valueColor = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        icon = if (product.productType == ProductType.COMBO) Icons.Default.Layers else Icons.Default.Inventory2,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -215,6 +251,9 @@ private fun DetailBody(
                     StatTile(
                         label = stringResource(R.string.m2_detail_stat_cost),
                         value = CurrencyFormatter.formatVnd(it),
+                        icon = Icons.Default.Payments,
+                        iconTint = SemanticWarning,
+                        iconContainer = WarningContainer,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -230,7 +269,7 @@ private fun DetailBody(
                 InfoRow(stringResource(R.string.m2_detail_min_stock), formatQuantity(product.minStockAlert))
                 InfoRow(
                     stringResource(R.string.m2_detail_expiry),
-                    stringResource(if (product.trackExpiry) R.string.m2_detail_tracked else R.string.m2_detail_no)
+                    stringResource(if (product.trackExpiry) R.string.prod_ui_detail_expiry_by_batch else R.string.m2_detail_no)
                 )
             }
             InfoRow(
@@ -240,6 +279,9 @@ private fun DetailBody(
             )
             product.purchasePrice?.let { InfoRow(stringResource(R.string.m2_detail_purchase), CurrencyFormatter.formatVnd(it)) }
             product.averageCost?.let { InfoRow(stringResource(R.string.m2_detail_average_cost), CurrencyFormatter.formatVnd(it)) }
+        }
+        if (uiState.canWrite && product.productType == ProductType.GOODS && product.trackExpiry) {
+            InfoNote(stringResource(R.string.prod_ui_detail_expiry_note))
         }
 
         if (product.productType == ProductType.COMBO) {
@@ -298,5 +340,12 @@ private fun DetailBody(
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+    viewerIndex?.let { index ->
+        ProductImageViewer(
+            urls = product.images.map { it.url },
+            startIndex = index,
+            onDismiss = { viewerIndex = null }
+        )
     }
 }

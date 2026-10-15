@@ -1,6 +1,7 @@
 package com.pos.tax.reconciliation.data.repository
 
 import com.pos.tax.reconciliation.core.network.safeApiCall
+import com.pos.tax.reconciliation.core.network.safeApiCallNoContent
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.map
 import com.pos.tax.reconciliation.data.remote.api.VoucherApiService
@@ -84,6 +85,8 @@ class VoucherRepositoryImpl @Inject constructor(
         require(status != VoucherStatus.EXPIRED) { "EXPIRED được tính từ ngày kết thúc, không đặt thủ công" }
         return safeApiCall { api.update(id, jsonBody(mapOf("status" to status.code))) }.map { it.toDomain() }
     }
+
+    override suspend fun delete(id: String): AppResult<Unit> = safeApiCallNoContent { api.delete(id) }
 
     override suspend fun validate(
         code: String,

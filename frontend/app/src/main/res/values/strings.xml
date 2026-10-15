@@ -118,7 +118,7 @@
     <string name="splash_security_note">Bảo mật chuẩn tài chính điện tử</string>
 
     <!-- More Menu & Extended Navigation -->
-    <string name="more_menu_title">Menu Mở Rộng</string>
+    <string name="more_menu_title">xem thêm</string>
     <string name="more_menu_subtitle">Tất cả tính năng &amp; tiện ích cửa hàng</string>
     <string name="more_section_admin">Quản trị &amp; Cửa hàng</string>
     <string name="more_section_tools">Tiện ích &amp; Hàng hóa</string>
@@ -237,4 +237,4 @@
     <string name="account_filter_count_bank">Ngân hàng (%1$d)</string>
     <string name="account_filter_count_wallet">Ví điện tử (%1$d)</string>
     <string name="account_close_warning_has_balance">Tài khoản còn số dư %1$s. Hãy chuyển quỹ hoặc kiểm kê về 0 trước khi đóng.</string>
-</resources>
+</resources>

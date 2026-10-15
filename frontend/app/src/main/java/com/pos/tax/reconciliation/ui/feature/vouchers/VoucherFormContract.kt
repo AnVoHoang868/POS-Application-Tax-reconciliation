@@ -32,6 +32,8 @@ data class VoucherFormUiState(
     val isSaving: Boolean = false,
     /** Voucher đã được dùng: máy chủ khóa mã và loại giảm giá. */
     val isLocked: Boolean = false,
+    val confirmDelete: Boolean = false,
+    val isDeleting: Boolean = false,
     val code: String = "",
     val name: String = "",
     val discountType: DiscountType = DiscountType.PERCENT,
@@ -49,6 +51,10 @@ data class VoucherFormUiState(
     /** Lỗi hiện ra dưới ô; chỉ điền sau khi người dùng đã chạm vào ô hoặc bấm Lưu. */
     val errors: VoucherFormErrors = VoucherFormErrors()
 ) {
+    /** Chỉ xóa được voucher chưa từng dùng; máy chủ vẫn kiểm tra lại (409 VOUCHER_IN_USE). */
+    val canDelete: Boolean
+        get() = isEdit && canWrite && !isLocked && !isLoading && !isSaving
+
     /** Nút Lưu chỉ bật khi toàn bộ dữ liệu hợp lệ (UIRule 3.3). */
     val canSubmit: Boolean
         get() = canWrite && !isSaving && !isLoading && VoucherFormValidator.validate(this).isValid
@@ -109,9 +115,14 @@ sealed interface VoucherFormUiEvent {
     data class OnStartDateChanged(val pickMillis: Long) : VoucherFormUiEvent
     data class OnEndDateChanged(val pickMillis: Long) : VoucherFormUiEvent
     data object OnSubmit : VoucherFormUiEvent
+    data object OnRandomCode : VoucherFormUiEvent
+    data object OnDeleteClick : VoucherFormUiEvent
+    data object OnConfirmDelete : VoucherFormUiEvent
+    data object OnDismissDelete : VoucherFormUiEvent
 }
 
 sealed interface VoucherFormUiEffect {
     data class ShowToast(val message: String) : VoucherFormUiEffect
     data object Saved : VoucherFormUiEffect
+    data object Deleted : VoucherFormUiEffect
 }

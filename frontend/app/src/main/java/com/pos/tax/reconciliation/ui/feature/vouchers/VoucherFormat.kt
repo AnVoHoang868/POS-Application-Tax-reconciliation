@@ -46,3 +46,14 @@ fun compactVnd(value: Long): String {
         else -> value.toString()
     }
 }
+
+/**
+ * Khoảng thời gian gọn: "01/10 – 31/10/2026". Bỏ năm ở ngày bắt đầu khi hai ngày cùng năm
+ * (định dạng đầu vào là dd/MM/yyyy). Thiếu một đầu thì ghép nguyên văn như cũ.
+ */
+fun shortPeriod(start: String, end: String): String {
+    val year = end.takeLast(5)
+    val sameYear = start.length == 10 && end.length == 10 && start.endsWith(year)
+    val head = if (sameYear) start.dropLast(5) else start
+    return "$head \u2013 $end"
+}

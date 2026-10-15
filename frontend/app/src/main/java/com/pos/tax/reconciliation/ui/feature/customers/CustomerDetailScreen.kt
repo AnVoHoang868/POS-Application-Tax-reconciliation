@@ -53,6 +53,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
+import com.pos.tax.reconciliation.ui.common.AppHero
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
@@ -79,6 +82,7 @@ import com.pos.tax.reconciliation.ui.common.AppSectionCard
 import com.pos.tax.reconciliation.ui.common.AppStatusChip
 import com.pos.tax.reconciliation.ui.common.ChipTone
 import com.pos.tax.reconciliation.ui.common.DialogMessage
+import com.pos.tax.reconciliation.ui.common.boldArgText
 import com.pos.tax.reconciliation.ui.common.ErrorState
 import com.pos.tax.reconciliation.ui.common.LoadingState
 import com.pos.tax.reconciliation.ui.common.entrance
@@ -138,16 +142,41 @@ private fun CustomerDetailContent(
     val detail = uiState.detail
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
+        drawBehindStatusBar = true,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.m4_customer_detail_title), fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.m1_back))
+            Column {
+                AppHero {
+                    AppHeroTopBar(
+                        title = stringResource(R.string.m4_customer_detail_title),
+                        onBack = onNavigateBack,
+                        bottomPadding = if (detail != null) 72.dp else 16.dp
+                    )
+                }
+                if (detail != null) {
+                    // Ảnh lớn đè lên mép dưới của đầu trang (một nửa trong, một nửa ngoài).
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                val pull = 52.dp.roundToPx()
+                                layout(placeable.width, (placeable.height - pull).coerceAtLeast(0)) {
+                                    placeable.placeRelative(0, -pull)
+                                }
+                            }
+                    ) {
+                        AppAvatar(
+                            name = detail.customer.name,
+                            size = 100.dp,
+                            muted = !detail.customer.isActive,
+                            modifier = Modifier.padding(4.dp)
+                        )
                     }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
+                }
+            }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -168,13 +197,14 @@ private fun CustomerDetailContent(
             title = stringResource(R.string.m4_customer_delete_title),
             icon = Icons.Default.Delete,
             destructive = true,
+            centered = true,
             onDismiss = { onEvent(CustomerDetailUiEvent.OnDismissDialog) },
             confirmLabel = stringResource(R.string.m1_btn_delete),
             dismissLabel = stringResource(R.string.m1_btn_cancel),
             onConfirm = { onEvent(CustomerDetailUiEvent.OnConfirmDelete) },
             loading = uiState.isDeleting
         ) {
-            DialogMessage(stringResource(R.string.m4_customer_delete_message, detail.customer.name))
+            DialogMessage(boldArgText(R.string.ui_customer_delete_message, detail.customer.name), centered = true)
         }
     }
 }
@@ -195,7 +225,7 @@ private fun DetailBody(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "hero") {
@@ -336,56 +366,39 @@ private fun HeroCard(
     modifier: Modifier = Modifier
 ) {
     val customer = detail.customer
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .background(
-                    Brush.verticalGradient(
-                        listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), MaterialTheme.colorScheme.surface)
-                    )
-                )
-                .padding(horizontal = 16.dp, vertical = 20.dp)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = customer.name,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(top = 8.dp)
         ) {
-            AppAvatar(name = customer.name, size = 84.dp, muted = !customer.isActive)
-            Text(
-                text = customer.name,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 12.dp)
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 8.dp)
-            ) {
-                if (customer.isActive) {
-                    AppStatusChip(stringResource(R.string.m4_customer_status_active), ChipTone.Success)
-                } else {
-                    AppStatusChip(stringResource(R.string.m4_customer_badge_inactive), ChipTone.Neutral)
-                }
-                IsoDate.formatDate(detail.createdAt).takeIf { it.isNotEmpty() }?.let {
-                    Text(
-                        stringResource(R.string.m4_customer_since, it),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            if (customer.isActive) {
+                AppStatusChip(stringResource(R.string.m4_customer_status_active), ChipTone.Success)
+            } else {
+                AppStatusChip(stringResource(R.string.m4_customer_badge_inactive), ChipTone.Neutral)
             }
-            Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp)
-            ) {
-                QuickAction(Icons.Default.Call, stringResource(R.string.m4_action_call), customer.phone != null, onCall)
-                QuickAction(Icons.Default.Email, stringResource(R.string.m4_action_email), customer.email != null, onEmail)
-                if (canEdit) QuickAction(Icons.Default.Edit, stringResource(R.string.m4_action_edit), true, onEdit)
+            IsoDate.formatDate(detail.createdAt).takeIf { it.isNotEmpty() }?.let {
+                Text(
+                    stringResource(R.string.m4_customer_since, it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+        }
+        Row(
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp, start = 8.dp, end = 8.dp)
+        ) {
+            QuickAction(Icons.Default.Call, stringResource(R.string.m4_action_call), customer.phone != null, onCall)
+            QuickAction(Icons.Default.Email, stringResource(R.string.m4_action_email), customer.email != null, onEmail)
+            if (canEdit) QuickAction(Icons.Default.Edit, stringResource(R.string.m4_action_edit), true, onEdit)
         }
     }
 }
@@ -403,7 +416,7 @@ private fun QuickAction(icon: ImageVector, label: String, enabled: Boolean, onCl
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape)
+            modifier = Modifier.size(52.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape)
         ) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
@@ -422,7 +435,7 @@ private fun StatTile(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 3.dp,
         modifier = modifier
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -494,7 +507,7 @@ private fun InvoiceRow(invoice: CustomerInvoice) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 3.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

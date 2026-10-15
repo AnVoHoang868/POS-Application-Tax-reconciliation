@@ -47,6 +47,9 @@ data class ProductFormUiState(
     val trackWarranty: Boolean = false,
     val warrantyDays: String = "",
     val trackExpiry: Boolean = false,
+    /** Tồn kho hiện tại và việc sản phẩm đã quản lý hạn dùng từ trước: chỉ để hiển thị khóa/xác nhận, không đổi logic lưu. */
+    val stockQuantity: Double = 0.0,
+    val hadTrackExpiry: Boolean = false,
     val onSale: Boolean = true,
     val categories: List<Category> = emptyList(),
     val images: List<FormImage> = emptyList(),

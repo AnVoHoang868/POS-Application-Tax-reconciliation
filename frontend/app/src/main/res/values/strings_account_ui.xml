@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Loại giao dịch sổ quỹ (khớp 9 loại của backend) -->
+    <string name="m1_acc_txn_payment_in">Thu tiền bán hàng</string>
+    <string name="m1_acc_txn_refund_out">Hoàn tiền trả hàng</string>
+    <string name="m1_acc_txn_expense_out">Chi phí</string>
+    <string name="m1_acc_txn_supplier_payment_out">Trả nhà cung cấp</string>
+    <string name="m1_acc_txn_income_in">Thu nhập khác</string>
+
+    <!-- Danh sách tài khoản -->
+    <string name="acc_ui_accounts_count">%1$d TK</string>
+    <string name="acc_ui_more">Thao tác</string>
+    <string name="acc_ui_actions_title">Thao tác tài khoản</string>
+    <string name="acc_ui_no_account_in_filter">Không có tài khoản thuộc loại này</string>
+
+    <!-- Form tài khoản -->
+    <string name="acc_ui_section_info">Thông tin</string>
+    <string name="acc_ui_section_balance">Số dư</string>
+    <string name="acc_ui_type_locked">Không thể đổi loại tài khoản sau khi tạo</string>
+    <string name="acc_ui_default_hint">Dùng mặc định khi thu chi</string>
+
+    <!-- Chuyển quỹ -->
+    <string name="acc_ui_transfer_from">Từ tài khoản</string>
+    <string name="acc_ui_transfer_available">Khả dụng</string>
+    <string name="acc_ui_transfer_to">Chuyển đến</string>
+    <string name="acc_ui_transfer_no_target">Chưa có tài khoản khác để nhận</string>
+
+    <!-- Kiểm kê -->
+    <string name="acc_ui_adjust_system">Số dư trên hệ thống</string>
+    <string name="acc_ui_adjust_diff">Chênh lệch</string>
+    <string name="acc_ui_adjust_match">Khớp, không chênh lệch</string>
+
+    <!-- Sổ cái -->
+    <string name="acc_ui_ledger_today">Hôm nay</string>
+    <string name="acc_ui_ledger_yesterday">Hôm qua</string>
+    <string name="acc_ui_ledger_balance_label">Số dư hiện tại</string>
+    <string name="acc_ui_ledger_balance_after">Còn %1$s</string>
+    <string name="acc_ui_ledger_unknown_type">Giao dịch khác</string>
+</resources>

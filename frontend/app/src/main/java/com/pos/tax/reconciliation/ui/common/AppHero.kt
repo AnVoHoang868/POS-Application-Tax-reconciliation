@@ -82,7 +82,9 @@ fun AppHeroTopBar(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    bottomPadding: androidx.compose.ui.unit.Dp = 16.dp
+    bottomPadding: androidx.compose.ui.unit.Dp = 16.dp,
+    /** Nút bên phải (ví dụ menu ba chấm); chiếm đúng ô 48dp nên tiêu đề vẫn nằm giữa. */
+    trailing: (@Composable () -> Unit)? = null
 ) {
     Column(modifier = modifier.fillMaxWidth().padding(bottom = bottomPadding)) {
         Row(
@@ -107,7 +109,11 @@ fun AppHeroTopBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.size(48.dp))
+            if (trailing != null) {
+                androidx.compose.foundation.layout.Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { trailing() }
+            } else {
+                Spacer(Modifier.size(48.dp))
+            }
         }
         if (subtitle != null) {
             Text(

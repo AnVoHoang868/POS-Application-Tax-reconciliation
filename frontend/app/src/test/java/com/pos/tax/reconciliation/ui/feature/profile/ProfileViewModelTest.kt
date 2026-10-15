@@ -184,7 +184,7 @@ class ProfileViewModelTest {
 
     @Test
     fun `doi anh thanh cong cap nhat anh va giu quyen`() = runTest {
-        val file = File.createTempFile("up", ".jpg")
+        val file = File.createTempFile("upload", ".jpg")
         val uri = mockk<Uri>()
         coEvery { processor.prepare(uri) } returns file
         coEvery { uploadAvatar(file) } returns AppResult.Success(me.copy(avatar = "https://x/a.webp", permissions = emptySet()))

@@ -48,6 +48,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
+import com.pos.tax.reconciliation.ui.common.AppHeroSearchHeader
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import com.pos.tax.reconciliation.domain.model.voucher.Voucher
 import com.pos.tax.reconciliation.domain.model.voucher.VoucherStatus
 import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
@@ -91,7 +96,6 @@ fun VoucherListScreen(
     VoucherListContent(uiState, viewModel::onEvent, onNavigateBack, onOpenVoucher, onAddVoucher, snackbarHostState)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VoucherListContent(
     uiState: VoucherListUiState,
@@ -105,32 +109,25 @@ private fun VoucherListContent(
 
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
+        drawBehindStatusBar = true,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.m4_vouchers_title), fontWeight = FontWeight.Bold)
-                        uiState.total?.let {
-                            Text(
-                                stringResource(R.string.m4_vouchers_total_count, it.toInt()),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.m1_back))
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            AppHeroSearchHeader(
+                title = stringResource(R.string.m4_vouchers_title),
+                subtitle = stringResource(R.string.m4_vouchers_subtitle),
+                onBack = onNavigateBack,
+                query = uiState.query,
+                onQueryChange = { onEvent(VoucherListUiEvent.OnQueryChanged(it)) },
+                placeholder = stringResource(R.string.m4_vouchers_search_hint),
+                clearDescription = stringResource(R.string.m4_customers_search_clear)
             )
         },
         floatingActionButton = {
             if (uiState.canManage && uiState.vouchers.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = onAddVoucher,
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text(stringResource(R.string.m4_vouchers_btn_add)) }
                 )
@@ -138,29 +135,32 @@ private fun VoucherListContent(
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-            AppSearchField(
-                query = uiState.query,
-                onQueryChange = { onEvent(VoucherListUiEvent.OnQueryChanged(it)) },
-                placeholder = stringResource(R.string.m4_vouchers_search_hint),
-                clearDescription = stringResource(R.string.m4_customers_search_clear),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            ) {
+                PillChip(
+                    label = stringResource(R.string.m4_vouchers_filter_all),
                     selected = uiState.status == null,
-                    onClick = { onEvent(VoucherListUiEvent.OnStatusSelected(null)) },
-                    label = { Text(stringResource(R.string.m4_vouchers_filter_all)) }
+                    onClick = { onEvent(VoucherListUiEvent.OnStatusSelected(null)) }
                 )
                 VoucherStatus.entries.forEach { status ->
-                    FilterChip(
+                    PillChip(
+                        label = stringResource(status.labelRes()),
                         selected = uiState.status == status,
-                        onClick = { onEvent(VoucherListUiEvent.OnStatusSelected(status)) },
-                        label = { Text(stringResource(status.labelRes())) }
+                        onClick = { onEvent(VoucherListUiEvent.OnStatusSelected(status)) }
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+//            uiState.total?.let {
+//                Text(
+//                    text = stringResource(R.string.m4_vouchers_total_count, it.toInt()),
+//                    style = MaterialTheme.typography.labelLarge,
+//                    fontWeight = FontWeight.SemiBold,
+//                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+//                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+//                )
+//            } ?: Spacer(Modifier.height(8.dp))
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
@@ -208,7 +208,7 @@ private fun VoucherList(
     LazyColumn(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
+        contentPadding = PaddingValues(top = 2.dp, bottom = 88.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         itemsIndexed(uiState.vouchers, key = { _, v -> v.id }) { index, voucher ->

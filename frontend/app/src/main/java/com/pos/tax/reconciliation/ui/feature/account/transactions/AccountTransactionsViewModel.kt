@@ -42,7 +42,12 @@ class AccountTransactionsViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             getAccountById(accountId).onSuccess { acc ->
-                _uiState.update { it.copy(accountName = acc.name, currentBalance = acc.currentBalance) }
+                _uiState.update { it.copy(
+                        accountName = acc.name,
+                        currentBalance = acc.currentBalance,
+                        accountType = acc.accountType,
+                        accountNumber = acc.accountNumber
+                    ) }
             }
             getTransactions(accountId)
                 .onSuccess { page ->

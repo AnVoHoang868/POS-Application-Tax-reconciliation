@@ -13,6 +13,7 @@ import com.pos.tax.reconciliation.core.util.IsoDate
 import com.pos.tax.reconciliation.domain.model.voucher.DiscountType
 import com.pos.tax.reconciliation.domain.model.voucher.VoucherForm
 import com.pos.tax.reconciliation.domain.usecase.voucher.CreateVoucherUseCase
+import com.pos.tax.reconciliation.domain.usecase.voucher.DeleteVoucherUseCase
 import com.pos.tax.reconciliation.domain.usecase.voucher.GetVoucherUseCase
 import com.pos.tax.reconciliation.domain.usecase.voucher.UpdateVoucherUseCase
 import com.pos.tax.reconciliation.ui.common.FieldError
@@ -30,6 +31,10 @@ const val ARG_VOUCHER_ID = "voucherId"
 
 private const val CODE_USED = "VOUCHER_CODE_USED"
 private const val FIELD_LOCKED = "VOUCHER_FIELD_LOCKED"
+private const val IN_USE = "VOUCHER_IN_USE"
+
+/** Bỏ O, 0, I, 1 cho khỏi nhầm khi đọc mã. */
+private const val CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 @HiltViewModel
 class VoucherFormViewModel @Inject constructor(
@@ -37,7 +42,8 @@ class VoucherFormViewModel @Inject constructor(
     permissionChecker: PermissionChecker,
     private val getVoucher: GetVoucherUseCase,
     private val createVoucher: CreateVoucherUseCase,
-    private val updateVoucher: UpdateVoucherUseCase
+    private val updateVoucher: UpdateVoucherUseCase,
+    private val deleteVoucher: DeleteVoucherUseCase
 ) : ViewModel() {
 
     private val editingId: String? = savedStateHandle.get<String>(ARG_VOUCHER_ID)?.takeIf { it.isNotBlank() }
@@ -110,6 +116,13 @@ class VoucherFormViewModel @Inject constructor(
                 )
             }
             VoucherFormUiEvent.OnSubmit -> submit()
+            VoucherFormUiEvent.OnRandomCode -> {
+                val suffix = (1..4).map { CODE_ALPHABET.random() }.joinToString("")
+                onEvent(VoucherFormUiEvent.OnCodeChanged("KM$suffix"))
+            }
+            VoucherFormUiEvent.OnDeleteClick -> if (_uiState.value.canDelete) change { it.copy(confirmDelete = true) }
+            VoucherFormUiEvent.OnDismissDelete -> if (!_uiState.value.isDeleting) change { it.copy(confirmDelete = false) }
+            VoucherFormUiEvent.OnConfirmDelete -> delete()
         }
     }
 
@@ -141,6 +154,28 @@ class VoucherFormViewModel @Inject constructor(
                     }
                 }
                 is AppResult.Failure -> _uiState.update { it.copy(isLoading = false, loadError = result.error.message) }
+                AppResult.Loading -> Unit
+            }
+        }
+    }
+
+    private fun delete() {
+        val id = editingId ?: return
+        val s = _uiState.value
+        if (s.isDeleting || !s.canDelete) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDeleting = true) }
+            when (val result = deleteVoucher(id)) {
+                is AppResult.Success -> {
+                    _uiState.update { it.copy(isDeleting = false, confirmDelete = false) }
+                    _uiEffect.send(VoucherFormUiEffect.Deleted)
+                }
+                is AppResult.Failure -> {
+                    // Voucher đã được dùng (có thể ở máy khác): khóa form, chỉ còn cách tắt.
+                    val inUse = result.error.apiCode == IN_USE
+                    _uiState.update { it.copy(isDeleting = false, confirmDelete = false, isLocked = it.isLocked || inUse) }
+                    _uiEffect.send(VoucherFormUiEffect.ShowToast(result.error.displayMessage))
+                }
                 AppResult.Loading -> Unit
             }
         }

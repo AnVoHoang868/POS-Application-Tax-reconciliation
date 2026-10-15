@@ -88,10 +88,13 @@ class AppLockManager @Inject constructor(
 
     fun onBackground(now: Long = System.currentTimeMillis()) {
         backgroundedAt = now
+        Log.d(TAG, "onBackground: pinSet=${_state.value.pinSet} locked=${_state.value.locked}")
     }
 
     fun onForeground(now: Long = System.currentTimeMillis()) {
-        if (LockPolicy.shouldLock(_state.value.pinSet, backgroundedAt, now)) {
+        val should = LockPolicy.shouldLock(_state.value.pinSet, backgroundedAt, now)
+        Log.d(TAG, "onForeground: pinSet=${_state.value.pinSet} awayMs=${backgroundedAt?.let { now - it }} shouldLock=$should")
+        if (should) {
             _state.update { it.copy(locked = true) }
         }
         backgroundedAt = null

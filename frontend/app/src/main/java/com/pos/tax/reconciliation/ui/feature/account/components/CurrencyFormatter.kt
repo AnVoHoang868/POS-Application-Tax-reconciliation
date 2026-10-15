@@ -43,4 +43,19 @@ object CurrencyFormatter {
             trimmed
         }
     }
+
+    /** Số tiền gọn cho thẻ nhỏ: 85.600.000 -> "85,6 tr"; dưới một triệu giữ nguyên số đầy đủ. */
+    fun formatCompact(amount: Long): String {
+        val abs = kotlin.math.abs(amount)
+        return when {
+            abs >= 1_000_000_000L -> "${trimZero(amount / 1_000_000_000.0)} tỷ"
+            abs >= 1_000_000L -> "${trimZero(amount / 1_000_000.0)} tr"
+            else -> formatVnd(amount)
+        }
+    }
+
+    private fun trimZero(value: Double): String {
+        val text = String.format(Locale("vi", "VN"), "%.1f", value)
+        return text.removeSuffix(",0")
+    }
 }

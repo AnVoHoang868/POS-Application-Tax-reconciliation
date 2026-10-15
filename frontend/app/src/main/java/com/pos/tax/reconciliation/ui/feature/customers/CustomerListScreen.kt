@@ -2,6 +2,8 @@ package com.pos.tax.reconciliation.ui.feature.customers
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,7 +57,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.customer.Customer
 import com.pos.tax.reconciliation.ui.common.AppAvatar
+import com.pos.tax.reconciliation.ui.common.AppHeroSearchHeader
 import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
+import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.common.AppStatusChip
 import com.pos.tax.reconciliation.ui.common.ChipTone
 import com.pos.tax.reconciliation.ui.common.entrance
@@ -102,7 +106,6 @@ fun CustomerListScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CustomerListContent(
     uiState: CustomerListUiState,
@@ -116,32 +119,25 @@ private fun CustomerListContent(
 
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
+        drawBehindStatusBar = true,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.m4_customers_title), fontWeight = FontWeight.Bold)
-                        uiState.total?.let {
-                            Text(
-                                stringResource(R.string.m4_customers_total_count, it.toInt()),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.m1_back))
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            AppHeroSearchHeader(
+                title = stringResource(R.string.m4_customers_title),
+                subtitle = stringResource(R.string.m4_customers_subtitle),
+                onBack = onNavigateBack,
+                query = uiState.query,
+                onQueryChange = { onEvent(CustomerListUiEvent.OnQueryChanged(it)) },
+                placeholder = stringResource(R.string.m4_customers_search_hint),
+                clearDescription = stringResource(R.string.m4_customers_search_clear)
             )
         },
         floatingActionButton = {
             if (uiState.canCreate && uiState.customers.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = onAddCustomer,
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text(stringResource(R.string.m4_customers_btn_add)) }
                 )
@@ -149,16 +145,16 @@ private fun CustomerListContent(
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-            AppSearchField(
-                query = uiState.query,
-                onQueryChange = { onEvent(CustomerListUiEvent.OnQueryChanged(it)) },
-                placeholder = stringResource(R.string.m4_customers_search_hint),
-                clearDescription = stringResource(R.string.m4_customers_search_clear),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(10.dp))
             StatusFilterRow(uiState.status) { onEvent(CustomerListUiEvent.OnStatusSelected(it)) }
-            Spacer(Modifier.height(8.dp))
+            uiState.total?.let {
+                Text(
+                    text = stringResource(R.string.m4_customers_total_count, it.toInt()),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                )
+            } ?: Spacer(Modifier.height(8.dp))
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
@@ -188,22 +184,13 @@ private fun CustomerListContent(
 
 @Composable
 private fun StatusFilterRow(selected: String?, onSelect: (String?) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = selected == null,
-            onClick = { onSelect(null) },
-            label = { Text(stringResource(R.string.m4_customers_filter_all)) }
-        )
-        FilterChip(
-            selected = selected == "ACTIVE",
-            onClick = { onSelect("ACTIVE") },
-            label = { Text(stringResource(R.string.m4_customers_filter_active)) }
-        )
-        FilterChip(
-            selected = selected == "INACTIVE",
-            onClick = { onSelect("INACTIVE") },
-            label = { Text(stringResource(R.string.m4_customers_filter_inactive)) }
-        )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+    ) {
+        PillChip(stringResource(R.string.m4_customers_filter_all), selected == null, { onSelect(null) })
+        PillChip(stringResource(R.string.m4_customers_filter_active), selected == "ACTIVE", { onSelect("ACTIVE") })
+        PillChip(stringResource(R.string.m4_customers_filter_inactive), selected == "INACTIVE", { onSelect("INACTIVE") })
     }
 }
 
@@ -227,7 +214,7 @@ private fun CustomerList(
     LazyColumn(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 88.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 2.dp, bottom = 88.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         itemsIndexed(uiState.customers, key = { _, c -> c.id }) { index, customer ->
@@ -256,7 +243,7 @@ internal fun CustomerCard(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 3.dp,
         modifier = modifier.fillMaxWidth().clickable(onClick = onClick)
     ) {
         Row(

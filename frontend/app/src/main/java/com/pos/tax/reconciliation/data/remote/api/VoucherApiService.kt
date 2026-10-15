@@ -9,6 +9,7 @@ import com.pos.tax.reconciliation.data.remote.dto.voucher.VoucherValidateRespons
 import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -40,6 +41,10 @@ interface VoucherApiService {
         @Path("id") id: String,
         @Body body: RequestBody
     ): Response<ApiEnvelope<VoucherDto>>
+
+    /** Cần discount.manual. 204; 409 VOUCHER_IN_USE nếu voucher đã từng được dùng. */
+    @DELETE("vouchers/{id}")
+    suspend fun delete(@Path("id") id: String): Response<Unit>
 
     /** Cần sale.create. Luôn 200; đọc valid/reason. Chỉ tính toán, không trừ lượt dùng. */
     @POST("vouchers/validate")

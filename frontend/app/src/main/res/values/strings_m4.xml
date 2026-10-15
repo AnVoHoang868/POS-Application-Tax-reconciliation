@@ -127,7 +127,7 @@
     <string name="m4_voucher_field_start">Ngày bắt đầu</string>
     <string name="m4_voucher_field_end">Ngày kết thúc</string>
     <string name="m4_voucher_pick_date">Chọn ngày</string>
-    <string name="m4_voucher_locked_hint">Voucher đã được dùng nên không đổi được mã và loại giảm giá</string>
+    <string name="m4_voucher_locked_hint">Voucher đã được dùng nên không đổi được mã, loại giảm giá và không xóa được, chỉ có thể tắt</string>
     <string name="m4_voucher_btn_save">Lưu voucher</string>
     <string name="m4_voucher_saved">Đã lưu voucher</string>
     <string name="m4_voucher_error_code_required">Vui lòng nhập mã voucher</string>

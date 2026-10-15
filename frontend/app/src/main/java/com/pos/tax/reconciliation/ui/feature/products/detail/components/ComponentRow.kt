@@ -26,7 +26,7 @@ internal fun ComponentRow(component: ComboComponent) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
     ) {
-        ProductThumb(null, component.name, Modifier.size(40.dp))
+        ProductThumb(component.imageUrl, component.name, Modifier.size(48.dp), cornerRadius = 14.dp)
         Column(Modifier.weight(1f)) {
             Text(
                 component.name,

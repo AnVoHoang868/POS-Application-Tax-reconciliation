@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import Page, build_page, clamp_limit, decode_cursor
@@ -58,3 +58,10 @@ async def get_voucher(voucher_id: uuid.UUID, user: VoucherManager, db: DbSession
 @router.patch("/{voucher_id}", response_model=VoucherView, summary="[discount.manual] Sửa / ngừng voucher")
 async def update_voucher(voucher_id: uuid.UUID, payload: VoucherUpdate, user: VoucherManager, db: DbSession):
     return to_view(await VoucherService.update(db, user, voucher_id, payload))
+
+
+@router.delete("/{voucher_id}", status_code=status.HTTP_204_NO_CONTENT,
+               summary="[discount.manual] Xóa voucher chưa từng được dùng")
+async def delete_voucher(voucher_id: uuid.UUID, user: VoucherManager, db: DbSession):
+    await VoucherService.delete(db, user, voucher_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

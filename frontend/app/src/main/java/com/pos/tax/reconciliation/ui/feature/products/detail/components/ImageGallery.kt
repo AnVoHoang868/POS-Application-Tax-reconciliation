@@ -1,7 +1,9 @@
 package com.pos.tax.reconciliation.ui.feature.products.detail.components
 
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -27,13 +29,14 @@ import com.pos.tax.reconciliation.R
 
 /** Ảnh sản phẩm dạng trượt ngang, có chấm báo vị trí khi có nhiều ảnh. */
 @Composable
-internal fun ImageGallery(urls: List<String>, modifier: Modifier = Modifier) {
+internal fun ImageGallery(urls: List<String>, modifier: Modifier = Modifier, onImageClick: (Int) -> Unit = {}) {
     val pager = rememberPagerState(pageCount = { urls.size })
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(240.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .height(200.dp)
+            .shadow(6.dp, RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
     ) {
         HorizontalPager(state = pager, modifier = Modifier.matchParentSize()) { page ->
@@ -41,10 +44,24 @@ internal fun ImageGallery(urls: List<String>, modifier: Modifier = Modifier) {
                 model = urls[page],
                 contentDescription = stringResource(R.string.m2_image_desc),
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().clickable { onImageClick(page) }
             )
         }
         if (urls.size > 1) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                androidx.compose.material3.Text(
+                    "${pager.currentPage + 1}/${urls.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White
+                )
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)

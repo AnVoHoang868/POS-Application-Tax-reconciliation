@@ -51,6 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.ui.common.EmptyState
+import com.pos.tax.reconciliation.ui.theme.SemanticWarning
 import com.pos.tax.reconciliation.ui.feature.products.scanner.components.CameraPreview
 import com.pos.tax.reconciliation.ui.feature.products.scanner.components.ScanOverlay
 
@@ -145,11 +146,18 @@ fun ScannerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                if (notFound != null) Icons.Default.SearchOff else Icons.Default.ErrorOutline,
-                                contentDescription = null,
-                                tint = if (notFound != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                            )
+                            val tone = if (notFound != null) SemanticWarning else MaterialTheme.colorScheme.error
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(tone.copy(alpha = 0.16f))
+                            ) {
+                                Icon(
+                                    if (notFound != null) Icons.Default.SearchOff else Icons.Default.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = tone,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
                             Text(
                                 text = notFound?.let { stringResource(R.string.m2_scan_not_found, it) } ?: error.orEmpty(),
                                 style = MaterialTheme.typography.titleSmall,
