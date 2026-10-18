@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
+from app.core.ids import new_uuid7
 from app.db.models.debt import SupplierDebt
 from app.db.models.inventory import Supplier
 from app.db.models.product import Product, InventoryBatch
@@ -155,7 +156,7 @@ def receipt_payload(
     **extra,
 ) -> dict:
     payload = {
-        "id": receipt_id or str(uuid.uuid4()),
+        "id": receipt_id or str(new_uuid7()),
         "supplier_id": supplier_id,
         "lines": lines,
         "paid_amount": paid_amount,
@@ -229,13 +230,12 @@ async def simulate_stock_in(product_id: str, quantity: str) -> None:
 
 
 async def simulate_debt_payment(debt_id: str, amount: int) -> None:
-    """Giả lập một đợt trả nợ NCC (M7 chưa làm), giữ nguyên I-07."""
+    """Giả lập một đợt trả nợ NCC (M7 chưa làm), giữ nguyên I-07. Khóa NCC rồi mới tới khoản nợ như hủy phiếu."""
     async with db_session() as db:
+        supplier_id = await db.scalar(select(SupplierDebt.supplier_id).where(SupplierDebt.id == uuid.UUID(debt_id)))
+        supplier = await db.scalar(select(Supplier).where(Supplier.id == supplier_id).with_for_update())
         debt = await db.scalar(
             select(SupplierDebt).where(SupplierDebt.id == uuid.UUID(debt_id)).with_for_update()
-        )
-        supplier = await db.scalar(
-            select(Supplier).where(Supplier.id == debt.supplier_id).with_for_update()
         )
         debt.paid_amount += amount
         debt.remain_amount -= amount
@@ -271,7 +271,7 @@ async def assert_invariants(store_id: str) -> None:
         JOIN LATERAL (
             SELECT m.balance_after FROM stock_movements m
             WHERE m.product_id = p.id
-            ORDER BY m.occurred_at DESC, m.created_at DESC
+            ORDER BY m.seq DESC
             LIMIT 1
         ) last ON TRUE
         WHERE p.store_id = :store_id AND last.balance_after <> p.stock_quantity

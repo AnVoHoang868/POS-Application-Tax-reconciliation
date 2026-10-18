@@ -103,7 +103,16 @@ def post_stock_movement(
     """
     Append one stock ledger row (positive = in, negative = out) and move the product / batch cache.
     Product or batch stock may never go below zero.
+    The batch must belong to the product, and a track_expiry product always moves through a batch (I-02).
+    Rows of one product are ordered by `seq`, assigned by the database at insert time: callers hold the
+    product row lock until commit, so `seq` follows the real posting order whatever `occurred_at` says.
     """
+    if batch is not None and (batch.product_id != product.id or batch.store_id != product.store_id):
+        raise AppError("STOCK_BATCH_INVALID", f"Lô {batch.batch_code} không thuộc sản phẩm {product.name}.", 422,
+                       {"product_id": str(product.id), "batch_id": str(batch.id)})
+    if batch is None and product.track_expiry:
+        raise AppError("STOCK_BATCH_INVALID", f"Sản phẩm {product.name} theo dõi hạn dùng phải ghi kho theo lô.", 422,
+                       {"product_id": str(product.id)})
     new_stock = product.stock_quantity + quantity
     if new_stock < 0:
         raise AppError("STOCK_INSUFFICIENT", f"Không đủ tồn kho cho sản phẩm {product.name}.", 422,

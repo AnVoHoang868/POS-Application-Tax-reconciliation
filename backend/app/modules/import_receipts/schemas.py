@@ -1,23 +1,25 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from decimal import Decimal
 from typing import Optional, List
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.core.limits import MAX_MONEY_VND, MAX_QUANTITY
+from app.core.limits import MAX_BIGINT_ID, MAX_MONEY_VND, MAX_QUANTITY, MAX_UNIT_PRICE_VND
 
 
 # ==========================================
 # REQUEST SCHEMAS
 # ==========================================
 class ImportReceiptLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     product_id: uuid.UUID
     quantity: Decimal = Field(
         ..., gt=0, le=MAX_QUANTITY, max_digits=18, decimal_places=3, description='Số lượng nhập, ví dụ "10.000"'
     )
-    unit_price: int = Field(..., ge=0, le=MAX_MONEY_VND, description="Đơn giá nhập (VNĐ)")
+    unit_price: int = Field(..., ge=0, le=MAX_UNIT_PRICE_VND, description="Đơn giá nhập (VNĐ)")
     batch_code: Optional[str] = Field(None, max_length=100, description="Số lô (bắt buộc với hàng có hạn dùng)")
     expiry_date: Optional[date] = Field(None, description="Hạn dùng (bắt buộc với hàng có hạn dùng)")
 
@@ -34,8 +36,10 @@ class ImportReceiptCreate(BaseModel):
     Phiếu nhập kho. `id` (UUID) do máy khách sinh để chống gửi trùng:
     gửi lại cùng `id` và cùng nội dung → trả phiếu cũ (HTTP 200); khác nội dung → 409 DUPLICATE_REQUEST.
     """
-    id: uuid.UUID = Field(..., description="UUID chứng từ do máy khách sinh (khuyến nghị UUIDv7)")
-    supplier_id: int
+    model_config = ConfigDict(extra="forbid")
+
+    id: uuid.UUID = Field(..., description="UUIDv7 chứng từ do máy khách sinh")
+    supplier_id: int = Field(..., ge=1, le=MAX_BIGINT_ID)
     import_time: Optional[datetime] = Field(
         None, description="Ngày chứng từ (ISO-8601 có múi giờ); mặc định lúc lưu, lùi tối đa 30 ngày"
     )
@@ -45,15 +49,29 @@ class ImportReceiptCreate(BaseModel):
     due_date: Optional[date] = Field(None, description="Hạn trả phần còn nợ")
     note: Optional[str] = Field(None, max_length=1000)
 
+    @field_validator("id")
+    @classmethod
+    def require_uuid7(cls, v: uuid.UUID) -> uuid.UUID:
+        if v.version != 7:
+            raise ValueError("id phải là UUIDv7")
+        return v
+
     @field_validator("import_time")
     @classmethod
     def require_timezone(cls, v: Optional[datetime]) -> Optional[datetime]:
-        if v is not None and v.tzinfo is None:
+        if v is None:
+            return None
+        if v.tzinfo is None:
             raise ValueError("import_time phải kèm múi giờ (ví dụ 2026-10-08T03:15:00Z).")
-        return v
+        try:
+            return v.astimezone(timezone.utc)
+        except OverflowError:  # 0001-01-01 / 9999-12-31 lệch múi giờ ra ngoài phạm vi datetime
+            raise ValueError("import_time nằm ngoài phạm vi cho phép.")
 
 
 class ImportReceiptCancelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     reason: str = Field(..., min_length=1, max_length=500, description="Lý do hủy phiếu (bắt buộc)")
 
     @field_validator("reason")

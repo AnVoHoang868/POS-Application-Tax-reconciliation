@@ -15,6 +15,7 @@ from tests.m3_helpers import (
     line,
     simulate_debt_payment,
     error_code,
+    fetch_rows,
     assert_invariants,
 )
 
@@ -228,3 +229,88 @@ async def test_supplier_permissions(client: AsyncClient):
         f"/api/v1/suppliers/{supplier['id']}", json={"note": "x"}, headers=payer["headers"]
     )
     assert payer_patch.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_phone_digits_are_ascii(client: AsyncClient):
+    """Chữ số toàn độ rộng (bàn phím IME) được đổi về ASCII; chữ số Unicode khác bị từ chối."""
+    admin = await register_admin(client)
+    h = admin["headers"]
+    fullwidth = await create_supplier(client, h, phone="\uff10\uff19\uff10\uff11\uff12\uff13\uff14\uff15\uff16\uff17")
+    assert fullwidth["phone"] == "0901234567"
+    found = await client.get("/api/v1/suppliers", params={"q": "0901"}, headers=h)
+    assert [s["id"] for s in found.json()["items"]] == [fullwidth["id"]]
+
+    arabic_indic = await client.post(
+        "/api/v1/suppliers", json={"name": "NCC số Ả Rập", "phone": "\u0660\u0669\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667"},
+        headers=h,
+    )
+    assert arabic_indic.status_code == 400
+    assert error_code(arabic_indic) == "VALIDATION_FAILED"
+
+
+@pytest.mark.asyncio
+async def test_text_fields_and_patch_audit(client: AsyncClient):
+    """address / note: tạo và sửa chuẩn hóa như nhau (bỏ khoảng trắng, rỗng → null); PATCH không đổi gì thì không ghi."""
+    admin = await register_admin(client)
+    h = admin["headers"]
+    supplier = await create_supplier(client, h, address="   ", note="  x  ")
+    assert (supplier["address"], supplier["note"]) == (None, "x")
+
+    res = await client.patch(f"/api/v1/suppliers/{supplier['id']}", json={"address": "", "note": "  y  "}, headers=h)
+    assert res.status_code == 200, res.text
+    assert (res.json()["address"], res.json()["note"]) == (None, "y")
+
+    async def audit_rows():
+        return await fetch_rows(
+            "SELECT changes_summary FROM audit_logs WHERE target_entity = 'Supplier' AND target_id = :sid "
+            "AND action_type = 'UPDATE' ORDER BY id",
+            sid=str(supplier["id"]),
+        )
+
+    # address đã là null nên "" không phải thay đổi: chỉ ghi trường thật sự đổi
+    assert [r.changes_summary for r in await audit_rows()] == [
+        f"Cập nhật nhà cung cấp '{supplier['name']}' (các trường: note)",
+    ]
+    # Chỉ trường thật sự đổi mới được ghi; gửi lại giá trị cũ / name null thì không ghi, không đổi updated_at
+    before = res.json()["updated_at"]
+    noop = await client.patch(f"/api/v1/suppliers/{supplier['id']}", json={"name": None, "note": "y "}, headers=h)
+    assert noop.status_code == 200, noop.text
+    assert noop.json()["updated_at"] == before
+    assert len(await audit_rows()) == 1
+
+
+@pytest.mark.asyncio
+async def test_search_treats_wildcards_literally(client: AsyncClient):
+    admin = await register_admin(client)
+    h = admin["headers"]
+    percent = await create_supplier(client, h, name="Kho 100%")
+    await create_supplier(client, h, name="Nhà phân phối 1001")
+    backslash = await create_supplier(client, h, name="Kho A\\B")
+
+    async def search(q: str) -> list:
+        res = await client.get("/api/v1/suppliers", params={"q": q}, headers=h)
+        assert res.status_code == 200, res.text
+        return [s["id"] for s in res.json()["items"]]
+
+    assert await search("100%") == [percent["id"]]
+    assert await search("_") == []
+    assert await search("%") == [percent["id"]]
+    assert await search("A\\B") == [backslash["id"]]
+
+
+@pytest.mark.asyncio
+async def test_supplier_id_out_of_bigint_range(client: AsyncClient):
+    """id ngoài BIGINT → 400 VALIDATION_FAILED (không phải 500); 2^63 - 1 vẫn là 404."""
+    admin = await register_admin(client)
+    h = admin["headers"]
+    huge = 2**63
+    for res in (
+        await client.get(f"/api/v1/suppliers/{huge}", headers=h),
+        await client.patch(f"/api/v1/suppliers/{huge}", json={"note": "x"}, headers=h),
+        await client.delete(f"/api/v1/suppliers/{huge}", headers=h),
+        await client.get("/api/v1/import-receipts", params={"supplier_id": 10**20}, headers=h),
+    ):
+        assert res.status_code == 400, res.text
+        assert error_code(res) == "VALIDATION_FAILED"
+    assert (await client.get(f"/api/v1/suppliers/{huge - 1}", headers=h)).status_code == 404

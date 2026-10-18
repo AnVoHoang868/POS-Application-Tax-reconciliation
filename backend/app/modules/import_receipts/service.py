@@ -6,17 +6,19 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from itertools import groupby
 from typing import Iterable, Optional
 
 from fastapi import status
-from sqlalchemy import select, func, and_, tuple_
+from sqlalchemy import select, func, and_, or_, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased, joinedload, selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.errors import AppError, not_found
 from app.core.ids import new_uuid7
 from app.core.limits import MAX_MONEY_VND, MAX_STOCK_QUANTITY
+from app.core.search import LIKE_ESCAPE, contains_pattern
 from app.db.enum import (
     AccountStatus,
     AccountTxnType,
@@ -45,10 +47,10 @@ from app.services.ledger import (
     VN_TZ,
     utcnow,
     round_vnd,
+    lock_account,
     next_document_code,
     post_stock_movement,
     post_transaction,
-    ensure_balance_sufficient,
 )
 
 REF_TYPE = "IMPORT_RECEIPT"
@@ -66,7 +68,7 @@ def compute_request_hash(payload: ImportReceiptCreate) -> str:
     """
     canonical = {
         "supplier_id": payload.supplier_id,
-        "import_time": payload.import_time.astimezone(timezone.utc).isoformat() if payload.import_time else None,
+        "import_time": payload.import_time.isoformat() if payload.import_time else None,  # schema đã đổi về UTC
         "lines": [
             {
                 "product_id": str(line.product_id),
@@ -84,6 +86,14 @@ def compute_request_hash(payload: ImportReceiptCreate) -> str:
     }
     raw = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _vn_day_start_utc(d: date, days_after: int = 0) -> Optional[datetime]:
+    """0 giờ (giờ Việt Nam) của ngày d + days_after, theo UTC; None khi vượt phạm vi datetime."""
+    try:
+        return datetime.combine(d + timedelta(days=days_after), time.min, VN_TZ).astimezone(timezone.utc)
+    except OverflowError:
+        return None
 
 
 def _is_unique_violation(exc: IntegrityError) -> bool:
@@ -144,19 +154,6 @@ class ImportReceiptService:
         )
         return {b.id: b for b in rows.scalars().all()}
 
-    @staticmethod
-    async def _lock_account(db: AsyncSession, store_id: uuid.UUID, account_id: uuid.UUID) -> Account:
-        # Không dùng AccountService.get_account_by_id: hàm đó cần current_user và báo lỗi 404 với thông báo khác
-        account = await db.scalar(
-            select(Account)
-            .where(Account.id == account_id, Account.store_id == store_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-        if account is None:
-            raise not_found("Không tìm thấy tài khoản chi.")
-        return account
-
     # ==========================================
     # CHỐNG GỬI TRÙNG
     # ==========================================
@@ -201,8 +198,10 @@ class ImportReceiptService:
         replay_id = await ImportReceiptService._find_replay(db, store_id, payload.id, request_hash)
         if replay_id is None:
             try:
-                await ImportReceiptService._create(db, store_id, user_id, payload, request_hash)
-                return await ImportReceiptService._get_receipt_brief(db, store_id, payload.id), True
+                created = await ImportReceiptService._create(db, store_id, user_id, payload, request_hash)
+                if created:
+                    return await ImportReceiptService._get_receipt_brief(db, store_id, payload.id), True
+                replay_id = payload.id
             except IntegrityError as exc:
                 await db.rollback()
                 if not _is_unique_violation(exc):
@@ -225,9 +224,10 @@ class ImportReceiptService:
         user_id: uuid.UUID,
         payload: ImportReceiptCreate,
         request_hash: str,
-    ) -> None:
+    ) -> bool:
+        """Ghi phiếu và commit. False: phiếu cùng id đã được request trước đó ghi xong (gửi lại)."""
         now = utcnow()
-        import_time = payload.import_time.astimezone(timezone.utc) if payload.import_time else now
+        import_time = payload.import_time or now
         if import_time > now + IMPORT_TIME_CLOCK_SKEW or import_time < now - IMPORT_TIME_MAX_BACKDATE:
             raise AppError(
                 "IMPORT_TIME_INVALID",
@@ -238,6 +238,11 @@ class ImportReceiptService:
 
         # 1. Nhà cung cấp
         supplier = await SupplierService.get_supplier(db, store_id, payload.supplier_id, for_update=True)
+        # Request gửi trùng đồng thời (cùng nội dung nên cùng NCC) chờ khóa này tới khi request trước commit:
+        # kiểm tra lại trước mọi điều kiện phụ thuộc trạng thái (số dư, NCC, lô...) để trả về phiếu đã có
+        if await ImportReceiptService._find_replay(db, store_id, payload.id, request_hash) is not None:
+            await db.rollback()
+            return False
         if supplier.status != SupplierStatus.ACTIVE.value:
             raise AppError(
                 "SUPPLIER_INACTIVE",
@@ -250,6 +255,7 @@ class ImportReceiptService:
         products = await ImportReceiptService._lock_products(db, store_id, (l.product_id for l in payload.lines))
         today_vn = now.astimezone(VN_TZ).date()
         batch_expiry: dict[tuple[uuid.UUID, str], date] = {}
+        batch_line_no: dict[tuple[uuid.UUID, str], int] = {}  # dòng đầu tiên dùng mỗi lô
         for line_no, line in enumerate(payload.lines, start=1):
             product = products.get(line.product_id)
             if product is None or product.is_deleted or product.product_type != ProductType.GOODS.value:
@@ -268,12 +274,13 @@ class ImportReceiptService:
                         {"line_no": line_no, "product_id": str(product.id)},
                     )
                 key = (product.id, line.batch_code)
+                batch_line_no.setdefault(key, line_no)
                 if batch_expiry.setdefault(key, line.expiry_date) != line.expiry_date:
                     raise AppError(
                         "IMPORT_BATCH_EXPIRY_MISMATCH",
-                        "Số lô đã tồn tại với hạn dùng khác.",
+                        "Các dòng cùng số lô phải có cùng hạn dùng.",
                         422,
-                        {"line_no": line_no, "batch_code": line.batch_code},
+                        {"line_no": line_no, "product_id": str(product.id), "batch_code": line.batch_code},
                     )
 
         # Tồn sau nhập phải vừa cột NUMERIC(18,3) của tồn, lô và balance_after
@@ -299,12 +306,15 @@ class ImportReceiptService:
         batches = await ImportReceiptService._lock_batches_by_code(db, store_id, batch_expiry.keys())
         for (product_id, batch_code), expiry in batch_expiry.items():
             existing = batches.get((product_id, batch_code))
-            if existing is not None and existing.expiry_date != expiry:
+            # Lô đã hết hàng (vd. phiếu nhập gõ sai hạn dùng rồi hủy) nhận hạn dùng mới ở bước ghi;
+            # dòng phiếu cũ vẫn giữ hạn dùng của chính nó (import_receipt_details.expiry_date)
+            if existing is not None and existing.expiry_date != expiry and existing.quantity != 0:
                 raise AppError(
                     "IMPORT_BATCH_EXPIRY_MISMATCH",
                     "Số lô đã tồn tại với hạn dùng khác.",
                     422,
                     {
+                        "line_no": batch_line_no[(product_id, batch_code)],
                         "product_id": str(product_id),
                         "batch_code": batch_code,
                         "existing_expiry_date": existing.expiry_date.isoformat(),
@@ -349,16 +359,24 @@ class ImportReceiptService:
         if paid_amount > 0:
             if payload.account_id is None:
                 raise AppError("IMPORT_ACCOUNT_REQUIRED", "Cần chọn tài khoản chi khi trả tiền ngay.", 422)
-            account = await ImportReceiptService._lock_account(db, store_id, payload.account_id)
+            account = await lock_account(db, store_id, payload.account_id)
             if account.status != AccountStatus.ACTIVE.value:
+                # Cùng mã lỗi với chuyển tiền M1 cho điều kiện status != ACTIVE
                 raise AppError(
-                    "ACCOUNT_INACTIVE",
-                    "Tài khoản chi đang ngừng hoạt động hoặc đã đóng.",
+                    "ACCOUNT_CLOSED",
+                    "Tài khoản chi không hoạt động.",
                     422,
                     {"account_id": str(account.id), "status": account.status},
                 )
-            # Kiểm tra ngay tại đây để lỗi số dư vẫn đứng trước lỗi hạn trả nợ
-            ensure_balance_sufficient(account, -paid_amount)
+            # Kiểm tra ngay tại đây để lỗi số dư vẫn đứng trước lỗi hạn trả nợ. Không kèm số dư trong lỗi
+            # (khác ensure_balance_sufficient): người có import.create chưa chắc được xem số dư tài khoản
+            if account.current_balance < paid_amount and not account.allow_negative:
+                raise AppError(
+                    "ACCOUNT_BALANCE_INSUFFICIENT",
+                    "Số dư tài khoản không đủ",
+                    422,
+                    {"account_id": str(account.id), "required": paid_amount},
+                )
 
         due_date = payload.due_date if debt_amount > 0 else None
         if due_date is not None and due_date < import_time.astimezone(VN_TZ).date():
@@ -392,7 +410,10 @@ class ImportReceiptService:
 
         new_batches = False
         for (product_id, batch_code), expiry in batch_expiry.items():
-            if (product_id, batch_code) not in batches:
+            existing = batches.get((product_id, batch_code))
+            if existing is not None:
+                existing.expiry_date = expiry  # chỉ khác khi lô đang rỗng (đã kiểm tra ở bước 2)
+            else:
                 batch = InventoryBatch(
                     id=new_uuid7(),
                     store_id=store_id,
@@ -486,45 +507,16 @@ class ImportReceiptService:
               summary=(f"Lập phiếu nhập {receipt_code} ({len(payload.lines)} dòng): tổng {total_amount:,}, "
                        f"trả ngay {paid_amount:,}, còn nợ {debt_amount:,}"))
         await db.commit()
+        return True
 
     # ==========================================
     # HỦY PHIẾU NHẬP
     # ==========================================
     @staticmethod
-    async def _find_consumed_products(
-        db: AsyncSession, store_id: uuid.UUID, receipt_id: uuid.UUID
-    ) -> list[uuid.UUID]:
-        """
-        Cách B (D-M3-03): sản phẩm của phiếu đã có dòng sổ kho xuất (trừ IMPORT_CANCEL_OUT)
-        kể từ dòng IMPORT_IN của phiếu.
-        """
-        imp = aliased(StockMovement)
-        rows = await db.execute(
-            select(StockMovement.product_id)
-            .distinct()
-            .join(
-                imp,
-                and_(
-                    imp.product_id == StockMovement.product_id,
-                    imp.ref_type == REF_TYPE,
-                    imp.ref_id == receipt_id,
-                    imp.movement_type == StockMovementType.IMPORT_IN.value,
-                ),
-            )
-            .where(
-                StockMovement.store_id == store_id,
-                StockMovement.quantity < 0,
-                StockMovement.movement_type != StockMovementType.IMPORT_CANCEL_OUT.value,
-                StockMovement.occurred_at >= imp.occurred_at,
-            )
-        )
-        return list(rows.scalars().all())
-
-    @staticmethod
-    def _own_import_times(receipt_id: uuid.UUID):
-        """Mốc ghi sổ IMPORT_IN đầu tiên của phiếu theo từng sản phẩm (cột product_id, own_time)."""
+    def _own_import_seqs(receipt_id: uuid.UUID):
+        """Dòng sổ kho IMPORT_IN đầu tiên của phiếu theo từng sản phẩm (cột product_id, own_seq)."""
         return (
-            select(StockMovement.product_id, func.min(StockMovement.occurred_at).label("own_time"))
+            select(StockMovement.product_id, func.min(StockMovement.seq).label("own_seq"))
             .where(
                 StockMovement.ref_type == REF_TYPE,
                 StockMovement.ref_id == receipt_id,
@@ -532,6 +524,30 @@ class ImportReceiptService:
             )
             .group_by(StockMovement.product_id)
         )
+
+    @staticmethod
+    async def _find_consumed_products(
+        db: AsyncSession, store_id: uuid.UUID, receipt_id: uuid.UUID
+    ) -> list[uuid.UUID]:
+        """
+        Cách B (D-M3-03): sản phẩm của phiếu đã có dòng sổ kho xuất (trừ IMPORT_CANCEL_OUT) ghi sau dòng
+        IMPORT_IN của phiếu, theo thứ tự seq (không theo occurred_at do người ghi tự đặt).
+        Tính theo sản phẩm, kể cả xuất từ lô khác: giá vốn bình quân là của sản phẩm, nên giá vốn của lần xuất
+        đó đã gồm phiếu này và không thể đảo chính xác nữa.
+        """
+        own = ImportReceiptService._own_import_seqs(receipt_id).subquery()
+        rows = await db.execute(
+            select(StockMovement.product_id)
+            .distinct()
+            .join(own, own.c.product_id == StockMovement.product_id)
+            .where(
+                StockMovement.store_id == store_id,
+                StockMovement.quantity < 0,
+                StockMovement.movement_type != StockMovementType.IMPORT_CANCEL_OUT.value,
+                StockMovement.seq > own.c.own_seq,
+            )
+        )
+        return list(rows.scalars().all())
 
     @staticmethod
     async def _products_with_later_import(
@@ -542,7 +558,7 @@ class ImportReceiptService:
         if not ids:
             return set()
         own = (
-            ImportReceiptService._own_import_times(receipt_id)
+            ImportReceiptService._own_import_seqs(receipt_id)
             .where(StockMovement.product_id.in_(ids))
             .subquery()
         )
@@ -557,10 +573,89 @@ class ImportReceiptService:
                 StockMovement.movement_type == StockMovementType.IMPORT_IN.value,
                 StockMovement.ref_id != receipt_id,
                 ImportReceipt.status == ImportReceiptStatus.COMPLETED.value,
-                StockMovement.occurred_at > own.c.own_time,
+                StockMovement.seq > own.c.own_seq,
             )
         )
         return set(rows.scalars().all())
+
+    @staticmethod
+    async def _replay_average_costs(
+        db: AsyncSession, store_id: uuid.UUID, receipt_id: uuid.UUID, product_ids: Iterable[uuid.UUID]
+    ) -> dict[uuid.UUID, int]:
+        """
+        Giá vốn bình quân 'như chưa từng có phiếu này' (D-M3-04): chạy lại đúng công thức lúc nhập (BR-PRD-06,
+        làm tròn sau mỗi dòng nhập) trên sổ kho còn hiệu lực theo thứ tự seq, bỏ các dòng của phiếu này và của
+        các phiếu nhập đã hủy. Chỉ IMPORT_IN đổi giá vốn; dòng khác chỉ đổi tồn (như post_stock_movement).
+        Không tính ngược từ giá vốn hiện tại: giá đã làm tròn, sai số bị nhân lên khi chia cho phần tồn còn lại.
+        Sản phẩm không còn dòng nhập hiệu lực nào thì không có trong kết quả (dùng ảnh chụp).
+        """
+        ids = list(product_ids)
+        if not ids:
+            return {}
+        cancelled = select(ImportReceipt.id).where(
+            ImportReceipt.store_id == store_id, ImportReceipt.status == ImportReceiptStatus.CANCELLED.value
+        )
+        live = (
+            select(
+                StockMovement.product_id,
+                StockMovement.seq,
+                StockMovement.movement_type,
+                StockMovement.quantity,
+                StockMovement.unit_cost,
+                StockMovement.ref_type,
+                StockMovement.ref_id,
+                func.coalesce(
+                    func.sum(StockMovement.quantity).over(
+                        partition_by=StockMovement.product_id, order_by=StockMovement.seq, rows=(None, -1)
+                    ),
+                    0,
+                ).label("qty_before"),
+            )
+            .where(
+                StockMovement.store_id == store_id,
+                StockMovement.product_id.in_(ids),
+                or_(
+                    StockMovement.ref_type.is_distinct_from(REF_TYPE),
+                    and_(StockMovement.ref_id != receipt_id, StockMovement.ref_id.not_in(cancelled)),
+                ),
+            )
+            .subquery()
+        )
+        rows = (
+            await db.execute(
+                select(live)
+                .where(live.c.movement_type == StockMovementType.IMPORT_IN.value)
+                .order_by(live.c.product_id, live.c.seq)
+            )
+        ).all()
+        firsts = {}
+        for product_id, group in groupby(rows, key=lambda r: r.product_id):
+            firsts[product_id] = next(group)
+
+        # Lần nhập hiệu lực đầu tiên mà trước đó đã có tồn (tồn cũ, tăng tồn ngoài phiếu nhập): giá vốn khi đó
+        # là ảnh chụp prev_average_cost của dòng đầu tiên của sản phẩm trong phiếu ấy
+        start_cost: dict[uuid.UUID, int] = {}
+        pairs = [(r.ref_id, pid) for pid, r in firsts.items() if r.qty_before > 0 and r.ref_type == REF_TYPE]
+        if pairs:
+            details = await db.execute(
+                select(ImportReceiptDetail.product_id, ImportReceiptDetail.prev_average_cost)
+                .where(tuple_(ImportReceiptDetail.import_receipt_id, ImportReceiptDetail.product_id).in_(pairs))
+                .order_by(ImportReceiptDetail.product_id, ImportReceiptDetail.line_no.desc())
+            )
+            # line_no giảm dần: dòng đầu tiên của sản phẩm được gán sau cùng
+            start_cost = {row.product_id: row.prev_average_cost for row in details.all()}
+
+        result: dict[uuid.UUID, int] = {}
+        for product_id, group in groupby(rows, key=lambda r: r.product_id):
+            avg = start_cost.get(product_id, firsts[product_id].unit_cost)
+            for r in group:
+                if r.qty_before <= 0:
+                    avg = r.unit_cost
+                else:
+                    amount = round_vnd(r.quantity * r.unit_cost)
+                    avg = round_vnd((r.qty_before * avg + amount) / (r.qty_before + r.quantity))
+            result[product_id] = avg
+        return result
 
     @staticmethod
     async def _snapshots_before(
@@ -572,57 +667,53 @@ class ImportReceiptService:
         """
         Giá vốn và giá nhập gần nhất 'như chưa từng có phiếu này' của từng sản phẩm (D-M3-04).
         Ảnh chụp prev_* của phiếu có thể chứa ảnh hưởng của phiếu nhập liền trước đã bị hủy sau đó,
-        nên lùi qua các phiếu đã hủy liền trước (theo thứ tự ghi sổ) để lấy ảnh chụp của chúng.
-        Phiếu đã hủy trước thời điểm ghi sổ của ảnh chụp đang giữ (ban đầu là phiếu này, sau đó là phiếu
+        nên lùi qua các phiếu đã hủy liền trước (theo thứ tự ghi sổ seq) để lấy ảnh chụp của chúng.
+        Phiếu đã hủy trước khi ảnh chụp đang giữ được ghi (ban đầu là phiếu này, sau đó là phiếu
         vừa lùi tới) thì bỏ qua: ảnh hưởng của nó không có trong ảnh chụp đó.
         Giá nhập chỉ lùi tiếp khi giá trị đang giữ đúng là giá của phiếu đã hủy (không có sửa tay xen giữa).
         Số truy vấn không phụ thuộc số sản phẩm.
         """
         if not lines_by_product:
             return {}
-        own_query = ImportReceiptService._own_import_times(receipt_id).where(
+        own_query = ImportReceiptService._own_import_seqs(receipt_id).where(
             StockMovement.product_id.in_(list(lines_by_product))
         )
-        # Cùng nguồn giờ utcnow() với cancelled_at (timestamptz)
-        own_times = {row.product_id: row.own_time for row in (await db.execute(own_query)).all()}
+        own_seqs = {row.product_id: row.own_seq for row in (await db.execute(own_query)).all()}
         own = own_query.subquery()
-        posted = func.min(StockMovement.occurred_at)
+        posted = func.min(StockMovement.seq).filter(
+            StockMovement.movement_type == StockMovementType.IMPORT_IN.value
+        )
+        cancelled = func.min(StockMovement.seq).filter(
+            StockMovement.movement_type == StockMovementType.IMPORT_CANCEL_OUT.value
+        )
         earlier = await db.execute(
-            select(
-                StockMovement.product_id,
-                StockMovement.ref_id,
-                ImportReceipt.status,
-                ImportReceipt.cancelled_at,
-                posted.label("posted"),
-            )
+            select(StockMovement.product_id, StockMovement.ref_id, posted.label("posted"), cancelled.label("cancelled"))
             .join(own, own.c.product_id == StockMovement.product_id)
-            .join(ImportReceipt, ImportReceipt.id == StockMovement.ref_id)
             .where(
                 StockMovement.store_id == store_id,
                 StockMovement.ref_type == REF_TYPE,
-                StockMovement.movement_type == StockMovementType.IMPORT_IN.value,
                 StockMovement.ref_id != receipt_id,
-                StockMovement.occurred_at < own.c.own_time,
             )
-            .group_by(StockMovement.product_id, StockMovement.ref_id, ImportReceipt.status, ImportReceipt.cancelled_at)
+            .group_by(StockMovement.product_id, StockMovement.ref_id, own.c.own_seq)
+            .having(posted < own.c.own_seq)
             .order_by(StockMovement.product_id, posted.desc())
         )
         earlier_by_product: dict[uuid.UUID, list] = defaultdict(list)
         for row in earlier.all():
             earlier_by_product[row.product_id].append(row)
 
-        # Chuỗi phiếu đã hủy liền trước của từng sản phẩm, dừng ở phiếu COMPLETED đầu tiên
+        # Chuỗi phiếu đã hủy liền trước của từng sản phẩm, dừng ở phiếu còn hiệu lực đầu tiên
         chains: dict[uuid.UUID, list[uuid.UUID]] = {}
         for product_id in lines_by_product:
             chain = []
-            ref_time = own_times.get(product_id)  # thời điểm ghi sổ của ảnh chụp đang giữ
+            ref_seq = own_seqs[product_id]  # thứ tự ghi sổ của ảnh chụp đang giữ
             for row in earlier_by_product[product_id]:
-                if row.status != ImportReceiptStatus.CANCELLED.value:
+                if row.cancelled is None:
                     break
-                if row.cancelled_at is not None and row.cancelled_at <= ref_time:
+                if row.cancelled < ref_seq:
                     continue
                 chain.append(row.ref_id)
-                ref_time = row.posted
+                ref_seq = row.posted
             chains[product_id] = chain
 
         earlier_lines: dict[tuple[uuid.UUID, uuid.UUID], list[ImportReceiptDetail]] = defaultdict(list)
@@ -703,7 +794,7 @@ class ImportReceiptService:
         )
         account: Optional[Account] = None
         if receipt.paid_amount > 0 and receipt.account_id is not None:
-            account = await ImportReceiptService._lock_account(db, store_id, receipt.account_id)
+            account = await lock_account(db, store_id, receipt.account_id)
         debt = await db.scalar(
             select(SupplierDebt)
             .where(SupplierDebt.import_receipt_id == receipt.id)
@@ -734,6 +825,16 @@ class ImportReceiptService:
                 422,
                 {"reason": "ACCOUNT_CLOSED", "account_id": str(account.id)},
             )
+        # Dòng nhập không theo lô của sản phẩm nay đã bật theo dõi hạn dùng: không biết trừ lô nào (I-02)
+        unbatched = sorted({str(d.product_id) for d in details
+                            if d.batch_id is None and products[d.product_id].track_expiry})
+        if unbatched:
+            raise AppError(
+                "IMPORT_CANNOT_CANCEL",
+                "Không thể hủy phiếu nhập: sản phẩm đã chuyển sang theo dõi hạn dùng sau khi nhập.",
+                422,
+                {"reason": "TRACK_EXPIRY_CHANGED", "product_ids": unbatched},
+            )
 
         posted_at = utcnow()
         movement_seq = 0
@@ -749,8 +850,8 @@ class ImportReceiptService:
         ]
         later = await ImportReceiptService._products_with_later_import(db, store_id, receipt.id, price_unchanged)
         restore_purchase_price = {pid for pid in price_unchanged if pid not in later}
-        qty_in = {pid: sum((d.quantity for d in lines), Decimal("0")) for pid, lines in lines_by_product.items()}
-        # Ảnh chụp chỉ cần khi tồn về 0 (lấy lại giá vốn) hoặc khi khôi phục giá nhập
+        replayed_cost = await ImportReceiptService._replay_average_costs(db, store_id, receipt.id, lines_by_product)
+        # Ảnh chụp chỉ cần khi không còn lần nhập hiệu lực nào (lấy lại giá vốn) hoặc khi khôi phục giá nhập
         snapshots = await ImportReceiptService._snapshots_before(
             db,
             store_id,
@@ -758,18 +859,13 @@ class ImportReceiptService:
             {
                 pid: lines
                 for pid, lines in lines_by_product.items()
-                if products[pid].stock_quantity - qty_in[pid] <= 0 or pid in restore_purchase_price
+                if pid not in replayed_cost or pid in restore_purchase_price
             },
         )
 
         for product_id in sorted(lines_by_product, key=str):
             product = products[product_id]
-            lines = lines_by_product[product_id]
-            value_in = sum(d.amount for d in lines)
-            qty_now = product.stock_quantity
-            cost_now = product.average_cost
-
-            for d in lines:
+            for d in lines_by_product[product_id]:
                 movement_seq += 1
                 post_stock_movement(
                     db,
@@ -780,14 +876,13 @@ class ImportReceiptService:
                     ref_type=REF_TYPE,
                     ref_id=receipt.id,
                     created_by=user_id,
-                    batch=batches.get(d.batch_id) if d.batch_id is not None else None,
+                    batch=batches[d.batch_id] if d.batch_id is not None else None,
                     occurred_at=posted_at + timedelta(microseconds=movement_seq),
                 )
 
-            # Đảo giá vốn (D-M3-04): chính xác vì cách B bảo đảm không có xuất kho xen giữa
-            qty_after = qty_now - qty_in[product_id]
-            if qty_after > 0:
-                product.average_cost = max(0, round_vnd((qty_now * cost_now - value_in) / qty_after))
+            # Đảo giá vốn (D-M3-04): chính xác vì cách B bảo đảm không có xuất kho nào sau phiếu
+            if product_id in replayed_cost:
+                product.average_cost = replayed_cost[product_id]
             else:
                 product.average_cost = snapshots[product_id][0]
             if product_id in restore_purchase_price:
@@ -876,12 +971,15 @@ class ImportReceiptService:
             filters.append(ImportReceipt.supplier_id == supplier_id)
         if status_filter:
             filters.append(ImportReceipt.status == status_filter.upper())
-        if from_date:
-            filters.append(ImportReceipt.import_time >= datetime.combine(from_date, time.min, VN_TZ))
-        if to_date:
-            filters.append(ImportReceipt.import_time < datetime.combine(to_date + timedelta(days=1), time.min, VN_TZ))
+        # Ngày ngoài phạm vi datetime (0001-01-01 lệch múi giờ, 9999-12-31 + 1 ngày) nghĩa là không giới hạn
+        start = _vn_day_start_utc(from_date) if from_date else None
+        end = _vn_day_start_utc(to_date, days_after=1) if to_date else None
+        if start is not None:
+            filters.append(ImportReceipt.import_time >= start)
+        if end is not None:
+            filters.append(ImportReceipt.import_time < end)
         if q and q.strip():
-            filters.append(ImportReceipt.receipt_code.ilike(f"%{q.strip()}%"))
+            filters.append(ImportReceipt.receipt_code.ilike(contains_pattern(q), escape=LIKE_ESCAPE))
 
         total = await db.scalar(select(func.count(ImportReceipt.id)).where(*filters)) or 0
         rows = await db.execute(

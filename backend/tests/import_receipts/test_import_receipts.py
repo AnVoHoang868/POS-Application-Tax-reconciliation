@@ -10,7 +10,8 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select, text
 
-from app.core.limits import MAX_MONEY_VND, MAX_QUANTITY, MAX_STOCK_QUANTITY
+from app.core.ids import new_uuid7
+from app.core.limits import MAX_MONEY_VND, MAX_QUANTITY, MAX_STOCK_QUANTITY, MAX_UNIT_PRICE_VND
 from app.db.models.product import Product
 from app.services.ledger import post_stock_movement
 from tests.m3_helpers import (
@@ -240,6 +241,9 @@ async def test_batches_and_expiry(client: AsyncClient):
     )
     assert mismatch.status_code == 422
     assert error_code(mismatch) == "IMPORT_BATCH_EXPIRY_MISMATCH"
+    assert mismatch.json()["details"] == {
+        "line_no": 1, "product_id": milk["id"], "batch_code": "L01", "existing_expiry_date": expiry,
+    }
 
     same_receipt_mismatch = await client.post(
         "/api/v1/import-receipts",
@@ -253,6 +257,8 @@ async def test_batches_and_expiry(client: AsyncClient):
         headers=h,
     )
     assert error_code(same_receipt_mismatch) == "IMPORT_BATCH_EXPIRY_MISMATCH"
+    assert same_receipt_mismatch.json()["detail"] == "Các dòng cùng số lô phải có cùng hạn dùng."
+    assert same_receipt_mismatch.json()["details"] == {"line_no": 2, "product_id": milk["id"], "batch_code": "L02"}
 
     # Hai lô khác nhau trong một phiếu
     await create_receipt(
@@ -328,7 +334,8 @@ async def test_payment_rules(client: AsyncClient):
     )
     assert insufficient.status_code == 422
     assert error_code(insufficient) == "ACCOUNT_BALANCE_INSUFFICIENT"
-    assert insufficient.json()["details"]["balance"] == 2_000_000
+    # Không lộ số dư cho người lập phiếu (có thể là STAFF không được xem tài khoản)
+    assert insufficient.json()["details"] == {"account_id": cash["id"], "required": 10_000_000}
 
     # Nhiều lỗi cùng lúc: lỗi số dư vẫn báo trước lỗi hạn trả nợ
     both = await client.post(
@@ -341,7 +348,7 @@ async def test_payment_rules(client: AsyncClient):
     )
     assert both.status_code == 422
     assert error_code(both) == "ACCOUNT_BALANCE_INSUFFICIENT"
-    assert both.json()["details"] == {"balance": 2_000_000, "required": 5_000_000}
+    assert both.json()["details"] == {"account_id": cash["id"], "required": 5_000_000}
 
     # Bị từ chối thì không ghi gì: tồn, két, nợ, phiếu đều như cũ
     assert float((await get_product(client, h, product["id"]))["stock_quantity"]) == 0.0
@@ -366,7 +373,7 @@ async def test_payment_rules(client: AsyncClient):
         json=receipt_payload(supplier["id"], lines, paid_amount=1_000, account_id=cash["id"]),
         headers=h,
     )
-    assert error_code(inactive) == "ACCOUNT_INACTIVE"
+    assert error_code(inactive) == "ACCOUNT_CLOSED"  # cùng mã với chuyển tiền M1
 
     # Hạn trả nợ trước ngày nhập
     bad_due = await client.post(
@@ -590,7 +597,8 @@ async def test_value_limits(client: AsyncClient):
 
     # Một trường vượt giới hạn của chính nó → lỗi schema
     schema_cases = [
-        (await post([line(product["id"], "1.000", MAX_MONEY_VND + 1)]), "lines.0.unit_price"),
+        # Đơn giá giới hạn như giá nhập của API sản phẩm, để PATCH /products sau đó không bị từ chối
+        (await post([line(product["id"], "1.000", MAX_UNIT_PRICE_VND + 1)]), "lines.0.unit_price"),
         (await post([line(product["id"], "1.000", 10**20)]), "lines.0.unit_price"),  # vượt cả BIGINT
         (await post([line(product["id"], f"{MAX_QUANTITY + 1}", 1)]), "lines.0.quantity"),
         (
@@ -604,16 +612,16 @@ async def test_value_limits(client: AsyncClient):
         assert [f["field"] for f in res.json()["details"]["fields"]] == [field]
 
     # Từng trường trong giới hạn nhưng thành tiền một dòng / tổng phiếu vượt
-    over_line = await post([line(product["id"], "1.000", 1_000), line(other["id"], "1000.000", MAX_MONEY_VND)])
+    over_line = await post([line(product["id"], "1.000", 1_000), line(other["id"], "1000.000", MAX_UNIT_PRICE_VND)])
     assert over_line.status_code == 400, over_line.text
     assert error_code(over_line) == "VALIDATION_FAILED"
     assert over_line.json()["details"]["line_no"] == 2
     assert [f["field"] for f in over_line.json()["details"]["fields"]] == ["lines.1.quantity", "lines.1.unit_price"]
 
-    over_total = await post([line(product["id"], "1.000", MAX_MONEY_VND), line(other["id"], "1.000", MAX_MONEY_VND)])
+    over_total = await post([line(product["id"], "100.000", MAX_MONEY_VND // 100), line(other["id"], "1.000", 1)])
     assert over_total.status_code == 400, over_total.text
     assert error_code(over_total) == "VALIDATION_FAILED"
-    assert over_total.json()["details"]["total_amount"] == 2 * MAX_MONEY_VND
+    assert over_total.json()["details"]["total_amount"] == MAX_MONEY_VND + 1
     assert [f["field"] for f in over_total.json()["details"]["fields"]] == ["lines"]
 
     # Không ghi gì
@@ -625,9 +633,17 @@ async def test_value_limits(client: AsyncClient):
 
     # Đúng bằng giới hạn thì vẫn ghi được
     at_limit = await create_receipt(
-        client, h, receipt_payload(supplier["id"], [line(product["id"], "1.000", MAX_MONEY_VND)])
+        client, h, receipt_payload(supplier["id"], [line(product["id"], "100.000", MAX_MONEY_VND // 100)])
     )
     assert (at_limit["total_amount"], at_limit["debt_amount"]) == (MAX_MONEY_VND, MAX_MONEY_VND)
+    # Form sửa sản phẩm luôn gửi lại purchase_price: giá ghi từ phiếu phải hợp lệ với API sản phẩm
+    imported = await get_product(client, h, product["id"])
+    edit = await client.patch(
+        f"/api/v1/products/{product['id']}",
+        json={"name": "Đổi tên", "purchase_price": imported["purchase_price"]},
+        headers=h,
+    )
+    assert edit.status_code == 200, edit.text
     await assert_invariants(admin["store_id"])
 
 
@@ -708,3 +724,100 @@ async def test_update_product_waits_for_concurrent_stock_posting(client: AsyncCl
     assert (final["track_expiry"], Decimal(str(final["stock_quantity"]))) == (False, Decimal("5"))
 
     await assert_invariants(admin["store_id"])
+
+
+@pytest.mark.asyncio
+async def test_concurrent_duplicate_pay_now_is_replayed(client: AsyncClient):
+    """
+    Bấm "Lưu" nhiều lần với phiếu trả ngay: request sau chờ khóa của request trước rồi nhận lại phiếu đã ghi
+    (HTTP 200), không bị báo thiếu số dư (khiến người dùng nhập lại phiếu mới, nhân đôi tồn / nợ / tiền chi).
+    """
+    admin = await register_admin(client)
+    h = admin["headers"]
+    supplier = await create_supplier(client, h)
+    product = await create_product(client, h)
+    cash = await create_account(client, h, opening_balance=5_000_000)
+
+    same = receipt_payload(
+        supplier["id"], [line(product["id"], "10.000", 400_000)], paid_amount=4_000_000, account_id=cash["id"]
+    )
+    results = await asyncio.gather(*[client.post("/api/v1/import-receipts", json=same, headers=h) for _ in range(3)])
+    assert sorted(r.status_code for r in results) == [200, 200, 201], [r.text for r in results]
+    assert {r.json()["id"] for r in results} == {same["id"]}
+
+    assert float((await get_product(client, h, product["id"]))["stock_quantity"]) == 10.0
+    assert (await get_account(client, h, cash["id"]))["current_balance"] == 1_000_000
+    assert (await client.get("/api/v1/import-receipts", headers=h)).json()["total"] == 1
+    await assert_invariants(admin["store_id"])
+
+
+@pytest.mark.asyncio
+async def test_product_create_replay_after_import(client: AsyncClient):
+    """Phiếu nhập ghi đè giá nhập, nhưng gửi lại đúng request tạo sản phẩm (mất phản hồi) vẫn là 200."""
+    admin = await register_admin(client)
+    h = admin["headers"]
+    supplier = await create_supplier(client, h)
+    body = {"id": str(new_uuid7()), "sku": "SKU_REPLAY_" + uuid.uuid4().hex[:6], "name": "Sữa chua",
+            "selling_price": 12_000, "purchase_price": 0}
+    first = await client.post("/api/v1/products", json=body, headers=h)
+    assert first.status_code == 201, first.text
+    await create_receipt(client, h, receipt_payload(supplier["id"], [line(body["id"], "10.000", 8_000)]))
+    assert (await get_product(client, h, body["id"]))["purchase_price"] == 8_000
+
+    replay = await client.post("/api/v1/products", json=body, headers=h)
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["id"] == body["id"]
+    changed = await client.post("/api/v1/products", json={**body, "purchase_price": 5_000}, headers=h)
+    assert changed.status_code == 409
+    assert error_code(changed) == "DUPLICATE_REQUEST"
+
+
+@pytest.mark.asyncio
+async def test_input_bounds_never_500(client: AsyncClient):
+    """Giá trị biên (id ngoài BIGINT, ngày 0001 / 9999, id không phải UUIDv7, trường lạ) → 400 hoặc 200, không 500."""
+    admin = await register_admin(client)
+    h = admin["headers"]
+    supplier = await create_supplier(client, h)
+    product = await create_product(client, h)
+    lines = [line(product["id"], "1.000", 1_000)]
+
+    bad_payloads = [
+        (receipt_payload(2**63, lines), "supplier_id"),
+        (receipt_payload(supplier["id"], lines, import_time="0001-01-01T00:00:00+07:00"), "import_time"),
+        (receipt_payload(supplier["id"], lines, import_time="9999-12-31T23:59:59-07:00"), "import_time"),
+        (receipt_payload(supplier["id"], lines, receipt_id=str(uuid.uuid4())), "id"),
+        (receipt_payload(supplier["id"], lines, discount=5), "discount"),
+        (receipt_payload(supplier["id"], [{**lines[0], "vat": 10}]), "lines.0.vat"),
+    ]
+    for payload, field in bad_payloads:
+        res = await client.post("/api/v1/import-receipts", json=payload, headers=h)
+        assert res.status_code == 400, res.text
+        assert error_code(res) == "VALIDATION_FAILED"
+        assert [f["field"] for f in res.json()["details"]["fields"]] == [field]
+
+    await create_receipt(client, h, receipt_payload(supplier["id"], lines))
+    for params in ({"to": "9999-12-31"}, {"from": "0001-01-01"}, {"from": "0001-01-01", "to": "9999-12-31"}):
+        res = await client.get("/api/v1/import-receipts", params=params, headers=h)
+        assert res.status_code == 200, res.text
+        assert res.json()["total"] == 1
+    assert (await client.get("/api/v1/import-receipts", params={"to": "0001-01-01"}, headers=h)).json()["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_receipt_code_search_treats_wildcards_literally(client: AsyncClient):
+    admin = await register_admin(client)
+    h = admin["headers"]
+    supplier = await create_supplier(client, h)
+    product = await create_product(client, h)
+    for _ in range(2):
+        await create_receipt(client, h, receipt_payload(supplier["id"], [line(product["id"], "1.000", 1_000)]))
+
+    async def total(q: str) -> int:
+        res = await client.get("/api/v1/import-receipts", params={"q": q}, headers=h)
+        assert res.status_code == 200, res.text
+        return res.json()["total"]
+
+    assert await total("PN0000") == 2
+    assert await total("PN000002") == 1
+    assert await total("PN_0") == 0
+    assert await total("%") == 0

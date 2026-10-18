@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 import uuid
 from datetime import datetime, date
 from typing import Optional, List
@@ -9,19 +10,28 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.core.security import validate_email_format
 from app.db.enum import SupplierStatus
 
-# NCC có thể dùng số bàn hoặc tổng đài, nên không ép định dạng di động như người dùng
-SUPPLIER_PHONE_REGEX = re.compile(r"^\+?\d{8,15}$")
+# NCC có thể dùng số bàn hoặc tổng đài, nên không ép định dạng di động như người dùng.
+# [0-9] thay cho \d: \d của str khớp mọi chữ số Unicode (Ả Rập, Devanagari...)
+SUPPLIER_PHONE_REGEX = re.compile(r"^\+?[0-9]{8,15}$")
 
 
 def normalize_supplier_phone(phone: Optional[str]) -> Optional[str]:
     if phone is None:
         return None
-    cleaned = re.sub(r"[\s\-.()]", "", phone)
+    # NFKC đổi chữ số / dấu + toàn độ rộng (bàn phím IME) về ASCII để lưu và tìm kiếm thống nhất
+    cleaned = re.sub(r"[\s\-.()]", "", unicodedata.normalize("NFKC", phone))
     if not cleaned:
         return None
     if not SUPPLIER_PHONE_REGEX.match(cleaned):
         raise ValueError("Số điện thoại không hợp lệ (8–15 chữ số, cho phép số bàn và tổng đài).")
     return cleaned
+
+
+def clean_optional_text(value: Optional[str]) -> Optional[str]:
+    """Bỏ khoảng trắng đầu cuối; chuỗi rỗng lưu NULL."""
+    if value is None:
+        return None
+    return value.strip() or None
 
 
 def normalize_name(name: Optional[str]) -> Optional[str]:
@@ -34,6 +44,8 @@ def normalize_name(name: Optional[str]) -> Optional[str]:
 
 
 class SupplierCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(..., min_length=1, max_length=255, description="Tên nhà cung cấp")
     phone: Optional[str] = Field(None, max_length=20, description="Số điện thoại (không bắt buộc duy nhất)")
     email: Optional[str] = Field(None, max_length=255)
@@ -55,12 +67,19 @@ class SupplierCreate(BaseModel):
     def validate_email(cls, v: Optional[str]) -> Optional[str]:
         return validate_email_format(v)
 
+    @field_validator("address", "note")
+    @classmethod
+    def clean_text(cls, v: Optional[str]) -> Optional[str]:
+        return clean_optional_text(v)
+
 
 class SupplierUpdate(BaseModel):
     """
     Chỉ các trường được gửi lên mới bị thay đổi; gửi `null` để xóa phone/email/address/note.
     Chuyển `INACTIVE` được phép kể cả khi còn nợ (D-M3-01).
     """
+    model_config = ConfigDict(extra="forbid")
+
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     phone: Optional[str] = Field(None, max_length=20)
     email: Optional[str] = Field(None, max_length=255)
@@ -82,6 +101,11 @@ class SupplierUpdate(BaseModel):
     @classmethod
     def validate_email(cls, v: Optional[str]) -> Optional[str]:
         return validate_email_format(v)
+
+    @field_validator("address", "note")
+    @classmethod
+    def clean_text(cls, v: Optional[str]) -> Optional[str]:
+        return clean_optional_text(v)
 
 
 class SupplierResponse(BaseModel):

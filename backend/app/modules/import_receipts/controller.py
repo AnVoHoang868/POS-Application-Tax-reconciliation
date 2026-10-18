@@ -6,6 +6,7 @@ from typing import Annotated, Optional
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.limits import MAX_BIGINT_ID
 from app.core.pagination import Page, build_page, clamp_limit, decode_cursor
 from app.db.enum import ImportReceiptStatus
 from app.db.models.user import User
@@ -32,7 +33,7 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 async def list_import_receipts(
     current_user: ReceiptReader,
     db: DbSession,
-    supplier_id: Optional[int] = None,
+    supplier_id: Optional[int] = Query(None, ge=1, le=MAX_BIGINT_ID),
     receipt_status: Optional[ImportReceiptStatus] = Query(None, alias="status"),
     from_date: Optional[date] = Query(None, alias="from", description="Từ ngày nhập (YYYY-MM-DD, giờ Việt Nam)"),
     to_date: Optional[date] = Query(None, alias="to", description="Đến ngày nhập (YYYY-MM-DD, giờ Việt Nam)"),
@@ -99,7 +100,8 @@ async def cancel_import_receipt(
     """
     Quyền: `import.create`.
     Chỉ hủy được khi khoản nợ chưa trả đợt nào và hàng của phiếu chưa có xuất kho nào kể từ lúc nhập.
-    Bị từ chối: 422 `IMPORT_CANNOT_CANCEL` (`details.reason`: `DEBT_PAID`, `STOCK_CONSUMED`, `ACCOUNT_CLOSED`);
+    Bị từ chối: 422 `IMPORT_CANNOT_CANCEL` (`details.reason`: `DEBT_PAID`, `STOCK_CONSUMED`, `ACCOUNT_CLOSED`,
+    `TRACK_EXPIRY_CHANGED`);
     phiếu đã hủy: 409 `STATE_CONFLICT`.
     """
     receipt = await ImportReceiptService.cancel_receipt(db, current_user, receipt_id, payload.reason)

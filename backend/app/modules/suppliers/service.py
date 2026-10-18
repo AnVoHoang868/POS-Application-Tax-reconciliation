@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, not_found
 from app.core.pagination import build_page
+from app.core.search import LIKE_ESCAPE, contains_pattern
 from app.db.enum import SupplierStatus, ImportReceiptStatus, SupplierDebtStatus
 from app.db.models.debt import SupplierDebt
 from app.db.models.inventory import Supplier, ImportReceipt
@@ -63,8 +64,8 @@ class SupplierService:
             Supplier.deleted_at.is_(None),
         ]
         if q and q.strip():
-            kw = f"%{q.strip()}%"
-            filters.append(or_(Supplier.name.ilike(kw), Supplier.phone.ilike(kw)))
+            kw = contains_pattern(q)
+            filters.append(or_(Supplier.name.ilike(kw, escape=LIKE_ESCAPE), Supplier.phone.ilike(kw, escape=LIKE_ESCAPE)))
         if status_filter:
             filters.append(Supplier.status == status_filter.upper())
         if has_debt is True:
@@ -94,7 +95,7 @@ class SupplierService:
             name=payload.name,
             phone=payload.phone,
             email=payload.email,
-            address=payload.address.strip() if payload.address else None,
+            address=payload.address,
             note=payload.note,
             current_debt=0,
             status=SupplierStatus.ACTIVE.value,
@@ -150,21 +151,22 @@ class SupplierService:
         payload: SupplierUpdate,
     ) -> Supplier:
         supplier = await SupplierService.get_supplier(db, current_user.store_id, supplier_id, for_update=True)
-        changes = payload.model_dump(exclude_unset=True)
+        sent = payload.model_dump(exclude_unset=True)
+        # name / status gửi null nghĩa là giữ nguyên; phone / email / address / note gửi null là xóa
+        new_values = {f: v for f, v in sent.items() if v is not None or f not in ("name", "status")}
+        if "status" in new_values:
+            # INACTIVE được phép kể cả khi còn nợ: vẫn trả nợ ở M7, chỉ chặn lập phiếu nhập mới
+            new_values["status"] = SupplierStatus(new_values["status"]).value
 
         old_status = supplier.status
-        for field in ("phone", "email", "address", "note"):
-            if field in changes:
-                value = changes[field]
-                setattr(supplier, field, value.strip() if isinstance(value, str) else value)
-        if changes.get("name") is not None:
-            supplier.name = changes["name"]
-        if changes.get("status") is not None:
-            # INACTIVE được phép kể cả khi còn nợ: vẫn trả nợ ở M7, chỉ chặn lập phiếu nhập mới
-            supplier.status = SupplierStatus(changes["status"]).value
+        changed = sorted(f for f, v in new_values.items() if getattr(supplier, f) != v)
+        if not changed:
+            return supplier
+        for field in changed:
+            setattr(supplier, field, new_values[field])
         supplier.updated_at = utcnow()
 
-        summary = f"Cập nhật nhà cung cấp '{supplier.name}' (các trường: {', '.join(sorted(changes)) or 'không có'})"
+        summary = f"Cập nhật nhà cung cấp '{supplier.name}' (các trường: {', '.join(changed)})"
         if supplier.status != old_status:
             summary += f"; trạng thái {old_status} → {supplier.status}, nợ hiện tại {supplier.current_debt:,}"
         audit(db, store_id=current_user.store_id, user_id=current_user.id, module="SUPPLIER", action="UPDATE",

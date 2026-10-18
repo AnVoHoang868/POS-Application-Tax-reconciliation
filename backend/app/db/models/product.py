@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone, date
 from decimal import Decimal
 from typing import Optional, List, TYPE_CHECKING
-from sqlalchemy import String, BigInteger, Numeric, Integer, Boolean, DateTime, Date, func, ForeignKey, Index, text, UniqueConstraint
+from sqlalchemy import String, BigInteger, Numeric, Integer, Boolean, DateTime, Date, func, ForeignKey, Identity, Index, text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -206,10 +206,16 @@ class StockMovement(Base):
     Invariant I-01: Product.stock_quantity = sum(StockMovement.quantity)
     """
     __tablename__ = "stock_movements"
+    __table_args__ = (
+        Index("ix_stock_movements_product_seq", "product_id", "seq"),
+        Index("ix_stock_movements_ref", "ref_type", "ref_id"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=new_uuid7
     )
+    # Thứ tự ghi sổ thật của từng sản phẩm (DB cấp lúc INSERT, khi đang giữ khóa dòng sản phẩm)
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=False), nullable=False)
     store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=False)
     product_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), index=True, nullable=False

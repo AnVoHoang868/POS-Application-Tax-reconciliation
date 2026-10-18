@@ -3,11 +3,17 @@ Module M3: hủy phiếu nhập kho theo cách B (TC-M3-18 .. TC-M3-22).
 """
 import uuid
 from contextlib import contextmanager
+from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import event
+from sqlalchemy import event, select
 from sqlalchemy.engine import Engine
+
+from app.core.ids import new_uuid7
+from app.db.models.product import InventoryBatch, Product, StockMovement
+from app.services.ledger import post_stock_movement, utcnow
 
 from tests.m3_helpers import (
     register_admin,
@@ -24,7 +30,9 @@ from tests.m3_helpers import (
     fetch_rows,
     simulate_sale_out,
     simulate_debt_payment,
+    db_session,
     error_code,
+    error_details,
     assert_invariants,
 )
 
@@ -495,3 +503,177 @@ async def test_cancel_chain_of_three_mixed_order(client: AsyncClient, steps: tup
 
     assert await _state(client, h, product["id"]) == (0.0, 0, 0)
     await assert_invariants(admin["store_id"])
+
+
+@pytest.mark.asyncio
+async def test_cancel_restores_exact_average_cost_despite_rounding(client: AsyncClient):
+    """
+    Giá vốn sau khi hủy = đúng giá vốn như chưa từng có phiếu, kể cả khi giá vốn hiện tại đã bị làm tròn
+    (tính ngược từ giá đã làm tròn làm sai số bị nhân lên, thậm chí âm rồi bị kẹp về 0).
+    """
+    admin = await register_admin(client)
+    h = admin["headers"]
+    supplier = await create_supplier(client, h)
+
+    # Gõ nhầm số lượng rồi hủy để làm lại: (100.000 + 950.010.000) / 10.001 = 95.001,4998 → 95.001
+    typo = await create_product(client, h)
+    await create_receipt(client, h, receipt_payload(supplier["id"], [line(typo["id"], "1.000", 100_000)]))
+    wrong = await create_receipt(client, h, receipt_payload(supplier["id"], [line(typo["id"], "10000.000", 95_001)]))
+    assert (await get_product(client, h, typo["id"]))["average_cost"] == 95_001
+    assert (await _cancel(client, h, wrong["id"])).status_code == 200
+    assert await _state(client, h, typo["id"]) == (1.0, 100_000, 100_000)
+
+    # Hủy phiếu cũ khi đã có phiếu sau: A 10.000 @10.000, B 1 @4.000 → 9.999,40 → 9.999
+    clamp = await create_product(client, h)
+    a = await create_receipt(client, h, receipt_payload(supplier["id"], [line(clamp["id"], "10000.000", 10_000)]))
+    b = await create_receipt(client, h, receipt_payload(supplier["id"], [line(clamp["id"], "1.000", 4_000)]))
+    assert (await get_product(client, h, clamp["id"]))["average_cost"] == 9_999
+    assert (await _cancel(client, h, a["id"])).status_code == 200
+    assert await _state(client, h, clamp["id"]) == (1.0, 4_000, 4_000)  # trước đây: 0
+    assert (await _cancel(client, h, b["id"])).status_code == 200
+    assert await _state(client, h, clamp["id"]) == (0.0, 0, 0)
+    await assert_invariants(admin["store_id"])
+
+
+@pytest.mark.asyncio
+async def test_cancel_recomputes_cost_through_later_imports(client: AsyncClient):
+    """Hủy phiếu giữa: các phiếu sau được tính lại bình quân như chưa từng có phiếu đó."""
+    admin = await register_admin(client)
+    h = admin["headers"]
+    supplier = await create_supplier(client, h)
+    product = await create_product(client, h)
+    await create_receipt(client, h, receipt_payload(supplier["id"], [line(product["id"], "3.000", 10_000)]))
+    middle = await create_receipt(client, h, receipt_payload(supplier["id"], [line(product["id"], "7.000", 33_333)]))
+    await create_receipt(client, h, receipt_payload(supplier["id"], [line(product["id"], "5.000", 20_001)]))
+
+    assert (await _cancel(client, h, middle["id"])).status_code == 200
+    # Như chỉ có 3 @10.000 rồi 5 @20.001: (3 × 10.000 + 100.005) / 8 = 16.250,6 → 16.251
+    assert await _state(client, h, product["id"]) == (8.0, 16_251, 20_001)
+    await assert_invariants(admin["store_id"])
+
+
+@pytest.mark.asyncio
+async def test_cancel_keeps_purchase_price_when_later_import_has_same_price(client: AsyncClient):
+    """Giá hiện tại trùng giá phiếu bị hủy nhưng do phiếu sau (còn hiệu lực) để lại → giữ nguyên giá nhập."""
+    admin = await register_admin(client)
+    h = admin["headers"]
+    supplier = await create_supplier(client, h)
+    product = await create_product(client, h)
+    r1 = await create_receipt(client, h, receipt_payload(supplier["id"], [line(product["id"], "10.000", 100_000)]))
+    await create_receipt(client, h, receipt_payload(supplier["id"], [line(product["id"], "10.000", 100_000)]))
+
+    assert (await _cancel(client, h, r1["id"])).status_code == 200
+    assert await _state(client, h, product["id"]) == (10.0, 100_000, 100_000)
+    await assert_invariants(admin["store_id"])
+
+
+@pytest.mark.asyncio
+async def test_redo_after_cancel_with_wrong_expiry(client: AsyncClient):
+    """Nhập lô với hạn dùng gõ sai → hủy → nhập lại cùng số lô với hạn dùng đúng (lô rỗng nhận hạn dùng mới)."""
+    admin = await register_admin(client)
+    h = admin["headers"]
+    supplier = await create_supplier(client, h)
+    milk = await create_product(client, h, track_expiry=True)
+    wrong_expiry, right_expiry = future_date(90), future_date(360)
+
+    wrong = await create_receipt(
+        client, h, receipt_payload(supplier["id"], [line(milk["id"], "10.000", 30_000, "L01", wrong_expiry)])
+    )
+    assert (await _cancel(client, h, wrong["id"])).status_code == 200
+    redo = await create_receipt(
+        client, h, receipt_payload(supplier["id"], [line(milk["id"], "10.000", 30_000, "L01", right_expiry)])
+    )
+
+    batches = (await client.get(f"/api/v1/products/{milk['id']}/batches", headers=h)).json()
+    assert [(b["batch_code"], b["expiry_date"], float(b["quantity"])) for b in batches] == [("L01", right_expiry, 10.0)]
+    # Dòng của phiếu đã hủy vẫn giữ hạn dùng của chính nó
+    old_lines = (await client.get(f"/api/v1/import-receipts/{wrong['id']}", headers=h)).json()["lines"]
+    new_lines = (await client.get(f"/api/v1/import-receipts/{redo['id']}", headers=h)).json()["lines"]
+    assert (old_lines[0]["expiry_date"], new_lines[0]["expiry_date"]) == (wrong_expiry, right_expiry)
+    assert old_lines[0]["batch_id"] == new_lines[0]["batch_id"]
+
+    # Lô còn hàng thì vẫn không đổi hạn dùng được
+    mismatch = await client.post(
+        "/api/v1/import-receipts",
+        json=receipt_payload(supplier["id"], [line(milk["id"], "1.000", 30_000, "L01", wrong_expiry)]),
+        headers=h,
+    )
+    assert error_code(mismatch) == "IMPORT_BATCH_EXPIRY_MISMATCH"
+    await assert_invariants(admin["store_id"])
+
+
+@pytest.mark.asyncio
+async def test_cancel_blocked_by_outflow_stamped_before_import(client: AsyncClient):
+    """Xuất kho ghi sau phiếu nhập nhưng occurred_at sớm hơn vẫn chặn hủy: thứ tự theo seq, không theo giờ."""
+    admin = await register_admin(client)
+    h = admin["headers"]
+    supplier = await create_supplier(client, h)
+    product = await create_product(client, h)
+    await create_receipt(client, h, receipt_payload(supplier["id"], [line(product["id"], "5.000", 100_000)]))
+    later = await create_receipt(client, h, receipt_payload(supplier["id"], [line(product["id"], "10.000", 200_000)]))
+
+    async with db_session() as db:
+        locked = await db.scalar(select(Product).where(Product.id == uuid.UUID(product["id"])).with_for_update())
+        post_stock_movement(
+            db, product=locked, quantity=Decimal("-3"), movement_type="SALE_OUT", unit_cost=locked.average_cost,
+            ref_type="INVOICE", ref_id=uuid.uuid4(), created_by=None, occurred_at=utcnow() - timedelta(hours=1),
+        )
+        await db.commit()
+
+    res = await _cancel(client, h, later["id"])
+    assert res.status_code == 422, res.text
+    assert error_details(res)["reason"] == "STOCK_CONSUMED"
+    await assert_invariants(admin["store_id"])
+
+
+@pytest.mark.asyncio
+async def test_cancel_blocked_when_track_expiry_turned_on(client: AsyncClient):
+    """
+    Dòng nhập không theo lô của sản phẩm nay đã bật hạn dùng: hủy bị chặn thay vì trừ tồn mà không trừ lô (I-02).
+    Chỉ xảy ra với dữ liệu cũ có tồn âm: tồn -5 → nhập 5 (tồn 0) → bật hạn dùng → nhập 10 vào lô L01.
+    """
+    admin = await register_admin(client)
+    h = admin["headers"]
+    supplier = await create_supplier(client, h)
+    product = await create_product(client, h)
+    async with db_session() as db:  # dòng sổ kho cũ (trước khi có kiểm tra tồn âm)
+        locked = await db.scalar(select(Product).where(Product.id == uuid.UUID(product["id"])).with_for_update())
+        locked.stock_quantity = Decimal("-5")
+        db.add(StockMovement(
+            id=new_uuid7(), store_id=locked.store_id, product_id=locked.id, movement_type="ADJUST_OUT",
+            quantity=Decimal("-5"), balance_after=Decimal("-5"), unit_cost=0, ref_type="MIGRATION",
+        ))
+        await db.commit()
+
+    r1 = await create_receipt(client, h, receipt_payload(supplier["id"], [line(product["id"], "5.000", 10_000)]))
+    toggle = await client.patch(f"/api/v1/products/{product['id']}", json={"track_expiry": True}, headers=h)
+    assert toggle.status_code == 200, toggle.text
+    await create_receipt(
+        client, h, receipt_payload(supplier["id"], [line(product["id"], "10.000", 10_000, "L01", future_date())])
+    )
+
+    res = await _cancel(client, h, r1["id"])
+    assert res.status_code == 422, res.text
+    assert error_details(res) == {"reason": "TRACK_EXPIRY_CHANGED", "product_ids": [product["id"]]}
+    await assert_invariants(admin["store_id"])
+
+
+def test_stock_movement_rejects_foreign_or_missing_batch():
+    """Sổ kho từ chối lô của sản phẩm khác và ghi không theo lô cho hàng có hạn dùng (bảo vệ I-02)."""
+    class _NoDb:
+        def add(self, _):
+            raise AssertionError("không được ghi")
+
+    store_id = uuid.uuid4()
+    milk = Product(id=uuid.uuid4(), store_id=store_id, name="Sữa", stock_quantity=Decimal("10"), track_expiry=True)
+    other = InventoryBatch(id=uuid.uuid4(), store_id=store_id, product_id=uuid.uuid4(), batch_code="X1",
+                           quantity=Decimal("10"))
+    for batch in (other, None):
+        try:
+            post_stock_movement(_NoDb(), product=milk, quantity=Decimal("-1"), movement_type="SALE_OUT",
+                                unit_cost=0, ref_type=None, ref_id=None, created_by=None, batch=batch)
+        except Exception as exc:  # AppError
+            assert getattr(exc, "code", None) == "STOCK_BATCH_INVALID", exc
+        else:
+            raise AssertionError("phải báo lỗi STOCK_BATCH_INVALID")
+    assert (milk.stock_quantity, other.quantity) == (Decimal("10"), Decimal("10"))
