@@ -17,6 +17,7 @@ from app.core.config import settings
 from app.core.errors import AppError
 from app.core.ids import new_uuid7
 from app.db.models.category import Category
+from app.db.models.inventory import ImportReceipt, ImportReceiptDetail
 from app.db.models.order import OrderItem
 from app.db.models.product import (
     ComboComponent,
@@ -126,11 +127,11 @@ def to_view(product: Product, *, with_cost: bool) -> ProductView:
     return ProductView(**data)
 
 
-def _same_request(existing: Product, p: ProductCreate) -> bool:
+def _same_request(existing: Product, p: ProductCreate, created_purchase_price: int) -> bool:
     """A replay of the same create (same client id) must carry the same content."""
     if existing.name != p.name.strip() or existing.selling_price != p.selling_price:
         return False
-    if existing.product_type != p.product_type or existing.purchase_price != p.purchase_price:
+    if existing.product_type != p.product_type or created_purchase_price != p.purchase_price:
         return False
     if p.sku and p.sku.strip() and existing.sku != p.sku.strip():
         return False
@@ -264,13 +265,25 @@ class ProductService:
 
     # ------------------------------------------------------------------ create
     @staticmethod
+    async def _created_purchase_price(db: AsyncSession, product: Product) -> int:
+        """purchase_price as created: import receipts (M3) overwrite it, the first import line keeps the old value."""
+        first = await db.scalar(
+            select(ImportReceiptDetail.prev_purchase_price)
+            .join(ImportReceipt, ImportReceipt.id == ImportReceiptDetail.import_receipt_id)
+            .where(ImportReceiptDetail.product_id == product.id)
+            .order_by(ImportReceipt.created_at, ImportReceiptDetail.line_no)
+            .limit(1))
+        return product.purchase_price if first is None else first
+
+    @staticmethod
     async def create_product(db: AsyncSession, current_user: User, payload: ProductCreate) -> tuple[Product, bool]:
         """Returns (product, created). A replay of the same client id and body returns the existing row."""
         store_id = current_user.store_id
         if payload.id is not None:
             existing = await db.get(Product, payload.id)
             if existing is not None:
-                if existing.store_id == store_id and _same_request(existing, payload):
+                if existing.store_id == store_id and _same_request(
+                        existing, payload, await ProductService._created_purchase_price(db, existing)):
                     return await ProductService.get_by_id(db, existing.id, current_user, True), False
                 raise AppError("DUPLICATE_REQUEST", "Mã sản phẩm đã được dùng với nội dung khác", 409)
 
