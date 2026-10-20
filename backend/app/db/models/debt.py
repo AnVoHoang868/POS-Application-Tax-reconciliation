@@ -1,40 +1,51 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
 from typing import Optional, List, TYPE_CHECKING
-from sqlalchemy import String, BigInteger, Text, DateTime, func, ForeignKey
+from sqlalchemy import String, BigInteger, Text, Date, DateTime, func, ForeignKey, CheckConstraint, Index
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
+from app.core.ids import new_uuid7
 
 if TYPE_CHECKING:
     from app.db.models.store import Store
-    from app.db.models.inventory import Supplier, PurchaseOrder
+    from app.db.models.inventory import Supplier, ImportReceipt
     from app.db.models.account import Account
 
 
 class SupplierDebt(Base):
     """
     Supplier Debt entity (Sổ nợ Nhà cung cấp).
-    Tracks payable debts from purchase orders with due dates.
-    Amounts stored as BIGINT (VNĐ).
+    Tối đa một khoản nợ cho mỗi phiếu nhập. Amounts stored as BIGINT (VNĐ).
+    Invariant I-07: remain_amount = total_amount - paid_amount.
     """
     __tablename__ = "supplier_debts"
+    __table_args__ = (
+        CheckConstraint(
+            "total_amount > 0 AND paid_amount >= 0 AND paid_amount <= total_amount "
+            "AND remain_amount = total_amount - paid_amount",
+            name="ck_supplier_debts_amounts",
+        ),
+        Index("ix_supplier_debts_store_supplier_status", "store_id", "supplier_id", "status"),
+    )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=False)
-    supplier_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("suppliers.id"), index=True, nullable=False)
-    purchase_order_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("purchase_orders.id"), index=True, nullable=False)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_uuid7)
+    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), nullable=False)
+    supplier_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("suppliers.id"), nullable=False)
+    import_receipt_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("import_receipts.id"), unique=True, nullable=False
+    )
 
     total_amount: Mapped[int] = mapped_column(BigInteger, nullable=False)  # Tổng tiền nợ ban đầu
-    paid_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Đã trả qua các đợt
+    paid_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Đã trả qua các đợt (M7)
     remain_amount: Mapped[int] = mapped_column(BigInteger, nullable=False)  # Tiền nợ còn lại (total - paid)
-    due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)  # Hạn trả nợ
+    due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)  # Hạn trả nợ
     status: Mapped[str] = mapped_column(
-        String(30), default="UNPAID", index=True, nullable=False
-    )  # UNPAID, PARTIAL, PAID
+        String(20), default="UNPAID", nullable=False
+    )  # UNPAID, PARTIAL, PAID, CANCELLED
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
@@ -52,22 +63,23 @@ class SupplierDebt(Base):
     # Relationships
     store: Mapped[Optional[Store]] = relationship("Store", back_populates="supplier_debts")
     supplier: Mapped[Supplier] = relationship("Supplier", back_populates="debts")
-    purchase_order: Mapped[PurchaseOrder] = relationship("PurchaseOrder", back_populates="debts")
+    import_receipt: Mapped[ImportReceipt] = relationship("ImportReceipt", back_populates="debt")
     payments: Mapped[List[SupplierDebtPayment]] = relationship(
-        "SupplierDebtPayment", back_populates="debt", cascade="all, delete-orphan"
+        "SupplierDebtPayment", back_populates="debt"
     )
 
 
 class SupplierDebtPayment(Base):
     """
-    Supplier Debt Payment History (Lịch sử trả nợ nhà cung cấp).
-    Deducts balance from Account (Cash / Bank).
+    Supplier Debt Payment History (Lịch sử trả nợ nhà cung cấp) — dùng ở Module M7.
+    Khóa chính UUID do máy khách sinh để chống gửi trùng.
     """
     __tablename__ = "supplier_debt_payments"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    debt_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("supplier_debts.id", ondelete="CASCADE"), index=True, nullable=False
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_uuid7)
+    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=False)
+    debt_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("supplier_debts.id"), index=True, nullable=False
     )
     account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("accounts.id"), index=True, nullable=False)
     paid_amount: Mapped[int] = mapped_column(BigInteger, nullable=False)  # Số tiền trả đợt này
@@ -78,6 +90,7 @@ class SupplierDebtPayment(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     debt: Mapped[SupplierDebt] = relationship("SupplierDebt", back_populates="payments")

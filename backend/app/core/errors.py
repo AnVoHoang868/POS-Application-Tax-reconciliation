@@ -21,6 +21,11 @@ class AppError(Exception):
         super().__init__(message)
 
 
+def not_found(message: str = "Không tìm thấy dữ liệu.") -> AppError:
+    """Không phân biệt 'không tồn tại' và 'thuộc cửa hàng khác' (BR-SEC-02)."""
+    return AppError("NOT_FOUND", message, 404)
+
+
 _STATUS_TO_CODE = {
     400: "VALIDATION_FAILED",
     401: "AUTH_TOKEN_INVALID",

@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone, date
 from decimal import Decimal
 from typing import Optional, List, TYPE_CHECKING
-from sqlalchemy import String, BigInteger, Numeric, Integer, Boolean, DateTime, Date, func, ForeignKey, Index, text, UniqueConstraint
+from sqlalchemy import String, BigInteger, Numeric, Integer, Boolean, DateTime, Date, func, ForeignKey, Identity, Index, text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from app.db.models.category import Category
     from app.db.models.tax import TaxCategory
     from app.db.models.order import OrderItem
-    from app.db.models.inventory import PurchaseOrderItem
+    from app.db.models.inventory import ImportReceiptDetail
     from app.db.models.return_order import ReturnOrderDetail
     from app.db.models.user import User
 
@@ -116,7 +116,9 @@ class Product(Base):
         "StockMovement", back_populates="product", cascade="all, delete-orphan"
     )
     order_items: Mapped[List[OrderItem]] = relationship("OrderItem", back_populates="product")
-    purchase_order_items: Mapped[List[PurchaseOrderItem]] = relationship("PurchaseOrderItem", back_populates="product")
+    import_receipt_details: Mapped[List[ImportReceiptDetail]] = relationship(
+        "ImportReceiptDetail", back_populates="product"
+    )
     return_order_items: Mapped[List[ReturnOrderDetail]] = relationship("ReturnOrderDetail", back_populates="product")
 
 
@@ -170,6 +172,11 @@ class InventoryBatch(Base):
     Inventory Batch entity for FEFO (First-Expired-First-Out) expiry tracking.
     """
     __tablename__ = "inventory_batches"
+    __table_args__ = (
+        UniqueConstraint(
+            "store_id", "product_id", "batch_code", name="uq_inventory_batches_store_product_code"
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=new_uuid7
@@ -199,10 +206,16 @@ class StockMovement(Base):
     Invariant I-01: Product.stock_quantity = sum(StockMovement.quantity)
     """
     __tablename__ = "stock_movements"
+    __table_args__ = (
+        Index("ix_stock_movements_product_seq", "product_id", "seq"),
+        Index("ix_stock_movements_ref", "ref_type", "ref_id"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=new_uuid7
     )
+    # Thứ tự ghi sổ thật của từng sản phẩm (DB cấp lúc INSERT, khi đang giữ khóa dòng sản phẩm)
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=False), nullable=False)
     store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=False)
     product_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), index=True, nullable=False
