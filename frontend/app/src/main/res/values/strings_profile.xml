@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Hồ sơ cá nhân -->
+    <string name="profile_title">Hồ sơ</string>
+    <string name="profile_open_cd">Mở hồ sơ cá nhân</string>
+    <string name="profile_section_account">Thông tin tài khoản</string>
+    <string name="profile_name">Họ và tên</string>
+    <string name="profile_phone">Số điện thoại</string>
+    <string name="profile_email">Email đăng nhập</string>
+    <string name="profile_username">Tên đăng nhập</string>
+    <string name="profile_store">Cửa hàng</string>
+    <string name="profile_not_set">Chưa cập nhật</string>
+    <string name="profile_change_photo">Đổi ảnh đại diện</string>
+    <string name="profile_photo_updated">Đã cập nhật ảnh đại diện</string>
+    <string name="profile_photo_failed">Không đọc được ảnh đã chọn, hãy thử ảnh khác</string>
+    <string name="profile_edit">Chỉnh sửa</string>
+    <string name="profile_cancel">Hủy</string>
+    <string name="profile_save">Lưu thay đổi</string>
+    <string name="profile_saved">Đã lưu hồ sơ</string>
+    <string name="profile_current_password">Mật khẩu hiện tại</string>
+    <string name="profile_email_note">Email là tên đăng nhập. Đổi email cần nhập lại mật khẩu hiện tại.</string>
+    <string name="profile_err_name">Họ tên cần ít nhất 2 ký tự</string>
+    <string name="profile_err_phone">Số điện thoại không hợp lệ</string>
+    <string name="profile_err_email">Email không hợp lệ</string>
+    <string name="profile_err_password">Nhập mật khẩu hiện tại để đổi email</string>
+
+    <!-- Màn thêm / sửa nhân viên -->
+    <string name="staff_form_section_info">Thông tin</string>
+    <string name="staff_form_section_role">Vai trò</string>
+    <string name="staff_form_section_password">Mật khẩu tạm thời</string>
+    <string name="staff_perm_group_sale">Bán hàng</string>
+    <string name="staff_perm_group_goods">Hàng hóa &amp; khách hàng</string>
+    <string name="staff_perm_group_money">Quỹ &amp; đối soát</string>
+    <string name="staff_perm_group_other">Khác</string>
+    <string name="staff_perm_group_count">%1$d/%2$d</string>
+    <string name="staff_actions_cd">Mở thao tác với nhân viên</string>
+</resources>

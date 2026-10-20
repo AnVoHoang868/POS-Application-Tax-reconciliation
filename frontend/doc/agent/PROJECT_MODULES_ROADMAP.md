@@ -617,6 +617,12 @@ Mọi gói có khách hàng và voucher. Hạn mức số khách: không `[NHÁP
 * Công thức điểm và quy đổi còn `[CẦN DUYỆT]`: nếu chưa chốt, ẩn tính năng điểm ở V1.
 * Dữ liệu cá nhân của khách (tên, SĐT) **không** được gửi cho mô hình AI (`BR-AI-04`).
 
+**Tiến độ M4 backend (2026-10-13):** đã làm xong, 45 test mới (tổng 137 test qua), migration `b5c0de7a0005` đã thử trên dữ liệu cũ. Ghi chú thực hiện:
+* `Customer`, `Voucher` đổi sang UUIDv7 (kéo theo `orders.customer_id`, `orders.voucher_id`, `return_orders.customer_id`). Khách có `loyalty_points`, SĐT duy nhất theo cửa hàng (chỉ xét khách chưa xóa); SĐT được chuẩn hóa về dạng `0xxxxxxxxx` (`+84…` và `84…` là cùng một số). Voucher có điều kiện có cấu trúc, mã lưu chữ hoa (không phân biệt hoa thường), bỏ cột `condition`; `EXPIRED` chỉ tính khi đọc, không ghi vào cơ sở dữ liệu. Migration: khách trùng SĐT cũ giữ khách tạo sớm nhất, các khách còn lại bị xóa SĐT.
+* API: `/customers` (CRUD, `id` do máy khách sinh, gửi lại trả 200), `/customers/{id}/invoices`, `/vouchers` (CRUD, quyền `discount.manual`), `POST /vouchers/validate` (quyền `sale.create`, luôn 200, `valid=false` kèm `reason`). Mã lỗi thêm ngoài danh sách trên: `VOUCHER_INACTIVE` (voucher đã ngừng) và `VOUCHER_FIELD_LOCKED` (409, sửa `code`/`discount_type` của voucher đã dùng, `BR` M4-R5). `discount_value` của `PERCENT` là số nguyên 1–100.
+* Hàm dùng chung cho M5/M8: `app/services/vouchers.py` (`evaluate_voucher`, `ensure_voucher_usable`, `consume_voucher` là một lệnh UPDATE nguyên tử chống dùng quá lượt, `release_voucher`) và `app/services/loyalty.py` (`loyalty_config`, `adjust_points` không cho điểm âm). Tính năng điểm tắt cho tới khi cửa hàng đặt cả `loyalty_earn_per_amount` và `loyalty_redeem_value`.
+* **Khi làm M5:** lịch sử mua, số đơn, tổng đã mua và đếm lượt dùng voucher theo khách đang đọc bảng `orders` cũ (trạng thái `PAID`); đổi sang `invoices` chỉ cần sửa `app/modules/customers/history.py` và `count_customer_usage` trong `app/services/vouchers.py`. M5 phải gọi `ensure_voucher_usable` rồi `consume_voucher` trong giao dịch chốt đơn.
+
 ---
 
 ### 6.5. MODULE M5 — BÁN HÀNG & THANH TOÁN (POS)

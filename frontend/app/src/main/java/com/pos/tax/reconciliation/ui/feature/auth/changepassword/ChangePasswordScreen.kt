@@ -32,6 +32,21 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.ui.feature.products.form.components.FormNote
+import com.pos.tax.reconciliation.ui.common.AppSectionCard
+import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
+import com.pos.tax.reconciliation.ui.common.AppHero
+import com.pos.tax.reconciliation.ui.common.AppBottomActionBar
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import com.pos.tax.reconciliation.ui.common.AppPrimaryButton
 import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
 import com.pos.tax.reconciliation.ui.common.AppTextField
@@ -73,7 +88,6 @@ fun ChangePasswordScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChangePasswordContent(
     forced: Boolean,
@@ -87,26 +101,25 @@ private fun ChangePasswordContent(
 
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
+        drawBehindStatusBar = true,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(id = if (forced) R.string.m1_cp_forced_title else R.string.m1_cp_title),
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    if (!forced) {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(id = R.string.m1_back)
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
+            AppHero {
+                AppHeroTopBar(
+                    title = stringResource(id = if (forced) R.string.m1_cp_forced_title else R.string.m1_cp_title),
+                    // Bắt buộc đổi mật khẩu: không có nút quay lại.
+                    onBack = if (forced) null else onNavigateBack
+                )
+            }
+        },
+        bottomBar = {
+            AppBottomActionBar {
+                AppPrimaryButton(
+                    text = stringResource(id = R.string.m1_cp_submit),
+                    onClick = { onEvent(ChangePasswordUiEvent.OnSubmit) },
+                    loading = uiState.isLoading
+                )
+            }
         }
     ) { padding ->
         Column(
@@ -114,65 +127,81 @@ private fun ChangePasswordContent(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (forced) {
-                Text(
+                FormNote(
                     text = stringResource(id = R.string.m1_cp_forced_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    icon = Icons.Default.Shield,
+                    warning = true
                 )
+            } else {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                    ) {
+                        Icon(
+                            Icons.Default.Key,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
+                }
             }
 
-            AppTextField(
-                value = uiState.currentPassword,
-                onValueChange = { onEvent(ChangePasswordUiEvent.OnCurrentChanged(it)) },
-                label = stringResource(id = R.string.m1_cp_current),
-                leadingIcon = Icons.Default.Lock,
-                error = uiState.currentError,
-                isPassword = true,
-                passwordVisible = uiState.isPasswordVisible,
-                onTogglePasswordVisibility = toggle,
-                togglePasswordDescription = toggleDescription,
-                maxLength = 128,
-                enabled = !uiState.isLoading
-            )
-            AppTextField(
-                value = uiState.newPassword,
-                onValueChange = { onEvent(ChangePasswordUiEvent.OnNewChanged(it)) },
-                label = stringResource(id = R.string.m1_cp_new),
-                leadingIcon = Icons.Default.Lock,
-                helper = stringResource(id = R.string.m1_password_rule_hint),
-                error = uiState.newError,
-                isPassword = true,
-                passwordVisible = uiState.isPasswordVisible,
-                onTogglePasswordVisibility = toggle,
-                togglePasswordDescription = toggleDescription,
-                maxLength = 128,
-                enabled = !uiState.isLoading
-            )
-            AppTextField(
-                value = uiState.confirmPassword,
-                onValueChange = { onEvent(ChangePasswordUiEvent.OnConfirmChanged(it)) },
-                label = stringResource(id = R.string.m1_cp_confirm),
-                leadingIcon = Icons.Default.Lock,
-                error = uiState.confirmError,
-                isPassword = true,
-                passwordVisible = uiState.isPasswordVisible,
-                onTogglePasswordVisibility = toggle,
-                togglePasswordDescription = toggleDescription,
-                imeAction = ImeAction.Done,
-                onImeAction = { onEvent(ChangePasswordUiEvent.OnSubmit) },
-                maxLength = 128,
-                enabled = !uiState.isLoading
-            )
-
-            AppPrimaryButton(
-                text = stringResource(id = R.string.m1_cp_submit),
-                onClick = { onEvent(ChangePasswordUiEvent.OnSubmit) },
-                loading = uiState.isLoading
-            )
+            AppSectionCard(
+                title = stringResource(id = R.string.ui_cp_section),
+                icon = Icons.Default.Lock
+            ) {
+                AppTextField(
+                    value = uiState.currentPassword,
+                    onValueChange = { onEvent(ChangePasswordUiEvent.OnCurrentChanged(it)) },
+                    label = stringResource(id = R.string.m1_cp_current),
+                    leadingIcon = Icons.Default.Lock,
+                    error = uiState.currentError,
+                    isPassword = true,
+                    passwordVisible = uiState.isPasswordVisible,
+                    onTogglePasswordVisibility = toggle,
+                    togglePasswordDescription = toggleDescription,
+                    maxLength = 128,
+                    enabled = !uiState.isLoading
+                )
+                AppTextField(
+                    value = uiState.newPassword,
+                    onValueChange = { onEvent(ChangePasswordUiEvent.OnNewChanged(it)) },
+                    label = stringResource(id = R.string.m1_cp_new),
+                    leadingIcon = Icons.Default.Lock,
+                    helper = stringResource(id = R.string.m1_password_rule_hint),
+                    error = uiState.newError,
+                    isPassword = true,
+                    passwordVisible = uiState.isPasswordVisible,
+                    onTogglePasswordVisibility = toggle,
+                    togglePasswordDescription = toggleDescription,
+                    maxLength = 128,
+                    enabled = !uiState.isLoading
+                )
+                AppTextField(
+                    value = uiState.confirmPassword,
+                    onValueChange = { onEvent(ChangePasswordUiEvent.OnConfirmChanged(it)) },
+                    label = stringResource(id = R.string.m1_cp_confirm),
+                    leadingIcon = Icons.Default.Lock,
+                    error = uiState.confirmError,
+                    isPassword = true,
+                    passwordVisible = uiState.isPasswordVisible,
+                    onTogglePasswordVisibility = toggle,
+                    togglePasswordDescription = toggleDescription,
+                    imeAction = ImeAction.Done,
+                    onImeAction = { onEvent(ChangePasswordUiEvent.OnSubmit) },
+                    maxLength = 128,
+                    enabled = !uiState.isLoading
+                )
+            }
         }
     }
 }

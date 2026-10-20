@@ -1,8 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.products.categories.components
 
-import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.Surface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,27 +9,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,41 +31,43 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.product.Category
 import com.pos.tax.reconciliation.ui.feature.products.categories.CategoriesUiEvent
 
-/** Một danh mục: biểu tượng, tên, mô tả; công tắc Hiển thị; menu Sửa/Xóa (chỉ người có quyền). */
+/**
+ * Một danh mục: ô biểu tượng, tên, mô tả; công tắc Hiển thị; nút ba chấm mở bảng thao tác (chỉ người có quyền).
+ * Việc mở bảng thao tác do màn hình quyết định qua [onMore].
+ */
 @Composable
 internal fun CategoryRow(
     category: Category,
     canWrite: Boolean,
-    onEvent: (CategoriesUiEvent) -> Unit
+    onEvent: (CategoriesUiEvent) -> Unit,
+    onMore: (Category) -> Unit
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
     val tint = if (category.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val tile = if (category.isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp)
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 11.dp, bottom = 11.dp, end = if (canWrite) 2.dp else 12.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(tint.copy(alpha = 0.12f))
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(tile)
             ) {
-                Icon(Icons.Default.Category, contentDescription = null, tint = tint)
+                Icon(Icons.Default.Folder, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = category.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = if (category.isActive) MaterialTheme.colorScheme.onSurface
@@ -89,7 +79,7 @@ internal fun CategoryRow(
                         sub,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -97,6 +87,7 @@ internal fun CategoryRow(
                     Text(
                         stringResource(R.string.m2_cat_inactive),
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.error
                     )
                 }
@@ -106,22 +97,12 @@ internal fun CategoryRow(
                     checked = category.isActive,
                     onCheckedChange = { onEvent(CategoriesUiEvent.OnToggleActive(category)) }
                 )
-                Box {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Default.MoreVert, stringResource(R.string.m1_staff_menu_more))
-                    }
-                    AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.m2_cat_edit)) },
-                            leadingIcon = { Icon(Icons.Default.Edit, null) },
-                            onClick = { menuOpen = false; onEvent(CategoriesUiEvent.OnEditClick(category)) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.m1_btn_delete), color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                            onClick = { menuOpen = false; onEvent(CategoriesUiEvent.OnDeleteClick(category)) }
-                        )
-                    }
+                IconButton(onClick = { onMore(category) }, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        Icons.Default.MoreVert,
+                        stringResource(R.string.m1_staff_menu_more),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

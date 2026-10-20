@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
@@ -74,11 +75,21 @@ def _load_opts():
     return (
         selectinload(Product.tax_category),
         selectinload(Product.images),
-        selectinload(Product.combo_components).selectinload(ComboComponent.component),
+        selectinload(Product.combo_components).selectinload(ComboComponent.component).selectinload(Product.images),
     )
 
 
 # ---------------------------------------------------------------- serialisation
+def _component_image(comp: Product) -> Optional[str]:
+    """Primary image URL of a combo component; None when images are not loaded (no lazy IO in async)."""
+    if "images" in sa_inspect(comp).unloaded:
+        return None
+    imgs = list(comp.images or [])
+    if not imgs:
+        return None
+    return (next((i for i in imgs if i.is_primary), imgs[0])).image_url
+
+
 def combo_available(product: Product) -> Optional[Decimal]:
     """Whole combos that can be sold now: min over tracked components of floor(stock / qty).
 
@@ -114,6 +125,7 @@ def to_view(product: Product, *, with_cost: bool) -> ProductView:
         ComboComponentOut(
             product_id=cc.component_product_id, sku=cc.component.sku, name=cc.component.name,
             product_type=cc.component.product_type, quantity=cc.quantity,
+            image_url=_component_image(cc.component),
         ).model_dump()
         for cc in product.combo_components if cc.component is not None
     ]

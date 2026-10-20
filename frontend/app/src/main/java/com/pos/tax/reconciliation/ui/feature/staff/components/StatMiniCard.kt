@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,8 +33,9 @@ internal fun StatMiniCard(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 3.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
@@ -45,7 +45,7 @@ internal fun StatMiniCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(30.dp).background(tint.copy(alpha = 0.14f), CircleShape)
+                    modifier = Modifier.size(32.dp).background(tint.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
                 ) {
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
                 }
@@ -55,7 +55,8 @@ internal fun StatMiniCard(
                 text = title,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                maxLines = 2,
+                minLines = 2
             )
         }
     }

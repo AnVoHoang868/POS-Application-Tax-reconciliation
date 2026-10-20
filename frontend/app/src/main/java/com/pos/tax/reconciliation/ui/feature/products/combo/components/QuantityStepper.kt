@@ -47,7 +47,7 @@ internal fun QuantityStepper(
             FilledTonalIconButton(
                 onClick = { onChange(formatQuantity((current - STEP).coerceAtLeast(MIN_AFTER_STEP))) },
                 enabled = enabled && current > MIN_AFTER_STEP,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(Icons.Default.Remove, stringResource(R.string.ux_combo_quantity_decrease), Modifier.size(20.dp))
             }
@@ -70,7 +70,7 @@ internal fun QuantityStepper(
             FilledTonalIconButton(
                 onClick = { onChange(formatQuantity(current + STEP)) },
                 enabled = enabled,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(Icons.Default.Add, stringResource(R.string.ux_combo_quantity_increase), Modifier.size(20.dp))
             }

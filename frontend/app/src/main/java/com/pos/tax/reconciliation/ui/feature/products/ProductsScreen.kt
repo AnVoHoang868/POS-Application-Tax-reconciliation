@@ -1,11 +1,20 @@
 package com.pos.tax.reconciliation.ui.feature.products
 
-import com.pos.tax.reconciliation.ui.feature.products.components.CategoryChipsRow
-import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
-import androidx.compose.foundation.layout.Arrangement
+import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
+import com.pos.tax.reconciliation.ui.common.AppHero
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.pos.tax.reconciliation.ui.feature.products.components.ProductFilterSheet
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,37 +22,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -51,7 +47,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
-import com.pos.tax.reconciliation.ui.common.AppTextField
 import com.pos.tax.reconciliation.ui.common.EmptyState
 import com.pos.tax.reconciliation.ui.common.ErrorState
 import com.pos.tax.reconciliation.ui.common.LoadingState
@@ -111,35 +106,63 @@ private fun ProductsContent(
     snackbarHostState: SnackbarHostState
 ) {
     val listState = rememberLazyListState()
+    var showFilter by remember { mutableStateOf(false) }
 
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
+        drawBehindStatusBar = true,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.m2_products_title), fontWeight = FontWeight.Bold)
-                        uiState.total?.let {
-                            Text(
-                                stringResource(R.string.m2_total_count, it),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+            Column {
+                AppHero {
+                    AppHeroTopBar(
+                        title = stringResource(R.string.m2_products_title),
+                        subtitle = stringResource(R.string.m2_products_subtitle),
+                        onBack = onNavigateBack,
+                        trailing = {
+                            // lối vào màn Danh mục luôn hiện ở đầu trang, không phải cuộn tìm trong hàng chip
+                            IconButton(onClick = onOpenCategories, modifier = Modifier.size(48.dp)) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .background(Color.White.copy(alpha = 0.18f))
+                                ) {
+                                    Icon(
+                                        Icons.Default.Folder,
+                                        contentDescription = stringResource(R.string.ux_cat_chip_manage),
+                                        tint = Color.White
+                                    )
+                                }
+                            }
+                        },
+                        // chừa chỗ để ô tìm kiếm đè lên mép dưới của đầu trang
+                        bottomPadding = 44.dp
+                    )
+                }
+                ProductSearchBar(
+                    query = uiState.filter.query,
+                    onQueryChange = { onEvent(ProductsUiEvent.OnQueryChanged(it)) },
+                    onScan = onScan,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val pull = 30.dp.roundToPx()
+                            layout(placeable.width, (placeable.height - pull).coerceAtLeast(0)) {
+                                placeable.placeRelative(0, -pull)
+                            }
                         }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.m1_back))
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
+                )
+            }
         },
         floatingActionButton = {
             if (uiState.canWrite && uiState.products.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = onAddProduct,
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text(stringResource(R.string.m2_btn_add_product)) }
                 )
@@ -147,16 +170,17 @@ private fun ProductsContent(
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-            ProductSearchBar(
-                query = uiState.filter.query,
-                onQueryChange = { onEvent(ProductsUiEvent.OnQueryChanged(it)) },
-                onScan = onScan
-            )
-            Spacer(Modifier.height(10.dp))
-            CategoryChipsRow(uiState, onEvent, onOpenCategories)
-            Spacer(Modifier.height(6.dp))
-            FilterRow(uiState, onEvent)
             Spacer(Modifier.height(8.dp))
+            FilterRow(uiState, onEvent, onOpenFilter = { showFilter = true })
+            uiState.total?.let {
+                Text(
+                    text = stringResource(R.string.m2_total_count, it),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
+                )
+            } ?: Spacer(Modifier.height(8.dp))
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
@@ -181,5 +205,14 @@ private fun ProductsContent(
                 }
             }
         }
+    }
+
+    if (showFilter) {
+        ProductFilterSheet(
+            uiState = uiState,
+            onEvent = onEvent,
+            onOpenCategories = onOpenCategories,
+            onDismiss = { showFilter = false }
+        )
     }
 }

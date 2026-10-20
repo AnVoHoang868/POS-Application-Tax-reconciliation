@@ -22,12 +22,14 @@ from app.modules.auth.schemas import (
     ChangePasswordRequest,
     LoginRequest,
     MeResponse,
+    ProfileUpdateRequest,
     RegisterStoreRequest,
     StoreOut,
     TokenResponse,
     UserOut,
 )
 from app.services.audit import audit
+from app.services.media import compress_avatar, delete_product_image_file, save_avatar
 from app.services.subscription import get_payload, start_trial
 
 MAX_FAILED_LOGINS = 5  # [NHÁP] M1-R3
@@ -166,3 +168,39 @@ class AuthService:
         await db.refresh(user)
         store = await db.get(Store, user.store_id)
         return AuthService.issue_token(user, store, await get_payload(db, user.store_id))
+
+    @staticmethod
+    async def update_profile(db: AsyncSession, user: User, data: ProfileUpdateRequest) -> UserOut:
+        """Tự sửa hồ sơ: họ tên, số điện thoại, email (gửi trường nào sửa trường đó; phone rỗng = xóa số).
+        Email là định danh đăng nhập nên đổi email phải nhập đúng mật khẩu hiện tại và không được trùng."""
+        fields = data.model_fields_set
+        if data.email is not None and data.email != user.email.lower():
+            if not data.current_password or not verify_password(data.current_password, user.hashed_password):
+                raise AppError("AUTH_INVALID_CREDENTIALS", "Cần nhập đúng mật khẩu hiện tại để đổi email", 401)
+            if await db.scalar(select(User.id).where(func.lower(User.email) == data.email,
+                                                     User.deleted_at.is_(None), User.id != user.id)):
+                raise AppError("EMAIL_ALREADY_USED", "Email đã được sử dụng", 409)
+            user.email = data.email
+        if "full_name" in fields and data.full_name is not None:
+            user.full_name = data.full_name
+        if "phone" in fields:
+            user.phone = data.phone
+        audit(db, store_id=user.store_id, user_id=user.id, module="AUTH", action="UPDATE",
+              entity="User", entity_id=user.id, summary="Cập nhật hồ sơ cá nhân")
+        await db.commit()
+        await db.refresh(user)
+        return user_out(user)
+
+    @staticmethod
+    async def set_avatar(db: AsyncSession, user: User, raw: bytes) -> UserOut:
+        """Đổi ảnh đại diện của chính mình: nén WebP vuông, lưu tệp mới rồi xóa tệp cũ."""
+        data = compress_avatar(raw)
+        old = user.avatar
+        user.avatar = save_avatar(user.store_id, user.id, data)
+        audit(db, store_id=user.store_id, user_id=user.id, module="AUTH", action="UPDATE",
+              entity="User", entity_id=user.id, summary="Đổi ảnh đại diện")
+        await db.commit()
+        await db.refresh(user)
+        if old:
+            delete_product_image_file(old)
+        return user_out(user)

@@ -1,8 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.account.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,223 +12,130 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.domain.model.account.AccountStatus
 import com.pos.tax.reconciliation.domain.model.account.AccountSummary
 import com.pos.tax.reconciliation.domain.model.account.AccountType
+import com.pos.tax.reconciliation.ui.theme.AppWhite
+import com.pos.tax.reconciliation.ui.theme.OnBrandMuted
 
+/** Khối tổng số dư đặt trong đầu trang teal: nhãn nhỏ, số lớn ở giữa, nút ẩn/hiện số dư. */
 @Composable
-fun AccountSummaryWidget(
-    summary: AccountSummary?,
+fun AccountHeroTotal(
+    totalBalance: Long,
     isBalanceHidden: Boolean,
     onToggleBalanceVisibility: () -> Unit,
-    selectedTypeFilter: AccountType?,
-    onSelectTypeFilter: (AccountType?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            // Header Total Balance & Eye Visibility Toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AccountBalanceWallet,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(id = R.string.account_total_balance_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                    )
-                    Text(
-                        text = CurrencyFormatter.formatMasked(summary?.totalBalance ?: 0L, isBalanceHidden),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                IconButton(
-                    onClick = onToggleBalanceVisibility,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isBalanceHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = stringResource(id = R.string.account_toggle_balance_visibility),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Sub Categories Row (Interactive cards)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SummaryBreakdownItem(
-                    title = stringResource(id = R.string.account_summary_cash),
-                    amount = summary?.cashBalance ?: 0L,
-                    icon = Icons.Default.Payments,
-                    isSelected = selectedTypeFilter == AccountType.CASH,
-                    isBalanceHidden = isBalanceHidden,
-                    onClick = {
-                        val next = if (selectedTypeFilter == AccountType.CASH) null else AccountType.CASH
-                        onSelectTypeFilter(next)
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-
-                SummaryBreakdownItem(
-                    title = stringResource(id = R.string.account_summary_bank),
-                    amount = summary?.bankBalance ?: 0L,
-                    icon = Icons.Default.AccountBalance,
-                    isSelected = selectedTypeFilter == AccountType.BANK,
-                    isBalanceHidden = isBalanceHidden,
-                    onClick = {
-                        val next = if (selectedTypeFilter == AccountType.BANK) null else AccountType.BANK
-                        onSelectTypeFilter(next)
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-
-                SummaryBreakdownItem(
-                    title = stringResource(id = R.string.account_summary_wallet),
-                    amount = summary?.eWalletBalance ?: 0L,
-                    icon = Icons.Default.AccountBalanceWallet,
-                    isSelected = selectedTypeFilter == AccountType.E_WALLET,
-                    isBalanceHidden = isBalanceHidden,
-                    onClick = {
-                        val next = if (selectedTypeFilter == AccountType.E_WALLET) null else AccountType.E_WALLET
-                        onSelectTypeFilter(next)
-                    },
-                    modifier = Modifier.weight(1f)
+        Text(
+            text = stringResource(R.string.account_total_balance_title),
+            style = MaterialTheme.typography.bodyMedium,
+            color = OnBrandMuted,
+            textAlign = TextAlign.Center
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.size(48.dp))
+            Text(
+                text = CurrencyFormatter.formatMasked(totalBalance, isBalanceHidden),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = AppWhite,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            IconButton(onClick = onToggleBalanceVisibility, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    imageVector = if (isBalanceHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = stringResource(R.string.account_toggle_balance_visibility),
+                    tint = AppWhite
                 )
             }
         }
     }
 }
 
+/** Ba thẻ nhỏ theo loại tài khoản, đè lên mép dưới đầu trang; chạm để lọc danh sách. */
 @Composable
-private fun SummaryBreakdownItem(
-    title: String,
-    amount: Long,
-    icon: ImageVector,
-    isSelected: Boolean,
+fun AccountTypeCards(
+    summary: AccountSummary?,
     isBalanceHidden: Boolean,
-    onClick: () -> Unit,
+    selectedTypeFilter: AccountType?,
+    onSelectTypeFilter: (AccountType?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val borderColor = if (isSelected) MaterialTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-
-    val borderWidth = if (isSelected) 2.dp else 1.dp
-
-    Card(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .border(
-                width = borderWidth,
-                color = borderColor,
-                shape = RoundedCornerShape(12.dp)
-            ),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.surfaceVariant
-            else MaterialTheme.colorScheme.surface
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 10.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+    val active = summary?.accounts.orEmpty().filter { it.status == AccountStatus.ACTIVE }
+    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf(
+            AccountType.CASH to (summary?.cashBalance ?: 0L),
+            AccountType.BANK to (summary?.bankBalance ?: 0L),
+            AccountType.E_WALLET to (summary?.eWalletBalance ?: 0L)
+        ).forEach { (type, amount) ->
+            val style = accountTypeStyle(type)
+            val selected = selectedTypeFilter == type
+            Surface(
+                onClick = { onSelectTypeFilter(if (selected) null else type) },
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 3.dp,
+                border = BorderStroke(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = if (selected) style.tint else MaterialTheme.colorScheme.outlineVariant
+                ),
+                modifier = Modifier.weight(1f)
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = if (isSelected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(Modifier.padding(horizontal = 10.dp, vertical = 12.dp)) {
+                    Box(
+                        modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(style.container),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(style.icon, null, tint = style.tint, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(style.labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (isBalanceHidden) "••••" else CurrencyFormatter.formatCompact(amount),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.acc_ui_accounts_count, active.count { it.accountType == type }),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = CurrencyFormatter.formatMasked(amount, isBalanceHidden),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

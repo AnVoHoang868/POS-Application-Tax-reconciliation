@@ -7,7 +7,8 @@ data class ComboRow(
     val name: String,
     val sku: String,
     val quantityText: String,
-    val quantityError: String? = null
+    val quantityError: String? = null,
+    val imageUrl: String? = null
 )
 
 data class ComboEditorUiState(

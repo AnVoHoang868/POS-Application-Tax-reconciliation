@@ -11,7 +11,9 @@ data class ComboComponentDto(
     @Json(name = "sku") val sku: String = "",
     @Json(name = "name") val name: String = "",
     @Json(name = "product_type") val productType: String = "GOODS",
-    @Json(name = "quantity") val quantity: Double = 0.0
+    @Json(name = "quantity") val quantity: Double = 0.0,
+    @Json(name = "image_url") val imageUrl: String? = null
 ) {
-    fun toDomain() = ComboComponent(productId, sku, name, ProductType.fromValue(productType), quantity)
+    fun toDomain(resolveUrl: (String) -> String) =
+        ComboComponent(productId, sku, name, ProductType.fromValue(productType), quantity, imageUrl?.let(resolveUrl))
 }

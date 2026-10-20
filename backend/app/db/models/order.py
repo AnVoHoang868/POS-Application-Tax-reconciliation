@@ -38,11 +38,11 @@ class Order(Base):
     creator_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), index=True, nullable=True
     )
-    customer_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("customers.id"), index=True, nullable=True
+    customer_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customers.id"), index=True, nullable=True
     )
-    voucher_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("vouchers.id"), index=True, nullable=True
+    voucher_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("vouchers.id"), index=True, nullable=True
     )
 
     order_code: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)

@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.data.remote.dto.auth
 
+import com.pos.tax.reconciliation.core.network.resolveMediaUrl
 import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.domain.model.auth.UserProfile
 import com.pos.tax.reconciliation.domain.model.auth.UserSession
@@ -13,7 +14,7 @@ fun UserProfileDto.toDomain(): UserProfile = UserProfile(
     email = email,
     role = UserRole.fromString(role),
     status = status,
-    avatar = avatar,
+    avatar = resolveMediaUrl(avatar),
     lastLoginAt = lastLoginAt,
     permissions = permissions.toSet(),
     mustChangePassword = mustChangePassword

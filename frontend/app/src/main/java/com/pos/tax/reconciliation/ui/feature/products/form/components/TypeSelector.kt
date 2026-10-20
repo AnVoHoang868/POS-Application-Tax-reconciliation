@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.products.form.components
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,14 +40,7 @@ import com.pos.tax.reconciliation.ui.feature.products.labelRes
 internal fun TypeSelector(uiState: ProductFormUiState, onEvent: (ProductFormUiEvent) -> Unit) {
     val enabled = !uiState.isEdit && !uiState.isSaving
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            stringResource(R.string.m2_form_type),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp)
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             ProductType.entries.forEach { type ->
                 TypeTile(
                     type = type,
@@ -87,7 +82,7 @@ private fun TypeTile(
         ProductType.COMBO -> R.string.m2_form_type_combo_desc
     }
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = if (selected) primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = if (selected) 2.dp else 1.dp,
@@ -102,15 +97,23 @@ private fun TypeTile(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp)
         ) {
-            Icon(
-                icon, null,
-                tint = if (selected) primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp)
-            )
+            androidx.compose.foundation.layout.Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(if (selected) primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Icon(
+                    icon, null,
+                    tint = if (selected) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
             Text(
                 stringResource(type.labelRes()),
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 color = if (selected) primary else MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )

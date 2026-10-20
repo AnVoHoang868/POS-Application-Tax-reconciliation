@@ -12,15 +12,18 @@ import com.pos.tax.reconciliation.data.remote.dto.auth.LoginRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.MeResponseDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.RegisterStoreRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.TokenResponseDto
+import com.pos.tax.reconciliation.data.remote.dto.auth.UpdateProfileRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.UserProfileDto
 import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.domain.model.auth.ChangePasswordParams
 import com.pos.tax.reconciliation.domain.model.auth.LoginParams
 import com.pos.tax.reconciliation.domain.model.auth.RegisterStoreParams
+import com.pos.tax.reconciliation.domain.model.auth.UpdateProfileParams
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.slot
+import okhttp3.MultipartBody
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Response
+import java.io.File
 import java.io.IOException
 
 /** Phủ đăng nhập/đăng ký/đổi mật khẩu/me/đăng xuất ở tầng repository (AUTH, PW, SES). */
@@ -152,5 +156,54 @@ class AuthRepositoryImplTest {
         repo.logout()
         coVerify(exactly = 1) { tokens.clearSession() }
         assertTrue(checker.permissions.value.isEmpty())
+    }
+
+    @Test
+    fun `sua ho so chi gui email khi doi, cat khoang trang, phone rong de xoa so`() = runTest {
+        val body = slot<UpdateProfileRequestDto>()
+        coEvery { api.updateProfile(capture(body)) } returns ok(userDto())
+        val res = repo.updateProfile(UpdateProfileParams(fullName = "  An Nguyen ", phone = " "))
+        assertTrue(res is AppResult.Success)
+        assertEquals("An Nguyen", body.captured.fullName)
+        assertEquals("", body.captured.phone)
+        assertNull(body.captured.email)
+        assertNull(body.captured.currentPassword)
+    }
+
+    @Test
+    fun `doi email gui kem mat khau hien tai va chuan hoa chu thuong`() = runTest {
+        val body = slot<UpdateProfileRequestDto>()
+        coEvery { api.updateProfile(capture(body)) } returns ok(userDto())
+        repo.updateProfile(
+            UpdateProfileParams("An", "0901 234 567", email = " New@Shop.VN ", currentPassword = "Secret123")
+        )
+        assertEquals("0901234567", body.captured.phone)
+        assertEquals("new@shop.vn", body.captured.email)
+        assertEquals("Secret123", body.captured.currentPassword)
+    }
+
+    @Test
+    fun `sua ho so that bai tra loi tu may chu`() = runTest {
+        coEvery { api.updateProfile(any()) } throws IOException()
+        assertTrue(repo.updateProfile(UpdateProfileParams("An", "")) is AppResult.Failure)
+    }
+
+    @Test
+    fun `tai anh dai dien gui multipart va ghep duong dan tuong doi thanh day du`() = runTest {
+        coEvery { api.uploadAvatar(any<MultipartBody.Part>()) } returns ok(userDto().copy(avatar = "/media/avatars/s1/u1/a.webp"))
+        val file = File.createTempFile("avatar", ".jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val res = repo.uploadAvatar(file) as AppResult.Success
+        file.delete()
+        assertTrue(res.data.avatar!!.startsWith("http"))
+        assertTrue(res.data.avatar!!.endsWith("/media/avatars/s1/u1/a.webp"))
+    }
+
+    @Test
+    fun `duong dan anh da day du giu nguyen`() = runTest {
+        coEvery { api.uploadAvatar(any<MultipartBody.Part>()) } returns ok(userDto().copy(avatar = "https://cdn.x/a.webp"))
+        val file = File.createTempFile("avatar", ".jpg")
+        val res = repo.uploadAvatar(file) as AppResult.Success
+        file.delete()
+        assertEquals("https://cdn.x/a.webp", res.data.avatar)
     }
 }

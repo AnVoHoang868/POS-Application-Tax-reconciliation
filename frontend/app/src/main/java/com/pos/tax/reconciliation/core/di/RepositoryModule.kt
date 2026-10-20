@@ -43,4 +43,16 @@ abstract class RepositoryModule {
     abstract fun bindProductRepository(
         productRepositoryImpl: com.pos.tax.reconciliation.data.repository.ProductRepositoryImpl
     ): com.pos.tax.reconciliation.domain.repository.ProductRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCustomerRepository(
+        impl: com.pos.tax.reconciliation.data.repository.CustomerRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.CustomerRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindVoucherRepository(
+        impl: com.pos.tax.reconciliation.data.repository.VoucherRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.VoucherRepository
 }

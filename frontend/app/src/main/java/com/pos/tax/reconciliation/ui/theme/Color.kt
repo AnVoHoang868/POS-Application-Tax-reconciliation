@@ -18,6 +18,16 @@ val BrandSecondaryDark = Color(0xFF123B50)
 
 
 /*
+ * Màu cho đầu trang thương hiệu của nhóm màn xác thực (luôn là nền teal đậm ở cả sáng/tối).
+ */
+val BrandDeep = Color(0xFF053F47)
+val BrandGlow = Color(0xFF12A9B8)
+val BrandAccent = Color(0xFFF5B544)
+val OnBrandMuted = Color(0xFFCFEEF1)
+val SuccessDark = Color(0xFF0A5C3D)
+
+
+/*
  * ============================================================
  * Semantic Colors
  * ============================================================
@@ -81,6 +91,24 @@ val AppTextDisabled = Color(0xFFB6BDC8)
 
 val AppWhite = Color(0xFFFFFFFF)
 val AppTransparent = Color.Transparent
+
+
+/*
+ * ============================================================
+ * Avatar
+ * ============================================================
+ *
+ * Màu nhấn cho ảnh đại diện chữ cái (khách hàng...). Dùng với độ trong suốt thấp làm nền,
+ * màu đặc làm chữ nên đọc được ở cả giao diện sáng và tối.
+ */
+
+val AvatarTeal = Color(0xFF087E8B)
+val AvatarBlue = Color(0xFF3A7CA5)
+val AvatarPurple = Color(0xFF7B5EA7)
+val AvatarOrange = Color(0xFFD9822B)
+val AvatarPink = Color(0xFFC2548A)
+val AvatarGreen = Color(0xFF3F9F6B)
+val AvatarPalette = listOf(AvatarTeal, AvatarBlue, AvatarPurple, AvatarOrange, AvatarPink, AvatarGreen)
 
 
 /*

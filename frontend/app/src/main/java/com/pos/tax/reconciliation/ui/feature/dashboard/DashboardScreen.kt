@@ -46,6 +46,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.ui.feature.ai_chat.AiChatScreen
@@ -69,9 +71,13 @@ fun DashboardScreen(
     onNavigateToChangePassword: () -> Unit = {},
     onNavigateToStoreProfile: () -> Unit = {},
     onNavigateToStaff: () -> Unit = {},
-    onNavigateToProducts: () -> Unit = {}
+    onNavigateToProducts: () -> Unit = {},
+    onNavigateToCustomers: () -> Unit = {},
+    onNavigateToVouchers: () -> Unit = {},
+    onNavigateToProfile: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onEvent(DashboardUiEvent.OnResume) }
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -96,7 +102,10 @@ fun DashboardScreen(
         onNavigateToChangePassword = onNavigateToChangePassword,
         onNavigateToStoreProfile = onNavigateToStoreProfile,
         onNavigateToStaff = onNavigateToStaff,
+        onNavigateToProfile = onNavigateToProfile,
         onNavigateToProducts = onNavigateToProducts,
+        onNavigateToCustomers = onNavigateToCustomers,
+        onNavigateToVouchers = onNavigateToVouchers,
         snackbarHostState = snackbarHostState
     )
 }
@@ -111,6 +120,9 @@ private fun DashboardContent(
     onNavigateToStoreProfile: () -> Unit = {},
     onNavigateToStaff: () -> Unit = {},
     onNavigateToProducts: () -> Unit = {},
+    onNavigateToCustomers: () -> Unit = {},
+    onNavigateToVouchers: () -> Unit = {},
+    onNavigateToProfile: () -> Unit = {},
     snackbarHostState: SnackbarHostState
 ) {
     val online by rememberIsOnline()
@@ -118,12 +130,15 @@ private fun DashboardContent(
     val notificationsSoon = stringResource(id = R.string.m1_dash_notifications_soon)
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
+        drawBehindStatusBar = true,
         topBar = {
             DashboardHeader(
                 storeName = uiState.storeName,
                 userName = uiState.userName,
+                avatarUrl = uiState.avatarUrl,
                 role = uiState.currentRole,
                 online = online,
+                onProfileClick = onNavigateToProfile,
                 onNotificationsClick = {
                     scope.launch {
                         snackbarHostState.currentSnackbarData?.dismiss()
@@ -165,6 +180,8 @@ private fun DashboardContent(
                     onNavigateToStaff = onNavigateToStaff,
                     onNavigateToWarranty = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Warranty.route)) },
                     onNavigateToProducts = onNavigateToProducts,
+                    onNavigateToCustomers = onNavigateToCustomers,
+                    onNavigateToVouchers = onNavigateToVouchers,
                     onNavigateToAiChat = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.AiChat.route)) },
                     onNavigateToAccounts = onNavigateToAccounts,
                     onNavigateToChangePassword = onNavigateToChangePassword,
