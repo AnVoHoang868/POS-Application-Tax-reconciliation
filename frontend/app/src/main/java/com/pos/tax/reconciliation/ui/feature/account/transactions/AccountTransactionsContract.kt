@@ -1,10 +1,13 @@
 package com.pos.tax.reconciliation.ui.feature.account.transactions
 
 import com.pos.tax.reconciliation.domain.model.account.AccountTransaction
+import com.pos.tax.reconciliation.domain.model.account.AccountType
 
 data class AccountTransactionsUiState(
     val accountName: String = "",
     val currentBalance: Long? = null,
+    val accountType: AccountType? = null,
+    val accountNumber: String? = null,
     val items: List<AccountTransaction> = emptyList(),
     val nextCursor: String? = null,
     val isLoading: Boolean = false,

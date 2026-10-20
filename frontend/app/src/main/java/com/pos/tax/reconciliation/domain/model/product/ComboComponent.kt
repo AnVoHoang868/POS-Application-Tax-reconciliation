@@ -5,5 +5,6 @@ data class ComboComponent(
     val sku: String,
     val name: String,
     val productType: ProductType,
-    val quantity: Double
+    val quantity: Double,
+    val imageUrl: String? = null
 )

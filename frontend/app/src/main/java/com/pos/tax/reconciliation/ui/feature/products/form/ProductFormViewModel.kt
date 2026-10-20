@@ -197,6 +197,8 @@ class ProductFormViewModel @Inject constructor(
         trackWarranty = p.trackWarranty,
         warrantyDays = if (p.warrantyDays > 0) p.warrantyDays.toString() else "",
         trackExpiry = p.trackExpiry,
+        stockQuantity = p.stockQuantity,
+        hadTrackExpiry = p.trackExpiry,
         onSale = p.businessStatus == BusinessStatus.ON_SALE,
         images = p.images.map { FormImage(key = it.id, model = it.url, remoteId = it.id, isPrimary = it.isPrimary) }
     )

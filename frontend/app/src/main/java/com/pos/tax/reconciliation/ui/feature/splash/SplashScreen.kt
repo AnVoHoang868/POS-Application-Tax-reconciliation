@@ -1,26 +1,20 @@
 package com.pos.tax.reconciliation.ui.feature.splash
 
-import com.pos.tax.reconciliation.ui.common.BrandLogoMotion
+import com.pos.tax.reconciliation.ui.common.BrandLogoTile
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -30,17 +24,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
-import com.pos.tax.reconciliation.ui.theme.SemanticSuccess
 
 @Composable
 fun SplashScreen(
@@ -66,113 +68,124 @@ fun SplashScreen(
 
 @Composable
 private fun SplashContent() {
-    val alphaAnim = remember { Animatable(0f) }
-    val scaleAnim = remember { Animatable(0.95f) }
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, animationSpec = tween(600)) }
 
-    LaunchedEffect(Unit) {
-        alphaAnim.animateTo(1f, animationSpec = tween(600))
-        scaleAnim.animateTo(1f, animationSpec = tween(600))
-    }
+    val infinite = rememberInfiniteTransition(label = "splash")
+    // Hai vòng sóng lan ra từ logo, lệch pha nửa chu kỳ.
+    val wave = infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing)),
+        label = "wave"
+    )
+    // Thanh tiến trình không xác định.
+    val slide = infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing)),
+        label = "slide"
+    )
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background
-    ) { paddingValues ->
-        Column(
+    val accent = MaterialTheme.colorScheme.primaryContainer
+    val ring = MaterialTheme.colorScheme.primary
+
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { paddingValues ->
+        Box(
             modifier = Modifier
                 .fillMaxSize()
+                .drawBehind {
+                    drawCircle(accent.copy(alpha = 0.7f), radius = 170.dp.toPx(), center = Offset(size.width, 0f))
+                    drawCircle(accent.copy(alpha = 0.6f), radius = 150.dp.toPx(), center = Offset(0f, size.height))
+                }
                 .padding(paddingValues)
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Spacer(modifier = Modifier.weight(1.1f))
-
-            // Center Content: Logo & Branding
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .alpha(alphaAnim.value)
-                    .scale(scaleAnim.value)
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Logo Container Card
-                BrandLogoMotion {
-                Box(
+                Spacer(modifier = Modifier.weight(0.9f))
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .size(112.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            shape = RoundedCornerShape(26.dp)
-                        )
-                        .padding(8.dp),
-                    contentAlignment = Alignment.Center
+                        .alpha(enter.value)
+                        .scale(0.95f + 0.05f * enter.value)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_splash),
-                        contentDescription = stringResource(id = R.string.splash_app_name),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(20.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.drawBehind {
+                            listOf(0f, 0.5f).forEach { offset ->
+                                val phase = (wave.value + offset) % 1f
+                                drawCircle(
+                                    color = ring.copy(alpha = 0.5f * (1f - phase)),
+                                    radius = 95.dp.toPx() * (0.6f + 1.2f * phase),
+                                    center = center,
+                                    style = Stroke(width = 1.5.dp.toPx())
+                                )
+                            }
+                        }
+                    ) {
+                        BrandLogoTile(size = 128.dp)
+                    }
+
+                    Spacer(modifier = Modifier.height(28.dp))
+
+                    Text(
+                        text = stringResource(id = R.string.auth_brand_wordmark),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = stringResource(id = R.string.splash_tagline),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                }
 
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.weight(1.1f))
 
-                // App Title
-                Text(
-                    text = stringResource(id = R.string.splash_app_name),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
+                IndeterminateBar(
+                    progress = slide.value,
+                    modifier = Modifier.padding(bottom = 48.dp)
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // App Subtitle
-                Text(
-                    text = stringResource(id = R.string.splash_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-
-            Spacer(modifier = Modifier.weight(1.3f))
-
-            // Bottom Section: Progress Indicator & Security Stamp
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(bottom = 48.dp)
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(32.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    strokeWidth = 3.dp
-                )
-
-//                Spacer(modifier = Modifier.height(16.dp))
-//
-//                Row(
-//                    verticalAlignment = Alignment.CenterVertically
-//                ) {
-//                    Icon(
-//                        imageVector = Icons.Default.VerifiedUser,
-//                        contentDescription = null,
-//                        tint = SemanticSuccess,
-//                        modifier = Modifier.size(16.dp)
-//                    )
-//                    Spacer(modifier = Modifier.width(6.dp))
-//                    Text(
-//                        text = stringResource(id = R.string.splash_security_note),
-//                        style = MaterialTheme.typography.labelSmall,
-//                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-//                        fontWeight = FontWeight.Medium
-//                    )
-//                }
             }
         }
     }
+}
+
+/** Thanh tiến trình mảnh: một đoạn màu chủ đạo trượt qua nền mờ. */
+@Composable
+private fun IndeterminateBar(progress: Float, modifier: Modifier = Modifier) {
+    val description = stringResource(id = R.string.splash_loading)
+    val track = MaterialTheme.colorScheme.outline
+    val bar = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = modifier
+            .width(112.dp)
+            .height(4.dp)
+            .clip(CircleShape)
+            .semantics {
+                contentDescription = description
+                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            }
+            .drawBehind {
+                drawRect(track)
+                val barWidth = size.width * 0.44f
+                val startX = -barWidth + (size.width + barWidth) * progress
+                drawRoundRect(
+                    color = bar,
+                    topLeft = Offset(startX, 0f),
+                    size = Size(barWidth, size.height),
+                    cornerRadius = CornerRadius(size.height / 2f)
+                )
+            }
+    )
 }

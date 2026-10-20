@@ -6,41 +6,46 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.UserRole
+import com.pos.tax.reconciliation.ui.common.AppAvatar
+import com.pos.tax.reconciliation.ui.common.AppHero
 import com.pos.tax.reconciliation.ui.common.OfflineBanner
 import com.pos.tax.reconciliation.ui.common.popIn
 import com.pos.tax.reconciliation.ui.feature.staff.roleLabelRes
+import com.pos.tax.reconciliation.ui.theme.AppWhite
+import com.pos.tax.reconciliation.ui.theme.OnBrandMuted
 
 /**
- * Đầu trang Dashboard: ảnh đại diện chữ cái đầu, lời chào + tên người dùng,
- * dòng phụ gồm vai trò và tên cửa hàng (nếu có), nút thông báo, dải mất mạng.
+ * Đầu trang Dashboard (nền teal đậm): ảnh đại diện bên trái (chạm để mở hồ sơ), lời chào + tên cửa hàng + vai trò
+ * căn giữa, nút thông báo bên phải, dải mất mạng bên dưới.
  */
 @Composable
 fun DashboardHeader(
@@ -49,72 +54,58 @@ fun DashboardHeader(
     role: UserRole,
     online: Boolean,
     onNotificationsClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    avatarUrl: String? = null,
+    onProfileClick: () -> Unit = {}
 ) {
-    val initial = userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 3.dp,
-        modifier = modifier
-    ) {
-        Column {
+    Column(modifier = modifier) {
+        AppHero {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 14.dp)
             ) {
+                // Vòng trắng quanh ảnh đại diện; cả vòng là vùng chạm 48dp.
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .popIn()
-                        .size(46.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
-                            )
-                        )
+                        .border(2.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                        .background(AppWhite, CircleShape)
+                        .clickable(role = Role.Button, onClick = onProfileClick)
                 ) {
-                    Text(
-                        text = initial,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
+                    AppAvatar(name = userName, size = 38.dp, imageUrl = avatarUrl)
                 }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Text(
                         text = stringResource(id = R.string.m1_dash_greeting, userName),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = AppWhite,
+                        textAlign = TextAlign.Center,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurface
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        RoleChip(role)
-                        if (storeName.isNotBlank()) {
-                            Text(
-                                text = storeName,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                        }
-                    }
+                    val roleText = stringResource(id = roleLabelRes(role))
+                    Text(
+                        text = if (storeName.isNotBlank()) "$storeName · $roleText" else roleText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OnBrandMuted,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 IconButton(
                     onClick = onNotificationsClick,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    colors = IconButtonDefaults.iconButtonColors(
+                        containerColor = Color.White.copy(alpha = 0.18f),
+                        contentColor = AppWhite
                     )
                 ) {
                     Icon(
@@ -123,35 +114,13 @@ fun DashboardHeader(
                     )
                 }
             }
-            AnimatedVisibility(
-                visible = !online,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                OfflineBanner(text = stringResource(id = R.string.m1_dash_offline_banner))
-            }
         }
-    }
-}
-
-@Composable
-private fun RoleChip(role: UserRole) {
-    val (bg, fg) = when (role) {
-        UserRole.ADMIN -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-        UserRole.MANAGER -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        UserRole.STAFF -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bg)
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = stringResource(id = roleLabelRes(role)),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = fg
-        )
+        AnimatedVisibility(
+            visible = !online,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            OfflineBanner(text = stringResource(id = R.string.m1_dash_offline_banner))
+        }
     }
 }

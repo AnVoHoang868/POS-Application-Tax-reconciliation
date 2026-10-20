@@ -138,6 +138,7 @@ class ComboComponentOut(BaseModel):
     name: str
     product_type: str
     quantity: Decimal
+    image_url: Optional[str] = None
 
 
 class ProductView(BaseModel):

@@ -69,7 +69,7 @@ class ProductDtosMappingTest {
 
     @Test
     fun `thanh phan combo map dung`() {
-        val c = ComboComponentDto("p2", "SP2", "Phím", "GOODS", 2.0).toDomain()
+        val c = ComboComponentDto("p2", "SP2", "Phím", "GOODS", 2.0).toDomain { it }
         assertEquals(2.0, c.quantity, 0.0)
         assertEquals(ProductType.GOODS, c.productType)
     }

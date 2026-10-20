@@ -100,7 +100,7 @@ class ComboEditorViewModel @Inject constructor(
                         isLoading = false,
                         comboName = result.data.name,
                         rows = result.data.components.map { c ->
-                            ComboRow(c.productId, c.name, c.sku, formatQuantity(c.quantity))
+                            ComboRow(c.productId, c.name, c.sku, formatQuantity(c.quantity), imageUrl = c.imageUrl)
                         }
                     )
                 }
@@ -136,7 +136,7 @@ class ComboEditorViewModel @Inject constructor(
             if (s.rows.any { it.productId == product.id }) s.copy(pickerOpen = false)
             else s.copy(
                 pickerOpen = false,
-                rows = s.rows + ComboRow(product.id, product.name, product.sku, "1")
+                rows = s.rows + ComboRow(product.id, product.name, product.sku, "1", imageUrl = product.primaryImageUrl)
             )
         }
     }

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prod_ui_cat_actions_edit_sub">Đổi tên, mô tả</string>
+    <string name="prod_ui_cat_actions_hide_sub">Không hiện trong bộ lọc sản phẩm</string>
+    <string name="prod_ui_cat_actions_show_sub">Hiện lại trong bộ lọc sản phẩm</string>
+    <string name="prod_ui_cat_actions_delete_sub">Chỉ xóa được khi không còn sản phẩm</string>
+    <string name="prod_ui_edit_product">Sửa sản phẩm</string>
+    <string name="prod_ui_form_locked_type">Không đổi được loại sau khi đã tạo</string>
+    <string name="prod_ui_status_hint">Tắt để chuyển sang Ngừng bán</string>
+    <string name="prod_ui_filter_title">Bộ lọc</string>
+    <string name="prod_ui_filter_category">Danh mục</string>
+    <string name="prod_ui_filter_manage">Quản lý danh mục</string>
+    <string name="prod_ui_filter_search_cat">Tìm danh mục</string>
+    <string name="prod_ui_filter_type">Loại sản phẩm</string>
+    <string name="prod_ui_filter_status">Tình trạng</string>
+    <string name="prod_ui_filter_apply">Áp dụng</string>
+    <string name="prod_ui_filter_apply_n">Áp dụng · %1$d bộ lọc</string>
+    <string name="prod_ui_filter_scroll_more">Cuộn để xem thêm · %1$d danh mục</string>
+    <string name="prod_ui_filter_results">%1$d kết quả</string>
+    <string name="prod_ui_filter_none">Không tìm thấy danh mục “%1$s”</string>
+    <string name="prod_ui_filter_none_hint">Thử từ khóa khác hoặc thêm danh mục mới.</string>
+    <string name="prod_ui_filter_clear_text">Xóa ô tìm</string>
+    <string name="prod_ui_cat_search_hint">Tìm danh mục theo tên</string>
+    <string name="prod_ui_cat_count">%1$d danh mục</string>
+    <string name="prod_ui_cat_seg_all">Tất cả %1$d</string>
+    <string name="prod_ui_cat_seg_visible">Đang hiện %1$d</string>
+    <string name="prod_ui_cat_seg_hidden">Đã ẩn %1$d</string>
+    <string name="prod_ui_cat_results">%1$d kết quả cho “%2$s”</string>
+    <string name="prod_ui_cat_none_title">Không tìm thấy danh mục</string>
+    <string name="prod_ui_cat_none_message">Không có danh mục nào khớp “%1$s”. Thử từ khóa khác hoặc thêm danh mục mới.</string>
+    <string name="prod_ui_delete_message">Sản phẩm %1$s sẽ bị xóa. Chỉ xóa được khi tồn kho bằng 0.</string>
+    <string name="prod_ui_cat_delete_message">Danh mục %1$s sẽ bị xóa. Chỉ xóa được khi không còn sản phẩm nào thuộc danh mục này.</string>
+    <string name="prod_ui_image_viewer_close">Đóng</string>
+    <string name="prod_ui_expiry_sub_off">Bật nếu hàng có hạn dùng (thực phẩm, mỹ phẩm, thuốc...).</string>
+    <string name="prod_ui_expiry_sub_on">Mỗi lô hàng nhập có hạn riêng; hệ thống cảnh báo khi lô sắp hết hạn.</string>
+    <string name="prod_ui_expiry_note_on">Hàng nhập kho được quản lý theo lô, mỗi lô có hạn sử dụng riêng. Sản phẩm sẽ hiện trong bộ lọc Sắp hết hạn khi có lô gần hết hạn.</string>
+    <string name="prod_ui_expiry_locked">Sản phẩm đang có tồn kho %1$s nên chưa bật được. Chỉ bật khi tồn kho bằng 0.</string>
+    <string name="prod_ui_expiry_off_title">Tắt quản lý hạn sử dụng?</string>
+    <string name="prod_ui_expiry_off_message">Các lô hàng sẽ không còn được theo dõi hạn dùng và sản phẩm này không xuất hiện trong bộ lọc Sắp hết hạn.</string>
+    <string name="prod_ui_expiry_off_keep">Giữ nguyên</string>
+    <string name="prod_ui_expiry_off_confirm">Tắt</string>
+    <string name="prod_ui_detail_expiry_by_batch">Theo dõi theo lô</string>
+    <string name="prod_ui_detail_expiry_note">Hàng nhập theo lô, mỗi lô có hạn riêng. Xem các lô và hạn dùng ở mục Lô hàng bên dưới.</string>
+    <string name="prod_ui_stock_low">Tồn: %1$s %2$s · Sắp hết</string>
+    <string name="prod_ui_combo_available">Bán được: %1$s %2$s</string>
+</resources>

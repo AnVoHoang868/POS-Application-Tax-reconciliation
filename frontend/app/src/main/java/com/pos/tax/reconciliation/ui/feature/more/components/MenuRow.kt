@@ -25,7 +25,8 @@ import androidx.compose.ui.unit.dp
 /** Dòng chức năng: ô biểu tượng bo góc, tên, mô tả một dòng, mũi tên. */
 @Composable
 internal fun MenuRow(entry: MenuEntry) {
-    val tint = if (entry.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val tint = if (entry.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer
+    val tile = if (entry.destructive) MaterialTheme.colorScheme.error.copy(alpha = 0.12f) else MaterialTheme.colorScheme.primaryContainer
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -38,7 +39,7 @@ internal fun MenuRow(entry: MenuEntry) {
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(42.dp)
-                .background(tint.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                .background(tile, RoundedCornerShape(12.dp))
         ) {
             Icon(entry.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         }

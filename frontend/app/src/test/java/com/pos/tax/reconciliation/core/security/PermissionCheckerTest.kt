@@ -34,7 +34,7 @@ class PermissionCheckerTest {
     fun `STAFF chi thay ban hang va san pham`() {
         val visible = AppFeature.entries.filter { it.isVisibleFor(staff) }.toSet()
         assertEquals(
-            setOf(AppFeature.MORE_MENU, AppFeature.POS, AppFeature.WARRANTY, AppFeature.PRODUCTS),
+            setOf(AppFeature.MORE_MENU, AppFeature.POS, AppFeature.WARRANTY, AppFeature.PRODUCTS, AppFeature.CUSTOMERS),
             visible
         )
     }

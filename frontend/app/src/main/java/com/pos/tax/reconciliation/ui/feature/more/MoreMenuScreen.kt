@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Inventory
+import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Print
@@ -73,6 +75,8 @@ fun MoreMenuScreen(
     onNavigateToStaff: () -> Unit,
     onNavigateToWarranty: () -> Unit,
     onNavigateToProducts: () -> Unit,
+    onNavigateToCustomers: () -> Unit = {},
+    onNavigateToVouchers: () -> Unit = {},
     onNavigateToAiChat: () -> Unit,
     onNavigateToAccounts: () -> Unit = {},
     onNavigateToChangePassword: () -> Unit = {},
@@ -89,6 +93,8 @@ fun MoreMenuScreen(
                 MoreMenuUiEffect.NavigateToStaff -> onNavigateToStaff()
                 MoreMenuUiEffect.NavigateToWarranty -> onNavigateToWarranty()
                 MoreMenuUiEffect.NavigateToProducts -> onNavigateToProducts()
+                MoreMenuUiEffect.NavigateToCustomers -> onNavigateToCustomers()
+                MoreMenuUiEffect.NavigateToVouchers -> onNavigateToVouchers()
                 MoreMenuUiEffect.NavigateToAiChat -> onNavigateToAiChat()
                 MoreMenuUiEffect.NavigateToAccounts -> onNavigateToAccounts()
                 MoreMenuUiEffect.NavigateToChangePassword -> onNavigateToChangePassword()
@@ -134,6 +140,14 @@ private fun MoreMenuContent(
         if (AppFeature.PRODUCTS.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.Inventory, stringResource(R.string.product_screen_title), stringResource(R.string.more_products_desc),
                 { onEvent(MoreMenuUiEvent.OnNavigateToProducts) })
+        )
+        if (AppFeature.CUSTOMERS.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.People, stringResource(R.string.m4_customers_title), stringResource(R.string.m4_more_customers_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToCustomers) })
+        )
+        if (AppFeature.VOUCHERS.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.LocalOffer, stringResource(R.string.m4_vouchers_title), stringResource(R.string.m4_more_vouchers_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToVouchers) })
         )
         if (AppFeature.WARRANTY.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.Verified, stringResource(R.string.nav_warranty), stringResource(R.string.more_warranty_desc),

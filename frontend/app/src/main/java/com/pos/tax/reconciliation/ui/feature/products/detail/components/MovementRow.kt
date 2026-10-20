@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.products.detail.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,7 +47,7 @@ internal fun MovementRow(m: StockMovement) {
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(36.dp).background(tone.copy(alpha = 0.12f), CircleShape)
+            modifier = Modifier.size(40.dp).background(tone.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
         ) {
             Icon(
                 if (positive) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,

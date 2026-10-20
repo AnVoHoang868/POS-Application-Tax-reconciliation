@@ -1,9 +1,20 @@
 package com.pos.tax.reconciliation.ui.feature.products.form
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
+import com.pos.tax.reconciliation.ui.common.AppHero
 import androidx.compose.material.icons.filled.Category
 import com.pos.tax.reconciliation.ui.common.AppDialog
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material.icons.filled.Info
+import com.pos.tax.reconciliation.ui.feature.products.form.components.FormNote
+import com.pos.tax.reconciliation.ui.feature.products.formatQuantity
+import com.pos.tax.reconciliation.ui.common.DialogMessage
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -48,6 +59,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
@@ -122,21 +135,14 @@ private fun ProductFormContent(
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        drawBehindStatusBar = true,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        stringResource(if (uiState.isEdit) R.string.m2_form_title_edit else R.string.m2_form_title_add),
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.m1_back))
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
+            AppHero {
+                AppHeroTopBar(
+                    title = stringResource(if (uiState.isEdit) R.string.m2_form_title_edit else R.string.m2_form_title_add),
+                    onBack = onNavigateBack
+                )
+            }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -193,6 +199,10 @@ private fun FormBody(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        SectionCard(stringResource(R.string.m2_form_type), Icons.Default.Category) {
+            TypeSelector(uiState, onEvent)
+        }
+
         SectionCard(stringResource(R.string.m2_form_section_images), Icons.Default.PhotoLibrary) {
             ImagesRow(uiState, onEvent, newCaptureUri)
             Text(
@@ -203,7 +213,6 @@ private fun FormBody(
         }
 
         SectionCard(stringResource(R.string.m2_form_section_basic), Icons.Default.Info) {
-            TypeSelector(uiState, onEvent)
             AppTextField(
                 value = uiState.name,
                 onValueChange = { onEvent(ProductFormUiEvent.OnNameChanged(it)) },
@@ -213,6 +222,11 @@ private fun FormBody(
                 maxLength = 255,
                 enabled = !busy
             )
+            // Nút quét phải ngang đúng ô nhập: nhãn của AppTextField cao bằng dòng nhãn + 6dp đệm, nên đẩy nút xuống đúng chừng đó
+            val labelOffset = with(androidx.compose.ui.platform.LocalDensity.current) {
+                MaterialTheme.typography.labelMedium.lineHeight
+                    .let { if (it.isSpecified) it else 16.sp }.toDp()
+            } + 6.dp
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppTextField(
                     value = uiState.barcode,
@@ -228,7 +242,8 @@ private fun FormBody(
                 FilledTonalIconButton(
                     onClick = onScanBarcode,
                     enabled = !busy,
-                    modifier = Modifier.padding(top = 26.dp).size(56.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.padding(top = labelOffset).size(56.dp)
                 ) {
                     Icon(Icons.Default.QrCodeScanner, stringResource(R.string.m2_form_scan_barcode))
                 }
@@ -291,12 +306,20 @@ private fun FormBody(
 
         if (uiState.isGoods) {
             SectionCard(stringResource(R.string.m2_form_section_stock), Icons.Default.Inventory2) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                        .padding(12.dp)
+                ) {
+                    Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     Text(
                         stringResource(R.string.m2_form_initial_stock_locked),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 AppTextField(
@@ -329,21 +352,66 @@ private fun FormBody(
                         enabled = !busy
                     )
                 }
-                SwitchRow(stringResource(R.string.m2_form_track_expiry), uiState.trackExpiry, !busy) {
-                    onEvent(ProductFormUiEvent.OnTrackExpiryChanged(it))
+                // Backend chỉ cho bật theo dõi hạn dùng khi tồn kho bằng 0: khóa công tắc sớm kèm lý do thay vì báo lỗi lúc lưu.
+                val expiryLocked = uiState.isEdit && !uiState.trackExpiry && uiState.stockQuantity != 0.0
+                var confirmOffExpiry by remember { mutableStateOf(false) }
+                SwitchRow(
+                    label = stringResource(R.string.m2_form_track_expiry),
+                    checked = uiState.trackExpiry,
+                    enabled = !busy && !expiryLocked,
+                    subtitle = stringResource(if (uiState.trackExpiry) R.string.prod_ui_expiry_sub_on else R.string.prod_ui_expiry_sub_off)
+                ) { value ->
+                    if (!value && uiState.hadTrackExpiry) confirmOffExpiry = true
+                    else onEvent(ProductFormUiEvent.OnTrackExpiryChanged(value))
+                }
+                if (expiryLocked) {
+                    FormNote(
+                        text = stringResource(R.string.prod_ui_expiry_locked, formatQuantity(uiState.stockQuantity)),
+                        icon = Icons.Default.Lock,
+                        warning = true
+                    )
+                } else if (uiState.trackExpiry) {
+                    FormNote(text = stringResource(R.string.prod_ui_expiry_note_on), icon = Icons.Default.Info)
+                }
+                if (confirmOffExpiry) {
+                    AppDialog(
+                        title = stringResource(R.string.prod_ui_expiry_off_title),
+                        icon = Icons.Default.CalendarMonth,
+                        centered = true,
+                        onDismiss = { confirmOffExpiry = false },
+                        confirmLabel = stringResource(R.string.prod_ui_expiry_off_confirm),
+                        dismissLabel = stringResource(R.string.prod_ui_expiry_off_keep),
+                        onConfirm = {
+                            confirmOffExpiry = false
+                            onEvent(ProductFormUiEvent.OnTrackExpiryChanged(false))
+                        }
+                    ) {
+                        DialogMessage(stringResource(R.string.prod_ui_expiry_off_message), centered = true)
+                    }
                 }
             }
-            SwitchRow(stringResource(R.string.m2_form_status), uiState.onSale, !busy) {
+            SwitchRow(stringResource(R.string.m2_form_status), uiState.onSale, !busy, subtitle = stringResource(R.string.prod_ui_status_hint)) {
                 onEvent(ProductFormUiEvent.OnOnSaleChanged(it))
             }
         }
 
         if (uiState.productType == ProductType.COMBO && !uiState.isEdit) {
-            Text(
-                stringResource(R.string.m2_form_combo_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                    .padding(14.dp)
+            ) {
+                Icon(Icons.Default.Layers, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                Text(
+                    stringResource(R.string.m2_form_combo_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
 
         Spacer(Modifier.height(8.dp))

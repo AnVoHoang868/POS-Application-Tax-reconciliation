@@ -10,7 +10,6 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.ui.common.AppDialog
 import com.pos.tax.reconciliation.ui.common.DialogMessage
 import com.pos.tax.reconciliation.ui.feature.staff.components.ResetPasswordDialog
-import com.pos.tax.reconciliation.ui.feature.staff.components.StaffFormDialog
 
 @Composable
 fun StaffDialogs(
@@ -19,7 +18,8 @@ fun StaffDialogs(
 ) {
     when (val dialog = uiState.dialog) {
         null -> Unit
-        is StaffDialog.Form -> StaffFormDialog(dialog, uiState, onEvent)
+        // Thêm / sửa nhân viên hiển thị ở màn riêng (StaffFormScreen) trong StaffListScreen, không còn là hộp thoại.
+        is StaffDialog.Form -> Unit
         is StaffDialog.ResetPassword -> ResetPasswordDialog(dialog, uiState.isSubmitting, onEvent)
         is StaffDialog.ConfirmLock -> {
             val locking = dialog.user.status.equals("ACTIVE", ignoreCase = true)

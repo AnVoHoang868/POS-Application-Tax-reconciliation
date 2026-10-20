@@ -18,11 +18,11 @@ import com.pos.tax.reconciliation.ui.theme.SemanticSuccess
 import com.pos.tax.reconciliation.ui.theme.SemanticWarning
 
 @Composable
-internal fun StaffStatsRow(staffList: List<UserProfile>) {
+internal fun StaffStatsRow(staffList: List<UserProfile>, modifier: Modifier = Modifier) {
     val active = staffList.count { it.status.equals("ACTIVE", ignoreCase = true) }
     val locked = staffList.count { it.status.equals("LOCKED", ignoreCase = true) }
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         StatMiniCard(stringResource(R.string.m1_staff_stat_total), staffList.size.toString(), Icons.Default.Group, MaterialTheme.colorScheme.primary, Modifier.weight(1f))

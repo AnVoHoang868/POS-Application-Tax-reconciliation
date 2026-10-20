@@ -18,26 +18,26 @@ import com.pos.tax.reconciliation.R
 
 /** Ảnh đại diện; chưa có ảnh thì hiện chữ cái đầu của tên trên nền màu thương hiệu nhạt. */
 @Composable
-fun ProductThumb(url: String?, name: String, modifier: Modifier = Modifier) {
+fun ProductThumb(url: String?, name: String, modifier: Modifier = Modifier, cornerRadius: androidx.compose.ui.unit.Dp = 16.dp) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(cornerRadius))
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
     ) {
-        if (url != null) {
+        // chữ cái đầu luôn nằm dưới: ảnh lỗi, đang tải hoặc không tải được vẫn không để lại ô trống
+        Text(
+            text = name.trim().firstOrNull()?.uppercase() ?: "?",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        if (!url.isNullOrBlank()) {
             AsyncImage(
                 model = url,
                 contentDescription = stringResource(R.string.m2_image_desc),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize()
-            )
-        } else {
-            Text(
-                text = name.trim().firstOrNull()?.uppercase() ?: "?",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
             )
         }
     }
