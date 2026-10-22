@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
-from app.core.errors import AppError, not_found
+from app.core.errors import AppError, is_unique_violation, not_found
 from app.core.ids import new_uuid7
 from app.core.limits import MAX_MONEY_VND, MAX_STOCK_QUANTITY
 from app.core.search import LIKE_ESCAPE, contains_pattern
@@ -59,7 +59,6 @@ DOC_TYPE = "IMPORT_RECEIPT"
 CODE_PREFIX = "PN"
 IMPORT_TIME_MAX_BACKDATE = timedelta(days=30)  # [NHÁP] M3-R5
 IMPORT_TIME_CLOCK_SKEW = timedelta(minutes=5)
-PG_UNIQUE_VIOLATION = "23505"
 
 
 def compute_request_hash(payload: ImportReceiptCreate) -> str:
@@ -95,11 +94,6 @@ def _vn_day_start_utc(d: date, days_after: int = 0) -> Optional[datetime]:
         return datetime.combine(d + timedelta(days=days_after), time.min, VN_TZ).astimezone(timezone.utc)
     except OverflowError:
         return None
-
-
-def _is_unique_violation(exc: IntegrityError) -> bool:
-    orig = exc.orig
-    return (getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)) == PG_UNIQUE_VIOLATION
 
 
 def _primary_image_url(product: Product) -> Optional[str]:
@@ -215,7 +209,7 @@ class ImportReceiptService:
                 replay_id = payload.id
             except IntegrityError as exc:
                 await db.rollback()
-                if not _is_unique_violation(exc):
+                if not is_unique_violation(exc):
                     raise
                 # Hai request cùng id tới đồng thời: request sau đọc lại phiếu của request trước
                 replay_id = await ImportReceiptService._find_replay(db, store_id, payload.id, request_hash)
