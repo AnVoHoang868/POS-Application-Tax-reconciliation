@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.products.combo.components
 
+import com.pos.tax.reconciliation.ui.common.clearFocusOnTapOutside
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +43,7 @@ internal fun ComboPickerSheet(uiState: ComboEditorUiState, onEvent: (ComboEditor
         containerColor = MaterialTheme.colorScheme.background
     ) {
         Column(
-            Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp),
+            Modifier.clearFocusOnTapOutside().navigationBarsPadding().imePadding().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(

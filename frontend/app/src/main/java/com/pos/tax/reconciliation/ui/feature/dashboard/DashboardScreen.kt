@@ -51,7 +51,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.ui.feature.ai_chat.AiChatScreen
-import com.pos.tax.reconciliation.ui.feature.imports.ImportsScreen
 import com.pos.tax.reconciliation.ui.feature.lock.AppLockSetupPrompt
 import com.pos.tax.reconciliation.ui.feature.more.MoreMenuScreen
 import com.pos.tax.reconciliation.ui.feature.overview.OverviewScreen
@@ -74,6 +73,8 @@ fun DashboardScreen(
     onNavigateToProducts: () -> Unit = {},
     onNavigateToCustomers: () -> Unit = {},
     onNavigateToVouchers: () -> Unit = {},
+    onNavigateToSuppliers: () -> Unit = {},
+    onNavigateToImportList: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -106,6 +107,8 @@ fun DashboardScreen(
         onNavigateToProducts = onNavigateToProducts,
         onNavigateToCustomers = onNavigateToCustomers,
         onNavigateToVouchers = onNavigateToVouchers,
+        onNavigateToSuppliers = onNavigateToSuppliers,
+        onNavigateToImportList = onNavigateToImportList,
         snackbarHostState = snackbarHostState
     )
 }
@@ -122,6 +125,8 @@ private fun DashboardContent(
     onNavigateToProducts: () -> Unit = {},
     onNavigateToCustomers: () -> Unit = {},
     onNavigateToVouchers: () -> Unit = {},
+    onNavigateToSuppliers: () -> Unit = {},
+    onNavigateToImportList: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     snackbarHostState: SnackbarHostState
 ) {
@@ -171,7 +176,7 @@ private fun DashboardContent(
             when (uiState.selectedRoute) {
                 ScreenDestination.Overview.route -> OverviewScreen(
                     onNavigateToPos = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Pos.route)) },
-                    onNavigateToImports = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Imports.route)) }
+                    onNavigateToImports = onNavigateToImportList
                 )
                 ScreenDestination.Pos.route -> PosScreen()
                 ScreenDestination.Reconciliation.route -> ReconciliationScreen()
@@ -182,20 +187,21 @@ private fun DashboardContent(
                     onNavigateToProducts = onNavigateToProducts,
                     onNavigateToCustomers = onNavigateToCustomers,
                     onNavigateToVouchers = onNavigateToVouchers,
+                    onNavigateToSuppliers = onNavigateToSuppliers,
+                    onNavigateToImports = onNavigateToImportList,
                     onNavigateToAiChat = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.AiChat.route)) },
                     onNavigateToAccounts = onNavigateToAccounts,
                     onNavigateToChangePassword = onNavigateToChangePassword,
                     onNavigateToStoreProfile = onNavigateToStoreProfile,
                     onNavigateToLogin = { onEvent(DashboardUiEvent.OnLogoutClick) }
                 )
-                ScreenDestination.Imports.route -> ImportsScreen()
                 ScreenDestination.Warranty.route -> WarrantyScreen()
                 ScreenDestination.SupplierDebts.route -> SupplierDebtsScreen()
                 ScreenDestination.Tax.route -> TaxScreen()
                 ScreenDestination.AiChat.route -> AiChatScreen()
                 else -> OverviewScreen(
                     onNavigateToPos = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Pos.route)) },
-                    onNavigateToImports = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Imports.route)) }
+                    onNavigateToImports = onNavigateToImportList
                 )
             }
         }

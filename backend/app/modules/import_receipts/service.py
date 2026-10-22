@@ -11,6 +11,7 @@ from typing import Iterable, Optional
 
 from fastapi import status
 from sqlalchemy import select, func, and_, or_, tuple_
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
@@ -99,6 +100,16 @@ def _vn_day_start_utc(d: date, days_after: int = 0) -> Optional[datetime]:
 def _is_unique_violation(exc: IntegrityError) -> bool:
     orig = exc.orig
     return (getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)) == PG_UNIQUE_VIOLATION
+
+
+def _primary_image_url(product: Product) -> Optional[str]:
+    """URL ảnh chính của sản phẩm; None khi chưa có ảnh hoặc ảnh chưa được nạp (không lazy load trong async)."""
+    if "images" in sa_inspect(product).unloaded:
+        return None
+    images = list(product.images or [])
+    if not images:
+        return None
+    return (next((i for i in images if i.is_primary), images[0])).image_url
 
 
 class ImportReceiptService:
@@ -932,7 +943,9 @@ class ImportReceiptService:
             .options(
                 selectinload(ImportReceipt.supplier),
                 selectinload(ImportReceipt.debt),
-                selectinload(ImportReceipt.details).selectinload(ImportReceiptDetail.product),
+                selectinload(ImportReceipt.details)
+                .selectinload(ImportReceiptDetail.product)
+                .selectinload(Product.images),
             )
             .where(ImportReceipt.id == receipt_id, ImportReceipt.store_id == store_id)
             .execution_options(populate_existing=True)
@@ -1017,6 +1030,7 @@ class ImportReceiptService:
                     batch_id=d.batch_id,
                     batch_code=d.batch_code,
                     expiry_date=d.expiry_date,
+                    image_url=_primary_image_url(d.product),
                 )
                 for d in receipt.details
             ],

@@ -13,6 +13,7 @@ from app.modules.tax_compliance.schemas import TaxCategoryResponse
 ProductType = Literal["GOODS", "SERVICE", "COMBO"]
 BusinessStatus = Literal["ON_SALE", "STOP_SELLING"]
 Money = Annotated[int, Field(ge=0, le=999_999_999_999)]
+SellingPrice = Annotated[int, Field(gt=0, le=999_999_999_999)]
 
 
 # ==========================================
@@ -64,7 +65,7 @@ class ProductCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     unit: Optional[str] = Field(default=None, max_length=50)
     product_type: ProductType = "GOODS"
-    selling_price: Money
+    selling_price: SellingPrice
     purchase_price: Money = 0
     min_stock_alert: Decimal = Field(default=Decimal("0"), ge=0)
     tax_category_code: Optional[str] = Field(default=None, max_length=50, description="Bỏ trống: nhóm thuế mặc định của cửa hàng (M2-R8)")
@@ -96,7 +97,7 @@ class ProductUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=255)
     unit: Optional[str] = Field(default=None, max_length=50)
     product_type: Optional[ProductType] = None
-    selling_price: Optional[Money] = None
+    selling_price: Optional[SellingPrice] = None
     purchase_price: Optional[Money] = None
     min_stock_alert: Optional[Decimal] = Field(default=None, ge=0)
     tax_category_code: Optional[str] = Field(default=None, max_length=50)

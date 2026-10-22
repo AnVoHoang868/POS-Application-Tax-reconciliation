@@ -40,6 +40,16 @@ def png_bytes(size=(64, 64), color=(200, 30, 30)) -> bytes:
     return buf.getvalue()
 
 
+@pytest.mark.asyncio
+async def test_selling_price_must_be_positive(client: AsyncClient):
+    o = await register_store(client)
+    res = await client.post(API, headers=o["headers"], json={"name": "Giá 0", "selling_price": 0})
+    assert res.status_code in (400, 422), res.text
+    p = await mk(client, o["headers"])
+    res = await client.patch(f"{API}/{p['id']}", headers=o["headers"], json={"selling_price": 0})
+    assert res.status_code in (400, 422), res.text
+
+
 # ------------------------------------------------------------------ acceptance 1, 2
 @pytest.mark.asyncio
 async def test_create_goods_defaults_stock_zero_and_no_tax_rate_on_product(client: AsyncClient):

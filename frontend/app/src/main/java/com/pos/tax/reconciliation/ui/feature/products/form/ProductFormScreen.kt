@@ -286,7 +286,7 @@ private fun FormBody(
                     value = uiState.purchasePrice,
                     onValueChange = { onEvent(ProductFormUiEvent.OnPurchasePriceChanged(it)) },
                     label = stringResource(R.string.m2_form_purchase_price),
-                    helper = stringResource(R.string.m1_field_optional),
+                    helper = stringResource(R.string.m2_form_purchase_price_hint),
                     error = uiState.errors.purchasePrice,
                     suffixText = stringResource(R.string.m2_currency_suffix),
                     thousandsSeparator = true,

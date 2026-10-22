@@ -69,6 +69,7 @@
     <string name="m2_form_category_none">Không chọn danh mục</string>
     <string name="m2_form_selling_price">Giá bán (đồng)</string>
     <string name="m2_form_purchase_price">Giá nhập (đồng)</string>
+    <string name="m2_form_purchase_price_hint">Tùy chọn. Mỗi phiếu nhập kho sẽ cập nhật lại giá này theo lần nhập gần nhất</string>
     <string name="m2_form_tax_group">Nhóm ngành thuế</string>
     <string name="m2_form_min_stock">Ngưỡng cảnh báo tồn thấp</string>
     <string name="m2_form_initial_stock_locked">Tồn kho ban đầu luôn bằng 0. Tồn kho chỉ thay đổi qua phiếu nhập kho, bán hàng hoặc kiểm kê.</string>
@@ -81,6 +82,7 @@
     <string name="m2_form_scan_barcode">Quét mã vạch</string>
     <string name="m2_form_error_name">Vui lòng nhập tên sản phẩm</string>
     <string name="m2_form_error_price">Giá bán không hợp lệ</string>
+    <string name="m2_form_error_price_positive">Giá bán phải lớn hơn 0</string>
     <string name="m2_form_error_purchase_price">Giá nhập không hợp lệ</string>
     <string name="m2_form_error_min_stock">Ngưỡng cảnh báo không hợp lệ</string>
     <string name="m2_form_error_warranty">Nhập số ngày bảo hành lớn hơn 0</string>

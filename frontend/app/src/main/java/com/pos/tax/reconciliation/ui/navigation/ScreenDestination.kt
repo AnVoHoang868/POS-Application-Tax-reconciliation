@@ -26,6 +26,19 @@ sealed class ScreenDestination(val route: String) {
         fun createRoute(customerId: String? = null): String =
             if (customerId == null) "customer_form" else "customer_form?customerId=${android.net.Uri.encode(customerId)}"
     }
+    data object SupplierList : ScreenDestination("suppliers")
+    data object SupplierDetail : ScreenDestination("suppliers/{supplierId}") {
+        fun createRoute(supplierId: Long) = "suppliers/$supplierId"
+    }
+    data object SupplierForm : ScreenDestination("supplier_form?supplierId={supplierId}") {
+        fun createRoute(supplierId: Long? = null): String =
+            if (supplierId == null) "supplier_form" else "supplier_form?supplierId=$supplierId"
+    }
+    data object ImportList : ScreenDestination("import_receipts")
+    data object ImportDetail : ScreenDestination("import_receipts/{receiptId}") {
+        fun createRoute(receiptId: String) = "import_receipts/${android.net.Uri.encode(receiptId)}"
+    }
+    data object ImportForm : ScreenDestination("import_receipt_form")
     data object AccountTransactions : ScreenDestination("accounts/{accountId}/transactions") {
         fun createRoute(accountId: String) = "accounts/$accountId/transactions"
     }
@@ -55,7 +68,6 @@ sealed class ScreenDestination(val route: String) {
     data object Overview : ScreenDestination("overview")
     data object Pos : ScreenDestination("pos")
     data object Warranty : ScreenDestination("warranty")
-    data object Imports : ScreenDestination("imports")
     data object SupplierDebts : ScreenDestination("supplier_debts")
     data object Reconciliation : ScreenDestination("reconciliation")
     data object Reports : ScreenDestination("reports")

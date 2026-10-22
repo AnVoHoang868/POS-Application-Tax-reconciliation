@@ -274,7 +274,7 @@ class ProductFormViewModel @Inject constructor(
         val purchase = s.purchasePrice.takeIf { it.isNotBlank() }?.toLongOrNull()
         return ProductFormErrors(
             name = if (s.name.isBlank()) context.getString(R.string.m2_form_error_name) else null,
-            sellingPrice = if (sell == null || sell < 0) context.getString(R.string.m2_form_error_price) else null,
+            sellingPrice = if (sell == null) context.getString(R.string.m2_form_error_price) else if (sell <= 0) context.getString(R.string.m2_form_error_price_positive) else null,
             purchasePrice = if (s.purchasePrice.isNotBlank() && purchase == null) context.getString(R.string.m2_form_error_purchase_price) else null,
             minStock = if (s.minStock.isNotBlank() && parseQuantity(s.minStock) == null) context.getString(R.string.m2_form_error_min_stock) else null,
             warrantyDays = if (s.isGoods && s.trackWarranty && (s.warrantyDays.toIntOrNull() ?: 0) <= 0) context.getString(R.string.m2_form_error_warranty) else null

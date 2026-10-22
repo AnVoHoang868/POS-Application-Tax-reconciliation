@@ -12,7 +12,7 @@ from sqlalchemy import select, text
 
 from app.core.ids import new_uuid7
 from app.core.limits import MAX_MONEY_VND, MAX_QUANTITY, MAX_STOCK_QUANTITY, MAX_UNIT_PRICE_VND
-from app.db.models.product import Product
+from app.db.models.product import Product, ProductImage
 from app.services.ledger import post_stock_movement
 from tests.m3_helpers import (
     register_admin,
@@ -821,3 +821,34 @@ async def test_receipt_code_search_treats_wildcards_literally(client: AsyncClien
     assert await total("PN000002") == 1
     assert await total("PN_0") == 0
     assert await total("%") == 0
+
+
+@pytest.mark.asyncio
+async def test_detail_lines_include_primary_product_image(client: AsyncClient):
+    """Chi tiết phiếu trả ảnh chính của sản phẩm để app hiển thị thẻ dòng hàng; không có ảnh thì null."""
+    admin = await register_admin(client)
+    h = admin["headers"]
+    cash = await create_account(client, h, opening_balance=5_000_000)
+    supplier = await create_supplier(client, h)
+    with_image = await create_product(client, h)
+    without_image = await create_product(client, h)
+
+    async with db_session() as db:
+        db.add(ProductImage(product_id=uuid.UUID(with_image["id"]), image_url="/media/a.jpg", is_primary=False))
+        db.add(ProductImage(product_id=uuid.UUID(with_image["id"]), image_url="/media/b.jpg", is_primary=True))
+        await db.commit()
+
+    receipt = await create_receipt(
+        client,
+        h,
+        receipt_payload(
+            supplier["id"],
+            [line(with_image["id"], "1.000", 10_000), line(without_image["id"], "1.000", 10_000)],
+            paid_amount=20_000,
+            account_id=cash["id"],
+        ),
+    )
+    detail = (await client.get(f"/api/v1/import-receipts/{receipt['id']}", headers=h)).json()
+    images = {l["product_id"]: l["image_url"] for l in detail["lines"]}
+    assert images[with_image["id"]] == "/media/b.jpg"
+    assert images[without_image["id"]] is None

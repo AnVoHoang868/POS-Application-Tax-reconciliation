@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Lock
@@ -77,6 +78,8 @@ fun MoreMenuScreen(
     onNavigateToProducts: () -> Unit,
     onNavigateToCustomers: () -> Unit = {},
     onNavigateToVouchers: () -> Unit = {},
+    onNavigateToSuppliers: () -> Unit = {},
+    onNavigateToImports: () -> Unit = {},
     onNavigateToAiChat: () -> Unit,
     onNavigateToAccounts: () -> Unit = {},
     onNavigateToChangePassword: () -> Unit = {},
@@ -95,6 +98,8 @@ fun MoreMenuScreen(
                 MoreMenuUiEffect.NavigateToProducts -> onNavigateToProducts()
                 MoreMenuUiEffect.NavigateToCustomers -> onNavigateToCustomers()
                 MoreMenuUiEffect.NavigateToVouchers -> onNavigateToVouchers()
+                MoreMenuUiEffect.NavigateToSuppliers -> onNavigateToSuppliers()
+                MoreMenuUiEffect.NavigateToImports -> onNavigateToImports()
                 MoreMenuUiEffect.NavigateToAiChat -> onNavigateToAiChat()
                 MoreMenuUiEffect.NavigateToAccounts -> onNavigateToAccounts()
                 MoreMenuUiEffect.NavigateToChangePassword -> onNavigateToChangePassword()
@@ -148,6 +153,14 @@ private fun MoreMenuContent(
         if (AppFeature.VOUCHERS.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.LocalOffer, stringResource(R.string.m4_vouchers_title), stringResource(R.string.m4_more_vouchers_desc),
                 { onEvent(MoreMenuUiEvent.OnNavigateToVouchers) })
+        )
+        if (AppFeature.IMPORTS.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.Inventory, stringResource(R.string.m3i_more_imports_title), stringResource(R.string.m3i_more_imports_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToImports) })
+        )
+        if (AppFeature.SUPPLIERS.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.LocalShipping, stringResource(R.string.m3_suppliers_title), stringResource(R.string.m3_more_suppliers_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToSuppliers) })
         )
         if (AppFeature.WARRANTY.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.Verified, stringResource(R.string.nav_warranty), stringResource(R.string.more_warranty_desc),

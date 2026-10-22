@@ -122,6 +122,7 @@ class ImportReceiptLineResponse(BaseModel):
     batch_id: Optional[uuid.UUID] = None
     batch_code: Optional[str] = None
     expiry_date: Optional[date] = None
+    image_url: Optional[str] = None
 
 
 class ImportReceiptDebtResponse(BaseModel):

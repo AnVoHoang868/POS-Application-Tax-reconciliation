@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M3: nhà cung cấp -->
+    <string name="m3_suppliers_title">Nhà cung cấp</string>
+    <string name="m3_suppliers_subtitle">Nơi nhập hàng và công nợ</string>
+    <string name="m3_more_suppliers_desc">Nhà cung cấp, phiếu nhập &amp; công nợ</string>
+    <string name="m3_suppliers_search_hint">Tìm theo tên hoặc số điện thoại</string>
+    <string name="m3_suppliers_search_clear">Xóa nội dung tìm kiếm</string>
+    <string name="m3_suppliers_btn_add">Thêm nhà cung cấp</string>
+    <string name="m3_suppliers_empty_title">Chưa có nhà cung cấp nào</string>
+    <string name="m3_suppliers_empty_message">Thêm nhà cung cấp để lập phiếu nhập kho và theo dõi công nợ</string>
+    <string name="m3_suppliers_empty_search">Không tìm thấy nhà cung cấp phù hợp</string>
+    <string name="m3_suppliers_total_count">%1$d nhà cung cấp</string>
+    <string name="m3_suppliers_filter_all">Tất cả</string>
+    <string name="m3_suppliers_filter_active">Đang hợp tác</string>
+    <string name="m3_suppliers_filter_inactive">Ngừng hợp tác</string>
+    <string name="m3_suppliers_filter_debt">Còn nợ</string>
+
+    <string name="m3_supplier_no_phone">Chưa có số điện thoại</string>
+    <string name="m3_supplier_badge_inactive">Ngừng hợp tác</string>
+    <string name="m3_supplier_status_active">Đang hợp tác</string>
+    <string name="m3_supplier_debt_chip">Nợ %1$s</string>
+    <string name="m3_supplier_since">Hợp tác từ %1$s</string>
+    <string name="m3_supplier_no_permission">Tài khoản của bạn không có quyền thực hiện thao tác này</string>
+    <string name="m3_info_empty">Chưa có</string>
+    <string name="m3_status_other">Khác</string>
+
+    <string name="m3_supplier_form_add_title">Thêm nhà cung cấp</string>
+    <string name="m3_supplier_form_edit_title">Sửa nhà cung cấp</string>
+    <string name="m3_supplier_btn_save">Lưu</string>
+    <string name="m3_supplier_section_main">Thông tin chính</string>
+    <string name="m3_supplier_section_more">Liên hệ thêm</string>
+    <string name="m3_supplier_section_note">Ghi chú</string>
+    <string name="m3_supplier_section_status">Trạng thái</string>
+    <string name="m3_supplier_field_name">Tên nhà cung cấp</string>
+    <string name="m3_supplier_field_phone">Số điện thoại</string>
+    <string name="m3_supplier_field_email">Email</string>
+    <string name="m3_supplier_field_address">Địa chỉ</string>
+    <string name="m3_supplier_field_note">Ghi chú</string>
+    <string name="m3_supplier_field_active">Đang hợp tác</string>
+    <string name="m3_supplier_field_active_hint">Tắt khi ngừng hợp tác: không lập được phiếu nhập mới, công nợ và lịch sử vẫn giữ nguyên</string>
+    <string name="m3_supplier_error_name_required">Nhập tên nhà cung cấp</string>
+    <string name="m3_supplier_error_phone_invalid">Số điện thoại gồm 8 đến 15 chữ số</string>
+
+    <string name="m3_supplier_detail_title">Chi tiết nhà cung cấp</string>
+    <string name="m3_supplier_stat_debt">Công nợ hiện tại</string>
+    <string name="m3_supplier_stat_receipts">Phiếu nhập gần đây</string>
+    <string name="m3_supplier_section_info">Thông tin liên hệ</string>
+    <string name="m3_supplier_info_phone">Số điện thoại</string>
+    <string name="m3_supplier_info_email">Email</string>
+    <string name="m3_supplier_info_address">Địa chỉ</string>
+    <string name="m3_supplier_info_note">Ghi chú</string>
+    <string name="m3_supplier_info_created">Ngày tạo</string>
+    <string name="m3_supplier_debts_title">Khoản nợ đang mở</string>
+    <string name="m3_supplier_debts_subtitle">Các khoản chưa trả hết cho nhà cung cấp này</string>
+    <string name="m3_supplier_receipts_title">Phiếu nhập gần đây</string>
+    <string name="m3_supplier_receipts_subtitle">Tối đa 10 phiếu mới nhất</string>
+    <string name="m3_supplier_receipts_empty">Chưa có phiếu nhập nào</string>
+    <string name="m3_debt_remain">Còn nợ %1$s</string>
+    <string name="m3_debt_due">Hạn trả %1$s</string>
+    <string name="m3_debt_no_due">Chưa đặt hạn trả</string>
+    <string name="m3_debt_status_unpaid">Chưa trả</string>
+    <string name="m3_debt_status_partial">Trả một phần</string>
+    <string name="m3_debt_status_paid">Đã trả</string>
+    <string name="m3_receipt_status_completed">Hoàn tất</string>
+    <string name="m3_receipt_status_cancelled">Đã hủy</string>
+    <string name="m3_receipt_paid_debt">Đã trả %1$s · Nợ %2$s</string>
+
+    <string name="m3_supplier_delete">Xóa nhà cung cấp</string>
+    <string name="m3_supplier_delete_title">Xóa nhà cung cấp?</string>
+    <string name="m3_supplier_delete_message">%1$s sẽ bị xóa khỏi danh sách. Nhà cung cấp còn nợ hoặc đã có phiếu nhập không xóa được, hãy chuyển sang Ngừng hợp tác.</string>
+</resources>

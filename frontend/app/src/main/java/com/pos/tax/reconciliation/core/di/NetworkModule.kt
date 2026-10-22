@@ -109,4 +109,16 @@ object NetworkModule {
     fun provideVoucherApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.VoucherApiService {
         return retrofit.create(com.pos.tax.reconciliation.data.remote.api.VoucherApiService::class.java)
     }
+
+    @Provides
+    @Singleton
+    fun provideSupplierApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.SupplierApiService {
+        return retrofit.create(com.pos.tax.reconciliation.data.remote.api.SupplierApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideImportReceiptApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.ImportReceiptApiService {
+        return retrofit.create(com.pos.tax.reconciliation.data.remote.api.ImportReceiptApiService::class.java)
+    }
 }

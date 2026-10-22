@@ -42,6 +42,12 @@ import com.pos.tax.reconciliation.ui.feature.staff.StaffListScreen
 import com.pos.tax.reconciliation.ui.feature.customers.CustomerDetailScreen
 import com.pos.tax.reconciliation.ui.feature.customers.CustomerFormScreen
 import com.pos.tax.reconciliation.ui.feature.customers.CustomerListScreen
+import com.pos.tax.reconciliation.ui.feature.imports.ImportsScreen
+import com.pos.tax.reconciliation.ui.feature.imports.detail.ImportDetailScreen
+import com.pos.tax.reconciliation.ui.feature.imports.form.ImportFormScreen
+import com.pos.tax.reconciliation.ui.feature.suppliers.detail.SupplierDetailScreen
+import com.pos.tax.reconciliation.ui.feature.suppliers.form.SupplierFormScreen
+import com.pos.tax.reconciliation.ui.feature.suppliers.list.SupplierListScreen
 import com.pos.tax.reconciliation.ui.feature.vouchers.VoucherFormScreen
 import com.pos.tax.reconciliation.ui.feature.vouchers.VoucherListScreen
 import com.pos.tax.reconciliation.ui.feature.products.ProductsScreen
@@ -49,6 +55,7 @@ import com.pos.tax.reconciliation.ui.feature.products.categories.CategoriesScree
 import com.pos.tax.reconciliation.ui.feature.products.combo.ComboEditorScreen
 import com.pos.tax.reconciliation.ui.feature.products.detail.ProductDetailScreen
 import com.pos.tax.reconciliation.ui.feature.products.form.KEY_SCANNED_BARCODE
+import com.pos.tax.reconciliation.ui.feature.imports.form.KEY_NEW_SUPPLIER_ID
 import com.pos.tax.reconciliation.ui.feature.products.form.ProductFormScreen
 import com.pos.tax.reconciliation.ui.feature.products.scanner.ScannerScreen
 
@@ -279,7 +286,9 @@ fun AppNavGraph(
                 onNavigateToProfile = { navController.navigateSafely(ScreenDestination.Profile.route) },
                 onNavigateToProducts = { navController.navigateSafely(ScreenDestination.ProductList.route) },
                 onNavigateToCustomers = { navController.navigateSafely(ScreenDestination.CustomerList.route) },
-                onNavigateToVouchers = { navController.navigateSafely(ScreenDestination.VoucherList.route) }
+                onNavigateToVouchers = { navController.navigateSafely(ScreenDestination.VoucherList.route) },
+                onNavigateToSuppliers = { navController.navigateSafely(ScreenDestination.SupplierList.route) },
+                onNavigateToImportList = { navController.navigateSafely(ScreenDestination.ImportList.route) }
             )
         }
 
@@ -308,6 +317,73 @@ fun AppNavGraph(
             )
         ) {
             CustomerFormScreen(onNavigateBack = { navController.popBackStackSafely() })
+        }
+
+        composable(route = ScreenDestination.ImportList.route) {
+            ImportsScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onOpenReceipt = { id -> navController.navigateSafely(ScreenDestination.ImportDetail.createRoute(id)) },
+                onCreateReceipt = { navController.navigateSafely(ScreenDestination.ImportForm.route) }
+            )
+        }
+
+        composable(
+            route = ScreenDestination.ImportDetail.route,
+            arguments = listOf(navArgument("receiptId") { type = NavType.StringType })
+        ) {
+            ImportDetailScreen(onNavigateBack = { navController.popBackStackSafely() })
+        }
+
+        composable(route = ScreenDestination.ImportForm.route) { entry ->
+            val newSupplierId by entry.savedStateHandle
+                .getStateFlow<Long?>(KEY_NEW_SUPPLIER_ID, null)
+                .collectAsStateWithLifecycle()
+            val scanned by entry.savedStateHandle
+                .getStateFlow<String?>(KEY_SCANNED_BARCODE, null)
+                .collectAsStateWithLifecycle()
+            ImportFormScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onAddSupplier = { navController.navigateSafely(ScreenDestination.SupplierForm.createRoute()) },
+                onScanBarcode = { navController.navigateSafely(ScreenDestination.Scanner.createRoute(pick = true)) },
+                newSupplierId = newSupplierId,
+                onNewSupplierConsumed = { entry.savedStateHandle[KEY_NEW_SUPPLIER_ID] = null },
+                scannedBarcode = scanned,
+                onScannedConsumed = { entry.savedStateHandle[KEY_SCANNED_BARCODE] = null }
+            )
+        }
+
+        composable(route = ScreenDestination.SupplierList.route) {
+            SupplierListScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onOpenSupplier = { id -> navController.navigateSafely(ScreenDestination.SupplierDetail.createRoute(id)) },
+                onAddSupplier = { navController.navigateSafely(ScreenDestination.SupplierForm.createRoute()) }
+            )
+        }
+
+        composable(
+            route = ScreenDestination.SupplierDetail.route,
+            arguments = listOf(navArgument("supplierId") { type = NavType.StringType })
+        ) {
+            SupplierDetailScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onEdit = { id -> navController.navigateSafely(ScreenDestination.SupplierForm.createRoute(id)) }
+            )
+        }
+
+        composable(
+            route = ScreenDestination.SupplierForm.route,
+            arguments = listOf(
+                navArgument("supplierId") { type = NavType.StringType; nullable = true; defaultValue = null }
+            )
+        ) {
+            SupplierFormScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onSaved = { id ->
+                    // Màn trước (nếu là phiếu nhập) nhận nhà cung cấp vừa thêm để chọn luôn.
+                    navController.previousBackStackEntry?.savedStateHandle?.set(KEY_NEW_SUPPLIER_ID, id)
+                    navController.popBackStack()
+                }
+            )
         }
 
         composable(route = ScreenDestination.VoucherList.route) {

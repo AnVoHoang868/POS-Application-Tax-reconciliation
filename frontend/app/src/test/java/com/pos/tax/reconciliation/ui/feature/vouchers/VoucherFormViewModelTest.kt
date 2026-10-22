@@ -10,6 +10,7 @@ import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.model.voucher.DiscountType
 import com.pos.tax.reconciliation.domain.model.voucher.VoucherForm
 import com.pos.tax.reconciliation.domain.usecase.voucher.CreateVoucherUseCase
+import com.pos.tax.reconciliation.domain.usecase.voucher.DeleteVoucherUseCase
 import com.pos.tax.reconciliation.domain.usecase.voucher.GetVoucherUseCase
 import com.pos.tax.reconciliation.domain.usecase.voucher.UpdateVoucherUseCase
 import com.pos.tax.reconciliation.ui.common.FieldError
@@ -37,6 +38,7 @@ class VoucherFormViewModelTest {
     private val getVoucher = mockk<GetVoucherUseCase>()
     private val createVoucher = mockk<CreateVoucherUseCase>()
     private val updateVoucher = mockk<UpdateVoucherUseCase>()
+    private val deleteVoucher = mockk<DeleteVoucherUseCase>(relaxed = true)
 
     // 2026-10-01 và 2026-12-31 dưới dạng mốc ngày của DatePicker (00:00 UTC).
     private val oct1 = 1_790_812_800_000L
@@ -52,7 +54,7 @@ class VoucherFormViewModelTest {
         val checker = PermissionChecker()
         if (write) checker.update(listOf(Permissions.DISCOUNT_MANUAL))
         val handle = SavedStateHandle(editingId?.let { mapOf(ARG_VOUCHER_ID to it) } ?: emptyMap())
-        return VoucherFormViewModel(handle, checker, getVoucher, createVoucher, updateVoucher)
+        return VoucherFormViewModel(handle, checker, getVoucher, createVoucher, updateVoucher, deleteVoucher)
     }
 
     private fun VoucherFormViewModel.fillValid() {

@@ -1,0 +1,32 @@
+package com.pos.tax.reconciliation.data.remote.dto.importreceipt
+
+import com.pos.tax.reconciliation.domain.model.importreceipt.ImportReceipt
+import com.pos.tax.reconciliation.domain.model.importreceipt.ImportReceiptStatus
+import com.squareup.moshi.Json
+import com.squareup.moshi.JsonClass
+
+@JsonClass(generateAdapter = true)
+data class ImportReceiptDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "receipt_code") val receiptCode: String,
+    @Json(name = "supplier") val supplier: ImportSupplierRefDto,
+    @Json(name = "import_time") val importTime: String? = null,
+    @Json(name = "total_amount") val totalAmount: Long = 0L,
+    @Json(name = "paid_amount") val paidAmount: Long = 0L,
+    @Json(name = "debt_amount") val debtAmount: Long = 0L,
+    @Json(name = "account_id") val accountId: String? = null,
+    @Json(name = "supplier_debt_id") val supplierDebtId: String? = null,
+    @Json(name = "status") val status: String = "",
+    @Json(name = "note") val note: String? = null,
+    @Json(name = "created_at") val createdAt: String? = null,
+    @Json(name = "cancelled_at") val cancelledAt: String? = null,
+    @Json(name = "cancel_reason") val cancelReason: String? = null
+) {
+    fun toDomain() = ImportReceipt(
+        id = id, receiptCode = receiptCode, supplier = supplier.toDomain(), importTime = importTime,
+        totalAmount = totalAmount, paidAmount = paidAmount, debtAmount = debtAmount,
+        accountId = accountId, supplierDebtId = supplierDebtId,
+        status = ImportReceiptStatus.fromCode(status), note = note, createdAt = createdAt,
+        cancelledAt = cancelledAt, cancelReason = cancelReason
+    )
+}
