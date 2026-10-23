@@ -114,7 +114,7 @@ Cập nhật 2026-10-05 sau khi đọc lại backend (phần mới sửa: sản 
 | Backend: thuế | Chỉ tính đơn đã đối soát; ranh giới quý theo UTC | **Viết lại theo M11** |
 | Backend: cấu hình | Có bí mật mặc định, cổng riêng trong cấu hình gỡ lỗi; `create_all` chạy khi khởi động song song Alembic | Sửa theo `BR-SEC-04`; chỉ dùng Alembic |
 | Frontend: đăng nhập, đăng ký, kích hoạt, nhân viên, quỹ, tổng quan, điều hướng | Đã làm, dựa trên API backend cũ | Đối chiếu M1; bỏ màn kích hoạt và mời |
-| Frontend: POS | Bản mẫu | Làm lại theo M5 |
+| Frontend: POS | Đã viết lại theo M5 (23/10/2026): giỏ hàng, chọn sản phẩm từ bộ đệm Room, thanh toán chia khoản, hóa đơn chờ chuyển khoản (QR, hỏi lại định kỳ, xác nhận thủ công), danh sách và chi tiết hóa đơn, biên lai ảnh/PDF; chưa in nhiệt | Biên dịch và chạy thử; thêm kiểm thử giao diện |
 | Frontend: sản phẩm | Màn hình rỗng; có thực thể đệm Room theo mẫu cũ | Làm theo M2 (mục 3.2) |
 | Frontend: nhập kho, đối soát, báo cáo, thuế, bảo hành, nợ NCC, AI | Màn hình giữ chỗ | Làm mới theo từng module |
 | Frontend: phần cứng và offline | `ThermalReceiptBuilder`, `HardwareBarcodeHandler`, `HardwareModule`, giỏ nháp `DraftOrder*` | **Xóa** (chỉ điện thoại, chỉ online) |
@@ -634,6 +634,21 @@ Mọi gói có khách hàng và voucher. Hạn mức số khách: không `[NHÁP
 #### 2. Phụ thuộc & hiện trạng
 Phụ thuộc M1, M2, M4. Backend đơn hàng hiện **không trừ kho, không có thanh toán, chỉ trạng thái chờ**: **viết lại hoàn toàn**. Frontend POS là bản mẫu: làm lại.
 
+**Tiến độ (23/10/2026): backend M5 đã xong; frontend M5 và bộ đệm Room đã viết xong code, chưa biên dịch/chạy thử trên máy (cần build bằng Android Studio).** Code ở `app/modules/pos/`, migration `e7b2a5d9c4f1`, test ở `tests/pos/` (toàn bộ 101 test của backend xanh). Quyết định đã chốt khi triển khai:
+* Mã hóa đơn có tiền tố ngày (`HD-YYYYMMDD-0001`), cấp ngay khi chốt đơn.
+* STAFF chỉ xem được hóa đơn do mình tạo; ADMIN, MANAGER xem tất cả.
+* Bảng `orders`, `order_items`, `payments` cũ giữ nguyên (M8, M10, M11 còn dùng); bảng mới là `invoices`, `invoice_details`, `invoice_payments`. Dọn bảng cũ sau khi các module đó chuyển xong.
+* Đơn chờ thanh toán hết hạn bằng vòng chạy nền trong app (`POS_EXPIRY_SWEEP_*`) kèm kiểm tra khi truy cập hóa đơn.
+* Móc gói dịch vụ chỉ đọc (`ENFORCE_SUBSCRIPTION_READ_ONLY`) đang tắt, bật khi làm M12.
+
+**Frontend M5 (đã viết, chưa biên dịch):**
+* Bộ đệm Room (`data/local/room`, `data/sync/CatalogSyncManager`): đồng bộ gia tăng qua `GET /sync/catalog?updated_since`, mốc chỉ lưu sau khi ghi Room thành công; xóa khi đăng xuất; đồng bộ khi ứng dụng mở lại và khi mở POS nếu quá 15 phút.
+* `domain/model/pos`: `CartOps`, `CartCalculator`, `PaymentPlanner` (thuần Kotlin, có test); giỏ giữ trong `PosCartStore` (singleton) dùng chung giữa tab bán hàng và thanh toán.
+* `ui/feature/pos`: `cart` (tab bán hàng), `picker` (chọn sản phẩm riêng cho POS), `checkout`, `invoices` (danh sách, chi tiết). Chốt đơn xong thay màn thanh toán bằng chi tiết hóa đơn.
+* Mã hóa đơn và mã từng khoản là UUIDv7 giữ trong `SavedStateHandle`; đổi mã khi gặp `DUPLICATE_REQUEST` hoặc khi nội dung đổi sau lỗi mạng.
+* Biên lai: `core/share/ReceiptRenderer` vẽ ảnh/PDF từ `GET /pos/invoices/{id}/receipt`, chia sẻ qua `FileProvider`. Chưa hỗ trợ in nhiệt.
+* Chưa làm: lọc hóa đơn theo ngày ở giao diện (model `InvoiceFilter` đã hỗ trợ), hủy hóa đơn đã hoàn tất, trả hàng (M6).
+
 #### 3. Vai trò & cờ quyền
 `sale.create` (mọi vai trò). `price.override`, `discount.manual`, `payment.confirm_manual` (ADMIN, MANAGER). STAFF thấy tên và loại tài khoản nhận tiền, không thấy số dư (qua `payment-options`).
 
@@ -664,36 +679,39 @@ Phụ thuộc M1, M2, M4. Backend đơn hàng hiện **không trừ kho, không 
 |---|---|---|---|
 | `GET /pos/payment-options` | `sale.create` | — | tài khoản nhận tiền: `accountId`, `name`, `accountType`, có hỗ trợ QR hay không (**không số dư**) |
 | `POST /pos/checkout` | `sale.create` | xem dưới | hóa đơn đầy đủ |
-| `GET /pos/invoices` | `sale.create` | `from`, `to`, `status`, `customerId`, `createdBy`, `q` (mã, serial, SĐT), `cursor` | danh sách; STAFF chỉ thấy đơn của mình, MANAGER/ADMIN thấy tất cả |
+| `GET /pos/invoices` | `sale.create` | `from`, `to` (YYYY-MM-DD, giờ Việt Nam), `status`, `customer_id`, `created_by` (chỉ MANAGER/ADMIN lọc được), `q` (mã, serial, SĐT), `limit`, `cursor` | `items`, `next_cursor`, `total`; STAFF chỉ thấy đơn của mình, MANAGER/ADMIN thấy tất cả |
 | `GET /pos/invoices/{id}` | `sale.create` | — | hóa đơn, dòng, thanh toán, trạng thái (ứng dụng hỏi lại định kỳ khi đang chờ) |
-| `POST /pos/invoices/{id}/payments` | `sale.create` | `id`, `method`, `accountId`, `amount`, `tenderedAmount?` | khoản thanh toán mới cho phần còn thiếu (chỉ khi `PENDING_PAYMENT`) |
+| `POST /pos/invoices/{id}/payments` | `sale.create` | `id`, `method`, `account_id`, `amount`, `tendered_amount?` | khoản thanh toán mới cho phần còn thiếu (chỉ khi `PENDING_PAYMENT`) |
 | `POST /pos/invoices/{id}/payments/{paymentId}/cancel` | `sale.create` | — | khoản `CANCELLED` |
 | `POST /pos/invoices/{id}/payments/{paymentId}/confirm` | `payment.confirm_manual` | `note?` | khoản `CONFIRMED` (`MANUAL`); hóa đơn có thể `COMPLETED` |
 | `POST /pos/invoices/{id}/cancel-pending` | `sale.create` (người tạo) hoặc MANAGER, ADMIN | `reason` | hóa đơn `CANCELLED`, hoàn tồn |
 | `GET /pos/invoices/{id}/receipt` | `sale.create` | — | dữ liệu biên lai có cấu trúc |
 
-**Request `POST /pos/checkout`:**
+**Request `POST /pos/checkout`** (JSON snake_case, `D18`):
 ```json
 {
-  "invoiceId": "uuid-v7",
-  "customerId": "uuid|null",
-  "voucherCode": "SALE10|null",
-  "manualDiscount": { "amount": 20000, "reason": "Khách quen" },
-  "loyaltyPointsToRedeem": 0,
+  "id": "uuid-v7",
+  "device_id": "string|null",
+  "customer_id": "uuid|null",
+  "voucher_code": "SALE10|null",
+  "manual_discount": { "amount": 20000, "reason": "Khách quen" },
+  "loyalty_points_to_redeem": 0,
   "items": [
-    { "productId": "uuid", "quantity": "1.000", "serial": "SN-889922",
-      "priceOverride": { "price": 140000, "reason": "Hàng trưng bày" } }
+    { "product_id": "uuid", "quantity": "1.000", "serial": "SN-889922",
+      "price_override": { "price": 140000, "reason": "Hàng trưng bày" } }
   ],
   "payments": [
-    { "id": "uuid", "method": "CASH", "accountId": "uuid", "amount": 100000, "tenderedAmount": 200000 },
-    { "id": "uuid", "method": "VIETQR", "accountId": "uuid", "amount": 279000 }
+    { "id": "uuid-v7", "method": "CASH", "account_id": "uuid", "amount": 100000, "tendered_amount": 200000 },
+    { "id": "uuid-v7", "method": "VIETQR", "account_id": "uuid", "amount": 279000 }
   ],
   "note": "string|null"
 }
 ```
-`manualDiscount`, `priceOverride` chỉ nhận khi có quyền tương ứng. Phản hồi: `invoiceCode`, `status`, `totalAmount`, `discountAmount`, `paymentAmount`, `lines[]` (kèm dòng cha/con của combo, `warrantyEndDate`), `payments[]` (mỗi khoản `VIETQR` kèm `transferCode`, `qrPayload`, `expiresAt`), `pendingExpiresAt?`.
+`id` (hóa đơn) và `payments[].id` là UUIDv7 do máy khách sinh. `manual_discount`, `price_override` chỉ nhận khi có quyền tương ứng. **Gửi lại:** cùng `id` và cùng nội dung → trả đúng hóa đơn cũ (HTTP 200, lần đầu là 201); cùng `id` nhưng khác nội dung → 409 `DUPLICATE_REQUEST`.
 
-**Mã lỗi riêng M5:** `STOCK_INSUFFICIENT` (422, `details`: sản phẩm và tồn hiện có), `PRODUCT_NOT_SELLABLE` (422: ngừng bán, đã xóa, lô hết hạn), `SERIAL_REQUIRED` (422), `SERIAL_ALREADY_SOLD` (409), `PAYMENT_NOT_FULL` (422), `PAYMENT_ACCOUNT_INVALID` (422: tài khoản đóng/không có thông tin QR), `INVOICE_NOT_PENDING` (409), `PRICE_OVERRIDE_DENIED` / `DISCOUNT_DENIED` (403), `DISCOUNT_EXCEEDS_LIMIT` (422), `VOUCHER_*` (M4), `LOYALTY_POINTS_INSUFFICIENT` (422), `INVOICE_COMPLETED_IMMUTABLE` (409).
+Phản hồi (`InvoiceResponse`): `id`, `invoice_code`, `status`, `return_status`, `total_amount`, `voucher_discount_amount`, `manual_discount_amount`, `loyalty_discount_amount`, `discount_amount`, `payment_amount`, `paid_amount`, `remaining_amount`, `loyalty_points_earned`, `loyalty_points_redeemed`, `pending_expires_at?`, `lines[]` (kèm dòng cha/con combo qua `line_type` và `parent_id`; mỗi dòng có `product_name`, `sku`, `list_price`, `selling_price`, `serial`, `warranty_end_date`), `payments[]` (`payment_amount`, `status`, `expires_at`; khoản `VIETQR`/`BANK_TRANSFER` kèm `transfer_code`, `qr_payload`, `bank_code`, `account_number`, `account_holder`, `transfer_content`).
+
+**Mã lỗi riêng M5:** `STOCK_INSUFFICIENT` (422, `details`: sản phẩm và tồn hiện có), `PRODUCT_NOT_SELLABLE` (422: ngừng bán, đã xóa, lô hết hạn), `SERIAL_REQUIRED` (422), `SERIAL_ALREADY_SOLD` (409), `PAYMENT_NOT_FULL` (422), `PAYMENT_ACCOUNT_INVALID` (422: tài khoản đóng/không có thông tin QR), `INVOICE_NOT_PENDING` (409), `PRICE_OVERRIDE_DENIED` / `DISCOUNT_DENIED` (403), `DISCOUNT_EXCEEDS_LIMIT` (422), `VOUCHER_*` (M4), `LOYALTY_POINTS_INSUFFICIENT` (422), `INVOICE_COMPLETED_IMMUTABLE` (409), `DUPLICATE_REQUEST` (409: cùng `id` khác nội dung), `LOYALTY_NOT_AVAILABLE` (422: cửa hàng chưa bật tích điểm hoặc khách chưa chọn), `SUBSCRIPTION_READ_ONLY` (403, chỉ khi bật cờ ở M12).
 
 #### 7. Luồng chính & ngoại lệ
 1. **Bán 1 chiếc có bảo hành, trả 100.000 tiền mặt + 279.000 VietQR:** quét camera → nhập serial → chọn chia thanh toán → chốt → hóa đơn `PENDING_PAYMENT`, tồn đã trừ, hiện QR 279.000 với `transferCode` → khách chuyển → chủ/quản lý xác nhận thủ công → `COMPLETED` → chia sẻ biên lai kèm hạn bảo hành (sơ đồ SYSTEM_SPECIFICATION 7.1).

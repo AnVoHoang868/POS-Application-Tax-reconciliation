@@ -28,6 +28,7 @@ class TokenManager @Inject constructor(
         private val KEY_STORE_ID = stringPreferencesKey("store_id")
         private val KEY_USER_ID = stringPreferencesKey("user_id")
         private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
+        private val KEY_CATALOG_SYNC = stringPreferencesKey("catalog_last_sync")
     }
 
     val accessTokenFlow: Flow<String?> = context.dataStore.data.map { it[KEY_ACCESS_TOKEN] }
@@ -39,6 +40,19 @@ class TokenManager @Inject constructor(
     val userRoleFlow: Flow<String?> = context.dataStore.data.map { it[KEY_USER_ROLE] }
 
     suspend fun getAccessToken(): String? = accessTokenFlow.firstOrNull()
+
+    suspend fun getStoreId(): String? = context.dataStore.data.firstOrNull()?.get(KEY_STORE_ID)
+
+    /** Mốc đồng bộ danh mục dạng "storeId|serverTime"; gắn cửa hàng để không dùng nhầm khi đổi tài khoản. */
+    suspend fun getCatalogLastSync(): String? = context.dataStore.data.firstOrNull()?.get(KEY_CATALOG_SYNC)
+
+    suspend fun saveCatalogLastSync(value: String) {
+        context.dataStore.edit { it[KEY_CATALOG_SYNC] = value }
+    }
+
+    suspend fun clearCatalogLastSync() {
+        context.dataStore.edit { it.remove(KEY_CATALOG_SYNC) }
+    }
 
     suspend fun getUserId(): String? = context.dataStore.data.firstOrNull()?.get(KEY_USER_ID)
 
@@ -72,6 +86,7 @@ class TokenManager @Inject constructor(
             prefs.remove(KEY_USER_ROLE)
             prefs.remove(KEY_STORE_ID)
             prefs.remove(KEY_USER_ID)
+            prefs.remove(KEY_CATALOG_SYNC)
         }
     }
 }

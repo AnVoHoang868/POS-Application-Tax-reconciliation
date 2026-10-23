@@ -20,6 +20,7 @@ from app.db.models.inventory import Supplier, ImportReceipt, ImportReceiptDetail
 from app.db.models.debt import SupplierDebt, SupplierDebtPayment
 from app.db.models.expense import ExpenseCategory, Expense
 from app.db.models.order import Order, OrderItem
+from app.db.models.invoice import Invoice, InvoiceDetail, InvoicePayment
 from app.db.models.return_order import ReturnOrder, ReturnOrderDetail
 from app.db.models.payment import Payment
 from app.db.models.bank import BankTransaction
@@ -53,6 +54,9 @@ __all__ = [
     "Expense",
     "Order",
     "OrderItem",
+    "Invoice",
+    "InvoiceDetail",
+    "InvoicePayment",
     "ReturnOrder",
     "ReturnOrderDetail",
     "Payment",

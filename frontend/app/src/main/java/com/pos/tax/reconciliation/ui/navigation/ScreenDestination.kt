@@ -64,6 +64,13 @@ sealed class ScreenDestination(val route: String) {
         fun createRoute(pick: Boolean = false) = "scanner?pick=$pick"
     }
 
+    data object PosSale : ScreenDestination("pos_sale")
+    data object PosCheckout : ScreenDestination("pos_checkout")
+    data object PosInvoices : ScreenDestination("pos_invoices")
+    data object PosInvoiceDetail : ScreenDestination("pos_invoices/{invoiceId}") {
+        fun createRoute(invoiceId: String) = "pos_invoices/${android.net.Uri.encode(invoiceId)}"
+    }
+
     // Internal Dashboard Tabs
     data object Overview : ScreenDestination("overview")
     data object Pos : ScreenDestination("pos")

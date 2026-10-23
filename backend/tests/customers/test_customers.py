@@ -18,11 +18,16 @@ async def mk(client, headers, **kw):
 
 
 async def insert_order(store_id, customer_id, status="PAID", net=100_000, voucher_id=None):
+    """Dựng một hóa đơn M5 đã bán (PAID → COMPLETED) hoặc đã hủy (CANCELLED) bằng SQL."""
+    invoice_status = "COMPLETED" if status == "PAID" else status
     await db_execute(
-        "INSERT INTO orders (id, store_id, customer_id, voucher_id, order_code, source_platform, status, "
-        "gross_amount, discount_amount, net_payable, paid_amount) "
-        "VALUES (gen_random_uuid(), :s, :c, :v, :code, 'POS', :st, :g, 0, :n, :n)",
-        s=store_id, c=customer_id, v=voucher_id, code=f"T{uuid.uuid4().hex[:10]}", st=status, g=net, n=net)
+        "INSERT INTO invoices (id, store_id, invoice_code, created_by, customer_id, voucher_id, created_time, "
+        "completed_at, total_amount, discount_amount, payment_amount, paid_amount, status, request_hash) "
+        "VALUES (:id, :s, :code, (SELECT id FROM users WHERE store_id = :s LIMIT 1), :c, :v, now(), "
+        "CASE WHEN CAST(:st AS text) = 'COMPLETED' THEN now() END, CAST(:n AS bigint), 0, CAST(:n AS bigint), "
+        "CASE WHEN CAST(:st AS text) = 'COMPLETED' THEN CAST(:n AS bigint) ELSE 0 END, :st, 'test')",
+        id=uuid.uuid4(), s=store_id, c=customer_id, v=voucher_id, code=f"T{uuid.uuid4().hex[:10]}",
+        st=invoice_status, n=net)
 
 
 # ------------------------------------------------------------------ create / validation
@@ -207,7 +212,7 @@ async def test_detail_shows_points_orders_and_total(client: AsyncClient):
     assert d["order_count"] == 2 and d["total_spent"] == 500_000 and d["loyalty_points"] == 0
     inv = (await client.get(f"{API}/{c['id']}/invoices", headers=o["headers"])).json()
     assert inv["total"] == 3 and len(inv["items"]) == 3
-    assert {i["status"] for i in inv["items"]} == {"PAID", "CANCELLED"}
+    assert {i["status"] for i in inv["items"]} == {"COMPLETED", "CANCELLED"}
     fresh = await mk(client, o["headers"])
     d2 = (await client.get(f"{API}/{fresh['id']}", headers=o["headers"])).json()
     assert d2["order_count"] == 0 and d2["total_spent"] == 0

@@ -1,8 +1,4 @@
-"""Purchase history of a customer.
-
-TODO(M5): reads the legacy `orders` table (status PAID = sold). M5 replaces it with `invoices`
-(status COMPLETED); only this file and `count_customer_usage` in app/services/vouchers.py change.
-"""
+"""Lịch sử mua hàng của khách, đọc từ hóa đơn M5 (hóa đơn `COMPLETED` = đã bán)."""
 from __future__ import annotations
 
 import uuid
@@ -10,25 +6,25 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.order import Order
-
-SOLD_STATUS = "PAID"
+from app.db.enum import InvoiceStatus
+from app.db.models.invoice import Invoice
 
 
 async def purchase_stats(db: AsyncSession, store_id: uuid.UUID, customer_id: uuid.UUID) -> tuple[int, int]:
-    """(number of paid orders, total amount paid)"""
+    """(số hóa đơn đã hoàn tất, tổng tiền đã thu)"""
     row = (await db.execute(
-        select(func.count(Order.id), func.coalesce(func.sum(Order.net_payable), 0)).where(
-            Order.store_id == store_id, Order.customer_id == customer_id, Order.status == SOLD_STATUS)
+        select(func.count(Invoice.id), func.coalesce(func.sum(Invoice.payment_amount), 0)).where(
+            Invoice.store_id == store_id, Invoice.customer_id == customer_id,
+            Invoice.status == InvoiceStatus.COMPLETED.value)
     )).one()
     return int(row[0]), int(row[1])
 
 
 async def list_invoices(db: AsyncSession, store_id: uuid.UUID, customer_id: uuid.UUID,
-                        limit: int, offset: int) -> tuple[list[Order], int]:
-    base = (Order.store_id == store_id, Order.customer_id == customer_id)
-    total = int((await db.execute(select(func.count(Order.id)).where(*base))).scalar_one())
+                        limit: int, offset: int) -> tuple[list[Invoice], int]:
+    base = (Invoice.store_id == store_id, Invoice.customer_id == customer_id)
+    total = int((await db.execute(select(func.count(Invoice.id)).where(*base))).scalar_one())
     rows = (await db.execute(
-        select(Order).where(*base).order_by(Order.created_at.desc(), Order.id).limit(limit + 1).offset(offset)
+        select(Invoice).where(*base).order_by(Invoice.created_time.desc(), Invoice.id).limit(limit + 1).offset(offset)
     )).scalars().all()
     return list(rows), total

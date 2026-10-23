@@ -30,7 +30,8 @@ import javax.inject.Singleton
 class AuthRepositoryImpl @Inject constructor(
     private val apiService: AuthApiService,
     private val tokenManager: TokenManager,
-    private val permissionChecker: PermissionChecker
+    private val permissionChecker: PermissionChecker,
+    private val catalogRepository: com.pos.tax.reconciliation.domain.repository.CatalogRepository
 ) : AuthRepository {
 
     override suspend fun login(params: LoginParams): AppResult<UserSession> {
@@ -98,6 +99,8 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun logout() {
         tokenManager.clearSession()
         permissionChecker.clear()
+        // Điện thoại có thể dùng chung: bỏ bộ đệm danh mục của cửa hàng cũ (AGENT_FRONTEND 5.2).
+        catalogRepository.clear()
     }
 
     /** Lưu phiên và cờ quyền sau khi máy chủ cấp token (đăng nhập, đăng ký, đổi mật khẩu). */

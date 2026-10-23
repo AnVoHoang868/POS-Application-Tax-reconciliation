@@ -14,7 +14,8 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.db.models.order import Order
+from app.db.enum import InvoiceStatus
+from app.db.models.invoice import Invoice
 from app.db.models.voucher import Voucher
 
 REASON_MESSAGES = {
@@ -70,14 +71,10 @@ class VoucherCheck:
 
 async def count_customer_usage(db: AsyncSession, store_id: uuid.UUID, voucher_id: uuid.UUID,
                                customer_id: uuid.UUID) -> int:
-    """How many times this customer already used the voucher.
-
-    TODO(M5): the legacy `orders` table is the only sales record today; when M5 replaces it with
-    `invoices`, change only this function.
-    """
-    stmt = select(func.count(Order.id)).where(
-        Order.store_id == store_id, Order.voucher_id == voucher_id, Order.customer_id == customer_id,
-        Order.status.notin_(("CANCELLED", "REFUNDED")),
+    """How many times this customer already used the voucher (pending and completed invoices count)."""
+    stmt = select(func.count(Invoice.id)).where(
+        Invoice.store_id == store_id, Invoice.voucher_id == voucher_id, Invoice.customer_id == customer_id,
+        Invoice.status != InvoiceStatus.CANCELLED.value,
     )
     return int((await db.execute(stmt)).scalar_one())
 
