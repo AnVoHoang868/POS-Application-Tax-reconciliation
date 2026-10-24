@@ -13,7 +13,7 @@ from tests.m3_helpers import (
     receipt_payload,
     create_receipt,
     line,
-    simulate_debt_payment,
+    pay_debt,
     error_code,
     fetch_rows,
     assert_invariants,
@@ -135,9 +135,9 @@ async def test_soft_delete_rules(client: AsyncClient):
     assert has_debt.status_code == 422
     assert error_code(has_debt) == "SUPPLIER_HAS_DEBT"
 
-    # Trả hết nợ (giả lập M7): hết nợ nhưng vẫn còn phiếu nhập hoàn tất
+    # Trả hết nợ (M7): hết nợ nhưng vẫn còn phiếu nhập hoàn tất
     detail = (await client.get(f"/api/v1/import-receipts/{receipt['id']}", headers=admin["headers"])).json()
-    await simulate_debt_payment(detail["debt"]["id"], 100_000)
+    await pay_debt(client, admin["headers"], detail["debt"]["id"], 100_000)
     has_receipts = await client.delete(f"/api/v1/suppliers/{supplier['id']}", headers=admin["headers"])
     assert has_receipts.status_code == 422
     assert error_code(has_receipts) == "SUPPLIER_HAS_RECEIPTS"

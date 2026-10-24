@@ -6,7 +6,10 @@ from typing import Any, Optional
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+PG_UNIQUE_VIOLATION = "23505"
 
 
 class AppError(Exception):
@@ -24,6 +27,12 @@ class AppError(Exception):
 def not_found(message: str = "Không tìm thấy dữ liệu.") -> AppError:
     """Không phân biệt 'không tồn tại' và 'thuộc cửa hàng khác' (BR-SEC-02)."""
     return AppError("NOT_FOUND", message, 404)
+
+
+def is_unique_violation(exc: IntegrityError) -> bool:
+    """Trùng khóa chính / unique, ví dụ hai request cùng id chứng từ tới đồng thời (SYSTEM_SPEC 4.7)."""
+    orig = exc.orig
+    return (getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)) == PG_UNIQUE_VIOLATION
 
 
 _STATUS_TO_CODE = {

@@ -4,7 +4,7 @@ Helper cho test Module M3 (nhà cung cấp, phiếu nhập kho).
 - Dữ liệu nghiệp vụ được tạo qua API; mỗi test dùng một cửa hàng riêng (đăng ký ADMIN mới).
 - Client của conftest đã bóc envelope: thành công → `res.json()` là `data`;
   lỗi → `{"detail", "code", "details"}`.
-- Các nghiệp vụ chưa có API (bán hàng M5, trả nợ M7) được giả lập trực tiếp trên DB
+- Các nghiệp vụ chưa có API (bán hàng M5, điều chỉnh kho) được giả lập trực tiếp trên DB
   bằng đúng helper ghi sổ của hệ thống để giữ nguyên bất biến.
 """
 from __future__ import annotations
@@ -23,8 +23,6 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.core.ids import new_uuid7
-from app.db.models.debt import SupplierDebt
-from app.db.models.inventory import Supplier
 from app.db.models.product import Product, InventoryBatch
 from app.services.ledger import post_stock_movement
 from tests.helpers import ready_staff, register_store
@@ -173,8 +171,20 @@ async def create_receipt(client: AsyncClient, headers: dict, payload: dict) -> d
     return res.json()
 
 
+async def pay_debt(client: AsyncClient, headers: dict, debt_id: str, amount: int) -> dict:
+    """Trả một đợt nợ NCC qua API M7, chi từ một tài khoản tiền mặt mới vừa đủ số dư."""
+    cash = await create_account(client, headers, opening_balance=amount)
+    res = await client.post(
+        f"/api/v1/supplier-debts/{debt_id}/payments",
+        json={"id": str(new_uuid7()), "amount": amount, "account_id": cash["id"]},
+        headers=headers,
+    )
+    assert res.status_code == 201, res.text
+    return res.json()
+
+
 # ==========================================
-# TRUY CẬP DB TRỰC TIẾP (giả lập M5, M7 và kiểm tra bất biến)
+# TRUY CẬP DB TRỰC TIẾP (giả lập M5 và kiểm tra bất biến)
 # ==========================================
 @asynccontextmanager
 async def db_session():
@@ -226,21 +236,6 @@ async def simulate_stock_in(product_id: str, quantity: str) -> None:
             ref_id=uuid.uuid4(),
             created_by=None,
         )
-        await db.commit()
-
-
-async def simulate_debt_payment(debt_id: str, amount: int) -> None:
-    """Giả lập một đợt trả nợ NCC (M7 chưa làm), giữ nguyên I-07. Khóa NCC rồi mới tới khoản nợ như hủy phiếu."""
-    async with db_session() as db:
-        supplier_id = await db.scalar(select(SupplierDebt.supplier_id).where(SupplierDebt.id == uuid.UUID(debt_id)))
-        supplier = await db.scalar(select(Supplier).where(Supplier.id == supplier_id).with_for_update())
-        debt = await db.scalar(
-            select(SupplierDebt).where(SupplierDebt.id == uuid.UUID(debt_id)).with_for_update()
-        )
-        debt.paid_amount += amount
-        debt.remain_amount -= amount
-        debt.status = "PAID" if debt.remain_amount == 0 else "PARTIAL"
-        supplier.current_debt -= amount
         await db.commit()
 
 

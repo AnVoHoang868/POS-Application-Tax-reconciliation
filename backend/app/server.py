@@ -27,6 +27,7 @@ from app.modules.users.controller import router as users_router
 from app.modules.store import store_router
 from app.modules.suppliers import suppliers_router
 from app.modules.import_receipts import import_receipts_router
+from app.modules.supplier_debts import supplier_debts_router
 from app.modules.customers import customers_router
 from app.modules.vouchers import vouchers_router
 
@@ -110,6 +111,7 @@ def create_app() -> FastAPI:
     app.include_router(store_router, prefix=settings.API_V1_STR)
     app.include_router(suppliers_router, prefix=settings.API_V1_STR)
     app.include_router(import_receipts_router, prefix=settings.API_V1_STR)
+    app.include_router(supplier_debts_router, prefix=settings.API_V1_STR)
     app.include_router(customers_router, prefix=settings.API_V1_STR)
     app.include_router(vouchers_router, prefix=settings.API_V1_STR)
 

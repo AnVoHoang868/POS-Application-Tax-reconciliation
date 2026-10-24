@@ -29,7 +29,7 @@ from tests.m3_helpers import (
     future_date,
     fetch_rows,
     simulate_sale_out,
-    simulate_debt_payment,
+    pay_debt,
     db_session,
     error_code,
     error_details,
@@ -245,7 +245,7 @@ async def test_cancel_blocked_when_debt_paid(client: AsyncClient):
     product = await create_product(client, h)
 
     receipt = await create_receipt(client, h, receipt_payload(supplier["id"], [line(product["id"], "10.000", 10_000)]))
-    await simulate_debt_payment(receipt["supplier_debt_id"], 1_000)
+    await pay_debt(client, h, receipt["supplier_debt_id"], 1_000)
 
     blocked = await _cancel(client, h, receipt["id"])
     assert blocked.status_code == 422
