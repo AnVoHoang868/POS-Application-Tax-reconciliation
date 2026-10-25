@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 from contextlib import asynccontextmanager
@@ -30,6 +31,8 @@ from app.modules.import_receipts import import_receipts_router
 from app.modules.supplier_debts import supplier_debts_router
 from app.modules.customers import customers_router
 from app.modules.vouchers import vouchers_router
+from app.modules.pos import pos_router
+from app.modules.pos.expiry import run_expiry_loop
 
 
 @asynccontextmanager
@@ -38,9 +41,17 @@ async def lifespan(app: FastAPI):
     async with AsyncSessionLocal() as session:
         await seed_tax_categories(session)
 
+    # Tác vụ nền M5: hủy hóa đơn chờ thanh toán quá hạn
+    expiry_task = None
+    if settings.POS_EXPIRY_SWEEP_ENABLED:
+        expiry_task = asyncio.create_task(run_expiry_loop(AsyncSessionLocal, settings.POS_EXPIRY_SWEEP_SECONDS))
+
     yield
 
     # Shutdown
+    if expiry_task is not None:
+        expiry_task.cancel()
+        await asyncio.gather(expiry_task, return_exceptions=True)
     await engine.dispose()
 
 
@@ -114,6 +125,7 @@ def create_app() -> FastAPI:
     app.include_router(supplier_debts_router, prefix=settings.API_V1_STR)
     app.include_router(customers_router, prefix=settings.API_V1_STR)
     app.include_router(vouchers_router, prefix=settings.API_V1_STR)
+    app.include_router(pos_router, prefix=settings.API_V1_STR)
 
     return app
 

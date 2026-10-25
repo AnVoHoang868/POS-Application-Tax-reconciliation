@@ -36,6 +36,12 @@ import com.pos.tax.reconciliation.ui.feature.auth.forgot.ForgotPasswordScreen
 import com.pos.tax.reconciliation.ui.feature.auth.login.LoginScreen
 import com.pos.tax.reconciliation.ui.feature.auth.register.RegisterStoreScreen
 import com.pos.tax.reconciliation.ui.feature.dashboard.DashboardScreen
+import com.pos.tax.reconciliation.ui.feature.pos.cart.CartScreen
+import com.pos.tax.reconciliation.ui.feature.pos.voucherpicker.VoucherPickerScreen
+import com.pos.tax.reconciliation.ui.feature.pos.checkout.CheckoutScreen
+import com.pos.tax.reconciliation.ui.feature.pos.invoices.InvoiceListScreen
+import com.pos.tax.reconciliation.ui.feature.pos.invoices.detail.ARG_INVOICE_ID
+import com.pos.tax.reconciliation.ui.feature.pos.invoices.detail.InvoiceDetailScreen
 import com.pos.tax.reconciliation.ui.feature.splash.SplashScreen
 import com.pos.tax.reconciliation.ui.feature.profile.ProfileScreen
 import com.pos.tax.reconciliation.ui.feature.staff.StaffListScreen
@@ -268,6 +274,7 @@ fun AppNavGraph(
             }
         ) {
             DashboardScreen(
+                onNavigateToPosSale = { navController.navigateSafely(ScreenDestination.PosSale.route) },
                 onNavigateToLogin = {
                     navController.navigate(ScreenDestination.Login.route) {
                         popUpTo(ScreenDestination.Dashboard.route) { inclusive = true }
@@ -290,6 +297,52 @@ fun AppNavGraph(
                 onNavigateToSuppliers = { navController.navigateSafely(ScreenDestination.SupplierList.route) },
                 onNavigateToImportList = { navController.navigateSafely(ScreenDestination.ImportList.route) }
             )
+        }
+
+        composable(route = ScreenDestination.PosSale.route) { entry ->
+            // Mã vạch quét ở màn camera trả về qua savedStateHandle của mục này.
+            val scanned by entry.savedStateHandle
+                .getStateFlow<String?>(KEY_SCANNED_BARCODE, null)
+                .collectAsStateWithLifecycle()
+            CartScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onCheckout = { navController.navigateSafely(ScreenDestination.PosCheckout.route) },
+                onOpenInvoices = { navController.navigateSafely(ScreenDestination.PosInvoices.route) },
+                onScanBarcode = { navController.navigateSafely(ScreenDestination.Scanner.createRoute(pick = true)) },
+                onOpenVoucherPicker = { navController.navigateSafely(ScreenDestination.PosVoucherPicker.route) },
+                scannedBarcode = scanned,
+                onScannedConsumed = { entry.savedStateHandle[KEY_SCANNED_BARCODE] = null }
+            )
+        }
+
+        composable(route = ScreenDestination.PosVoucherPicker.route) {
+            VoucherPickerScreen(onNavigateBack = { navController.popBackStackSafely() })
+        }
+
+        composable(route = ScreenDestination.PosCheckout.route) {
+            CheckoutScreen(
+                onBack = { navController.popBackStackSafely() },
+                // Chốt đơn xong: thay màn thanh toán bằng chi tiết hóa đơn để bấm Back không quay lại thanh toán.
+                onInvoiceCreated = { id ->
+                    navController.navigate(ScreenDestination.PosInvoiceDetail.createRoute(id)) {
+                        popUpTo(ScreenDestination.PosCheckout.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(route = ScreenDestination.PosInvoices.route) {
+            InvoiceListScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onOpenInvoice = { id -> navController.navigateSafely(ScreenDestination.PosInvoiceDetail.createRoute(id)) }
+            )
+        }
+
+        composable(
+            route = ScreenDestination.PosInvoiceDetail.route,
+            arguments = listOf(navArgument(ARG_INVOICE_ID) { type = NavType.StringType })
+        ) {
+            InvoiceDetailScreen(onNavigateBack = { navController.popBackStackSafely() })
         }
 
         composable(route = ScreenDestination.CustomerList.route) {

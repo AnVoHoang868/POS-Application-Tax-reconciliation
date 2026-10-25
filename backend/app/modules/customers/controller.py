@@ -73,6 +73,6 @@ async def customer_invoices(customer_id: uuid.UUID, user: CurrentUser, db: DbSes
     customer = await CustomerService.get(db, user, customer_id)
     limit, offset = clamp_limit(limit), decode_cursor(cursor)
     rows, total = await history.list_invoices(db, user.store_id, customer.id, limit, offset)
-    items = [CustomerInvoice(id=o.id, code=o.order_code, total_amount=o.net_payable, status=o.status,
-                             created_at=o.created_at, completed_at=o.completed_at) for o in rows]
+    items = [CustomerInvoice(id=i.id, code=i.invoice_code, total_amount=i.payment_amount, status=i.status,
+                             created_at=i.created_time, completed_at=i.completed_at) for i in rows]
     return build_page(items, limit, offset, total)

@@ -365,3 +365,120 @@ async def test_cannot_delete_used_voucher_and_needs_permission(client: AsyncClie
     assert (await client.get(f"{API}/{v['id']}", headers=o["headers"])).status_code == 200
     missing = await client.delete(f"{API}/{uuid.uuid4()}", headers=o["headers"])
     assert missing.status_code == 404
+
+
+# ------------------------------------------------------------------ GET /vouchers/available (bảng chọn ở màn bán hàng)
+async def available(client, headers, amount, customer_id=None):
+    params = {"order_amount": amount}
+    if customer_id:
+        params["customer_id"] = customer_id
+    res = await client.get(f"{API}/available", headers=headers, params=params)
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+@pytest.mark.asyncio
+async def test_available_is_open_to_staff_and_hides_admin_fields(client: AsyncClient):
+    o = await register_store(client)
+    staff = await ready_staff(client, o["headers"], "STAFF")
+    v = await mk(client, o["headers"], max_discount_amount=50_000, min_order_amount=100_000, usage_limit=5)
+    rows = await available(client, staff["headers"], 300_000)
+    row = next(r for r in rows if r["id"] == v["id"])
+    assert row["eligible"] is True and row["reason"] is None and row["estimated_discount"] == 30_000
+    assert row["code"] == v["code"] and row["min_order_amount"] == 100_000 and row["end_date"] is not None
+    for hidden in ("used_count", "usage_limit", "per_customer_limit", "store_id", "status", "created_at"):
+        assert hidden not in row
+    assert (await client.get(f"{API}/available", params={"order_amount": 1})).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_available_requires_sale_create(client: AsyncClient):
+    o = await register_store(client)
+    staff = await ready_staff(client, o["headers"], "STAFF", label="nosale",
+                              permissions={"revoke": ["sale.create"]})
+    res = await client.get(f"{API}/available", headers=staff["headers"], params={"order_amount": 1})
+    assert res.status_code == 403 and res.json()["code"] == "PERMISSION_DENIED"
+
+
+@pytest.mark.asyncio
+async def test_available_lists_only_live_vouchers(client: AsyncClient):
+    o = await register_store(client)
+    live = await mk(client, o["headers"])
+    future = await mk(client, o["headers"], start_date=iso(2), end_date=iso(10))
+    old = await mk(client, o["headers"])
+    await db_execute("UPDATE vouchers SET start_date = now() - interval '10 days', "
+                     "end_date = now() - interval '1 day' WHERE id = :i", i=old["id"])
+    off = await mk(client, o["headers"])
+    assert (await client.patch(f"{API}/{off['id']}", headers=o["headers"], json={"status": "INACTIVE"})).status_code == 200
+    full = await mk(client, o["headers"], usage_limit=1)
+    await db_execute("UPDATE vouchers SET used_count = 1 WHERE id = :i", i=full["id"])
+    other = await register_store(client)
+    foreign = await mk(client, other["headers"])
+
+    ids = {r["id"] for r in await available(client, o["headers"], 500_000)}
+    assert live["id"] in ids
+    assert not ids & {future["id"], old["id"], off["id"], full["id"], foreign["id"]}
+
+
+@pytest.mark.asyncio
+async def test_available_marks_minimum_order_not_met_with_reason(client: AsyncClient):
+    o = await register_store(client)
+    v = await mk(client, o["headers"], min_order_amount=500_000)
+    row = next(r for r in await available(client, o["headers"], 300_000) if r["id"] == v["id"])
+    assert row["eligible"] is False and row["estimated_discount"] == 0
+    assert row["reason"] == "VOUCHER_MIN_ORDER_NOT_MET" and row["message"]
+    row = next(r for r in await available(client, o["headers"], 500_000) if r["id"] == v["id"])
+    assert row["eligible"] is True and row["estimated_discount"] == 50_000
+
+
+@pytest.mark.asyncio
+async def test_available_orders_usable_first_then_by_biggest_discount(client: AsyncClient):
+    o = await register_store(client)
+    small = await mk(client, o["headers"], discount_value=5)
+    big = await mk(client, o["headers"], discount_value=20)
+    locked = await mk(client, o["headers"], discount_value=50, min_order_amount=900_000)
+    rows = await available(client, o["headers"], 200_000)
+    order = [r["id"] for r in rows if r["id"] in {small["id"], big["id"], locked["id"]}]
+    assert order == [big["id"], small["id"], locked["id"]]
+
+
+@pytest.mark.asyncio
+async def test_available_matches_validate_amounts(client: AsyncClient):
+    o = await register_store(client)
+    vs = [await mk(client, o["headers"], discount_value=7, max_discount_amount=15_000),
+          await mk(client, o["headers"], discount_type="FIXED_AMOUNT", discount_value=99_000)]
+    rows = {r["id"]: r for r in await available(client, o["headers"], 123_457)}
+    for v in vs:
+        check = await validate(client, o["headers"], v["code"], 123_457)
+        assert rows[v["id"]]["estimated_discount"] == check["discount_amount"]
+
+
+@pytest.mark.asyncio
+async def test_available_per_customer_limit_and_unknown_customer(client: AsyncClient):
+    o = await register_store(client)
+    v = await mk(client, o["headers"], per_customer_limit=1)
+    a, b = await mk_customer(client, o["headers"]), await mk_customer(client, o["headers"])
+    await insert_order(o["store_id"], a, "CANCELLED", 100_000, voucher_id=v["id"])
+    row = next(r for r in await available(client, o["headers"], 100_000, a) if r["id"] == v["id"])
+    assert row["eligible"] is True  # đơn đã hủy không tính
+    await insert_order(o["store_id"], a, "PAID", 100_000, voucher_id=v["id"])
+    row = next(r for r in await available(client, o["headers"], 100_000, a) if r["id"] == v["id"])
+    assert row["eligible"] is False and row["reason"] == "VOUCHER_CUSTOMER_LIMIT_EXCEEDED"
+    row = next(r for r in await available(client, o["headers"], 100_000, b) if r["id"] == v["id"])
+    assert row["eligible"] is True
+    row = next(r for r in await available(client, o["headers"], 100_000) if r["id"] == v["id"])
+    assert row["eligible"] is True  # bán cho khách lẻ
+    res = await client.get(f"{API}/available", headers=o["headers"],
+                           params={"order_amount": 1, "customer_id": str(uuid.uuid4())})
+    assert res.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_available_validates_amount_and_does_not_consume(client: AsyncClient):
+    o = await register_store(client)
+    v = await mk(client, o["headers"])
+    for bad in ({}, {"order_amount": -1}, {"order_amount": "abc"}):
+        assert (await client.get(f"{API}/available", headers=o["headers"], params=bad)).status_code == 400, bad
+    await available(client, o["headers"], 100_000)
+    assert (await client.get(f"{API}/{v['id']}", headers=o["headers"])).json()["used_count"] == 0
+

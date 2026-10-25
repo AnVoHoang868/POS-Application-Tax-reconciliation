@@ -54,7 +54,7 @@ import com.pos.tax.reconciliation.ui.feature.ai_chat.AiChatScreen
 import com.pos.tax.reconciliation.ui.feature.lock.AppLockSetupPrompt
 import com.pos.tax.reconciliation.ui.feature.more.MoreMenuScreen
 import com.pos.tax.reconciliation.ui.feature.overview.OverviewScreen
-import com.pos.tax.reconciliation.ui.feature.pos.PosScreen
+import com.pos.tax.reconciliation.ui.feature.pos.PosLandingScreen
 import com.pos.tax.reconciliation.ui.feature.reconciliation.ReconciliationScreen
 import com.pos.tax.reconciliation.ui.feature.reports.ReportsScreen
 import com.pos.tax.reconciliation.ui.feature.supplier_debts.SupplierDebtsScreen
@@ -75,7 +75,8 @@ fun DashboardScreen(
     onNavigateToVouchers: () -> Unit = {},
     onNavigateToSuppliers: () -> Unit = {},
     onNavigateToImportList: () -> Unit = {},
-    onNavigateToProfile: () -> Unit = {}
+    onNavigateToProfile: () -> Unit = {},
+    onNavigateToPosSale: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onEvent(DashboardUiEvent.OnResume) }
@@ -109,6 +110,7 @@ fun DashboardScreen(
         onNavigateToVouchers = onNavigateToVouchers,
         onNavigateToSuppliers = onNavigateToSuppliers,
         onNavigateToImportList = onNavigateToImportList,
+        onNavigateToPosSale = onNavigateToPosSale,
         snackbarHostState = snackbarHostState
     )
 }
@@ -128,6 +130,7 @@ private fun DashboardContent(
     onNavigateToSuppliers: () -> Unit = {},
     onNavigateToImportList: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
+    onNavigateToPosSale: () -> Unit = {},
     snackbarHostState: SnackbarHostState
 ) {
     val online by rememberIsOnline()
@@ -159,7 +162,11 @@ private fun DashboardContent(
                         AppBottomBarItem(it.route, stringResource(id = it.titleRes), it.icon)
                     },
                     selectedKey = uiState.selectedRoute,
-                    onSelect = { onEvent(DashboardUiEvent.OnTabSelected(it)) }
+                    onSelect = {
+                        // Bán hàng mở màn riêng toàn màn hình thay vì chiếm khung Dashboard.
+                        if (it == ScreenDestination.Pos.route) onNavigateToPosSale()
+                        else onEvent(DashboardUiEvent.OnTabSelected(it))
+                    }
                 )
             }
         },
@@ -175,10 +182,10 @@ private fun DashboardContent(
         ) {
             when (uiState.selectedRoute) {
                 ScreenDestination.Overview.route -> OverviewScreen(
-                    onNavigateToPos = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Pos.route)) },
+                    onNavigateToPos = onNavigateToPosSale,
                     onNavigateToImports = onNavigateToImportList
                 )
-                ScreenDestination.Pos.route -> PosScreen()
+                ScreenDestination.Pos.route -> PosLandingScreen(onOpenSale = onNavigateToPosSale)
                 ScreenDestination.Reconciliation.route -> ReconciliationScreen()
                 ScreenDestination.Reports.route -> ReportsScreen()
                 ScreenDestination.MoreMenu.route -> MoreMenuScreen(
@@ -200,7 +207,7 @@ private fun DashboardContent(
                 ScreenDestination.Tax.route -> TaxScreen()
                 ScreenDestination.AiChat.route -> AiChatScreen()
                 else -> OverviewScreen(
-                    onNavigateToPos = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Pos.route)) },
+                    onNavigateToPos = onNavigateToPosSale,
                     onNavigateToImports = onNavigateToImportList
                 )
             }

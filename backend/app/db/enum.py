@@ -55,6 +55,7 @@ class StockMovementType(StrEnum):
     ADJUST_OUT = "ADJUST_OUT"
     WRITE_OFF = "WRITE_OFF"
     IMPORT_CANCEL_OUT = "IMPORT_CANCEL_OUT"
+    SALE_CANCEL_IN = "SALE_CANCEL_IN"  # M5: hoàn tồn khi hủy / hết hạn hóa đơn chờ thanh toán
 
 
 class SupplierStatus(StrEnum):
@@ -72,3 +73,47 @@ class SupplierDebtStatus(StrEnum):
     PARTIAL = "PARTIAL"
     PAID = "PAID"
     CANCELLED = "CANCELLED"
+
+
+class InvoiceStatus(StrEnum):
+    PENDING_PAYMENT = "PENDING_PAYMENT"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+
+
+class InvoiceReturnStatus(StrEnum):
+    NONE = "NONE"
+    PARTIAL = "PARTIAL"
+    FULL = "FULL"
+
+
+class InvoiceLineType(StrEnum):
+    NORMAL = "NORMAL"
+    COMBO_PARENT = "COMBO_PARENT"  # chỉ để hiển thị, không tính doanh thu / kho
+    COMBO_CHILD = "COMBO_CHILD"
+
+
+class PaymentMethod(StrEnum):
+    CASH = "CASH"
+    VIETQR = "VIETQR"
+    BANK_TRANSFER = "BANK_TRANSFER"
+    CARD = "CARD"
+    E_WALLET = "E_WALLET"
+
+
+class PaymentStatus(StrEnum):
+    PENDING = "PENDING"
+    CONFIRMED = "CONFIRMED"
+    CANCELLED = "CANCELLED"
+    EXPIRED = "EXPIRED"
+    REFUNDED = "REFUNDED"  # khoản đã xác nhận nhưng đã hoàn lại khi hủy hóa đơn chờ
+
+
+class ConfirmationSource(StrEnum):
+    INSTANT = "INSTANT"  # tiền mặt / thẻ / ví: xác nhận ngay tại quầy
+    MANUAL = "MANUAL"  # xác nhận thủ công khoản chuyển khoản (BR-POS-08)
+
+
+class ProductBusinessStatus(StrEnum):
+    ON_SALE = "ON_SALE"
+    STOP_SELLING = "STOP_SELLING"

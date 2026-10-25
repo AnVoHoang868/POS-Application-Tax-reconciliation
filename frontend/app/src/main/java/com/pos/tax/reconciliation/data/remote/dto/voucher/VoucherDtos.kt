@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.data.remote.dto.voucher
 
+import com.pos.tax.reconciliation.domain.model.voucher.AvailableVoucher
 import com.pos.tax.reconciliation.domain.model.voucher.DiscountType
 import com.pos.tax.reconciliation.domain.model.voucher.Voucher
 import com.pos.tax.reconciliation.domain.model.voucher.VoucherCheck
@@ -71,5 +72,33 @@ data class VoucherValidateResponseDto(
     fun toDomain() = VoucherCheck(
         valid = valid, discountAmount = discountAmount, reason = reason,
         message = message, voucherId = voucherId, code = code
+    )
+}
+
+/** Một dòng của GET /vouchers/available: chỉ gồm trường dùng cho bảng chọn, không có thông tin quản trị. */
+@JsonClass(generateAdapter = true)
+data class AvailableVoucherDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "code") val code: String,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "discount_type") val discountType: String,
+    @Json(name = "discount_value") val discountValue: Long,
+    @Json(name = "max_discount_amount") val maxDiscountAmount: Long? = null,
+    @Json(name = "min_order_amount") val minOrderAmount: Long = 0L,
+    @Json(name = "end_date") val endDate: String? = null,
+    @Json(name = "eligible") val eligible: Boolean = false,
+    @Json(name = "estimated_discount") val estimatedDiscount: Long = 0L,
+    @Json(name = "reason") val reason: String? = null
+) {
+    fun toDomain() = AvailableVoucher(
+        id = id, code = code, name = name,
+        discountType = DiscountType.fromCode(discountType),
+        discountValue = discountValue,
+        maxDiscountAmount = maxDiscountAmount,
+        minOrderAmount = minOrderAmount,
+        endDate = endDate,
+        eligible = eligible,
+        estimatedDiscount = estimatedDiscount,
+        reason = reason
     )
 }

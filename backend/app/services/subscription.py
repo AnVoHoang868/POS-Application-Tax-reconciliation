@@ -12,6 +12,8 @@ from typing import Any, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
+from app.core.errors import AppError
 from app.db.models.subscription import StoreSubscription
 
 TRIAL_DAYS = 14  # [NHÁP]
@@ -57,3 +59,13 @@ async def get_payload(db: AsyncSession, store_id: uuid.UUID) -> Optional[dict[st
         select(StoreSubscription).where(StoreSubscription.store_id == store_id)
     )).scalar_one_or_none()
     return to_payload(sub)
+
+
+async def ensure_writable(db: AsyncSession, store_id: uuid.UUID) -> None:
+    """Chặn thao tác ghi khi gói hết hạn (BR-SUB-01). Chỉ có hiệu lực khi bật `ENFORCE_SUBSCRIPTION_READ_ONLY`
+    (bật sau khi M12 hoàn thiện gói dịch vụ); mặc định không chặn."""
+    if not settings.ENFORCE_SUBSCRIPTION_READ_ONLY:
+        return
+    payload = await get_payload(db, store_id)
+    if payload is not None and payload["read_only"]:
+        raise AppError("SUBSCRIPTION_READ_ONLY", "Gói dịch vụ đã hết hạn, cửa hàng chỉ được xem dữ liệu.", 403)

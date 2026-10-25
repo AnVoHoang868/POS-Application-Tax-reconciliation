@@ -68,3 +68,24 @@ data class VoucherCheck(
     val voucherId: String?,
     val code: String?
 )
+
+/**
+ * Voucher đang hiệu lực kèm kết quả kiểm tra cho giỏ hiện tại (GET /vouchers/available).
+ * Số giảm chỉ để hiển thị; số chính thức do POST /vouchers/validate và lúc chốt đơn.
+ */
+data class AvailableVoucher(
+    val id: String,
+    val code: String,
+    val name: String?,
+    val discountType: DiscountType,
+    val discountValue: Long,
+    val maxDiscountAmount: Long?,
+    val minOrderAmount: Long,
+    /** ISO-8601 từ máy chủ; null = không hết hạn. */
+    val endDate: String?,
+    /** Áp dụng được cho giỏ hiện tại. */
+    val eligible: Boolean,
+    val estimatedDiscount: Long,
+    /** Mã lý do khi chưa áp dụng được, ví dụ VOUCHER_MIN_ORDER_NOT_MET. */
+    val reason: String?
+)

@@ -19,6 +19,7 @@ import com.pos.tax.reconciliation.domain.model.auth.ChangePasswordParams
 import com.pos.tax.reconciliation.domain.model.auth.LoginParams
 import com.pos.tax.reconciliation.domain.model.auth.RegisterStoreParams
 import com.pos.tax.reconciliation.domain.model.auth.UpdateProfileParams
+import com.pos.tax.reconciliation.domain.repository.CatalogRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -41,7 +42,8 @@ class AuthRepositoryImplTest {
     private val api = mockk<AuthApiService>()
     private val tokens = mockk<TokenManager>()
     private val checker = PermissionChecker()
-    private val repo = AuthRepositoryImpl(api, tokens, checker)
+    private val catalog = mockk<CatalogRepository>(relaxed = true)
+    private val repo = AuthRepositoryImpl(api, tokens, checker, catalog)
 
     private fun <T> ok(data: T) = Response.success(ApiEnvelope(success = true, data = data))
 
@@ -155,6 +157,7 @@ class AuthRepositoryImplTest {
         checker.update(listOf(Permissions.USER_MANAGE))
         repo.logout()
         coVerify(exactly = 1) { tokens.clearSession() }
+        coVerify(exactly = 1) { catalog.clear() }
         assertTrue(checker.permissions.value.isEmpty())
     }
 

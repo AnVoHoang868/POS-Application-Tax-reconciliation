@@ -8,6 +8,7 @@ import com.pos.tax.reconciliation.data.remote.api.VoucherApiService
 import com.pos.tax.reconciliation.data.remote.dto.voucher.VoucherCreateDto
 import com.pos.tax.reconciliation.data.remote.dto.voucher.VoucherValidateRequestDto
 import com.pos.tax.reconciliation.domain.model.PagedResult
+import com.pos.tax.reconciliation.domain.model.voucher.AvailableVoucher
 import com.pos.tax.reconciliation.domain.model.voucher.DiscountType
 import com.pos.tax.reconciliation.domain.model.voucher.Voucher
 import com.pos.tax.reconciliation.domain.model.voucher.VoucherCheck
@@ -87,6 +88,9 @@ class VoucherRepositoryImpl @Inject constructor(
     }
 
     override suspend fun delete(id: String): AppResult<Unit> = safeApiCallNoContent { api.delete(id) }
+
+    override suspend fun available(orderAmount: Long, customerId: String?): AppResult<List<AvailableVoucher>> =
+        safeApiCall { api.available(orderAmount, customerId) }.map { list -> list.map { it.toDomain() } }
 
     override suspend fun validate(
         code: String,

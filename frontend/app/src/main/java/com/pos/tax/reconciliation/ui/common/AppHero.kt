@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -83,21 +85,27 @@ fun AppHeroTopBar(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     bottomPadding: androidx.compose.ui.unit.Dp = 16.dp,
-    /** Nút bên phải (ví dụ menu ba chấm); chiếm đúng ô 48dp nên tiêu đề vẫn nằm giữa. */
-    trailing: (@Composable () -> Unit)? = null
+    /** Nút bên phải (ví dụ menu ba chấm); chiếm [trailingSlots] ô 48dp nên tiêu đề vẫn nằm giữa. */
+    trailing: (@Composable () -> Unit)? = null,
+    /** Số ô 48dp dành cho [trailing] (mặc định 1). Bên trái tự chừa số ô tương ứng để tiêu đề không lệch. */
+    trailingSlots: Int = 1
 ) {
+    val slots = trailingSlots.coerceAtLeast(1)
     Column(modifier = modifier.fillMaxWidth().padding(bottom = bottomPadding)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)
         ) {
-            if (onBack != null) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.m1_back), tint = AppWhite)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.m1_back), tint = AppWhite)
+                    }
+                } else {
+                    Spacer(Modifier.size(48.dp))
                 }
-            } else {
-                Spacer(Modifier.size(48.dp))
+                if (slots > 1) Spacer(Modifier.width(48.dp * (slots - 1)))
             }
             Text(
                 text = title,
@@ -110,9 +118,12 @@ fun AppHeroTopBar(
                 modifier = Modifier.weight(1f)
             )
             if (trailing != null) {
-                androidx.compose.foundation.layout.Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { trailing() }
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier.width(48.dp * slots).height(48.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) { trailing() }
             } else {
-                Spacer(Modifier.size(48.dp))
+                Spacer(Modifier.width(48.dp * slots))
             }
         }
         if (subtitle != null) {

@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     PRODUCT_IMAGE_MAX_BYTES: int = 2 * 1024 * 1024      # after compression
     PRODUCT_IMAGE_MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # raw upload
 
+    # POS (M5): quét hủy hóa đơn chờ thanh toán quá hạn, và chặn ghi khi gói hết hạn (bật khi M12 xong)
+    POS_EXPIRY_SWEEP_ENABLED: bool = True
+    POS_EXPIRY_SWEEP_SECONDS: int = 60
+    ENFORCE_SUBSCRIPTION_READ_ONLY: bool = False
+
     # Tax Threshold (Decree 141/2026/ND-CP) - 1 Billion VND
     TAX_ANNUAL_THRESHOLD: int = 1_000_000_000
 

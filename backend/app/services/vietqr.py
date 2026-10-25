@@ -3,6 +3,27 @@ from app.core.config import settings
 from app.db.models.order import Order
 
 
+def build_transfer_qr_url(
+    bank_code: str,
+    account_number: str,
+    account_name: str,
+    amount: int,
+    transfer_content: str,
+    template: str = "compact2",
+) -> str:
+    """
+    Dynamic VietQR Quicklink conforming to NAPAS standard.
+    URL Format: https://img.vietqr.io/image/<BANK_CODE>-<ACCOUNT_NO>-<TEMPLATE>.png?amount=<AMOUNT>&addInfo=<INFO>&accountName=<NAME>
+    """
+    encoded_info = urllib.parse.quote(transfer_content)
+    encoded_name = urllib.parse.quote(account_name)
+
+    return (
+        f"https://img.vietqr.io/image/{bank_code}-{account_number}-{template}.png"
+        f"?amount={amount}&addInfo={encoded_info}&accountName={encoded_name}"
+    )
+
+
 def generate_vietqr_url(
     bank_code: str,
     account_number: str,
@@ -11,16 +32,9 @@ def generate_vietqr_url(
     order_code: str,
     template: str = "compact2",
 ) -> str:
-    """
-    Generate dynamic VietQR Quicklink conforming to NAPAS standard.
-    URL Format: https://img.vietqr.io/image/<BANK_CODE>-<ACCOUNT_NO>-<TEMPLATE>.png?amount=<AMOUNT>&addInfo=<INFO>&accountName=<NAME>
-    """
-    encoded_info = urllib.parse.quote(f"Thanh toan don {order_code}")
-    encoded_name = urllib.parse.quote(account_name)
-
-    return (
-        f"https://img.vietqr.io/image/{bank_code}-{account_number}-{template}.png"
-        f"?amount={amount}&addInfo={encoded_info}&accountName={encoded_name}"
+    """QR của đơn hàng cũ (module orders): nội dung chuyển khoản theo mã đơn."""
+    return build_transfer_qr_url(
+        bank_code, account_number, account_name, amount, f"Thanh toan don {order_code}", template
     )
 
 

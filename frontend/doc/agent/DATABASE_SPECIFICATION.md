@@ -90,7 +90,7 @@ Enum account_txn_type {
 Enum product_type { GOODS SERVICE COMBO }
 Enum business_status { ON_SALE STOP_SELLING }
 Enum stock_movement_type {
-  IMPORT_IN SALE_OUT RETURN_IN ADJUST_IN ADJUST_OUT WRITE_OFF IMPORT_CANCEL_OUT
+  IMPORT_IN SALE_OUT SALE_CANCEL_IN RETURN_IN ADJUST_IN ADJUST_OUT WRITE_OFF IMPORT_CANCEL_OUT
 }
 Enum adjustment_type { COUNT OPENING_BALANCE }
 Enum adjustment_status { DRAFT APPROVED CANCELLED }
@@ -103,7 +103,7 @@ Enum invoice_status { PENDING_PAYMENT COMPLETED CANCELLED }
 Enum invoice_return_status { NONE PARTIAL FULL }
 Enum invoice_line_type { NORMAL COMBO_PARENT COMBO_CHILD }
 Enum payment_method { CASH BANK_TRANSFER VIETQR CARD E_WALLET }
-Enum payment_status { PENDING CONFIRMED FAILED CANCELLED EXPIRED }
+Enum payment_status { PENDING CONFIRMED FAILED CANCELLED EXPIRED REFUNDED }
 Enum confirmation_source { INSTANT BANK_MATCH MANUAL }
 Enum return_order_status { PENDING_APPROVAL COMPLETED REJECTED }
 Enum expense_type { EXPENSE OTHER_INCOME }
@@ -456,7 +456,7 @@ Table Voucher {
 Table Invoice {
   invoiceId uuid [pk, note: 'UUID do máy khách sinh để chống tạo trùng khi gửi lại']
   storeId uuid [not null, ref: > Store.storeId]
-  invoiceCode varchar(100) [note: 'Mã chính thức do máy chủ cấp, tăng dần trong cửa hàng; null cho đến khi cấp']
+  invoiceCode varchar(100) [not null, note: 'Mã do máy chủ cấp ngay khi chốt đơn, dạng HD-YYYYMMDD-0001, tăng dần trong cửa hàng']
   deviceId varchar(100) [note: 'Mã máy do app tự sinh, không có bảng riêng']
   createdBy uuid [not null, ref: > User.userId]
   customerId uuid [ref: > Customer.customerId]
@@ -482,7 +482,7 @@ Table Invoice {
   note text
   updatedAt timestamptz
   indexes {
-    (storeId, invoiceCode) [unique, note: 'Chỉ xét khi đã cấp mã']
+    (storeId, invoiceCode) [unique]
     (storeId, completedAt)
     (storeId, status)
     (storeId, customerId)
@@ -519,7 +519,8 @@ Table InvoiceDetail {
 }
 
 Table Payment {
-  paymentId uuid [pk]
+  // Cài đặt: bảng vật lý `invoice_payments` (bảng `payments` cũ giữ lại tới khi dọn sau M8/M10/M11)
+  paymentId uuid [pk, note: 'UUID do máy khách sinh']
   storeId uuid [not null, ref: > Store.storeId]
   invoiceId uuid [not null, ref: > Invoice.invoiceId]
   accountId uuid [not null, ref: > Account.accountId]
