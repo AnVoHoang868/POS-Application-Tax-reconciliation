@@ -29,6 +29,9 @@ REASON_MESSAGES = {
 }
 
 
+MAX_AVAILABLE_SCAN = 200
+
+
 def normalize_code(code: str) -> str:
     """Voucher codes are case-insensitive: stored and compared upper-case."""
     return code.strip().upper()
@@ -79,15 +82,23 @@ async def count_customer_usage(db: AsyncSession, store_id: uuid.UUID, voucher_id
     return int((await db.execute(stmt)).scalar_one())
 
 
-async def evaluate_voucher(db: AsyncSession, store_id: uuid.UUID, code: str, order_amount: int,
-                           customer_id: Optional[uuid.UUID] = None,
-                           now: Optional[datetime] = None) -> VoucherCheck:
-    now = now or _now()
-    voucher = (await db.execute(
-        select(Voucher).where(Voucher.store_id == store_id, Voucher.code == normalize_code(code))
-    )).scalar_one_or_none()
-    if voucher is None:
-        return VoucherCheck(False, None, 0, "VOUCHER_NOT_FOUND")
+async def count_customer_usage_bulk(db: AsyncSession, store_id: uuid.UUID, voucher_ids: list[uuid.UUID],
+                                    customer_id: uuid.UUID) -> dict[uuid.UUID, int]:
+    """Lượt dùng của một khách cho nhiều voucher trong một truy vấn (cùng cách đếm với count_customer_usage)."""
+    if not voucher_ids:
+        return {}
+    stmt = (
+        select(Invoice.voucher_id, func.count(Invoice.id))
+        .where(Invoice.store_id == store_id, Invoice.voucher_id.in_(voucher_ids),
+               Invoice.customer_id == customer_id, Invoice.status != InvoiceStatus.CANCELLED.value)
+        .group_by(Invoice.voucher_id)
+    )
+    return {vid: int(n) for vid, n in (await db.execute(stmt)).all()}
+
+
+def check_voucher_rules(voucher: Voucher, order_amount: int, now: datetime,
+                        customer_used: Optional[int] = None) -> VoucherCheck:
+    """Quy tắc áp dụng voucher, không chạm DB. `customer_used` = số lượt khách này đã dùng (None = chưa biết/không có khách)."""
     if voucher.status != "ACTIVE":
         return VoucherCheck(False, voucher, 0, "VOUCHER_INACTIVE")
     if voucher.start_date is not None and voucher.start_date > now:
@@ -98,11 +109,55 @@ async def evaluate_voucher(db: AsyncSession, store_id: uuid.UUID, code: str, ord
         return VoucherCheck(False, voucher, 0, "VOUCHER_MIN_ORDER_NOT_MET")
     if voucher.usage_limit is not None and voucher.used_count >= voucher.usage_limit:
         return VoucherCheck(False, voucher, 0, "VOUCHER_USAGE_EXCEEDED")
-    if voucher.per_customer_limit is not None and customer_id is not None:
-        used = await count_customer_usage(db, store_id, voucher.id, customer_id)
-        if used >= voucher.per_customer_limit:
-            return VoucherCheck(False, voucher, 0, "VOUCHER_CUSTOMER_LIMIT_EXCEEDED")
+    if (voucher.per_customer_limit is not None and customer_used is not None
+            and customer_used >= voucher.per_customer_limit):
+        return VoucherCheck(False, voucher, 0, "VOUCHER_CUSTOMER_LIMIT_EXCEEDED")
     return VoucherCheck(True, voucher, compute_discount(voucher, order_amount), None)
+
+
+async def evaluate_voucher(db: AsyncSession, store_id: uuid.UUID, code: str, order_amount: int,
+                           customer_id: Optional[uuid.UUID] = None,
+                           now: Optional[datetime] = None) -> VoucherCheck:
+    now = now or _now()
+    voucher = (await db.execute(
+        select(Voucher).where(Voucher.store_id == store_id, Voucher.code == normalize_code(code))
+    )).scalar_one_or_none()
+    if voucher is None:
+        return VoucherCheck(False, None, 0, "VOUCHER_NOT_FOUND")
+    customer_used = None
+    if voucher.per_customer_limit is not None and customer_id is not None:
+        customer_used = await count_customer_usage(db, store_id, voucher.id, customer_id)
+    return check_voucher_rules(voucher, order_amount, now, customer_used)
+
+
+async def list_available_vouchers(db: AsyncSession, store_id: uuid.UUID, order_amount: int,
+                                  customer_id: Optional[uuid.UUID] = None, limit: int = 50,
+                                  now: Optional[datetime] = None) -> list[VoucherCheck]:
+    """Voucher đang hiệu lực của cửa hàng kèm kết quả kiểm tra cho giỏ hiện tại (dùng được xếp trước, giảm nhiều nhất lên đầu).
+
+    Chỉ lấy voucher ACTIVE, đã đến ngày, chưa hết hạn, chưa hết lượt; voucher chưa đạt đơn tối thiểu
+    hoặc khách hết lượt vẫn trả về với `valid=False` và lý do.
+    """
+    now = now or _now()
+    vouchers = (await db.execute(
+        select(Voucher).where(
+            Voucher.store_id == store_id, Voucher.status == "ACTIVE",
+            or_(Voucher.start_date.is_(None), Voucher.start_date <= now),
+            or_(Voucher.end_date.is_(None), Voucher.end_date >= now),
+            or_(Voucher.usage_limit.is_(None), Voucher.used_count < Voucher.usage_limit),
+        ).order_by(Voucher.created_at.desc(), Voucher.id).limit(MAX_AVAILABLE_SCAN)
+    )).scalars().all()
+    used: dict[uuid.UUID, int] = {}
+    if customer_id is not None:
+        limited = [v.id for v in vouchers if v.per_customer_limit is not None]
+        used = await count_customer_usage_bulk(db, store_id, limited, customer_id)
+    checks = [
+        check_voucher_rules(v, order_amount, now,
+                            used.get(v.id, 0) if customer_id is not None and v.per_customer_limit is not None else None)
+        for v in vouchers
+    ]
+    checks.sort(key=lambda c: (not c.valid, -c.discount_amount, c.voucher.min_order_amount, c.voucher.code))
+    return checks[:limit]
 
 
 async def ensure_voucher_usable(db: AsyncSession, store_id: uuid.UUID, code: str, order_amount: int,

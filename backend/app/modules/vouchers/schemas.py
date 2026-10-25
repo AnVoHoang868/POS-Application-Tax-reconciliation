@@ -116,3 +116,19 @@ class VoucherValidateResponse(BaseModel):
     message: Optional[str] = None
     voucher_id: Optional[uuid.UUID] = None
     code: Optional[str] = None
+
+
+class VoucherAvailable(BaseModel):
+    """Voucher dùng được/chưa dùng được cho giỏ hiện tại. Cố ý không có thông tin quản trị (used_count, usage_limit...)."""
+    id: uuid.UUID
+    code: str
+    name: Optional[str] = None
+    discount_type: str
+    discount_value: int
+    max_discount_amount: Optional[int] = None
+    min_order_amount: int = 0
+    end_date: Optional[datetime] = None
+    eligible: bool
+    estimated_discount: int = Field(0, description="Số giảm ước tính cho giỏ hiện tại; số chính thức do /validate và lúc chốt đơn")
+    reason: Optional[str] = Field(default=None, description="Mã lý do khi eligible = false, ví dụ VOUCHER_MIN_ORDER_NOT_MET")
+    message: Optional[str] = None

@@ -57,6 +57,7 @@ import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatte
 import com.pos.tax.reconciliation.ui.feature.vouchers.compactVnd
 import com.pos.tax.reconciliation.ui.feature.vouchers.shortPeriod
 import com.pos.tax.reconciliation.ui.feature.vouchers.labelRes
+import com.pos.tax.reconciliation.ui.theme.SemanticWarning
 
 /** Nội dung hiển thị trên thẻ voucher; dùng chung cho danh sách và phần xem trước ở form. */
 data class VoucherTicketData(
@@ -73,7 +74,11 @@ data class VoucherTicketData(
     val statusLabel: String?,
     val statusTone: ChipTone,
     /** Voucher tắt hoặc hết hạn: cuống vé và mã hiện mờ. */
-    val dimmed: Boolean
+    val dimmed: Boolean,
+    /** Dòng nhấn cuối thân vé (số giảm ước tính, lý do chưa dùng được); null = không vẽ. */
+    val note: String? = null,
+    /** true: dòng nhấn màu cảnh báo (chưa áp dụng được); false: màu chủ đạo (đang có lợi cho khách). */
+    val noteIsWarning: Boolean = false
 )
 
 private const val STUB_FRACTION = 0.23f
@@ -199,6 +204,17 @@ fun VoucherTicket(
                         color = muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                data.note?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (data.noteIsWarning) SemanticWarning else MaterialTheme.colorScheme.primary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                 }
                 val meta = listOfNotNull(data.usageText, data.period).joinToString(" \u00B7 ")

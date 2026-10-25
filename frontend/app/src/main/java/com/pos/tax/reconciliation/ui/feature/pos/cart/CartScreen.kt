@@ -1,30 +1,33 @@
 package com.pos.tax.reconciliation.ui.feature.pos.cart
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -32,39 +35,70 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.ui.common.AppHero
+import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
+import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
 import com.pos.tax.reconciliation.ui.common.EmptyState
 import com.pos.tax.reconciliation.ui.common.LocalContentBottomInset
 import com.pos.tax.reconciliation.ui.common.rememberIsOnline
 import com.pos.tax.reconciliation.ui.common.rememberSnackMessage
 import com.pos.tax.reconciliation.ui.feature.customers.picker.CustomerPickerSheet
-import com.pos.tax.reconciliation.ui.feature.pos.cart.components.CartCustomerRow
-import com.pos.tax.reconciliation.ui.feature.pos.cart.components.CartDiscountBlock
 import com.pos.tax.reconciliation.ui.feature.pos.cart.components.CartLineCard
+import com.pos.tax.reconciliation.ui.feature.pos.cart.components.CartOptionsCard
+import com.pos.tax.reconciliation.ui.feature.pos.cart.components.CartSearchBar
 import com.pos.tax.reconciliation.ui.feature.pos.cart.components.CartSummaryBar
 import com.pos.tax.reconciliation.ui.feature.pos.cart.components.ConfirmClearDialog
 import com.pos.tax.reconciliation.ui.feature.pos.cart.components.ManualDiscountDialog
-import com.pos.tax.reconciliation.ui.feature.pos.cart.components.PriceOverrideDialog
 import com.pos.tax.reconciliation.ui.feature.pos.cart.components.SerialInputDialog
-import com.pos.tax.reconciliation.ui.feature.pos.cart.components.VoucherDialog
 import com.pos.tax.reconciliation.ui.feature.pos.picker.PosProductPickerSheet
+import com.pos.tax.reconciliation.ui.theme.AppWhite
 
 /**
- * Tab bán hàng của Dashboard: giỏ hàng, khách, giảm giá. Không bọc Scaffold riêng vì đã nằm trong
- * Scaffold của Dashboard (snackbar dùng chung qua [rememberSnackMessage]).
+ * Màn bán hàng toàn màn hình: thanh tiêu đề (Hóa đơn, menu Xóa giỏ), ô tìm/quét sản phẩm, danh sách giỏ,
+ * thẻ khách + giảm giá và thanh Phải trả. Màn tự bọc Scaffold để thanh tiêu đề đọc được trạng thái giỏ.
  */
 @Composable
 fun CartScreen(
+    onNavigateBack: () -> Unit,
     onCheckout: () -> Unit,
     onOpenInvoices: () -> Unit,
     onScanBarcode: () -> Unit,
+    onOpenVoucherPicker: () -> Unit,
     scannedBarcode: String? = null,
     onScannedConsumed: () -> Unit = {},
     viewModel: CartViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val isOnline by rememberIsOnline()
+
+    AppScreenScaffold(
+        drawBehindStatusBar = true,
+        topBar = {
+            CartTopBar(
+                onBack = onNavigateBack,
+                onInvoices = onOpenInvoices,
+                hasItems = !uiState.isEmpty,
+                onClear = { viewModel.onEvent(CartUiEvent.OnClearClick) }
+            )
+        }
+    ) { padding ->
+        Box(Modifier.padding(padding)) {
+            CartEffects(viewModel, onCheckout, scannedBarcode, onScannedConsumed)
+            CartContent(uiState, isOnline, viewModel::onEvent, onScanBarcode, onOpenVoucherPicker)
+        }
+    }
+}
+
+/** Nhận mã quét và hiệu ứng một lần của ViewModel; phải nằm trong Scaffold để dùng được snackbar. */
+@Composable
+private fun CartEffects(
+    viewModel: CartViewModel,
+    onCheckout: () -> Unit,
+    scannedBarcode: String?,
+    onScannedConsumed: () -> Unit
+) {
     val showMessage = rememberSnackMessage()
     val context = LocalContext.current
-    val isOnline by rememberIsOnline()
 
     // Mã vừa quét ở màn camera: thành sản phẩm trong giỏ, hoặc serial nếu đang chờ nhập serial.
     LaunchedEffect(scannedBarcode) {
@@ -82,8 +116,54 @@ fun CartScreen(
             }
         }
     }
+}
 
-    CartContent(uiState, isOnline, viewModel::onEvent, onOpenInvoices, onScanBarcode)
+/** Tiêu đề màn: nút Hóa đơn luôn có, menu ba chấm (Xóa giỏ) chỉ hiện khi giỏ có hàng. */
+@Composable
+private fun CartTopBar(
+    onBack: () -> Unit,
+    onInvoices: () -> Unit,
+    hasItems: Boolean,
+    onClear: () -> Unit
+) {
+    AppHero {
+        AppHeroTopBar(
+            title = stringResource(R.string.nav_pos),
+            onBack = onBack,
+            bottomPadding = 8.dp,
+            // Luôn chừa 2 ô để tiêu đề không nhảy khi menu xuất hiện/biến mất.
+            trailingSlots = 2,
+            trailing = {
+                Row {
+                    IconButton(onClick = onInvoices) {
+                        Icon(Icons.Default.Receipt, stringResource(R.string.pos_invoices_title), tint = AppWhite)
+                    }
+                    if (hasItems) CartMoreMenu(onClear = onClear)
+                }
+            }
+        )
+    }
+}
+
+/** Menu ba chấm: hiện chỉ có "Xóa giỏ hàng" (hộp thoại xác nhận mở ở bước sau). */
+@Composable
+private fun CartMoreMenu(onClear: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Default.MoreVert, stringResource(R.string.pos_more_options), tint = AppWhite)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.pos_clear_title)) },
+                leadingIcon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
+                onClick = {
+                    open = false
+                    onClear()
+                }
+            )
+        }
+    }
 }
 
 @Composable
@@ -91,17 +171,15 @@ private fun CartContent(
     state: CartUiState,
     isOnline: Boolean,
     onEvent: (CartUiEvent) -> Unit,
-    onOpenInvoices: () -> Unit,
-    onScanBarcode: () -> Unit
+    onScanBarcode: () -> Unit,
+    onOpenVoucherPicker: () -> Unit
 ) {
     val bottomInset = LocalContentBottomInset.current
     Column(Modifier.fillMaxSize()) {
-        CartToolbar(
-            hasItems = !state.isEmpty,
-            onSearch = { onEvent(CartUiEvent.OnOpenPicker) },
+        CartSearchBar(
+            onClick = { onEvent(CartUiEvent.OnOpenPicker) },
             onScan = onScanBarcode,
-            onInvoices = onOpenInvoices,
-            onClear = { onEvent(CartUiEvent.OnClearClick) }
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
         )
         if (state.isEmpty) {
             EmptyState(
@@ -114,31 +192,22 @@ private fun CartContent(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(state.items, key = { it.lineId }) { item ->
                     CartLineCard(
                         item = item,
-                        canOverridePrice = state.canOverridePrice,
                         onQuantityChange = { onEvent(CartUiEvent.OnQuantityChanged(item.lineId, it)) },
-                        onRemove = { onEvent(CartUiEvent.OnRemoveLine(item.lineId)) },
-                        onOverridePrice = { onEvent(CartUiEvent.OnPriceOverrideClick(item.lineId)) },
-                        onClearOverride = { onEvent(CartUiEvent.OnPriceOverrideRemove(item.lineId)) }
+                        onRemove = { onEvent(CartUiEvent.OnRemoveLine(item.lineId)) }
                     )
                 }
-                item(key = "customer") {
-                    CartCustomerRow(
-                        customer = state.customer,
-                        showPoints = state.loyaltyConfig.isEnabled,
-                        onClick = { onEvent(CartUiEvent.OnCustomerClick) },
-                        onClear = { onEvent(CartUiEvent.OnCustomerPicked(null)) }
-                    )
-                }
-                item(key = "discounts") {
-                    CartDiscountBlock(
+                item(key = "options") {
+                    CartOptionsCard(
                         state = state,
-                        onVoucherClick = { onEvent(CartUiEvent.OnVoucherClick) },
+                        onCustomerClick = { onEvent(CartUiEvent.OnCustomerClick) },
+                        onCustomerClear = { onEvent(CartUiEvent.OnCustomerPicked(null)) },
+                        onVoucherClick = onOpenVoucherPicker,
                         onVoucherRemove = { onEvent(CartUiEvent.OnVoucherRemove) },
                         onManualClick = { onEvent(CartUiEvent.OnManualDiscountClick) },
                         onManualRemove = { onEvent(CartUiEvent.OnManualDiscountRemove) },
@@ -156,35 +225,6 @@ private fun CartContent(
         }
     }
     CartSheets(state, onEvent, onScanBarcode)
-}
-
-@Composable
-private fun CartToolbar(
-    hasItems: Boolean,
-    onSearch: () -> Unit,
-    onScan: () -> Unit,
-    onInvoices: () -> Unit,
-    onClear: () -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-    ) {
-        OutlinedButton(onClick = onSearch, modifier = Modifier.weight(1f)) {
-            Icon(Icons.Default.ShoppingCart, null)
-            Text(
-                text = stringResource(R.string.pos_search_or_scan),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(start = 8.dp)
-            )
-        }
-        IconButton(onClick = onScan) { Icon(Icons.Default.QrCodeScanner, stringResource(R.string.pos_picker_scan)) }
-        IconButton(onClick = onInvoices) { Icon(Icons.Default.Receipt, stringResource(R.string.pos_invoices_title)) }
-        if (hasItems) {
-            IconButton(onClick = onClear) { Icon(Icons.Default.DeleteSweep, stringResource(R.string.pos_clear_title)) }
-        }
-    }
 }
 
 /** Các bảng và hộp thoại của màn bán hàng, chọn theo [CartSheet] đang mở. */
@@ -205,12 +245,6 @@ private fun CartSheets(state: CartUiState, onEvent: (CartUiEvent) -> Unit, onSca
             onDismiss = dismiss,
             onPick = { onEvent(CartUiEvent.OnCustomerPicked(it)) }
         )
-        CartSheet.Voucher -> VoucherDialog(
-            isValidating = state.isValidatingVoucher,
-            error = state.voucherError,
-            onApply = { onEvent(CartUiEvent.OnVoucherApply(it)) },
-            onDismiss = dismiss
-        )
         CartSheet.ManualDiscountForm -> ManualDiscountDialog(
             initialAmount = state.manualDiscount?.amount,
             initialReason = state.manualDiscount?.reason,
@@ -228,13 +262,5 @@ private fun CartSheets(state: CartUiState, onEvent: (CartUiEvent) -> Unit, onSca
             onDismiss = dismiss,
             onConfirm = { onEvent(CartUiEvent.OnSerialConfirmed) }
         )
-        is CartSheet.PriceOverrideForm -> state.items.firstOrNull { it.lineId == sheet.lineId }?.let { item ->
-            PriceOverrideDialog(
-                productName = item.product.name,
-                listPrice = item.product.sellingPrice,
-                onSet = { price, reason -> onEvent(CartUiEvent.OnPriceOverrideSet(item.lineId, price, reason)) },
-                onDismiss = dismiss
-            )
-        }
     }
 }

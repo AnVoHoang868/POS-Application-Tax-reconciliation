@@ -66,7 +66,8 @@ internal fun AddPaymentSheet(
                     onAmountChange = { onEvent(InvoiceDetailUiEvent.OnAddAmountChanged(it)) },
                     onFillRemaining = { onEvent(InvoiceDetailUiEvent.OnAddFillRemaining) },
                     onTenderedChange = { onEvent(InvoiceDetailUiEvent.OnAddTenderedChanged(it)) },
-                    onRemove = {}
+                    onRemove = {},
+                    fillAmount = null
                 )
                 AppPrimaryButton(
                     text = stringResource(R.string.pos_detail_add_payment_submit),

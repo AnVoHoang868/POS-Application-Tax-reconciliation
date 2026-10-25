@@ -5,6 +5,7 @@
     <string name="pos_cart_empty_hint">Tìm sản phẩm hoặc quét mã vạch để thêm vào giỏ.</string>
     <string name="pos_search_or_scan">Tìm hoặc quét sản phẩm</string>
     <string name="pos_checkout_btn">Thanh toán</string>
+    <string name="pos_more_options">Tùy chọn khác</string>
     <string name="pos_invoices_title">Hóa đơn</string>
     <string name="pos_offline_block">Cần có mạng để thanh toán.</string>
     <string name="pos_currency_suffix">đ</string>
@@ -45,11 +46,20 @@
 
     <string name="pos_summary_total">Tổng tiền hàng</string>
     <string name="pos_summary_payable">Khách phải trả</string>
+    <string name="pos_summary_toggle_details">Xem hoặc ẩn chi tiết thanh toán</string>
     <string name="pos_summary_estimate_note">Số tiền tạm tính, hóa đơn chính thức do hệ thống tính khi thanh toán.</string>
 
-    <string name="pos_voucher_title">Mã voucher</string>
-    <string name="pos_voucher_apply">Áp dụng</string>
-    <string name="pos_voucher_code_label">Mã voucher</string>
+    <string name="pos_voucher_picker_title">Chọn voucher</string>
+    <string name="pos_voucher_picker_subtitle">Đơn hiện tại: %1$s</string>
+    <string name="pos_voucher_picker_usable">Có thể áp dụng (%1$d)</string>
+    <string name="pos_voucher_picker_locked">Chưa đủ điều kiện (%1$d)</string>
+    <string name="pos_voucher_picker_empty_title">Chưa có voucher đang áp dụng</string>
+    <string name="pos_voucher_picker_empty_message">Bạn vẫn có thể nhập mã khác ở bên dưới.</string>
+    <string name="pos_voucher_picker_estimate">Giảm ước tính %1$s</string>
+    <string name="pos_voucher_picker_need_order">Cần đơn từ %1$s</string>
+    <string name="pos_voucher_picker_expires">HSD %1$s</string>
+    <string name="pos_voucher_picker_selected">Đang áp dụng</string>
+    <string name="pos_voucher_picker_other_title">Nhập mã khác</string>
     <string name="pos_manual_discount_title">Giảm giá thủ công</string>
     <string name="pos_manual_discount_amount">Số tiền giảm</string>
     <string name="pos_price_override_title">Đổi giá bán</string>
@@ -76,6 +86,10 @@
     <string name="pos_payment_into_account">Vào tài khoản: %1$s</string>
     <string name="pos_payment_amount">Số tiền</string>
     <string name="pos_payment_fill_remaining">Điền phần còn thiếu</string>
+    <string name="pos_payment_fill_amount">Điền nốt %1$s</string>
+    <string name="pos_payment_add_remaining">Thêm hình thức cho phần còn lại (%1$s)</string>
+    <string name="pos_payment_no_methods_title">Chưa có phương thức thanh toán</string>
+    <string name="pos_payment_no_methods_message">Cửa hàng chưa có tài khoản nhận tiền nào đang hoạt động. Hãy nhờ quản lý thêm tài khoản và bật phương thức thanh toán, rồi thử lại.</string>
     <string name="pos_payment_remove">Xóa khoản thanh toán</string>
     <string name="pos_payment_add">Thêm khoản thanh toán</string>
     <string name="pos_payment_remaining">Còn thiếu</string>
@@ -83,7 +97,7 @@
     <string name="pos_payment_transfer_note">Hóa đơn sẽ chờ xác nhận khi tiền chuyển khoản về.</string>
     <string name="pos_cash_given_too_low">Tiền khách đưa nhỏ hơn số tiền thanh toán.</string>
     <string name="pos_checkout_create_pending">Tạo hóa đơn chờ chuyển khoản</string>
-    <string name="pos_checkout_pending_hint">Có khoản chuyển khoản: hóa đơn sẽ ở trạng thái chờ thanh toán và hiện mã QR.</string>
+    <string name="pos_checkout_pending_hint">Có khoản chuyển khoản: hóa đơn sẽ ở trạng thái chờ thanh toán cho đến khi bạn xác nhận đã nhận tiền.</string>
     <string name="pos_checkout_note">Ghi chú hóa đơn</string>
 
     <!-- Danh sách hóa đơn -->

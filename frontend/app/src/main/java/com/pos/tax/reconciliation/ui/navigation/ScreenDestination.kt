@@ -65,6 +65,7 @@ sealed class ScreenDestination(val route: String) {
     }
 
     data object PosSale : ScreenDestination("pos_sale")
+    data object PosVoucherPicker : ScreenDestination("pos_voucher_picker")
     data object PosCheckout : ScreenDestination("pos_checkout")
     data object PosInvoices : ScreenDestination("pos_invoices")
     data object PosInvoiceDetail : ScreenDestination("pos_invoices/{invoiceId}") {

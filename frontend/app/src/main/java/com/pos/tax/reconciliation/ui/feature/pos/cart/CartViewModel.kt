@@ -12,7 +12,6 @@ import com.pos.tax.reconciliation.data.local.datastore.TokenManager
 import com.pos.tax.reconciliation.domain.model.pos.CartCalculator
 import com.pos.tax.reconciliation.domain.model.pos.CartOps
 import com.pos.tax.reconciliation.domain.model.pos.ManualDiscount
-import com.pos.tax.reconciliation.domain.model.pos.PriceOverride
 import com.pos.tax.reconciliation.domain.model.product.CatalogProduct
 import com.pos.tax.reconciliation.domain.model.store.LoyaltyConfig
 import com.pos.tax.reconciliation.domain.usecase.pos.FindCatalogByBarcodeUseCase
@@ -20,6 +19,7 @@ import com.pos.tax.reconciliation.domain.usecase.pos.SyncCatalogUseCase
 import com.pos.tax.reconciliation.domain.usecase.store.GetLoyaltyConfigUseCase
 import com.pos.tax.reconciliation.domain.usecase.voucher.ValidateVoucherUseCase
 import com.pos.tax.reconciliation.ui.common.FieldError
+import com.pos.tax.reconciliation.ui.feature.vouchers.voucherReasonRes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -37,8 +37,7 @@ import javax.inject.Inject
 private data class CartLocal(
     val sheet: CartSheet = CartSheet.None,
     val loyaltyConfig: LoyaltyConfig = LoyaltyConfig.Disabled,
-    val isValidatingVoucher: Boolean = false,
-    val voucherError: String? = null
+    val isValidatingVoucher: Boolean = false
 )
 
 @HiltViewModel
@@ -52,7 +51,6 @@ class CartViewModel @Inject constructor(
     private val syncCatalog: SyncCatalogUseCase
 ) : ViewModel() {
 
-    private val canOverridePrice = permissionChecker.has(Permissions.PRICE_OVERRIDE)
     private val canManualDiscount = permissionChecker.has(Permissions.DISCOUNT_MANUAL)
 
     private val local = MutableStateFlow(CartLocal())
@@ -76,9 +74,7 @@ class CartViewModel @Inject constructor(
             loyaltyPoints = points,
             maxLoyaltyPoints = maxPoints,
             isValidatingVoucher = l.isValidatingVoucher,
-            voucherError = l.voucherError,
             sheet = l.sheet,
-            canOverridePrice = canOverridePrice,
             canManualDiscount = canManualDiscount
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), CartUiState())
@@ -123,12 +119,10 @@ class CartViewModel @Inject constructor(
                 afterCartChange()
             }
 
-            CartUiEvent.OnVoucherClick -> openSheet(CartSheet.Voucher)
-            is CartUiEvent.OnVoucherApply -> applyVoucher(event.code)
             CartUiEvent.OnVoucherRemove -> {
                 voucherJob?.cancel()
                 store.update { it.copy(voucherCode = null, voucherDiscount = 0L) }
-                local.update { it.copy(voucherError = null, isValidatingVoucher = false) }
+                local.update { it.copy(isValidatingVoucher = false) }
             }
 
             CartUiEvent.OnManualDiscountClick -> if (canManualDiscount) openSheet(CartSheet.ManualDiscountForm)
@@ -140,21 +134,6 @@ class CartViewModel @Inject constructor(
             }
             CartUiEvent.OnManualDiscountRemove -> store.update { it.copy(manualDiscount = null) }
 
-            is CartUiEvent.OnPriceOverrideClick -> if (canOverridePrice) openSheet(CartSheet.PriceOverrideForm(event.lineId))
-            is CartUiEvent.OnPriceOverrideSet -> {
-                if (canOverridePrice) {
-                    store.update {
-                        it.copy(items = CartOps.setPriceOverride(it.items, event.lineId, PriceOverride(event.price, event.reason.trim())))
-                    }
-                    afterCartChange()
-                }
-                closeSheet()
-            }
-            is CartUiEvent.OnPriceOverrideRemove -> {
-                store.update { it.copy(items = CartOps.setPriceOverride(it.items, event.lineId, null)) }
-                afterCartChange()
-            }
-
             is CartUiEvent.OnLoyaltyPointsChanged ->
                 store.update { it.copy(loyaltyPoints = event.points.coerceAtLeast(0)) }
 
@@ -162,7 +141,7 @@ class CartViewModel @Inject constructor(
             CartUiEvent.OnConfirmClear -> {
                 voucherJob?.cancel()
                 store.clear()
-                local.update { it.copy(sheet = CartSheet.None, voucherError = null, isValidatingVoucher = false) }
+                local.update { it.copy(sheet = CartSheet.None, isValidatingVoucher = false) }
             }
             CartUiEvent.OnSheetDismiss -> closeSheet()
             CartUiEvent.OnCheckoutClick -> checkout()
@@ -220,25 +199,16 @@ class CartViewModel @Inject constructor(
         local.update { l -> (l.sheet as? CartSheet.Serial)?.let { l.copy(sheet = transform(it)) } ?: l }
     }
 
-    private fun applyVoucher(rawCode: String) {
-        val code = rawCode.trim()
-        if (code.isEmpty()) {
-            local.update { it.copy(voucherError = null) }
-            return
-        }
-        validate(code, closeSheetOnSuccess = true)
-    }
-
     /** Giỏ hoặc khách đổi thì số giảm của voucher có thể đổi: hỏi lại máy chủ. */
     private fun afterCartChange() {
         val code = store.current.voucherCode ?: return
-        validate(code, closeSheetOnSuccess = false)
+        revalidateVoucher(code)
     }
 
-    private fun validate(code: String, closeSheetOnSuccess: Boolean) {
+    private fun revalidateVoucher(code: String) {
         voucherJob?.cancel()
         voucherJob = viewModelScope.launch {
-            local.update { it.copy(isValidatingVoucher = true, voucherError = null) }
+            local.update { it.copy(isValidatingVoucher = true) }
             val cart = store.current
             val total = CartCalculator.estimate(cart.items).total
             when (val result = validateVoucher(code, total, cart.customer?.id)) {
@@ -246,21 +216,15 @@ class CartViewModel @Inject constructor(
                     val check = result.data
                     if (check.valid) {
                         store.update { it.copy(voucherCode = check.code ?: code, voucherDiscount = check.discountAmount) }
-                        local.update {
-                            it.copy(isValidatingVoucher = false, sheet = if (closeSheetOnSuccess) CartSheet.None else it.sheet)
-                        }
                     } else {
-                        val message = check.message ?: check.reason ?: ""
                         store.update { it.copy(voucherCode = null, voucherDiscount = 0L) }
-                        local.update { it.copy(isValidatingVoucher = false, voucherError = message) }
-                        if (!closeSheetOnSuccess) emit(CartUiEffect.ShowMessage(message))
+                        emit(CartUiEffect.ShowMessageRes(voucherReasonRes(check.reason)))
                     }
                 }
-                is AppResult.Failure -> local.update {
-                    it.copy(isValidatingVoucher = false, voucherError = result.error.displayMessage)
-                }
+                is AppResult.Failure -> emit(CartUiEffect.ShowMessage(result.error.displayMessage))
                 AppResult.Loading -> Unit
             }
+            local.update { it.copy(isValidatingVoucher = false) }
         }
     }
 

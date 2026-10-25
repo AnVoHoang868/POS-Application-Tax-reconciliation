@@ -2,6 +2,7 @@ package com.pos.tax.reconciliation.data.remote.api
 
 import com.pos.tax.reconciliation.core.result.ApiEnvelope
 import com.pos.tax.reconciliation.core.result.Page
+import com.pos.tax.reconciliation.data.remote.dto.voucher.AvailableVoucherDto
 import com.pos.tax.reconciliation.data.remote.dto.voucher.VoucherCreateDto
 import com.pos.tax.reconciliation.data.remote.dto.voucher.VoucherDto
 import com.pos.tax.reconciliation.data.remote.dto.voucher.VoucherValidateRequestDto
@@ -45,6 +46,16 @@ interface VoucherApiService {
     /** Cần discount.manual. 204; 409 VOUCHER_IN_USE nếu voucher đã từng được dùng. */
     @DELETE("vouchers/{id}")
     suspend fun delete(@Path("id") id: String): Response<Unit>
+
+    /**
+     * Cần sale.create (STAFF dùng được). Voucher đang hiệu lực kèm số giảm ước tính cho giỏ hiện tại;
+     * voucher chưa đủ điều kiện vẫn có trong danh sách với `eligible = false` và `reason`.
+     */
+    @GET("vouchers/available")
+    suspend fun available(
+        @Query("order_amount") orderAmount: Long,
+        @Query("customer_id") customerId: String? = null
+    ): Response<ApiEnvelope<List<AvailableVoucherDto>>>
 
     /** Cần sale.create. Luôn 200; đọc valid/reason. Chỉ tính toán, không trừ lượt dùng. */
     @POST("vouchers/validate")

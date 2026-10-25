@@ -4,11 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,11 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.pos.CartEstimate
-import com.pos.tax.reconciliation.ui.common.AppSectionCard
 import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatter
 import com.pos.tax.reconciliation.ui.feature.pos.cart.CartUiState
 
-/** Voucher, giảm giá thủ công (theo quyền) và đổi điểm tích lũy (khi cửa hàng bật và khách có điểm). */
+/** Khối giảm giá (nằm trong [CartOptionsCard]): voucher, giảm giá thủ công (theo quyền) và đổi điểm tích lũy (khi cửa hàng bật và khách có điểm). */
 @Composable
 internal fun CartDiscountBlock(
     state: CartUiState,
@@ -38,11 +35,12 @@ internal fun CartDiscountBlock(
     onPointsChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    AppSectionCard(
-        title = stringResource(R.string.pos_discount_section),
-        icon = Icons.Default.LocalOffer,
-        modifier = modifier
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
+        Text(
+            text = stringResource(R.string.pos_discount_section),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold
+        )
         DiscountRow(
             label = stringResource(R.string.pos_discount_voucher),
             valueText = state.voucherCode?.let { "$it · -${CurrencyFormatter.formatVnd(state.estimate.voucherDiscount)}" },
@@ -98,7 +96,7 @@ private fun DiscountRow(
             if (onEdit != null) {
                 OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.pos_discount_edit)) }
             }
-            IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onRemove) {
                 Icon(Icons.Default.Close, stringResource(R.string.pos_discount_remove))
             }
         } else {
@@ -112,11 +110,11 @@ private fun LoyaltyRow(points: Int, maxPoints: Int, discount: Long, onChange: (I
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.pos_discount_points), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            IconButton(onClick = { onChange(points - 1) }, enabled = points > 0, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = { onChange(points - 1) }, enabled = points > 0) {
                 Icon(Icons.Default.Remove, stringResource(R.string.pos_line_decrease))
             }
             Text(points.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            IconButton(onClick = { onChange(points + 1) }, enabled = points < maxPoints, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = { onChange(points + 1) }, enabled = points < maxPoints) {
                 Icon(Icons.Default.Add, stringResource(R.string.pos_line_increase))
             }
         }

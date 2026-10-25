@@ -18,7 +18,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +46,8 @@ internal fun PaymentDraftCard(
     onMethodChange: (PaymentMethod) -> Unit,
     onAccountChange: (String) -> Unit,
     onAmountChange: (Long) -> Unit,
+    /** Số tiền sẽ điền khi bấm "Điền nốt"; null thì không hiện chip (khoản này đã đủ hoặc không còn gì để điền). */
+    fillAmount: Long?,
     onFillRemaining: () -> Unit,
     onTenderedChange: (Long?) -> Unit,
     onRemove: () -> Unit,
@@ -103,18 +104,20 @@ internal fun PaymentDraftCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppTextField(
-                    value = if (draft.amount > 0) draft.amount.toString() else "",
-                    onValueChange = { onAmountChange(it.filter { c -> c.isDigit() }.take(MONEY_DIGITS).toLongOrNull() ?: 0L) },
-                    label = stringResource(R.string.pos_payment_amount),
-                    keyboardType = KeyboardType.Number,
-                    maxLength = MONEY_DIGITS,
-                    suffixText = stringResource(R.string.pos_currency_suffix),
-                    thousandsSeparator = true,
-                    modifier = Modifier.weight(1f)
+            AppTextField(
+                value = if (draft.amount > 0) draft.amount.toString() else "",
+                onValueChange = { onAmountChange(it.filter { c -> c.isDigit() }.take(MONEY_DIGITS).toLongOrNull() ?: 0L) },
+                label = stringResource(R.string.pos_payment_amount),
+                keyboardType = KeyboardType.Number,
+                maxLength = MONEY_DIGITS,
+                suffixText = stringResource(R.string.pos_currency_suffix),
+                thousandsSeparator = true
+            )
+            if (fillAmount != null) {
+                AssistChip(
+                    onClick = onFillRemaining,
+                    label = { Text(stringResource(R.string.pos_payment_fill_amount, CurrencyFormatter.formatVnd(fillAmount))) }
                 )
-                TextButton(onClick = onFillRemaining) { Text(stringResource(R.string.pos_payment_fill_remaining)) }
             }
             if (draft.method == PaymentMethod.CASH) CashTendered(draft, onTenderedChange)
             if (draft.method.isTransfer) {

@@ -15,10 +15,11 @@ from app.db.models.order import Order
 from app.db.models.user import User
 from app.db.models.voucher import Voucher
 from app.modules.vouchers.schemas import (
-    VoucherCreate, VoucherUpdate, VoucherValidateRequest, VoucherValidateResponse, VoucherView, check_rules,
+    VoucherAvailable, VoucherCreate, VoucherUpdate, VoucherValidateRequest, VoucherValidateResponse, VoucherView,
+    check_rules,
 )
 from app.services.audit import audit
-from app.services.vouchers import effective_status, evaluate_voucher, normalize_code
+from app.services.vouchers import effective_status, evaluate_voucher, list_available_vouchers, normalize_code
 
 VOUCHER_IN_USE = ("VOUCHER_IN_USE", "Voucher đã được sử dụng nên không xóa được, chỉ có thể tắt", 409)
 CODE_USED = ("VOUCHER_CODE_USED", "Mã voucher đã tồn tại trong cửa hàng", 409)
@@ -174,15 +175,36 @@ class VoucherService:
         await db.commit()
 
     @staticmethod
+    async def _ensure_customer(db: AsyncSession, user: User, customer_id: Optional[uuid.UUID]) -> None:
+        if customer_id is None:
+            return
+        owner = (await db.execute(
+            select(Customer.id).where(Customer.id == customer_id, Customer.store_id == user.store_id,
+                                      Customer.is_deleted.is_(False))
+        )).first()
+        if owner is None:
+            raise AppError("NOT_FOUND", "Không tìm thấy khách hàng trong cửa hàng", 404)
+
+    @staticmethod
+    async def available(db: AsyncSession, user: User, order_amount: int,
+                        customer_id: Optional[uuid.UUID]) -> list[VoucherAvailable]:
+        """Danh sách voucher cho bảng chọn ở màn bán hàng: chỉ tính, không tiêu thụ lượt (M4-R4)."""
+        await VoucherService._ensure_customer(db, user, customer_id)
+        checks = await list_available_vouchers(db, user.store_id, order_amount, customer_id)
+        return [
+            VoucherAvailable(
+                id=c.voucher.id, code=c.voucher.code, name=c.voucher.name, discount_type=c.voucher.discount_type,
+                discount_value=c.voucher.discount_value, max_discount_amount=c.voucher.max_discount_amount,
+                min_order_amount=c.voucher.min_order_amount, end_date=c.voucher.end_date,
+                eligible=c.valid, estimated_discount=c.discount_amount, reason=c.reason, message=c.message,
+            )
+            for c in checks
+        ]
+
+    @staticmethod
     async def validate(db: AsyncSession, user: User, payload: VoucherValidateRequest) -> VoucherValidateResponse:
         """Pure calculation: never consumes a use (M4-R4)."""
-        if payload.customer_id is not None:
-            owner = (await db.execute(
-                select(Customer.id).where(Customer.id == payload.customer_id, Customer.store_id == user.store_id,
-                                          Customer.is_deleted.is_(False))
-            )).first()
-            if owner is None:
-                raise AppError("NOT_FOUND", "Không tìm thấy khách hàng trong cửa hàng", 404)
+        await VoucherService._ensure_customer(db, user, payload.customer_id)
         check = await evaluate_voucher(db, user.store_id, payload.code, payload.order_amount, payload.customer_id)
         return VoucherValidateResponse(
             valid=check.valid, discount_amount=check.discount_amount, reason=check.reason,

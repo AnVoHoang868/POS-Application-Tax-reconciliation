@@ -36,7 +36,8 @@ import com.pos.tax.reconciliation.ui.feature.auth.forgot.ForgotPasswordScreen
 import com.pos.tax.reconciliation.ui.feature.auth.login.LoginScreen
 import com.pos.tax.reconciliation.ui.feature.auth.register.RegisterStoreScreen
 import com.pos.tax.reconciliation.ui.feature.dashboard.DashboardScreen
-import com.pos.tax.reconciliation.ui.feature.pos.PosSaleScreen
+import com.pos.tax.reconciliation.ui.feature.pos.cart.CartScreen
+import com.pos.tax.reconciliation.ui.feature.pos.voucherpicker.VoucherPickerScreen
 import com.pos.tax.reconciliation.ui.feature.pos.checkout.CheckoutScreen
 import com.pos.tax.reconciliation.ui.feature.pos.invoices.InvoiceListScreen
 import com.pos.tax.reconciliation.ui.feature.pos.invoices.detail.ARG_INVOICE_ID
@@ -303,14 +304,19 @@ fun AppNavGraph(
             val scanned by entry.savedStateHandle
                 .getStateFlow<String?>(KEY_SCANNED_BARCODE, null)
                 .collectAsStateWithLifecycle()
-            PosSaleScreen(
+            CartScreen(
                 onNavigateBack = { navController.popBackStackSafely() },
                 onCheckout = { navController.navigateSafely(ScreenDestination.PosCheckout.route) },
                 onOpenInvoices = { navController.navigateSafely(ScreenDestination.PosInvoices.route) },
                 onScanBarcode = { navController.navigateSafely(ScreenDestination.Scanner.createRoute(pick = true)) },
+                onOpenVoucherPicker = { navController.navigateSafely(ScreenDestination.PosVoucherPicker.route) },
                 scannedBarcode = scanned,
                 onScannedConsumed = { entry.savedStateHandle[KEY_SCANNED_BARCODE] = null }
             )
+        }
+
+        composable(route = ScreenDestination.PosVoucherPicker.route) {
+            VoucherPickerScreen(onNavigateBack = { navController.popBackStackSafely() })
         }
 
         composable(route = ScreenDestination.PosCheckout.route) {

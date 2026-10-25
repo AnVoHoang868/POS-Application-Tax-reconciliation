@@ -2,6 +2,7 @@ package com.pos.tax.reconciliation.domain.usecase.voucher
 
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.domain.model.PagedResult
+import com.pos.tax.reconciliation.domain.model.voucher.AvailableVoucher
 import com.pos.tax.reconciliation.domain.model.voucher.Voucher
 import com.pos.tax.reconciliation.domain.model.voucher.VoucherCheck
 import com.pos.tax.reconciliation.domain.model.voucher.VoucherFilter
@@ -30,6 +31,11 @@ class UpdateVoucherUseCase @Inject constructor(private val repository: VoucherRe
 class SetVoucherStatusUseCase @Inject constructor(private val repository: VoucherRepository) {
     suspend operator fun invoke(id: String, status: VoucherStatus): AppResult<Voucher> =
         repository.setStatus(id, status)
+}
+
+class GetAvailableVouchersUseCase @Inject constructor(private val repository: VoucherRepository) {
+    suspend operator fun invoke(orderAmount: Long, customerId: String?): AppResult<List<AvailableVoucher>> =
+        repository.available(orderAmount, customerId)
 }
 
 class ValidateVoucherUseCase @Inject constructor(private val repository: VoucherRepository) {

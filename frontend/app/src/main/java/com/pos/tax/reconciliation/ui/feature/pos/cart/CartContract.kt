@@ -14,7 +14,6 @@ sealed interface CartSheet {
     data object None : CartSheet
     data object Picker : CartSheet
     data object CustomerPicker : CartSheet
-    data object Voucher : CartSheet
     data object ManualDiscountForm : CartSheet
     data object ConfirmClear : CartSheet
 
@@ -24,8 +23,6 @@ sealed interface CartSheet {
         val draft: String = "",
         val error: FieldError? = null
     ) : CartSheet
-
-    data class PriceOverrideForm(val lineId: String) : CartSheet
 }
 
 data class CartUiState(
@@ -39,9 +36,7 @@ data class CartUiState(
     /** Số điểm tối đa khách đổi được cho giỏ hiện tại. */
     val maxLoyaltyPoints: Int = 0,
     val isValidatingVoucher: Boolean = false,
-    val voucherError: String? = null,
     val sheet: CartSheet = CartSheet.None,
-    val canOverridePrice: Boolean = false,
     val canManualDiscount: Boolean = false
 ) {
     val isEmpty: Boolean get() = items.isEmpty()
@@ -61,17 +56,11 @@ sealed interface CartUiEvent {
     data object OnCustomerClick : CartUiEvent
     data class OnCustomerPicked(val customer: Customer?) : CartUiEvent
 
-    data object OnVoucherClick : CartUiEvent
-    data class OnVoucherApply(val code: String) : CartUiEvent
     data object OnVoucherRemove : CartUiEvent
 
     data object OnManualDiscountClick : CartUiEvent
     data class OnManualDiscountSet(val amount: Long, val reason: String) : CartUiEvent
     data object OnManualDiscountRemove : CartUiEvent
-
-    data class OnPriceOverrideClick(val lineId: String) : CartUiEvent
-    data class OnPriceOverrideSet(val lineId: String, val price: Long, val reason: String) : CartUiEvent
-    data class OnPriceOverrideRemove(val lineId: String) : CartUiEvent
 
     data class OnLoyaltyPointsChanged(val points: Int) : CartUiEvent
 

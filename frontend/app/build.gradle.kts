@@ -25,7 +25,7 @@ android {
 
     // Địa chỉ backend cho bản debug. Mặc định là emulator (10.0.2.2). Máy thật: đặt posBaseUrl trong
     // gradle.properties, ví dụ posBaseUrl=http://localhost:8002/api/v1/ (dùng adb reverse) hoặc IP LAN của PC.
-    val debugBaseUrl = (project.findProperty("posBaseUrl") as String?) ?: "http://192.168.1.56:8002/api/v1/"
+    val debugBaseUrl = (project.findProperty("posBaseUrl") as String?) ?: "http://localhost:8002/api/v1/"
 
     buildTypes {
         release {

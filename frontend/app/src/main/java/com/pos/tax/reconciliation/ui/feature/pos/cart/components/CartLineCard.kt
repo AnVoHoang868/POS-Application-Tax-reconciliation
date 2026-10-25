@@ -17,7 +17,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,26 +33,21 @@ import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.pos.CartItem
 import com.pos.tax.reconciliation.ui.common.AppDialog
-import com.pos.tax.reconciliation.ui.common.AppStatusChip
 import com.pos.tax.reconciliation.ui.common.AppTextField
-import com.pos.tax.reconciliation.ui.common.ChipTone
 import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatter
 import com.pos.tax.reconciliation.ui.feature.products.components.ProductThumb
 import com.pos.tax.reconciliation.ui.feature.products.formatQuantity
 import com.pos.tax.reconciliation.ui.feature.products.parseQuantity
 
 /**
- * Một dòng giỏ hàng. Số tiền là tạm tính theo giá niêm yết; dòng có serial luôn là 1 đơn vị nên không có
+ * Một dòng giỏ hàng. Số tiền là tạm tính theo giá niêm yết (giá bán không sửa được ở giỏ); dòng có serial luôn là 1 đơn vị nên không có
  * nút đổi số lượng.
  */
 @Composable
 internal fun CartLineCard(
     item: CartItem,
-    canOverridePrice: Boolean,
     onQuantityChange: (Double) -> Unit,
     onRemove: () -> Unit,
-    onOverridePrice: () -> Unit,
-    onClearOverride: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var editQuantity by remember { mutableStateOf(false) }
@@ -88,12 +82,9 @@ internal fun CartLineCard(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (item.priceOverride != null) {
-                            AppStatusChip(stringResource(R.string.pos_line_price_changed), ChipTone.Warning)
-                        }
                     }
                 }
-                IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onRemove) {
                     Icon(Icons.Default.Delete, stringResource(R.string.pos_line_remove), tint = MaterialTheme.colorScheme.error)
                 }
             }
@@ -105,7 +96,7 @@ internal fun CartLineCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    IconButton(onClick = { onQuantityChange(item.quantity - 1.0) }, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = { onQuantityChange(item.quantity - 1.0) }) {
                         Icon(Icons.Default.Remove, stringResource(R.string.pos_line_decrease))
                     }
                     Text(
@@ -116,7 +107,7 @@ internal fun CartLineCard(
                             .clickable { editQuantity = true }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     )
-                    IconButton(onClick = { onQuantityChange(item.quantity + 1.0) }, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = { onQuantityChange(item.quantity + 1.0) }) {
                         Icon(Icons.Default.Add, stringResource(R.string.pos_line_increase))
                     }
                 }
@@ -128,14 +119,6 @@ internal fun CartLineCard(
                     textAlign = androidx.compose.ui.text.style.TextAlign.End,
                     modifier = Modifier.weight(1f)
                 )
-            }
-            if (canOverridePrice) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onOverridePrice) { Text(stringResource(R.string.pos_line_change_price)) }
-                    if (item.priceOverride != null) {
-                        TextButton(onClick = onClearOverride) { Text(stringResource(R.string.pos_line_restore_price)) }
-                    }
-                }
             }
         }
     }

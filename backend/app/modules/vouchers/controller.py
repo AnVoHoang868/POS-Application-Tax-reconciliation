@@ -11,7 +11,8 @@ from app.db.models.user import User
 from app.dependencies.auth import require_permission
 from app.dependencies.db import get_db
 from app.modules.vouchers.schemas import (
-    VoucherCreate, VoucherUpdate, VoucherValidateRequest, VoucherValidateResponse, VoucherView,
+    VoucherAvailable, VoucherCreate, VoucherUpdate, VoucherValidateRequest, VoucherValidateResponse,
+    VoucherView,
 )
 from app.modules.vouchers.service import VoucherService, to_view
 
@@ -43,7 +44,17 @@ async def create_voucher(payload: VoucherCreate, user: VoucherManager, db: DbSes
     return to_view(await VoucherService.create(db, user, payload))
 
 
-# Declared before "/{voucher_id}" routes so the literal path wins.
+# Declared before "/{voucher_id}" routes so the literal paths win.
+@router.get("/available", response_model=list[VoucherAvailable],
+            summary="[sale.create] Voucher đang hiệu lực cho giỏ hiện tại (kèm số giảm ước tính, không lộ thông tin quản trị)")
+async def available_vouchers(
+    user: SaleCreator, db: DbSession,
+    order_amount: int = Query(..., ge=0, le=999_999_999_999, description="Tổng tiền hàng của giỏ (VNĐ)"),
+    customer_id: Optional[uuid.UUID] = None,
+):
+    return await VoucherService.available(db, user, order_amount, customer_id)
+
+
 @router.post("/validate", response_model=VoucherValidateResponse,
              summary="[sale.create] Kiểm tra voucher trước khi bán (chỉ tính, không tiêu thụ lượt)")
 async def validate_voucher(payload: VoucherValidateRequest, user: SaleCreator, db: DbSession):
