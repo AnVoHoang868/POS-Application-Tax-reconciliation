@@ -46,5 +46,4 @@ htmlcov/
 *.log
 *.sqlite
 *.sqlite3
-Docs/
 media/
