@@ -6,7 +6,7 @@ import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
 data class ImportSupplierRefDto(
-    @Json(name = "id") val id: Long,
+    @Json(name = "id") val id: String,
     @Json(name = "name") val name: String
 ) {
     fun toDomain() = ImportSupplierRef(id, name)

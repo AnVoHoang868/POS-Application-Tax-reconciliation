@@ -126,7 +126,7 @@ class ImportFormViewModel @Inject constructor(
     }
 
     /** Nhà cung cấp vừa tạo từ bảng chọn: chọn luôn để người dùng khỏi mở lại bảng và tìm. */
-    private fun selectCreatedSupplier(supplierId: Long) {
+    private fun selectCreatedSupplier(supplierId: String) {
         viewModelScope.launch {
             when (val result = getSupplier(supplierId)) {
                 is AppResult.Success -> change {

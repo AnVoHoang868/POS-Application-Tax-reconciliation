@@ -29,7 +29,7 @@ internal fun ImportDetailInfoCard(detail: ImportReceiptDetail, modifier: Modifie
         AppInfoRow(
             icon = Icons.Default.AccountBalanceWallet,
             label = stringResource(R.string.m3i_detail_debt_remain),
-            value = CurrencyFormatter.formatVnd(detail.debt?.remainAmount ?: receipt.debtAmount)
+            value = CurrencyFormatter.formatVnd(receipt.debtRemainAmount)
         )
         val due = formatImportDateOnly(detail.debt?.dueDate)
         AppInfoRow(

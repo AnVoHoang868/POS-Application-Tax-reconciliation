@@ -66,7 +66,8 @@ import kotlinx.coroutines.launch
 fun SupplierDetailScreen(
     viewModel: SupplierDetailViewModel = hiltViewModel(),
     onNavigateBack: () -> Unit,
-    onEdit: (Long) -> Unit
+    onEdit: (String) -> Unit,
+    onOpenDebt: (String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -91,6 +92,7 @@ fun SupplierDetailScreen(
         onEvent = viewModel::onEvent,
         onNavigateBack = onNavigateBack,
         onEdit = onEdit,
+        onOpenDebt = onOpenDebt,
         onShowMessage = { message ->
             scope.launch {
                 snackbarHostState.currentSnackbarData?.dismiss()
@@ -106,7 +108,8 @@ private fun SupplierDetailContent(
     uiState: SupplierDetailUiState,
     onEvent: (SupplierDetailUiEvent) -> Unit,
     onNavigateBack: () -> Unit,
-    onEdit: (Long) -> Unit,
+    onEdit: (String) -> Unit,
+    onOpenDebt: (String) -> Unit,
     onShowMessage: (String) -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
@@ -158,7 +161,7 @@ private fun SupplierDetailContent(
                     retryLabel = stringResource(R.string.m1_retry),
                     onRetry = { onEvent(SupplierDetailUiEvent.OnRetry) }
                 )
-                detail != null -> DetailBody(uiState, detail, onEvent, onEdit, onShowMessage)
+                detail != null -> DetailBody(uiState, detail, onEvent, onEdit, onOpenDebt, onShowMessage)
             }
         }
     }
@@ -185,7 +188,8 @@ private fun DetailBody(
     uiState: SupplierDetailUiState,
     detail: SupplierDetail,
     onEvent: (SupplierDetailUiEvent) -> Unit,
-    onEdit: (Long) -> Unit,
+    onEdit: (String) -> Unit,
+    onOpenDebt: (String) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val supplier = detail.supplier
@@ -237,7 +241,7 @@ private fun DetailBody(
                     stringResource(R.string.m3_supplier_debts_subtitle)
                 )
             }
-            items(detail.openDebts, key = { "debt_" + it.id }) { SupplierDebtRow(it) }
+            items(detail.openDebts, key = { "debt_" + it.id }) { SupplierDebtRow(it, onClick = if (uiState.canOpenDebt) ({ onOpenDebt(it.id) }) else null) }
         }
 
         item(key = "receipts_title") {

@@ -18,7 +18,7 @@ interface ImportReceiptApiService {
     @GET("import-receipts")
     suspend fun list(
         @Query("q") query: String? = null,
-        @Query("supplier_id") supplierId: Long? = null,
+        @Query("supplier_id") supplierId: String? = null,
         @Query("status") status: String? = null,
         @Query("from") fromDate: String? = null,
         @Query("to") toDate: String? = null,

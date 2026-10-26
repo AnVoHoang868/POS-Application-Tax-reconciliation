@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Card
@@ -80,6 +81,8 @@ fun MoreMenuScreen(
     onNavigateToVouchers: () -> Unit = {},
     onNavigateToSuppliers: () -> Unit = {},
     onNavigateToImports: () -> Unit = {},
+    onNavigateToReturns: () -> Unit = {},
+    onNavigateToStockCounts: () -> Unit = {},
     onNavigateToAiChat: () -> Unit,
     onNavigateToAccounts: () -> Unit = {},
     onNavigateToChangePassword: () -> Unit = {},
@@ -100,6 +103,8 @@ fun MoreMenuScreen(
                 MoreMenuUiEffect.NavigateToVouchers -> onNavigateToVouchers()
                 MoreMenuUiEffect.NavigateToSuppliers -> onNavigateToSuppliers()
                 MoreMenuUiEffect.NavigateToImports -> onNavigateToImports()
+                MoreMenuUiEffect.NavigateToReturns -> onNavigateToReturns()
+                MoreMenuUiEffect.NavigateToStockCounts -> onNavigateToStockCounts()
                 MoreMenuUiEffect.NavigateToAiChat -> onNavigateToAiChat()
                 MoreMenuUiEffect.NavigateToAccounts -> onNavigateToAccounts()
                 MoreMenuUiEffect.NavigateToChangePassword -> onNavigateToChangePassword()
@@ -157,6 +162,14 @@ private fun MoreMenuContent(
         if (AppFeature.IMPORTS.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.Inventory, stringResource(R.string.m3i_more_imports_title), stringResource(R.string.m3i_more_imports_desc),
                 { onEvent(MoreMenuUiEvent.OnNavigateToImports) })
+        )
+        if (AppFeature.RETURNS.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.Receipt, stringResource(R.string.returns_list_title), stringResource(R.string.returns_more_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToReturns) })
+        )
+        if (AppFeature.STOCK_COUNT.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.Inventory, stringResource(R.string.stockcount_list_title), stringResource(R.string.stockcount_more_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToStockCounts) })
         )
         if (AppFeature.SUPPLIERS.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.LocalShipping, stringResource(R.string.m3_suppliers_title), stringResource(R.string.m3_more_suppliers_desc),

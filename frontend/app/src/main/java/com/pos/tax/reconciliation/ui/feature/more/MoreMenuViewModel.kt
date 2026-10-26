@@ -73,6 +73,8 @@ class MoreMenuViewModel @Inject constructor(
             MoreMenuUiEvent.OnNavigateToVouchers -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToVouchers) }
             MoreMenuUiEvent.OnNavigateToSuppliers -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToSuppliers) }
             MoreMenuUiEvent.OnNavigateToImports -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToImports) }
+            MoreMenuUiEvent.OnNavigateToReturns -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToReturns) }
+            MoreMenuUiEvent.OnNavigateToStockCounts -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToStockCounts) }
             MoreMenuUiEvent.OnNavigateToAiChat -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToAiChat) }
             MoreMenuUiEvent.OnNavigateToChangePassword -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToChangePassword) }
             MoreMenuUiEvent.OnNavigateToStoreProfile -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToStoreProfile) }

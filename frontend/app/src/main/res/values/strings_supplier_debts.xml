@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M7: sổ nợ nhà cung cấp -->
+    <string name="m7_title">Sổ nợ nhà cung cấp</string>
+    <string name="m7_subtitle">Theo dõi và trả nợ</string>
+    <string name="m7_summary_total">Tổng còn nợ</string>
+    <string name="m7_summary_overdue">Quá hạn</string>
+    <string name="m7_summary_open_count">%1$d khoản nợ · %2$d nhà cung cấp</string>
+    <string name="m7_summary_overdue_chip">Quá hạn · %1$d khoản</string>
+    <string name="m7_top_title">Nợ nhiều nhất</string>
+    <string name="m7_top_item">%1$s · %2$s</string>
+    <string name="m7_filter_supplier_clear">Bỏ lọc nhà cung cấp</string>
+    <string name="m7_filter_all">Tất cả</string>
+    <string name="m7_filter_overdue">Quá hạn</string>
+    <string name="m7_filter_unpaid">Chưa trả</string>
+    <string name="m7_filter_partial">Trả một phần</string>
+    <string name="m7_filter_paid">Đã trả</string>
+    <string name="m7_total_count">%1$d khoản nợ</string>
+    <string name="m7_empty_title">Chưa có khoản nợ nào</string>
+    <string name="m7_empty_message">Khoản nợ xuất hiện khi lập phiếu nhập và chưa trả đủ cho nhà cung cấp.</string>
+    <string name="m7_empty_filter">Không có khoản nợ phù hợp bộ lọc</string>
+    <string name="m7_row_receipt">Phiếu %1$s</string>
+    <string name="m7_row_overdue">Quá hạn %1$d ngày</string>
+    <string name="m7_row_overdue_today">Quá hạn</string>
+    <string name="m7_status_cancelled">Đã hủy</string>
+
+    <string name="m7_detail_title">Chi tiết khoản nợ</string>
+    <string name="m7_detail_remain">Còn nợ</string>
+    <string name="m7_detail_paid">Đã trả</string>
+    <string name="m7_detail_total">Nợ ban đầu</string>
+    <string name="m7_detail_info">Thông tin khoản nợ</string>
+    <string name="m7_detail_receipt">Phiếu nhập</string>
+    <string name="m7_detail_receipt_time">Ngày nhập</string>
+    <string name="m7_detail_due">Hạn trả</string>
+    <string name="m7_detail_note">Ghi chú</string>
+    <string name="m7_detail_history">Lịch sử trả nợ (%1$d)</string>
+    <string name="m7_detail_history_empty">Chưa trả đợt nào</string>
+    <string name="m7_method_cash">Tiền mặt</string>
+    <string name="m7_method_bank">Chuyển khoản</string>
+    <string name="m7_payment_row_meta">%1$s · %2$s</string>
+    <string name="m7_btn_pay">Trả nợ</string>
+    <string name="m7_cancelled_banner">Phiếu nhập đã hủy nên khoản nợ này không còn phải trả.</string>
+    <string name="m7_paid_done">Đã ghi nhận khoản trả nợ</string>
+
+    <string name="m7_pay_title">Trả nợ nhà cung cấp</string>
+    <string name="m7_pay_remaining">Còn nợ %1$s</string>
+    <string name="m7_pay_amount">Số tiền trả</string>
+    <string name="m7_pay_amount_suffix">đ</string>
+    <string name="m7_pay_fill_all">Trả hết</string>
+    <string name="m7_pay_account">Tài khoản chi</string>
+    <string name="m7_pay_amount_hint">0</string>
+    <string name="m7_pay_note_hint">Ví dụ: trả đợt 1</string>
+    <string name="m7_confirm_title">Xác nhận trả nợ</string>
+    <string name="m7_confirm_message">Trả %1$s cho %2$s từ tài khoản %3$s? Khoản đã trả không hoàn tác được.</string>
+    <string name="m7_confirm_ok">Trả nợ</string>
+    <string name="m7_confirm_cancel">Xem lại</string>
+    <string name="m7_pay_note">Ghi chú (không bắt buộc)</string>
+    <string name="m7_pay_submit">Xác nhận trả %1$s</string>
+    <string name="m7_pay_submit_empty">Xác nhận trả nợ</string>
+    <string name="m7_pay_accounts_empty">Chưa có tài khoản đang hoạt động để chi tiền.</string>
+    <string name="m7_pay_accounts_retry">Tải lại tài khoản</string>
+    <string name="m7_err_amount_required">Nhập số tiền lớn hơn 0.</string>
+    <string name="m7_err_amount_exceeds">Số tiền vượt quá số còn nợ (%1$s).</string>
+    <string name="m7_err_account_required">Chọn tài khoản chi tiền.</string>
+</resources>

@@ -54,7 +54,7 @@ fun ImportFormScreen(
     onNavigateBack: () -> Unit,
     onAddSupplier: () -> Unit,
     onScanBarcode: () -> Unit = {},
-    newSupplierId: Long? = null,
+    newSupplierId: String? = null,
     onNewSupplierConsumed: () -> Unit = {},
     scannedBarcode: String? = null,
     onScannedConsumed: () -> Unit = {}

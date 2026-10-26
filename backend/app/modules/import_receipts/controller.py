@@ -6,7 +6,6 @@ from typing import Annotated, Optional
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.limits import MAX_BIGINT_ID
 from app.core.pagination import Page, build_page, clamp_limit, decode_cursor
 from app.db.enum import ImportReceiptStatus
 from app.db.models.user import User
@@ -33,7 +32,7 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 async def list_import_receipts(
     current_user: ReceiptReader,
     db: DbSession,
-    supplier_id: Optional[int] = Query(None, ge=1, le=MAX_BIGINT_ID),
+    supplier_id: Optional[uuid.UUID] = Query(None),
     receipt_status: Optional[ImportReceiptStatus] = Query(None, alias="status"),
     from_date: Optional[date] = Query(None, alias="from", description="Từ ngày nhập (YYYY-MM-DD, giờ Việt Nam)"),
     to_date: Optional[date] = Query(None, alias="to", description="Đến ngày nhập (YYYY-MM-DD, giờ Việt Nam)"),

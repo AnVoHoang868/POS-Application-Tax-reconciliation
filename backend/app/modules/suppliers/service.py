@@ -4,6 +4,7 @@ import uuid
 from typing import Optional
 from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError, not_found
 from app.core.pagination import build_page
@@ -26,12 +27,27 @@ from app.services.ledger import utcnow
 RECENT_RECEIPTS_LIMIT = 10
 
 
+def _receipt_brief(receipt: ImportReceipt) -> SupplierReceiptBrief:
+    debt = receipt.debt
+    return SupplierReceiptBrief(
+        id=receipt.id,
+        receipt_code=receipt.receipt_code,
+        import_time=receipt.import_time,
+        total_amount=receipt.total_amount,
+        paid_amount=receipt.paid_amount,
+        debt_amount=receipt.debt_amount,
+        debt_remain_amount=debt.remain_amount if debt is not None and debt.status in ("UNPAID", "PARTIAL") else 0,
+        debt_status=debt.status if debt is not None else None,
+        status=receipt.status,
+    )
+
+
 class SupplierService:
     @staticmethod
     async def get_supplier(
         db: AsyncSession,
         store_id: uuid.UUID,
-        supplier_id: int,
+        supplier_id: uuid.UUID,
         for_update: bool = False,
     ) -> Supplier:
         """
@@ -113,12 +129,13 @@ class SupplierService:
     async def get_detail(
         db: AsyncSession,
         current_user: User,
-        supplier_id: int,
+        supplier_id: uuid.UUID,
     ) -> SupplierDetailResponse:
         supplier = await SupplierService.get_supplier(db, current_user.store_id, supplier_id)
 
         receipts = await db.execute(
             select(ImportReceipt)
+            .options(selectinload(ImportReceipt.debt))
             .where(
                 ImportReceipt.store_id == current_user.store_id,
                 ImportReceipt.supplier_id == supplier.id,
@@ -139,7 +156,7 @@ class SupplierService:
         base = SupplierResponse.model_validate(supplier).model_dump()
         return SupplierDetailResponse(
             **base,
-            recent_receipts=[SupplierReceiptBrief.model_validate(r) for r in receipts.scalars().all()],
+            recent_receipts=[_receipt_brief(r) for r in receipts.scalars().all()],
             open_debts=[SupplierDebtBrief.model_validate(d) for d in debts.scalars().all()],
         )
 
@@ -147,7 +164,7 @@ class SupplierService:
     async def update_supplier(
         db: AsyncSession,
         current_user: User,
-        supplier_id: int,
+        supplier_id: uuid.UUID,
         payload: SupplierUpdate,
     ) -> Supplier:
         supplier = await SupplierService.get_supplier(db, current_user.store_id, supplier_id, for_update=True)
@@ -179,7 +196,7 @@ class SupplierService:
     async def delete_supplier(
         db: AsyncSession,
         current_user: User,
-        supplier_id: int,
+        supplier_id: uuid.UUID,
     ) -> None:
         """
         Xóa mềm: chỉ dành cho NCC tạo nhầm. NCC còn nợ hoặc đã có phiếu nhập hoàn tất

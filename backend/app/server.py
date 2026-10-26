@@ -32,6 +32,8 @@ from app.modules.supplier_debts import supplier_debts_router
 from app.modules.customers import customers_router
 from app.modules.vouchers import vouchers_router
 from app.modules.pos import pos_router
+from app.modules.returns import returns_router
+from app.modules.stock_adjustments import stock_adjustments_router
 from app.modules.pos.expiry import run_expiry_loop
 
 
@@ -126,6 +128,8 @@ def create_app() -> FastAPI:
     app.include_router(customers_router, prefix=settings.API_V1_STR)
     app.include_router(vouchers_router, prefix=settings.API_V1_STR)
     app.include_router(pos_router, prefix=settings.API_V1_STR)
+    app.include_router(returns_router, prefix=settings.API_V1_STR)
+    app.include_router(stock_adjustments_router, prefix=settings.API_V1_STR)
 
     return app
 

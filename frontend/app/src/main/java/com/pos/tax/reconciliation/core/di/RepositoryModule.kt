@@ -70,6 +70,12 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindSupplierDebtRepository(
+        impl: com.pos.tax.reconciliation.data.repository.SupplierDebtRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.SupplierDebtRepository
+
+    @Binds
+    @Singleton
     abstract fun bindCatalogRepository(
         catalogRepositoryImpl: com.pos.tax.reconciliation.data.repository.CatalogRepositoryImpl
     ): com.pos.tax.reconciliation.domain.repository.CatalogRepository
@@ -79,4 +85,16 @@ abstract class RepositoryModule {
     abstract fun bindPosRepository(
         posRepositoryImpl: com.pos.tax.reconciliation.data.repository.PosRepositoryImpl
     ): com.pos.tax.reconciliation.domain.repository.PosRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindReturnRepository(
+        impl: com.pos.tax.reconciliation.data.repository.ReturnRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.ReturnRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindStockAdjustmentRepository(
+        impl: com.pos.tax.reconciliation.data.repository.StockAdjustmentRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.StockAdjustmentRepository
 }

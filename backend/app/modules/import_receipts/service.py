@@ -67,7 +67,7 @@ def compute_request_hash(payload: ImportReceiptCreate) -> str:
     dùng để phân biệt 'gửi lại cùng nội dung' và 'cùng id khác nội dung' (SYSTEM_SPEC 4.7).
     """
     canonical = {
-        "supplier_id": payload.supplier_id,
+        "supplier_id": str(payload.supplier_id),
         "import_time": payload.import_time.isoformat() if payload.import_time else None,  # schema đã đổi về UTC
         "lines": [
             {
@@ -253,7 +253,7 @@ class ImportReceiptService:
                 "SUPPLIER_INACTIVE",
                 "Nhà cung cấp đang ngừng hợp tác.",
                 422,
-                {"supplier_id": supplier.id},
+                {"supplier_id": str(supplier.id)},
             )
 
         # 2. Dòng hàng
@@ -965,7 +965,7 @@ class ImportReceiptService:
     async def list_receipts(
         db: AsyncSession,
         current_user: User,
-        supplier_id: Optional[int] = None,
+        supplier_id: Optional[uuid.UUID] = None,
         status_filter: Optional[str] = None,
         from_date: Optional[date] = None,
         to_date: Optional[date] = None,
@@ -1048,6 +1048,11 @@ class ImportReceiptService:
             "total_amount": receipt.total_amount,
             "paid_amount": receipt.paid_amount,
             "debt_amount": receipt.debt_amount,
+            "debt_remain_amount": (
+                receipt.debt.remain_amount
+                if receipt.debt is not None and receipt.debt.status in ("UNPAID", "PARTIAL") else 0
+            ),
+            "debt_status": receipt.debt.status if receipt.debt is not None else None,
             "account_id": receipt.account_id,
             "supplier_debt_id": receipt.debt.id if receipt.debt is not None else None,
             "status": receipt.status,

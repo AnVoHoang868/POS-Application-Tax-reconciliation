@@ -2,7 +2,7 @@ package com.pos.tax.reconciliation.domain.model.supplier
 
 data class Supplier(
     /** Mã nhà cung cấp là số nguyên do máy chủ cấp (không phải UUID). */
-    val id: Long,
+    val id: String,
     val name: String,
     val phone: String?,
     val email: String?,

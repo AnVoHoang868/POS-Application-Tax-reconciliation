@@ -36,7 +36,9 @@ enum class AppFeature(val key: String, val titleResName: String, val anyOf: List
     STAFF_MANAGEMENT("staff_management", "Quản lý nhân viên", listOf(Permissions.USER_MANAGE)),
     AI_ASSISTANT("ai_assistant", "Trợ lý thông minh AI", listOf(Permissions.AI_USE)),
     // MANAGER được xem danh sách tài khoản (chỉ xem), nên cho phép cả cờ thu chi.
-    ACCOUNTS_AND_CASHBOOK("accounts", "Tài khoản & Sổ quỹ", listOf(Permissions.ACCOUNT_MANAGE, Permissions.CASHBOOK_WRITE))
+    ACCOUNTS_AND_CASHBOOK("accounts", "Tài khoản & Sổ quỹ", listOf(Permissions.ACCOUNT_MANAGE, Permissions.CASHBOOK_WRITE)),
+    RETURNS("returns", "Đổi trả hàng", listOf(Permissions.RETURN_CREATE)),
+    STOCK_COUNT("stock_count", "Kiểm kê kho", listOf(Permissions.STOCK_COUNT))
 }
 
 fun AppFeature.isVisibleFor(permissions: Set<String>): Boolean =

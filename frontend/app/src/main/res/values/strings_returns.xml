@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dùng chung -->
+    <string name="returns_status_pending">Chờ duyệt</string>
+    <string name="returns_status_completed">Hoàn tất</string>
+    <string name="returns_status_rejected">Từ chối</string>
+    <string name="returns_method_cash">Tiền mặt</string>
+    <string name="returns_method_bank_transfer">Chuyển khoản</string>
+    <string name="returns_offline_banner">Mất kết nối mạng. Cần có mạng để lập hoặc duyệt phiếu trả.</string>
+    <string name="returns_retry">Thử lại</string>
+    <string name="returns_clear_query">Xóa từ khóa</string>
+
+    <!-- Thông báo lỗi nghiệp vụ -->
+    <string name="returns_err_invoice_not_completed">Chỉ trả hàng theo hóa đơn đã hoàn tất.</string>
+    <string name="returns_err_quantity_exceeded">Số lượng trả vượt quá số lượng còn trả được. Hãy tải lại hóa đơn.</string>
+    <string name="returns_err_serial_mismatch">Số serial/IMEI không khớp với hàng đã bán.</string>
+    <string name="returns_err_combo_partial">Combo chỉ được trả nguyên gói, không trả riêng từng thành phần.</string>
+    <string name="returns_err_pending_approval">Hóa đơn còn phiếu trả đang chờ duyệt, chưa thể lập thêm phiếu mới.</string>
+    <string name="returns_err_self_approval">Bạn không thể tự duyệt phiếu do mình lập.</string>
+    <string name="returns_err_full_required">Hóa đơn có áp dụng voucher phải trả hết toàn bộ hàng trong một lần.</string>
+    <string name="returns_err_balance_insufficient">Tài khoản chi tiền hoàn không đủ số dư.</string>
+
+    <!-- Danh sách phiếu trả -->
+    <string name="returns_list_title">Trả hàng</string>
+    <string name="returns_list_subtitle">Phiếu trả hàng theo hóa đơn</string>
+    <string name="returns_filter_all">Tất cả</string>
+    <string name="returns_list_empty">Chưa có phiếu trả hàng</string>
+    <string name="returns_list_empty_hint">Bấm \"Lập phiếu trả\" để tạo phiếu đầu tiên.</string>
+    <string name="returns_list_empty_filter">Không có phiếu nào ở trạng thái này</string>
+    <string name="returns_list_create">Lập phiếu trả</string>
+    <string name="returns_list_needs_approval">Cần bạn duyệt</string>
+    <string name="returns_card_invoice">Hóa đơn %1$s</string>
+
+    <!-- Tra cứu hóa đơn -->
+    <string name="returns_lookup_title">Chọn hóa đơn cần trả</string>
+    <string name="returns_lookup_subtitle">Tìm theo mã hóa đơn, số điện thoại hoặc serial</string>
+    <string name="returns_lookup_hint">Mã hóa đơn, SĐT khách, serial</string>
+    <string name="returns_lookup_start">Nhập mã hóa đơn, số điện thoại khách hoặc serial để tìm</string>
+    <string name="returns_lookup_empty">Không tìm thấy hóa đơn có thể trả</string>
+    <string name="returns_lookup_empty_hint">Chỉ hóa đơn đã hoàn tất và còn hàng chưa trả mới hiện ở đây.</string>
+    <string name="returns_lookup_state_none">Chưa trả</string>
+    <string name="returns_lookup_state_partial">Đã trả một phần</string>
+    <string name="returns_lookup_state_full">Đã trả hết</string>
+    <string name="returns_lookup_full_required">Phải trả hết</string>
+    <string name="returns_lookup_has_pending">Đang chờ duyệt</string>
+    <string name="returns_lookup_pending_blocked">Hóa đơn này còn phiếu trả chờ duyệt nên chưa thể lập thêm.</string>
+
+    <!-- Lập phiếu trả -->
+    <string name="returns_create_title">Lập phiếu trả</string>
+    <string name="returns_create_not_found">Không tìm thấy hóa đơn này hoặc hóa đơn đã trả hết.</string>
+    <string name="returns_create_full_required_title">Hóa đơn có voucher</string>
+    <string name="returns_create_full_required_message">Hóa đơn này đã áp dụng voucher nên phải trả hết toàn bộ hàng trong một phiếu. Bạn chỉ chọn được nhập lại kho hay ghi hủy cho từng dòng.</string>
+    <string name="returns_create_pending_banner">Hóa đơn còn phiếu trả chờ duyệt. Hãy duyệt hoặc từ chối phiếu đó trước.</string>
+    <string name="returns_create_lines_title">Hàng cần trả</string>
+    <string name="returns_create_line_quantity">Số lượng trả</string>
+    <string name="returns_create_line_max">Tối đa %1$s</string>
+    <string name="returns_create_line_sold">Đã bán %1$s · đã trả %2$s</string>
+    <string name="returns_create_line_serial">Serial/IMEI: %1$s</string>
+    <string name="returns_create_line_reason">Lý do (không bắt buộc)</string>
+    <string name="returns_create_restock">Nhập lại kho bán được</string>
+    <string name="returns_create_restock_on_hint">Hàng còn nguyên, cộng lại tồn kho.</string>
+    <string name="returns_create_restock_off_hint">Hàng lỗi/hỏng, ghi hủy, không cộng tồn bán được.</string>
+    <string name="returns_create_combo_note">Combo trả nguyên gói, gồm các thành phần bên dưới.</string>
+    <string name="returns_create_combo_child">Thành phần: %1$s × %2$s</string>
+    <string name="returns_create_refund_title">Hoàn tiền</string>
+    <string name="returns_create_method_label">Hình thức hoàn tiền</string>
+    <string name="returns_create_account_label">Tài khoản chi tiền hoàn</string>
+    <string name="returns_create_account_empty">Chưa có tài khoản phù hợp với hình thức này.</string>
+    <string name="returns_create_method_bank_note">Chuyển khoản chỉ ghi nhận trên hệ thống, bạn tự chuyển tiền cho khách.</string>
+    <string name="returns_create_reason_label">Lý do trả hàng (không bắt buộc)</string>
+    <string name="returns_create_estimate_label">Tạm tính tiền hoàn</string>
+    <string name="returns_create_estimate_note">Số tiền chính thức do máy chủ tính khi lập phiếu.</string>
+    <string name="returns_create_submit">Lập phiếu trả</string>
+    <string name="returns_create_done">Đã lập phiếu trả</string>
+    <string name="returns_create_done_pending">Phiếu vượt ngưỡng hoàn tiền, đang chờ quản lý duyệt.</string>
+    <string name="returns_err_qty_invalid">Nhập số lượng lớn hơn 0.</string>
+    <string name="returns_err_qty_over">Vượt số lượng còn trả được.</string>
+    <string name="returns_err_no_line">Hãy chọn ít nhất một dòng hàng để trả.</string>
+    <string name="returns_err_no_account">Hãy chọn tài khoản chi tiền hoàn.</string>
+
+    <!-- Chi tiết phiếu trả -->
+    <string name="returns_detail_title">Phiếu trả hàng</string>
+    <string name="returns_detail_total">Tổng tiền hoàn</string>
+    <string name="returns_detail_invoice">Hóa đơn gốc</string>
+    <string name="returns_detail_method">Hình thức hoàn tiền</string>
+    <string name="returns_detail_account">Tài khoản chi</string>
+    <string name="returns_detail_created_by">Người lập</string>
+    <string name="returns_detail_time">Thời điểm trả</string>
+    <string name="returns_detail_reason">Lý do</string>
+    <string name="returns_detail_lines">Hàng đã trả</string>
+    <string name="returns_detail_line_qty">Số lượng %1$s · giá hoàn %2$s</string>
+    <string name="returns_detail_line_restock">Nhập lại kho</string>
+    <string name="returns_detail_line_writeoff">Hàng lỗi, ghi hủy</string>
+    <string name="returns_detail_loyalty_title">Điểm tích lũy</string>
+    <string name="returns_detail_loyalty_reversed">Thu hồi %1$d điểm</string>
+    <string name="returns_detail_loyalty_restored">Hoàn lại %1$d điểm</string>
+    <string name="returns_detail_approved_by">Người duyệt</string>
+    <string name="returns_detail_approved_at">Duyệt lúc</string>
+    <string name="returns_detail_rejected_at">Từ chối lúc</string>
+    <string name="returns_detail_reject_reason">Lý do từ chối</string>
+    <string name="returns_detail_pending_note">Đang chờ quản lý duyệt, kho và quỹ chưa thay đổi.</string>
+    <string name="returns_detail_approve">Duyệt phiếu</string>
+    <string name="returns_detail_reject">Từ chối</string>
+    <string name="returns_detail_approve_title">Duyệt phiếu trả này?</string>
+    <string name="returns_detail_approve_message">Duyệt xong hệ thống ghi kho và chi quỹ hoàn tiền ngay, không hoàn tác được.</string>
+    <string name="returns_detail_reject_title">Từ chối phiếu trả này?</string>
+    <string name="returns_detail_reject_message">Phiếu chuyển sang Từ chối, kho và quỹ giữ nguyên. Cần nhập lý do.</string>
+    <string name="returns_detail_reject_reason_label">Lý do từ chối</string>
+    <string name="returns_detail_keep">Giữ lại</string>
+    <string name="returns_detail_approved_ok">Đã duyệt phiếu trả</string>
+    <string name="returns_detail_rejected_ok">Đã từ chối phiếu trả</string>
+    <string name="returns_more_desc">Hoàn tiền, nhập lại kho hoặc ghi hủy hàng lỗi</string>
+    <string name="returns_invoice_action">Trả hàng</string>
+</resources>

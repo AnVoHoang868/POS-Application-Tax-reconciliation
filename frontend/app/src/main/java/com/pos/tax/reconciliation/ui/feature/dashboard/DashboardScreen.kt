@@ -75,8 +75,11 @@ fun DashboardScreen(
     onNavigateToVouchers: () -> Unit = {},
     onNavigateToSuppliers: () -> Unit = {},
     onNavigateToImportList: () -> Unit = {},
+    onNavigateToReturns: () -> Unit = {},
+    onNavigateToStockCounts: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
-    onNavigateToPosSale: () -> Unit = {}
+    onNavigateToPosSale: () -> Unit = {},
+    onNavigateToSupplierDebt: (String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onEvent(DashboardUiEvent.OnResume) }
@@ -110,7 +113,10 @@ fun DashboardScreen(
         onNavigateToVouchers = onNavigateToVouchers,
         onNavigateToSuppliers = onNavigateToSuppliers,
         onNavigateToImportList = onNavigateToImportList,
+        onNavigateToReturns = onNavigateToReturns,
+        onNavigateToStockCounts = onNavigateToStockCounts,
         onNavigateToPosSale = onNavigateToPosSale,
+        onNavigateToSupplierDebt = onNavigateToSupplierDebt,
         snackbarHostState = snackbarHostState
     )
 }
@@ -129,8 +135,11 @@ private fun DashboardContent(
     onNavigateToVouchers: () -> Unit = {},
     onNavigateToSuppliers: () -> Unit = {},
     onNavigateToImportList: () -> Unit = {},
+    onNavigateToReturns: () -> Unit = {},
+    onNavigateToStockCounts: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onNavigateToPosSale: () -> Unit = {},
+    onNavigateToSupplierDebt: (String) -> Unit = {},
     snackbarHostState: SnackbarHostState
 ) {
     val online by rememberIsOnline()
@@ -196,6 +205,8 @@ private fun DashboardContent(
                     onNavigateToVouchers = onNavigateToVouchers,
                     onNavigateToSuppliers = onNavigateToSuppliers,
                     onNavigateToImports = onNavigateToImportList,
+                    onNavigateToReturns = onNavigateToReturns,
+                    onNavigateToStockCounts = onNavigateToStockCounts,
                     onNavigateToAiChat = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.AiChat.route)) },
                     onNavigateToAccounts = onNavigateToAccounts,
                     onNavigateToChangePassword = onNavigateToChangePassword,
@@ -203,7 +214,7 @@ private fun DashboardContent(
                     onNavigateToLogin = { onEvent(DashboardUiEvent.OnLogoutClick) }
                 )
                 ScreenDestination.Warranty.route -> WarrantyScreen()
-                ScreenDestination.SupplierDebts.route -> SupplierDebtsScreen()
+                ScreenDestination.SupplierDebts.route -> SupplierDebtsScreen(onOpenDebt = onNavigateToSupplierDebt)
                 ScreenDestination.Tax.route -> TaxScreen()
                 ScreenDestination.AiChat.route -> AiChatScreen()
                 else -> OverviewScreen(

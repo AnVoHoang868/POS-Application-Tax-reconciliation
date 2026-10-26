@@ -33,7 +33,7 @@ class SupplierPickerViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher(scheduler))
         coEvery { getSuppliers(any(), null) } returns AppResult.Success(
-            PagedResult(listOf(sampleSupplier(1), sampleSupplier(2)), "n1", 3)
+            PagedResult(listOf(sampleSupplier("sup-1"), sampleSupplier("sup-2")), "n1", 3)
         )
     }
 
@@ -45,7 +45,7 @@ class SupplierPickerViewModelTest {
         val vm = SupplierPickerViewModel(getSuppliers)
         vm.onEvent(SupplierPickerUiEvent.OnShown)
         coVerify { getSuppliers(SupplierFilter(query = "", status = "ACTIVE"), null) }
-        assertEquals(listOf(1L, 2L), vm.uiState.value.suppliers.map { it.id })
+        assertEquals(listOf("sup-1", "sup-2"), vm.uiState.value.suppliers.map { it.id })
         assertFalse(vm.uiState.value.isLoading)
     }
 
@@ -60,7 +60,7 @@ class SupplierPickerViewModelTest {
 
     @Test
     fun `tai them noi tiep va het trang thi dung`() = runTest {
-        coEvery { getSuppliers(any(), "n1") } returns AppResult.Success(PagedResult(listOf(sampleSupplier(3)), null, 3))
+        coEvery { getSuppliers(any(), "n1") } returns AppResult.Success(PagedResult(listOf(sampleSupplier("sup-3")), null, 3))
         val vm = SupplierPickerViewModel(getSuppliers)
         vm.onEvent(SupplierPickerUiEvent.OnShown)
         vm.onEvent(SupplierPickerUiEvent.OnLoadMore)

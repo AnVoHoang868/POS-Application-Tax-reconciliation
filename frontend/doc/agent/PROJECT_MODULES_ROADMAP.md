@@ -831,9 +831,12 @@ Phụ thuộc M3. Backend có model nợ; làm lại phần trả nợ để ghi
 | `GET /supplier-debts` | `debt.pay` | `supplierId`, `status`, `overdue=true`, `dueFrom`, `dueTo`, `cursor` | danh sách khoản nợ |
 | `GET /supplier-debts/summary` | `debt.pay` | — | tổng nợ, tổng quá hạn, số nhà cung cấp đang nợ, top nhà cung cấp theo nợ |
 | `GET /supplier-debts/{id}` | `debt.pay` | — | khoản nợ, phiếu nhập gốc, các đợt trả |
+| `GET /supplier-debts/payment-accounts` | `debt.pay` | — | tài khoản đang hoạt động để chi (id, name, account_type, bank_name; **không** có số dư) |
 | `POST /supplier-debts/{id}/payments` | `debt.pay` | `id` (UUID), `amount`, `accountId`, `paymentTime?`, `note?` | đợt trả, khoản nợ sau cập nhật |
 
-**Mã lỗi riêng M7:** `DEBT_PAYMENT_EXCEEDS_REMAIN` (422), `DEBT_ALREADY_PAID` (409), `ACCOUNT_BALANCE_INSUFFICIENT` (422).
+`GET /accounts` chỉ mở cho `account.manage` / `cashbook.write`, nên người chỉ có `debt.pay` lấy danh sách tài khoản chi qua `payment-accounts` (cùng cách với `GET /pos/payment-options` của M5). Phiếu nhập (danh sách, chi tiết, `recent_receipts` của nhà cung cấp) trả thêm `debt_remain_amount` (còn nợ hiện tại, 0 khi đã trả đủ / không nợ / đã hủy) và `debt_status` (`UNPAID`, `PARTIAL`, `PAID`, `CANCELLED`, null khi không nợ); `debt_amount` vẫn là nợ phát sinh lúc lập phiếu (I-07), màn hình hiển thị "còn nợ" theo `debt_remain_amount`. Khóa nhà cung cấp là **UUID** (`suppliers.id`, `import_receipts.supplier_id`, `supplier_debts.supplier_id`), khớp DATABASE_SPECIFICATION; migration `f1a8c3d5e7b9` đổi từ BIGINT và giữ nguyên dữ liệu cũ.
+
+**Mã lỗi riêng M7:** `DEBT_PAYMENT_EXCEEDS_REMAIN` (422), `DEBT_ALREADY_PAID` (409), `ACCOUNT_BALANCE_INSUFFICIENT` (422), `ACCOUNT_CLOSED` (422), `STATE_CONFLICT` (409, khoản nợ của phiếu nhập đã hủy), `VALIDATION_FAILED` (400), `DUPLICATE_REQUEST` (409, cùng `id` khác nội dung).
 
 #### 7. Luồng chính & ngoại lệ
 1. **Trả nợ nhiều đợt:** nợ 6.000.000 → trả 2.000.000 (còn 4.000.000, `PARTIAL`) → trả 4.000.000 (`PAID`).
@@ -842,6 +845,8 @@ Phụ thuộc M3. Backend có model nợ; làm lại phần trả nợ để ghi
 
 #### 8. Màn hình trên điện thoại
 Tổng quan nợ (tổng nợ, quá hạn), danh sách theo nhà cung cấp, chi tiết khoản nợ và lịch sử trả, hộp thoại "Trả nợ" (nhập số tiền, chọn tài khoản chi).
+
+**Frontend M7 (đã viết, chưa biên dịch):** tab "Sổ nợ NCC" trong Dashboard (`ui/feature/supplier_debts`): thẻ tổng quan, lọc theo nhà cung cấp nợ nhiều nhất, chip lọc (tất cả / quá hạn / chưa trả / trả một phần / đã trả), danh sách phân trang (quá hạn đứng đầu). Chi tiết khoản nợ ở route `supplier_debt_detail/{debtId}` (cũng mở được từ khoản nợ trong chi tiết nhà cung cấp) với lịch sử trả và bảng "Trả nợ" (số tiền + "Trả hết", chọn tài khoản chi, ghi chú). Id đợt trả (UUIDv7) giữ nguyên khi gửi lại đúng nội dung sau lỗi mạng và đổi khi nội dung đổi hoặc máy chủ từ chối.
 
 #### 9. Gói dịch vụ & hạn mức
 Mọi gói. Chỉ xem được khi `EXPIRED`.

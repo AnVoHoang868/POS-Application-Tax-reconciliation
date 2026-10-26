@@ -111,7 +111,7 @@ class SupplierUpdate(BaseModel):
 class SupplierResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
+    id: uuid.UUID
     name: str
     phone: Optional[str] = None
     email: Optional[str] = None
@@ -131,7 +131,9 @@ class SupplierReceiptBrief(BaseModel):
     import_time: datetime
     total_amount: int
     paid_amount: int
-    debt_amount: int
+    debt_amount: int = Field(..., description="Nợ phát sinh khi lập phiếu")
+    debt_remain_amount: int = Field(0, description="Còn nợ hiện tại; 0 khi đã trả đủ, không nợ hoặc phiếu đã hủy")
+    debt_status: Optional[str] = Field(None, description="UNPAID, PARTIAL, PAID, CANCELLED; null khi phiếu không có nợ")
     status: str
 
 

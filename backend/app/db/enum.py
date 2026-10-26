@@ -117,3 +117,25 @@ class ConfirmationSource(StrEnum):
 class ProductBusinessStatus(StrEnum):
     ON_SALE = "ON_SALE"
     STOP_SELLING = "STOP_SELLING"
+
+
+class ReturnStatus(StrEnum):
+    PENDING_APPROVAL = "PENDING_APPROVAL"  # M8: vượt ngưỡng hoàn tiền, chưa ghi kho và quỹ (BR-RET-07)
+    COMPLETED = "COMPLETED"
+    REJECTED = "REJECTED"
+
+
+class RefundMethod(StrEnum):
+    CASH = "CASH"
+    BANK_TRANSFER = "BANK_TRANSFER"
+
+
+class AdjustmentType(StrEnum):
+    COUNT = "COUNT"  # đếm định kỳ
+    OPENING_BALANCE = "OPENING_BALANCE"  # nhập tồn đầu kỳ
+
+
+class AdjustmentStatus(StrEnum):
+    DRAFT = "DRAFT"
+    APPROVED = "APPROVED"
+    CANCELLED = "CANCELLED"

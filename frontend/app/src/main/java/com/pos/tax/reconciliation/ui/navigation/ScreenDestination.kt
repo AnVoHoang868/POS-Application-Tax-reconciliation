@@ -28,10 +28,10 @@ sealed class ScreenDestination(val route: String) {
     }
     data object SupplierList : ScreenDestination("suppliers")
     data object SupplierDetail : ScreenDestination("suppliers/{supplierId}") {
-        fun createRoute(supplierId: Long) = "suppliers/$supplierId"
+        fun createRoute(supplierId: String) = "suppliers/$supplierId"
     }
     data object SupplierForm : ScreenDestination("supplier_form?supplierId={supplierId}") {
-        fun createRoute(supplierId: Long? = null): String =
+        fun createRoute(supplierId: String? = null): String =
             if (supplierId == null) "supplier_form" else "supplier_form?supplierId=$supplierId"
     }
     data object ImportList : ScreenDestination("import_receipts")
@@ -67,9 +67,34 @@ sealed class ScreenDestination(val route: String) {
     data object PosSale : ScreenDestination("pos_sale")
     data object PosVoucherPicker : ScreenDestination("pos_voucher_picker")
     data object PosCheckout : ScreenDestination("pos_checkout")
+    data object SupplierDebtDetail : ScreenDestination("supplier_debt_detail/{debtId}") {
+        fun createRoute(debtId: String) = "supplier_debt_detail/${android.net.Uri.encode(debtId)}"
+    }
     data object PosInvoices : ScreenDestination("pos_invoices")
     data object PosInvoiceDetail : ScreenDestination("pos_invoices/{invoiceId}") {
         fun createRoute(invoiceId: String) = "pos_invoices/${android.net.Uri.encode(invoiceId)}"
+    }
+
+    // M8: trả hàng
+    data object ReturnList : ScreenDestination("returns")
+    data object ReturnLookup : ScreenDestination("returns/lookup")
+    data object ReturnCreate : ScreenDestination("returns/new/{invoiceId}?code={code}") {
+        fun createRoute(invoiceId: String, invoiceCode: String): String =
+            "returns/new/${android.net.Uri.encode(invoiceId)}?code=${android.net.Uri.encode(invoiceCode)}"
+    }
+    data object ReturnDetail : ScreenDestination("returns/detail/{returnId}") {
+        fun createRoute(returnId: String) = "returns/detail/${android.net.Uri.encode(returnId)}"
+    }
+
+    // M8: kiểm kê kho
+    data object StockCountList : ScreenDestination("stock_counts")
+    data object StockCountForm : ScreenDestination("stock_count_form?adjustmentId={adjustmentId}") {
+        fun createRoute(adjustmentId: String? = null): String =
+            if (adjustmentId == null) "stock_count_form"
+            else "stock_count_form?adjustmentId=${android.net.Uri.encode(adjustmentId)}"
+    }
+    data object StockCountDetail : ScreenDestination("stock_counts/{adjustmentId}") {
+        fun createRoute(adjustmentId: String) = "stock_counts/${android.net.Uri.encode(adjustmentId)}"
     }
 
     // Internal Dashboard Tabs

@@ -136,9 +136,9 @@ class ImportFormViewModelTest {
         val vm = newVm()
         vm.onEvent(ImportFormUiEvent.OnSupplierClick)
         assertEquals(ImportFormSheet.Supplier, vm.uiState.value.sheet)
-        vm.onEvent(ImportFormUiEvent.OnSupplierPicked(sampleSupplier(7L)))
+        vm.onEvent(ImportFormUiEvent.OnSupplierPicked(sampleSupplier("sup-7")))
         assertEquals(ImportFormSheet.None, vm.uiState.value.sheet)
-        assertEquals(7L, vm.uiState.value.supplier?.id)
+        assertEquals("sup-7", vm.uiState.value.supplier?.id)
     }
 
     @Test
@@ -354,7 +354,7 @@ class ImportFormViewModelTest {
         vm.save()
 
         val p = slot.captured
-        assertEquals(1L, p.supplierId)
+        assertEquals("sup-1", p.supplierId)
         assertEquals(100_000L, p.totalAmount)
         assertEquals(0L, p.paidAmount)
         assertNull(p.accountId)
@@ -463,7 +463,7 @@ class ImportFormViewModelTest {
         coEvery { createReceipt(any()) } returns failure("SUPPLIER_INACTIVE", "x")
         val vm = newVm().ready()
         vm.save()
-        vm.onEvent(ImportFormUiEvent.OnSupplierPicked(sampleSupplier(2L)))
+        vm.onEvent(ImportFormUiEvent.OnSupplierPicked(sampleSupplier("sup-2")))
         assertNull(vm.uiState.value.supplierError)
     }
 
@@ -481,13 +481,13 @@ class ImportFormViewModelTest {
 
     @Test
     fun `nha cung cap vua them duoc chon san`() {
-        coEvery { getSupplier(7L) } returns AppResult.Success(
-            SupplierDetail(sampleSupplier(7L, "Công ty Mới"), emptyList(), emptyList())
+        coEvery { getSupplier("sup-7") } returns AppResult.Success(
+            SupplierDetail(sampleSupplier("sup-7", "Công ty Mới"), emptyList(), emptyList())
         )
         val vm = newVm()
         vm.onEvent(ImportFormUiEvent.OnSupplierClick)
-        vm.onEvent(ImportFormUiEvent.OnSupplierCreated(7L))
-        assertEquals(7L, vm.uiState.value.supplier?.id)
+        vm.onEvent(ImportFormUiEvent.OnSupplierCreated("sup-7"))
+        assertEquals("sup-7", vm.uiState.value.supplier?.id)
         assertEquals(ImportFormSheet.None, vm.uiState.value.sheet)
         assertNull(vm.uiState.value.supplierError)
     }

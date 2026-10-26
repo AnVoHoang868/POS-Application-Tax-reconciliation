@@ -38,7 +38,7 @@ class SupplierFormViewModel @Inject constructor(
     private val updateSupplier: UpdateSupplierUseCase
 ) : ViewModel() {
 
-    private val editingId: Long? = savedStateHandle.get<String>(ARG_SUPPLIER_ID)?.toLongOrNull()
+    private val editingId: String? = savedStateHandle.get<String>(ARG_SUPPLIER_ID)?.takeIf { it.isNotBlank() }
 
     private val _uiState = MutableStateFlow(
         SupplierFormUiState(
@@ -84,7 +84,7 @@ class SupplierFormViewModel @Inject constructor(
         if (value.isBlank() || Validators.isValidEmail(value)) null
         else FieldError.Res(R.string.m1_login_error_email_invalid)
 
-    private fun load(id: Long) {
+    private fun load(id: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, loadError = null) }
             when (val result = getSupplier(id)) {
