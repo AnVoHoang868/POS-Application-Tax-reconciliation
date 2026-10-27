@@ -1,0 +1,5 @@
+INV 201
+M4-XSEC-01|OBS|STAFF xem hoa don do ADM lap qua /pos/invoices/{id}|HTTP 404 NOT_FOUND
+M4-XSEC-02|OBS|STAFF /pos/invoices thay hoa don cua ADM| True 0
+M4-XSEC-03|OBS|STAFF khac xem /customers/{id}/invoices thay hoa don cua ADM|HTTP 200 [('HD-20261027-0001', 200000, 'COMPLETED')]
+M4-XSEC-04|OBS|STAFF xem order_count/total_spent (tong doanh thu khach)| 1 200000

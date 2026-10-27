@@ -155,7 +155,7 @@ Cập nhật 2026-10-05 sau khi đọc lại backend (phần mới sửa: sản 
 | Phân trang | `limit` + `cursor` | `limit` + `offset` | kiểu `page`/`page_size` |
 | Đồng bộ danh mục | `updated_since`, trả `server_time`, danh mục đã xóa | có (đúng ý), thiếu danh mục đã xóa | chưa nối |
 | Barcode | `GET /products/by-barcode/{barcode}` | `/barcode/{barcode}` là đường chính, `by-barcode` bị ẩn | chưa nối |
-| Lô, sổ kho (đọc) | MANAGER/ADMIN | có, đúng | chưa có |
+| Lô, sổ kho (đọc) | cờ `product.write` (ADMIN, MANAGER; STAFF khi được ủy quyền) | có, đúng | chưa có |
 | Ảnh, nhật ký đổi giá, hạn mức, mã lỗi riêng | có | chưa | chưa |
 
 ### 3.3. Kế hoạch sửa M1, M2 theo thứ tự
@@ -401,7 +401,7 @@ Số nhân viên tối đa theo gói (`UsageCounter` không cần; đếm trực
 Phụ thuộc M1, M12. Backend đã có CRUD sản phẩm, danh mục phẳng, lô, sổ kho (đọc), `/sync/catalog` và test; còn các điểm lệch ở mục 3.2 (khóa nhập tồn tay, che giá vốn ở đồng bộ, combo, `product_type`, tên trường, cursor). Sản phẩm đã giữ `tax_category_id` thay vì thuế suất (đúng `BR-PRD-05`). Frontend: màn hình rỗng, đệm Room theo mẫu cũ (viết lại theo AGENT_FRONTEND 5.2).
 
 #### 3. Vai trò & cờ quyền
-Xem danh mục và giá: mọi vai trò. Tạo/sửa sản phẩm, combo: `product.write` (ADMIN, MANAGER; STAFF khi được ủy quyền). Xem sổ kho và giá vốn: MANAGER, ADMIN (STAFF không thấy `purchasePrice`, `averageCost`).
+Xem danh mục và giá bán: mọi vai trò. Tạo/sửa sản phẩm, combo: `product.write` (ADMIN, MANAGER; STAFF khi được ủy quyền). **Xem giá nhập, giá vốn (`purchasePrice`, `averageCost`), lô và sổ kho cũng theo cờ `product.write`**: ADMIN và MANAGER mặc định có; STAFF chỉ thấy khi ADMIN cấp cờ này (ủy quyền); STAFF không có cờ thì **không thấy** các trường và API đó. *(Cập nhật 2026-10-27, quyết định của chủ dự án: bỏ ràng buộc "chỉ MANAGER, ADMIN" ở bản trước, vì ủy quyền `product.write` cho STAFF hiện là việc ADMIN chủ động cấp; kết quả QA B-01.)*
 
 #### 4. Dữ liệu
 * **Ghi:** `Category`, `Product`, `ProductImage`, `ComboComponent`, `OperationHistory`.
@@ -411,7 +411,7 @@ Xem danh mục và giá: mọi vai trò. Tạo/sửa sản phẩm, combo: `produ
 #### 5. Quy tắc nghiệp vụ
 `BR-PRD-01..10`. Quy tắc riêng:
 * **M2-R1 Tồn khởi tạo luôn 0.** Cửa hàng đang có hàng nhập bằng phiếu kiểm kê loại `OPENING_BALANCE` (M8) hoặc phiếu nhập (M3).
-* **M2-R2 SKU:** nếu bỏ trống thì máy chủ sinh theo định dạng nội bộ; duy nhất theo cửa hàng (sản phẩm chưa xóa).
+* **M2-R2 SKU:** nếu bỏ trống thì máy chủ sinh theo định dạng nội bộ; duy nhất theo cửa hàng (sản phẩm chưa xóa). **SKU và barcode không phân biệt hoa thường** khi kiểm trùng và khi tra cứu (`ABC-1` và `abc-1` là cùng một mã); giá trị lưu giữ nguyên cách người dùng nhập. Trùng trả `409` theo mã lỗi hiện có của M2. *(Cập nhật 2026-10-27, kết quả QA B-02.)*
 * **M2-R3 Đổi `productType` sau khi đã có `StockMovement` hoặc đã bán: không cho phép** (`STATE_CONFLICT`).
 * **M2-R4 Đổi `trackExpiry`/`trackWarranty` khi đã có tồn:** `trackExpiry` bật mới khi tồn = 0; `trackWarranty` đổi chỉ ảnh hưởng đơn bán sau đó (đã chụp snapshot).
 * **M2-R5 Sửa giá:** sửa `sellingPrice` có ghi `OperationHistory` (giá trước/sau); không ảnh hưởng hóa đơn cũ (đã chụp). Sửa `purchasePrice` không đổi `averageCost` (chỉ phiếu nhập mới đổi).
@@ -437,7 +437,7 @@ Xem danh mục và giá: mọi vai trò. Tạo/sửa sản phẩm, combo: `produ
 | Phương thức, đường dẫn | Quyền | Request chính | Response chính |
 |---|---|---|---|
 | `GET /products` | Đăng nhập | `q` (tên, SKU), `categoryId`, `productType`, `businessStatus`, `lowStock=true`, `nearExpiry=true`, `cursor` | danh sách; **ẩn giá nhập, giá vốn với người không có quyền** |
-| `GET /products/by-barcode/{barcode}` | Đăng nhập | — | sản phẩm (dùng khi quét camera) |
+| `GET /products/by-barcode/{barcode}` | Đăng nhập | — | sản phẩm (dùng khi quét camera). **Trả cả sản phẩm `STOP_SELLING`** (chưa xóa) kèm `business_status`; không trả sản phẩm đã xóa mềm. Việc chặn bán sản phẩm ngừng kinh doanh nằm ở bước chốt đơn (M5, `PRODUCT_NOT_SELLABLE`); ứng dụng dựa vào `business_status` để chặn thêm vào giỏ. So khớp barcode không phân biệt hoa thường |
 | `POST /products` | `product.write` | `id` (UUID), `sku?`, `barcode?`, `name`, `unit?`, `productType`, `sellingPrice`, `purchasePrice?`, `minStockAlert?`, `taxCategoryCode?`, `trackWarranty?`, `warrantyDays?`, `trackExpiry?`, `categoryId?` | sản phẩm (tồn = 0) |
 | `GET /products/{id}` | Đăng nhập | — | chi tiết, kèm thành phần combo, tồn khả dụng |
 | `PATCH /products/{id}` | `product.write` | các trường như trên, `businessStatus?` | sản phẩm; ghi nhật ký khi đổi giá |
@@ -446,7 +446,7 @@ Xem danh mục và giá: mọi vai trò. Tạo/sửa sản phẩm, combo: `produ
 | `POST /products/{id}/images` | `product.write` | tệp ảnh (multipart) | `imageId`, `url` |
 | `DELETE /products/{id}/images/{imageId}` | `product.write` | — | — |
 | `GET /products/{id}/batches` | `product.write` | `onlyAvailable?` | các lô còn tồn, hạn dùng |
-| `GET /products/{id}/stock-movements` | MANAGER, ADMIN | `from`, `to`, `movementType`, `cursor` | dòng sổ kho, có `balanceAfter` |
+| `GET /products/{id}/stock-movements` | `product.write` (ADMIN, MANAGER; STAFF khi được ủy quyền) | `from`, `to`, `movementType`, `cursor` | dòng sổ kho, có `balanceAfter` |
 | `GET /sync/catalog` | Đăng nhập | `updatedSince` (thời điểm ISO) | sản phẩm, danh mục thay đổi, kèm danh sách đã xóa/ngừng bán (bản **đệm để mở nhanh**, mọi giao dịch vẫn kiểm lại ở máy chủ) |
 
 **Mã lỗi riêng M2:** `SKU_ALREADY_USED` (409), `BARCODE_ALREADY_USED` (409), `PRODUCT_TYPE_LOCKED` (409), `COMBO_INVALID_COMPONENT` (422: lồng combo, thành phần trùng, thành phần không tồn tại), `CATEGORY_NOT_EMPTY` (422), `TAX_CATEGORY_UNKNOWN` (422), `PRODUCT_HAS_STOCK` (422: xóa khi còn tồn), `CATEGORY_NAME_ALREADY_USED` (409), `IMAGE_LIMIT_EXCEEDED` (422: quá 5 ảnh), `IMAGE_INVALID` (422: không phải ảnh JPEG/PNG/WebP), `IMAGE_TOO_LARGE` (413: tệp tải lên quá 10 MB hoặc còn quá 2 MB sau nén).
@@ -499,9 +499,9 @@ Phụ thuộc M1, M2. Backend có model nhập kho và nợ nhà cung cấp như
 
 #### 5. Quy tắc nghiệp vụ
 `BR-PUR-01..04`, `BR-PRD-06`, `BR-PRD-07`, `BR-CASH-01`. Quy tắc riêng:
-* **M3-R1** Phiếu có ≥ 1 dòng, mỗi dòng: sản phẩm `GOODS` (không `SERVICE`, không `COMBO`), số lượng > 0, đơn giá nhập ≥ 0. `thành tiền = số lượng × đơn giá`, làm tròn về VNĐ.
+* **M3-R1** Phiếu có ≥ 1 dòng, mỗi dòng: sản phẩm `GOODS` (không `SERVICE`, không `COMBO`), số lượng > 0, đơn giá nhập ≥ 0. `thành tiền = số lượng × đơn giá`, làm tròn nửa lên về VNĐ. **Thành tiền đã làm tròn chỉ dùng cho tổng phiếu, công nợ và sổ cái; không dùng để tính giá vốn** (xem M3-R3). *(Cập nhật 2026-10-27, quyết định của chủ dự án; QA M3-B01.)*
 * **M3-R2** Sản phẩm `trackExpiry`: dòng bắt buộc `batchCode` và `expiryDate` (không ở quá khứ). Nhập lại cùng số lô của cùng sản phẩm thì cộng vào lô đó.
-* **M3-R3 Giá vốn:** áp công thức `BR-PRD-06` theo thứ tự các dòng; `Product.purchasePrice` = đơn giá nhập gần nhất. Mỗi `StockMovement` ghi `unitCost`.
+* **M3-R3 Giá vốn:** áp công thức `BR-PRD-06` theo thứ tự các dòng: `giá vốn mới = (tồn cũ × giá vốn cũ + số lượng nhập × đơn giá nhập) ÷ (tồn cũ + số lượng nhập)`, **làm tròn nửa lên về VNĐ một lần ở kết quả cuối; không dùng thành tiền dòng đã làm tròn** (ví dụ nhập 0,003 × 1 rồi 0,007 × 3 cho giá vốn 2, không phải 0). Tồn cũ ≤ 0 thì giá vốn = đơn giá nhập. Khi hủy phiếu, giá vốn được phát lại bằng đúng công thức này trên sổ kho còn hiệu lực. `Product.purchasePrice` = đơn giá nhập gần nhất. Mỗi `StockMovement` ghi `unitCost`.
 * **M3-R4 Thanh toán:** `0 ≤ paidAmount ≤ totalAmount`. `paidAmount > 0` bắt buộc `accountId` (tài khoản chi, đang hoạt động, đủ số dư trừ khi cho phép âm). `debtAmount = totalAmount − paidAmount`; `> 0` thì tạo đúng **một** `SupplierDebt` (`dueDate` tùy chọn).
 * **M3-R5 Thời điểm nhập** (`importTime`) mặc định lúc tạo; cho phép chọn quá khứ gần (không quá 30 ngày `[NHÁP]`) nhưng không ở tương lai.
 * **M3-R6 Hủy phiếu** (`BR-PUR-04`) chỉ khi: chưa có khoản trả nợ nào, và hàng của các lô chưa bị tiêu thụ (tồn lô hiện tại bằng số nhập). Hủy sinh `StockMovement` `IMPORT_CANCEL_OUT`, hoàn tiền trả ngay vào tài khoản (dòng sổ cái đối ứng), hủy `SupplierDebt`; bắt buộc lý do, ghi nhật ký. Ngoài điều kiện này: xử lý bằng kiểm kê (M8).
@@ -587,7 +587,7 @@ Xem, tra khách và kiểm voucher khi bán: mọi vai trò. Tạo/sửa khách:
 | `GET /customers/{id}` | Đăng nhập | — | chi tiết, điểm, số đơn, tổng đã mua |
 | `PATCH /customers/{id}` | `sale.create` | các trường trên | khách |
 | `DELETE /customers/{id}` | `customer.manage` | — | xóa mềm |
-| `GET /customers/{id}/invoices` | Đăng nhập | `cursor` | hóa đơn của khách |
+| `GET /customers/{id}/invoices` | Đăng nhập | `cursor` | hóa đơn của khách trong cửa hàng; **mọi vai trò xem toàn bộ, kể cả hóa đơn do người khác lập** (ngoại lệ so với quy tắc "STAFF chỉ xem hóa đơn của mình" ở M5, xem ghi chú M5) |
 | `GET /vouchers` | `discount.manual` | `status`, `q` | danh sách |
 | `POST /vouchers` | `discount.manual` | `code`, `name`, `discountType`, `discountValue`, `maxDiscountAmount?`, `minOrderAmount?`, `usageLimit?`, `perCustomerLimit?`, `startDate`, `endDate` | voucher |
 | `PATCH /vouchers/{id}` | `discount.manual` | các trường sửa được, `status?` | voucher |
@@ -636,7 +636,7 @@ Phụ thuộc M1, M2, M4. Backend đơn hàng hiện **không trừ kho, không 
 
 **Tiến độ (23/10/2026): backend M5 đã xong; frontend M5 và bộ đệm Room đã viết xong code, chưa biên dịch/chạy thử trên máy (cần build bằng Android Studio).** Code ở `app/modules/pos/`, migration `e7b2a5d9c4f1`, test ở `tests/pos/` (toàn bộ 101 test của backend xanh). Quyết định đã chốt khi triển khai:
 * Mã hóa đơn có tiền tố ngày (`HD-YYYYMMDD-0001`), cấp ngay khi chốt đơn.
-* STAFF chỉ xem được hóa đơn do mình tạo; ADMIN, MANAGER xem tất cả.
+* STAFF chỉ xem được hóa đơn do mình tạo trong danh sách và chi tiết hóa đơn của POS (`/pos/invoices`); ADMIN, MANAGER xem tất cả. **Ngoại lệ có chủ ý:** lịch sử mua của khách (`GET /customers/{id}/invoices`, `order_count`, `total_spent` ở M4) cho **mọi vai trò đã đăng nhập** xem toàn bộ hóa đơn của khách trong cửa hàng, kể cả hóa đơn do người khác lập, để nhân viên tư vấn đúng theo lịch sử mua. *(Cập nhật 2026-10-27, quyết định của chủ dự án; kết quả QA M4-BUG-02.)*
 * Bảng `orders`, `order_items`, `payments` cũ giữ nguyên (M8, M10, M11 còn dùng); bảng mới là `invoices`, `invoice_details`, `invoice_payments`. Dọn bảng cũ sau khi các module đó chuyển xong.
 * Đơn chờ thanh toán hết hạn bằng vòng chạy nền trong app (`POS_EXPIRY_SWEEP_*`) kèm kiểm tra khi truy cập hóa đơn.
 * Móc gói dịch vụ chỉ đọc (`ENFORCE_SUBSCRIPTION_READ_ONLY`) đang tắt, bật khi làm M12.

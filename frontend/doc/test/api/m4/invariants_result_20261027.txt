@@ -1,0 +1,13 @@
+                            inv                             | violations | checked 
+------------------------------------------------------------+------------+---------
+ INV-1a diem khach = sum(earned) - sum(redeemed)            |          0 |     165
+ INV-1b diem khach >= 0                                     |          0 |     165
+ INV-2 used_count = so hoa don khong huy gan voucher        |          0 |     180
+ INV-3 used_count <= usage_limit                            |          0 |      34
+ INV-4a SDT khach chua xoa trung trong cua hang             |          0 |     101
+ INV-4b ma voucher trung khong phan biet hoa thuong         |          0 |     180
+ INV-5 ma voucher luu HOA                                   |          0 |     180
+ INV-6 hoa don giu lien ket khach da xoa mem (khong mo coi) |          0 |      38
+ INV-7 khach/voucher cung cua hang voi hoa don              |          0 |      71
+(9 rows)
+

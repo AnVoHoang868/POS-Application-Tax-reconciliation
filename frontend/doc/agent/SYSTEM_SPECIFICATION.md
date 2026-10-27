@@ -169,11 +169,11 @@ Mọi lập trình viên và AI Agent bắt buộc tuân thủ. Mỗi quy tắc 
 * **BR-PRD-02 Khai báo sản phẩm mới.** Ô tồn kho mặc định 0 và **khóa cứng** ở màn hình danh mục. Tồn kho **chỉ thay đổi qua chứng từ**: phiếu nhập, hóa đơn bán, phiếu đổi trả, phiếu kiểm kê (gồm loại **nhập tồn đầu kỳ** cho cửa hàng đang có sẵn hàng). *(Bản cũ ghi "chỉ được tăng" là thiếu: bán hàng làm giảm.)*
   * *Thêm nhanh tại màn nhập hàng:* cho phép tạo sản phẩm mới ngay trong phiếu nhập, yêu cầu quyền `product.write` hoặc được ủy quyền.
 * **BR-PRD-03 Sổ kho.** Mọi thay đổi tồn sinh một dòng `StockMovement` (số lượng có dấu, tồn sau, giá vốn đơn vị, chứng từ gốc). `Product.stockQuantity` luôn bằng tổng `StockMovement` của sản phẩm. Tồn `GOODS` **không âm** khi bán trực tuyến (ngoại lệ: `BR-POS-10`).
-* **BR-PRD-04 Mã định danh.** SKU và barcode duy nhất trong phạm vi cửa hàng (chỉ xét sản phẩm chưa xóa). Barcode có thể trống.
+* **BR-PRD-04 Mã định danh.** SKU và barcode duy nhất trong phạm vi cửa hàng (chỉ xét sản phẩm chưa xóa), **không phân biệt hoa thường** (`ABC-1` và `abc-1` là cùng một mã). Barcode có thể trống.
 * **BR-PRD-05 Thuế.** Mỗi sản phẩm thuộc một nhóm ngành tính thuế (`TaxCategory`); thuế suất lấy từ nhóm ngành tại thời điểm bán rồi **chụp snapshot** vào dòng hóa đơn. Mặc định lấy nhóm của cửa hàng. Không đặt thuế suất riêng trên sản phẩm.
-* **BR-PRD-06 Giá vốn.** Bình quân gia quyền di động. Khi nhập: `giá vốn mới = (tồn cũ × giá vốn cũ + số lượng nhập × giá nhập) ÷ (tồn cũ + số lượng nhập)`, làm tròn về VNĐ nguyên; tồn cũ = 0 thì giá vốn = giá nhập. Mỗi dòng hóa đơn chụp `costPrice` tại lúc bán. Giá vốn combo = tổng giá vốn thành phần. Đổi trả cộng lại tồn theo giá vốn của dòng hóa đơn gốc.
+* **BR-PRD-06 Giá vốn.** Bình quân gia quyền di động. Khi nhập: `giá vốn mới = (tồn cũ × giá vốn cũ + số lượng nhập × giá nhập) ÷ (tồn cũ + số lượng nhập)`, làm tròn nửa lên về VNĐ nguyên **một lần ở kết quả cuối (không dùng thành tiền dòng đã làm tròn)**; tồn cũ = 0 thì giá vốn = giá nhập. Mỗi dòng hóa đơn chụp `costPrice` tại lúc bán. Giá vốn combo = tổng giá vốn thành phần. Đổi trả cộng lại tồn theo giá vốn của dòng hóa đơn gốc.
 * **BR-PRD-07 Lô và hạn sử dụng.** Sản phẩm `trackExpiry`: nhập hàng bắt buộc có số lô và hạn dùng; bán **tự động xuất theo FEFO** (hết hạn trước xuất trước); **không bán lô đã hết hạn**; tổng tồn các lô = `stockQuantity`; ngưỡng cảnh báo cận hạn lấy từ cấu hình cửa hàng.
-* **BR-PRD-08 Xóa sản phẩm.** Chỉ xóa mềm. Ngừng kinh doanh (`STOP_SELLING`) thì ẩn khỏi POS nhưng vẫn hiện trong lịch sử.
+* **BR-PRD-08 Xóa sản phẩm.** Chỉ xóa mềm. Ngừng kinh doanh (`STOP_SELLING`) thì ẩn khỏi POS nhưng vẫn hiện trong lịch sử. API tra cứu theo barcode vẫn **trả** sản phẩm `STOP_SELLING` kèm `business_status` để thu ngân biết lý do; máy chủ chặn bán ở bước chốt đơn (`PRODUCT_NOT_SELLABLE`).
 * **BR-PRD-09 Bảo hành & serial.** Sản phẩm `trackWarranty`: bán bắt buộc nhập serial/IMEI; **một serial một đơn vị** (dòng có serial tách quantity = 1). Serial duy nhất trên các dòng đã bán chưa trả của cùng sản phẩm trong cửa hàng. Số ngày bảo hành chụp snapshot vào dòng hóa đơn; `warrantyEndDate = ngày bán + warrantyDays` (tính theo giờ Việt Nam).
 * **BR-PRD-10 Cảnh báo tồn thấp.** `stockQuantity ≤ minStockAlert` thì hiện cảnh báo (chỉ cảnh báo, không chặn bán).
 
@@ -304,7 +304,7 @@ Quyền = **vai trò** (ADMIN, MANAGER, STAFF) **cộng** các **cờ quyền ch
 | `payment.confirm_manual` | ✅ | ✅ | ❌ | Xác nhận chuyển khoản thủ công |
 | `return.create` | ✅ | ✅ | ✅ | Tiếp nhận đổi trả |
 | `return.approve` | ✅ | ✅ | ❌ | Chỉ khi bật ngưỡng duyệt |
-| `product.write` | ✅ | ✅ | ❌ | Tạo, sửa sản phẩm, combo, lô |
+| `product.write` | ✅ | ✅ | ❌ | Tạo, sửa sản phẩm, combo, lô; **xem giá nhập, giá vốn, lô, sổ kho** (STAFF khi được ủy quyền cờ này thì thấy các mục đó) |
 | `customer.manage` | ✅ | ✅ | ❌ | Xóa (mềm) khách hàng; STAFF vẫn tạo, sửa khách qua `sale.create` |
 | `import.create` | ✅ | ✅ | ❌ | **STAFF chỉ khi được ủy quyền** |
 | `debt.pay` | ✅ | ✅ | ❌ | Trả nợ nhà cung cấp |

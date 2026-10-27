@@ -40,7 +40,16 @@ ENV/
 # Testing & Coverage
 .pytest_cache/
 .coverage
+.coverage.*
+coverage.json
+cov.json
 htmlcov/
+
+# QA artifacts (ảnh chụp màn hình emulator ~34 MB, file tạm do QA/agent sinh ra)
+frontend/doc/test/screenshots/
+frontend/doc/test/**/*.tmp
+# Thư mục lạ do công cụ ghi đường dẫn Windows "C:\..." thành tên thư mục (xóa tay nếu còn)
+/backend/C:/
 
 # Logs & Database
 *.log

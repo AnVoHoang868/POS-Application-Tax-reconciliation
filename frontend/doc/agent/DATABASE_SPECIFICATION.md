@@ -251,8 +251,8 @@ Table Product {
   updatedAt timestamptz
   deletedAt timestamptz
   indexes {
-    (storeId, sku) [unique, note: 'Chỉ xét chưa xóa']
-    (storeId, barcode) [note: 'Duy nhất nếu có, chỉ xét chưa xóa (BR-PRD-04)']
+    (storeId, `lower(sku)`) [unique, note: 'Không phân biệt hoa thường; chỉ xét chưa xóa (BR-PRD-04); chỉ mục uq_products_store_sku_ci']
+    (storeId, `lower(barcode)`) [unique, note: 'Không phân biệt hoa thường; duy nhất nếu có, chỉ xét chưa xóa (BR-PRD-04); chỉ mục uq_products_store_barcode_ci']
     (storeId, businessStatus)
   }
 }
@@ -906,7 +906,7 @@ Mỗi hàng là **một giao dịch cơ sở dữ liệu nguyên tử**.
 | `Store` | `webhookKey` duy nhất | Định tuyến webhook |
 | `User` | `email` duy nhất toàn hệ thống; (`storeId`, `username`) duy nhất; đều chỉ xét bản ghi chưa xóa | `D7` |
 | `Account` | (`bankCode`, `accountNumber`) duy nhất toàn hệ thống cho BANK chưa đóng | Webhook xác định cửa hàng |
-| `Product` | (`storeId`, `sku`) và (`storeId`, `barcode`) duy nhất, chưa xóa | Quét mã, nhập hàng |
+| `Product` | (`storeId`, `lower(sku)`) và (`storeId`, `lower(barcode)`) duy nhất, chưa xóa; **không phân biệt hoa thường**, chốt ở tầng cơ sở dữ liệu bằng chỉ mục unique từng phần theo `lower()` (migration `h2c4e6a8b0d1`: trước khi áp dụng phải kiểm tra không còn dữ liệu trùng, dùng `python check_product_code_duplicates.py`) | Quét mã, nhập hàng |
 | `InventoryBatch` | (`storeId`, `productId`, `batchCode`) duy nhất; (`productId`, `expiryDate`) | FEFO |
 | `Invoice` | (`storeId`, `invoiceCode`) duy nhất khi đã cấp | Mã hóa đơn |
 | `Payment` | (`storeId`, `transferCode`) duy nhất khi có | Khớp webhook |
