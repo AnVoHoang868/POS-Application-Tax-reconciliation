@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.Verified
@@ -141,7 +140,8 @@ private fun MoreMenuContent(
             MenuEntry(Icons.Default.AccountBalanceWallet, stringResource(R.string.nav_accounts), stringResource(R.string.nav_accounts_desc),
                 { onEvent(MoreMenuUiEvent.OnNavigateToAccounts) })
         )
-        add(
+        // Hồ sơ cửa hàng chỉ dành cho ADMIN (cờ user.manage), cùng điều kiện với Nhân sự.
+        if (AppFeature.STAFF_MANAGEMENT.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.Store, stringResource(R.string.more_store_profile_title), stringResource(R.string.more_store_profile_desc),
                 { onEvent(MoreMenuUiEvent.OnNavigateToStoreProfile) })
         )
@@ -188,9 +188,7 @@ private fun MoreMenuContent(
         MenuEntry(Icons.Default.Fingerprint, stringResource(R.string.m1_lock_settings_title), stringResource(R.string.m1_more_lock_desc),
             { showLockSettings = true }),
         MenuEntry(Icons.Default.Lock, stringResource(R.string.m1_cp_title), stringResource(R.string.m1_more_change_password_desc),
-            { onEvent(MoreMenuUiEvent.OnNavigateToChangePassword) }),
-        MenuEntry(Icons.Default.Print, stringResource(R.string.more_printer_title), stringResource(R.string.more_printer_desc),
-            { /* Cài đặt máy in: làm ở module in ấn */ })
+            { onEvent(MoreMenuUiEvent.OnNavigateToChangePassword) })
     )
     val logoutEntry = MenuEntry(
         Icons.AutoMirrored.Filled.ExitToApp, stringResource(R.string.more_logout_title), stringResource(R.string.more_logout_desc),
