@@ -1,5 +1,9 @@
 package com.pos.tax.reconciliation.ui.feature.stockcount.form.components
 
+import com.pos.tax.reconciliation.ui.feature.stockcount.components.AdjustmentIconTile
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,18 +72,21 @@ internal fun CountLineEditorSheet(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = editor.productName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (editor.sku.isNotBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AdjustmentIconTile(Icons.Default.Inventory2)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = editor.sku,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = editor.productName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
                     )
+                    if (editor.sku.isNotBlank()) {
+                        Text(
+                            text = editor.sku,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             if (editor.trackExpiry) BatchSection(editor, onBatchSelected, onBatchesRetry)

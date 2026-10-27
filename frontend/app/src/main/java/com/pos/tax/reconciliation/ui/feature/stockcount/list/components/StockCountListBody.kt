@@ -47,8 +47,8 @@ internal fun StockCountListBody(
     }
     LazyColumn(
         state = listState,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
         modifier = modifier.fillMaxSize()
     ) {
         itemsIndexed(state.items, key = { _, item -> item.id }) { index, item ->

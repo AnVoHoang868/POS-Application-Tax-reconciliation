@@ -111,4 +111,7 @@
     <string name="returns_detail_rejected_ok">Đã từ chối phiếu trả</string>
     <string name="returns_more_desc">Hoàn tiền, nhập lại kho hoặc ghi hủy hàng lỗi</string>
     <string name="returns_invoice_action">Trả hàng</string>
+    <string name="returns_detail_approval_title">Thông tin duyệt</string>
+    <string name="returns_create_qty_decrease">Giảm số lượng</string>
+    <string name="returns_create_qty_increase">Tăng số lượng</string>
 </resources>

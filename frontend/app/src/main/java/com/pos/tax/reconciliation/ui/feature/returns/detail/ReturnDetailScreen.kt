@@ -1,6 +1,8 @@
 package com.pos.tax.reconciliation.ui.feature.returns.detail
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.font.FontWeight
+import com.pos.tax.reconciliation.ui.common.entrance
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -116,16 +118,17 @@ private fun ReturnDetailContent(
                     onRetry = { onEvent(ReturnDetailUiEvent.OnRetry) }
                 )
                 order != null -> LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    item { ReturnHeaderCard(order) }
-                    item { ReturnApprovalInfo(order) }
+                    item { ReturnHeaderCard(order, Modifier.entrance()) }
+                    item { ReturnApprovalInfo(order, Modifier.entrance(delayMillis = 60)) }
                     item {
                         Text(
                             text = stringResource(R.string.returns_detail_lines),
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                     items(order.lines, key = { it.id }) { line -> ReturnDetailLineCard(line) }

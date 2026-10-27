@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.ui.common.entrance
 import com.pos.tax.reconciliation.domain.model.stockcount.StockAdjustment
 
 /**
@@ -31,8 +32,12 @@ internal fun StockCountDetailBody(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item(key = "header") { StockCountSummaryHeader(adjustment, Modifier.entrance()) }
+        if (showDiff && hasDiffData) {
+            item(key = "totals") { StockCountTotalsRow(surplus = totalSurplus, deficit = totalDeficit) }
+        }
         item(key = "info") { StockCountInfoCard(adjustment) }
         item(key = "lines_title") {
             Text(
@@ -42,11 +47,8 @@ internal fun StockCountDetailBody(
             )
         }
         if (!showDiff) item(key = "blind_note") { StockCountBlindNote() }
-        items(adjustment.lines, key = { it.id }) { line ->
+        items(adjustment.lines, key = { "${it.lineNo}:${it.id}" }) { line ->
             StockCountLineRow(line = line, showDiff = showDiff)
-        }
-        if (showDiff && hasDiffData) {
-            item(key = "totals") { StockCountTotalsRow(surplus = totalSurplus, deficit = totalDeficit) }
         }
     }
 }

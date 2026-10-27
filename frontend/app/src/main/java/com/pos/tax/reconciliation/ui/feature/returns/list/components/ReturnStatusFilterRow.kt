@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -13,8 +15,9 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.returns.ReturnStatus
 import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.feature.returns.labelRes
+import com.pos.tax.reconciliation.ui.feature.returns.statusIcon
 
-/** Lọc theo trạng thái. Người có quyền duyệt thấy "Chờ duyệt" đứng đầu. */
+/** Lọc theo trạng thái, mỗi chip có biểu tượng. Người có quyền duyệt thấy "Chờ duyệt" đứng đầu. */
 @Composable
 internal fun ReturnStatusFilterRow(
     selected: ReturnStatus?,
@@ -31,9 +34,19 @@ internal fun ReturnStatusFilterRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
     ) {
-        PillChip(stringResource(R.string.returns_filter_all), selected == null, { onSelect(null) })
+        PillChip(
+            label = stringResource(R.string.returns_filter_all),
+            selected = selected == null,
+            onClick = { onSelect(null) },
+            leadingIcon = Icons.Default.FilterList
+        )
         statuses.forEach { status ->
-            PillChip(stringResource(status.labelRes()), selected == status, { onSelect(status) })
+            PillChip(
+                label = stringResource(status.labelRes()),
+                selected = selected == status,
+                onClick = { onSelect(status) },
+                leadingIcon = status.statusIcon()
+            )
         }
     }
 }

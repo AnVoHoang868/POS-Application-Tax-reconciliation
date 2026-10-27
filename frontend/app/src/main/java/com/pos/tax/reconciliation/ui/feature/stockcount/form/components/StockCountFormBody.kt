@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.stockcount.form.components
 
+import com.pos.tax.reconciliation.ui.common.entrance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,10 +49,11 @@ internal fun StockCountFormBody(
             )
         }
         if (state.lines.isEmpty()) {
-            item(key = "lines_empty") { CountLinesEmpty() }
+            item(key = "lines_empty") { CountLinesEmpty(enabled = enabled, onAdd = { onEvent(StockCountFormUiEvent.OnAddProductClick) }) }
         } else {
             items(state.lines, key = { "${it.productId}:${it.batchId.orEmpty()}" }) { line ->
                 CountLineCard(
+                    modifier = Modifier.entrance(),
                     line = line,
                     enabled = enabled,
                     onEdit = { onEvent(StockCountFormUiEvent.OnEditLine(line.key)) },

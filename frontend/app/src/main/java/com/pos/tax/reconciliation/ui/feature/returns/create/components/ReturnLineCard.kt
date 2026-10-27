@@ -7,8 +7,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -21,12 +28,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.core.util.toDecimal
 import com.pos.tax.reconciliation.core.util.toDisplayString
 import com.pos.tax.reconciliation.ui.common.AppTextField
 import com.pos.tax.reconciliation.ui.feature.returns.create.ReturnLineDraft
+import java.math.BigDecimal
 
 /**
- * Một dòng hàng có thể trả. Chọn dòng để nhập số lượng, chọn nhập lại kho hay ghi hủy và lý do.
+ * Một dòng hàng có thể trả. Chọn dòng để nhập số lượng (có nút tăng/giảm), chọn nhập lại kho hay ghi hủy và lý do.
  * [locked]: hóa đơn có voucher, dòng luôn được chọn và số lượng cố định.
  */
 @Composable
@@ -41,13 +50,18 @@ internal fun ReturnLineCard(
 ) {
     val line = draft.line
     val borderColor = if (draft.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    val container = if (draft.selected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(20.dp),
+        color = container,
         border = BorderStroke(if (draft.selected) 1.5.dp else 1.dp, borderColor),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().clickable(enabled = !locked, onClick = onToggle)
@@ -82,16 +96,35 @@ internal fun ReturnLineCard(
                 ReturnComboChildren(draft.children)
             }
             if (draft.selected) {
-                AppTextField(
-                    value = draft.quantityInput,
-                    onValueChange = onQuantityChange,
-                    label = stringResource(R.string.returns_create_line_quantity),
-                    enabled = !locked,
-                    keyboardType = KeyboardType.Decimal,
-                    error = draft.quantityErrorRes?.let { stringResource(it) },
-                    helper = stringResource(R.string.returns_create_line_max, line.returnableQuantity.toDisplayString()),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                val current = draft.quantityInput.toDecimal()
+                val max = line.returnableQuantity
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalIconButton(
+                        onClick = { onQuantityChange(current.subtract(BigDecimal.ONE).max(BigDecimal.ZERO).toDisplayString()) },
+                        enabled = !locked && current.signum() > 0,
+                        modifier = Modifier.padding(top = 4.dp).size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Remove, contentDescription = stringResource(R.string.returns_create_qty_decrease))
+                    }
+                    AppTextField(
+                        value = draft.quantityInput,
+                        onValueChange = onQuantityChange,
+                        label = stringResource(R.string.returns_create_line_quantity),
+                        enabled = !locked,
+                        keyboardType = KeyboardType.Decimal,
+                        error = draft.quantityErrorRes?.let { stringResource(it) },
+                        helper = stringResource(R.string.returns_create_line_max, max.toDisplayString()),
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilledTonalIconButton(
+                        onClick = { onQuantityChange(current.add(BigDecimal.ONE).min(max).toDisplayString()) },
+                        enabled = !locked && current < max,
+                        modifier = Modifier.padding(top = 4.dp).size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.returns_create_qty_increase))
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(

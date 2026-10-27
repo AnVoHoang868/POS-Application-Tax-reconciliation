@@ -22,12 +22,6 @@ internal fun StockCountInfoCard(adjustment: StockAdjustment, modifier: Modifier 
         icon = Icons.Default.Description,
         modifier = modifier
     ) {
-        StockCountInfoRow(stringResource(R.string.stockcount_detail_code), value = summary.adjustmentCode)
-        StockCountInfoRow(stringResource(R.string.stockcount_detail_type), value = stringResource(summary.adjustmentType.labelRes()))
-        StockCountInfoRow(
-            label = stringResource(R.string.stockcount_detail_status),
-            trailing = { AppStatusChip(stringResource(summary.status.labelRes()), summary.status.tone()) }
-        )
         summary.createdByName?.takeIf { it.isNotBlank() }?.let {
             StockCountInfoRow(stringResource(R.string.stockcount_detail_creator), value = it)
         }

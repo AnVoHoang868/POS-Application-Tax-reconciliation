@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.stockcount.form.components
 
+import com.pos.tax.reconciliation.ui.feature.stockcount.components.AdjustmentIconTile
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,7 +35,8 @@ internal fun CountLinesHeader(
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AdjustmentIconTile(Icons.Default.Inventory2)
             Text(
                 text = stringResource(R.string.stockcount_form_lines_title, lineCount),
                 style = MaterialTheme.typography.titleMedium,

@@ -1,6 +1,8 @@
 package com.pos.tax.reconciliation.ui.feature.returns.create
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.font.FontWeight
+import com.pos.tax.reconciliation.ui.common.entrance
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -160,7 +162,8 @@ private fun ReturnCreateForm(uiState: ReturnCreateUiState, onEvent: (ReturnCreat
         item {
             Text(
                 text = stringResource(R.string.returns_create_lines_title),
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
             )
         }
         items(uiState.drafts, key = { it.line.invoiceDetailId }) { draft ->
@@ -185,6 +188,6 @@ private fun ReturnCreateForm(uiState: ReturnCreateUiState, onEvent: (ReturnCreat
                 onReasonChange = { onEvent(ReturnCreateUiEvent.OnReasonChanged(it)) }
             )
         }
-        item { ReturnEstimateCard(uiState.estimateTotal) }
+        item { ReturnEstimateCard(uiState.estimateTotal, Modifier.entrance(delayMillis = 60)) }
     }
 }

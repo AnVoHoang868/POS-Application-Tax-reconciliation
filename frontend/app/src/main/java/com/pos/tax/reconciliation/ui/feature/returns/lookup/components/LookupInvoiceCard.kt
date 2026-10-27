@@ -1,6 +1,14 @@
 package com.pos.tax.reconciliation.ui.feature.returns.lookup.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,12 +38,23 @@ import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatte
 internal fun LookupInvoiceCard(invoice: ReturnableInvoice, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val enabled = !invoice.hasPendingReturn
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 3.dp,
-        modifier = modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)
+        modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.6f).clickable(enabled = enabled, onClick = onClick)
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(14.dp)
+        ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(44.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape)
+        ) {
+            Icon(Icons.Default.Receipt, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = invoice.invoiceCode,
@@ -81,6 +100,7 @@ internal fun LookupInvoiceCard(invoice: ReturnableInvoice, modifier: Modifier = 
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
         }
     }
 }

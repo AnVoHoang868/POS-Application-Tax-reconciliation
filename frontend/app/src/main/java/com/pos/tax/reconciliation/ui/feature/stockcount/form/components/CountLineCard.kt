@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,9 +26,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.util.toDisplayString
+import com.pos.tax.reconciliation.ui.common.AppStatusChip
+import com.pos.tax.reconciliation.ui.common.ChipTone
+import com.pos.tax.reconciliation.ui.feature.stockcount.components.AdjustmentIconTile
 import com.pos.tax.reconciliation.ui.feature.stockcount.form.CountLineDraft
 
-/** Một dòng đã đếm: tên, mã, lô và số đếm. Chạm để sửa; có nút xóa riêng (vùng chạm 48dp). */
+/** Một dòng đã đếm: ô biểu tượng, tên, mã, lô và nhãn số đếm. Chạm để sửa; có nút sửa và xóa (vùng chạm 48dp). */
 @Composable
 internal fun CountLineCard(
     line: CountLineDraft,
@@ -44,9 +48,11 @@ internal fun CountLineCard(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            AdjustmentIconTile(Icons.Default.Inventory2)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = line.productName,
                     style = MaterialTheme.typography.titleSmall,
@@ -56,29 +62,29 @@ internal fun CountLineCard(
                 )
                 val batch = line.batchCode?.takeIf { it.isNotBlank() }
                     ?.let { stringResource(R.string.stockcount_form_line_batch, it) }
-                Text(
-                    text = listOfNotNull(line.sku.takeIf { it.isNotBlank() }, batch).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                val subtitle = listOfNotNull(line.sku.takeIf { it.isNotBlank() }, batch).joinToString(" · ")
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 val quantity = listOfNotNull(line.quantity.toDisplayString(), line.unit?.takeIf { it.isNotBlank() })
                     .joinToString(" ")
-                Text(
-                    text = stringResource(R.string.stockcount_form_line_count, quantity),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                AppStatusChip(stringResource(R.string.stockcount_form_line_count, quantity), ChipTone.Info)
             }
-            IconButton(onClick = onEdit, enabled = enabled) {
-                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.stockcount_form_line_edit))
-            }
-            IconButton(onClick = onRemove, enabled = enabled) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = stringResource(R.string.stockcount_form_line_remove),
-                    tint = if (enabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Column {
+                IconButton(onClick = onEdit, enabled = enabled) {
+                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.stockcount_form_line_edit))
+                }
+                IconButton(onClick = onRemove, enabled = enabled) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = stringResource(R.string.stockcount_form_line_remove),
+                        tint = if (enabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

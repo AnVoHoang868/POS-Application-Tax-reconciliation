@@ -29,12 +29,12 @@ import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatte
 internal fun ReturnDetailLineCard(line: ReturnLine, modifier: Modifier = Modifier) {
     val isChild = line.lineType == InvoiceLineType.COMBO_CHILD
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth().padding(start = if (isChild) 16.dp else 0.dp)
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = line.productName,
@@ -45,7 +45,7 @@ internal fun ReturnDetailLineCard(line: ReturnLine, modifier: Modifier = Modifie
                 if (!isChild) {
                     Text(
                         text = CurrencyFormatter.formatVnd(line.amount),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )

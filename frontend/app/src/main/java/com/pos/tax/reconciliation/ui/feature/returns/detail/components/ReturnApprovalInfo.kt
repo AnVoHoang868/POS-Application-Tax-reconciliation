@@ -1,6 +1,13 @@
 package com.pos.tax.reconciliation.ui.feature.returns.detail.components
 
 import androidx.compose.foundation.layout.Arrangement
+import com.pos.tax.reconciliation.ui.feature.returns.statusIcon
+import com.pos.tax.reconciliation.ui.feature.returns.statusAccent
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,11 +32,25 @@ internal fun ReturnApprovalInfo(order: ReturnOrder, modifier: Modifier = Modifie
     val visible = order.status != ReturnStatus.COMPLETED || order.approvedBy != null || hasLoyalty
     if (!visible) return
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    order.status.statusIcon(),
+                    contentDescription = null,
+                    tint = order.status.statusAccent(),
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.returns_detail_approval_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             when (order.status) {
                 ReturnStatus.PENDING_APPROVAL -> Text(
                     text = stringResource(R.string.returns_detail_pending_note),

@@ -18,13 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.ui.theme.SemanticInfo
 
-/** Ghi chú cho người không có quyền duyệt: đếm không xem tồn hệ thống. */
+/** Ghi chú cho người không có quyền duyệt: đếm không xem tồn hệ thống. Nền xanh thông tin pha loãng, chữ theo theme. */
 @Composable
 internal fun StockCountBlindNote(modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = SemanticInfo.copy(alpha = 0.12f),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -35,13 +36,13 @@ internal fun StockCountBlindNote(modifier: Modifier = Modifier) {
             Icon(
                 imageVector = Icons.Default.Info,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                tint = SemanticInfo,
                 modifier = Modifier.size(20.dp)
             )
             Text(
                 text = stringResource(R.string.stockcount_detail_blind_note),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }
