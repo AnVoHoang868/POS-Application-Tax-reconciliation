@@ -33,9 +33,10 @@ class Product(Base):
     """
     __tablename__ = "products"
     __table_args__ = (
-        Index("uq_products_store_sku", "store_id", "sku", unique=True,
+        # BR-PRD-04: SKU and barcode are unique per store, case-insensitively (ABC-1 == abc-1).
+        Index("uq_products_store_sku_ci", "store_id", text("lower(sku)"), unique=True,
               postgresql_where=text("is_deleted = false")),
-        Index("uq_products_store_barcode", "store_id", "barcode", unique=True,
+        Index("uq_products_store_barcode_ci", "store_id", text("lower(barcode)"), unique=True,
               postgresql_where=text("is_deleted = false AND barcode IS NOT NULL")),
         Index("ix_products_store_business_status", "store_id", "business_status"),
     )

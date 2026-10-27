@@ -106,6 +106,19 @@ def _primary_image_url(product: Product) -> Optional[str]:
     return (next((i for i in images if i.is_primary), images[0])).image_url
 
 
+def moving_average_cost(old_qty: Decimal, old_cost: int, quantity: Decimal, unit_price: int) -> int:
+    """
+    Giá vốn bình quân gia quyền di động (BR-PRD-06, M3-R1):
+    (tồn cũ × giá vốn cũ + số lượng nhập × giá nhập) ÷ (tồn cũ + số lượng nhập), làm tròn nửa lên về VNĐ nguyên MỘT LẦN
+    ở kết quả cuối. Không dùng thành tiền dòng đã làm tròn (round_vnd(quantity × unit_price)): với số lượng thập phân
+    nhỏ phần lẻ bị mất (0,003 × 1 → 0) và giá vốn thấp hơn thật. Tồn cũ ≤ 0 thì giá vốn = giá nhập.
+    Dùng chung cho lúc lập phiếu và lúc phát lại giá vốn khi hủy phiếu để hai nơi không lệch nhau.
+    """
+    if old_qty <= 0:
+        return unit_price
+    return round_vnd((old_qty * Decimal(old_cost) + quantity * Decimal(unit_price)) / (old_qty + quantity))
+
+
 class ImportReceiptService:
     # ==========================================
     # ROW LOCKS (thứ tự cố định: supplier → products → batches → account → debt)
@@ -441,10 +454,7 @@ class ImportReceiptService:
             prev_average_cost = product.average_cost
             prev_purchase_price = product.purchase_price
             old_qty = product.stock_quantity
-            if old_qty <= 0:
-                new_cost = line.unit_price
-            else:
-                new_cost = round_vnd((old_qty * prev_average_cost + amount) / (old_qty + line.quantity))
+            new_cost = moving_average_cost(old_qty, prev_average_cost, line.quantity, line.unit_price)
 
             post_stock_movement(
                 db,
@@ -654,11 +664,7 @@ class ImportReceiptService:
         for product_id, group in groupby(rows, key=lambda r: r.product_id):
             avg = start_cost.get(product_id, firsts[product_id].unit_cost)
             for r in group:
-                if r.qty_before <= 0:
-                    avg = r.unit_cost
-                else:
-                    amount = round_vnd(r.quantity * r.unit_cost)
-                    avg = round_vnd((r.qty_before * avg + amount) / (r.qty_before + r.quantity))
+                avg = moving_average_cost(r.qty_before, avg, r.quantity, r.unit_cost)
             result[product_id] = avg
         return result
 

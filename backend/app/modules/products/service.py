@@ -206,8 +206,8 @@ class ProductService:
     @staticmethod
     async def get_by_barcode(db: AsyncSession, barcode: str, current_user: User) -> Optional[Product]:
         stmt = (select(Product).options(*_load_opts())
-                .where(Product.barcode == barcode.strip(), Product.store_id == current_user.store_id,
-                       Product.is_deleted.is_(False)))
+                .where(func.lower(Product.barcode) == barcode.strip().lower(),
+                       Product.store_id == current_user.store_id, Product.is_deleted.is_(False)))
         return await db.scalar(stmt)
 
     # ------------------------------------------------------------------ helpers
@@ -224,15 +224,18 @@ class ProductService:
     @staticmethod
     async def _check_unique(db: AsyncSession, store_id: uuid.UUID, *, sku: Optional[str] = None,
                             barcode: Optional[str] = None, exclude_id: Optional[uuid.UUID] = None) -> None:
+        # BR-PRD-04: SKU and barcode are unique case-insensitively (ABC-1 and abc-1 are the same code).
         if sku is not None:
-            q = select(Product.id).where(Product.store_id == store_id, Product.sku == sku,
+            q = select(Product.id).where(Product.store_id == store_id,
+                                         func.lower(Product.sku) == sku.lower(),
                                          Product.is_deleted.is_(False))
             if exclude_id:
                 q = q.where(Product.id != exclude_id)
             if await db.scalar(q):
                 raise AppError("SKU_ALREADY_USED", f"Mã SKU '{sku}' đã tồn tại trong cửa hàng", 409)
         if barcode is not None:
-            q = select(Product.id).where(Product.store_id == store_id, Product.barcode == barcode,
+            q = select(Product.id).where(Product.store_id == store_id,
+                                         func.lower(Product.barcode) == barcode.lower(),
                                          Product.is_deleted.is_(False))
             if exclude_id:
                 q = q.where(Product.id != exclude_id)
@@ -253,7 +256,8 @@ class ProductService:
             n += 1
             sku = f"SP{n:06d}"
             taken = await db.scalar(select(Product.id).where(
-                Product.store_id == store_id, Product.sku == sku, Product.is_deleted.is_(False)))
+                Product.store_id == store_id, func.lower(Product.sku) == sku.lower(),
+                Product.is_deleted.is_(False)))
             if not taken:
                 return sku
 
