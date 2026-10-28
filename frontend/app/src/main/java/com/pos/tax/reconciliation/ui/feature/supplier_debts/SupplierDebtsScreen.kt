@@ -40,6 +40,7 @@ import com.pos.tax.reconciliation.ui.common.entrance
 import com.pos.tax.reconciliation.ui.feature.supplier_debts.components.DebtFilterRow
 import com.pos.tax.reconciliation.ui.feature.supplier_debts.components.DebtHeroSummary
 import com.pos.tax.reconciliation.ui.feature.supplier_debts.components.DebtListCard
+import com.pos.tax.reconciliation.ui.feature.supplier_debts.components.DebtSupplierFilterRow
 import kotlinx.coroutines.launch
 
 private const val LOAD_MORE_THRESHOLD = 4
@@ -139,6 +140,14 @@ private fun DebtList(
     ) {
         item(key = "filters") {
             DebtFilterRow(uiState.quickFilter) { onEvent(SupplierDebtsUiEvent.OnFilterSelected(it)) }
+        }
+        item(key = "supplier_filters") {
+            DebtSupplierFilterRow(
+                suppliers = uiState.summary?.topSuppliers.orEmpty(),
+                selected = uiState.supplierFilter,
+                onSelect = { onEvent(SupplierDebtsUiEvent.OnSupplierSelected(it)) },
+                onClear = { onEvent(SupplierDebtsUiEvent.OnClearSupplier) }
+            )
         }
         if (uiState.isLoading) {
             item(key = "loading") {

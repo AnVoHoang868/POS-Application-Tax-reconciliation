@@ -93,6 +93,17 @@ class SupplierDebtsViewModelTest {
     }
 
     @Test
+    fun `loc theo nha cung cap van giu danh sach nha cung cap no nhieu nhat de doi lua chon`() {
+        val withTop = summary.copy(topSuppliers = listOf(top))
+        coEvery { getSummary() } returns AppResult.Success(withTop)
+        val vm = newVm()
+        vm.onEvent(SupplierDebtsUiEvent.OnScreenResumed)
+        vm.onEvent(SupplierDebtsUiEvent.OnSupplierSelected(top))
+        assertEquals(listOf(top), vm.uiState.value.summary?.topSuppliers)
+        assertEquals(top, vm.uiState.value.supplierFilter)
+    }
+
+    @Test
     fun `chon roi bo nha cung cap thi loc theo supplierId roi bo loc`() {
         val vm = newVm()
         vm.onEvent(SupplierDebtsUiEvent.OnSupplierSelected(top))

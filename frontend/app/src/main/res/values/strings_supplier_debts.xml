@@ -18,6 +18,8 @@
     <string name="m7_filter_paid">Đã trả</string>
     <string name="m7_empty_title">Chưa có khoản nợ nào</string>
     <string name="m7_empty_message">Khoản nợ xuất hiện khi lập phiếu nhập và chưa trả đủ cho nhà cung cấp.</string>
+    <string name="m7_supplier_filter_all">Mọi nhà cung cấp</string>
+    <string name="m7_supplier_filter_label">Nhà cung cấp nợ nhiều nhất</string>
     <string name="m7_empty_filter">Không có khoản nợ phù hợp bộ lọc</string>
     <string name="m7_row_receipt">Phiếu %1$s</string>
     <string name="m7_row_overdue">Quá hạn %1$d ngày</string>
