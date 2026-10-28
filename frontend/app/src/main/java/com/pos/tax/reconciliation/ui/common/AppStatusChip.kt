@@ -33,6 +33,10 @@ private fun ChipTone.color(): Color = when (this) {
     ChipTone.Neutral -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
+/** Màu nhấn của sắc thái, dùng cho biểu tượng hoặc thanh tiến độ đi cùng nhãn trạng thái. */
+@Composable
+fun ChipTone.accentColor(): Color = color()
+
 /** Nhãn trạng thái nhỏ bo tròn: nền là màu chữ pha loãng, có thể kèm biểu tượng. */
 @Composable
 fun AppStatusChip(

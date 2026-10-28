@@ -15,10 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -33,26 +30,28 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.ui.common.AppHero
+import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
+import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
 import com.pos.tax.reconciliation.ui.common.EmptyState
 import com.pos.tax.reconciliation.ui.common.ErrorState
 import com.pos.tax.reconciliation.ui.common.LoadingState
-import com.pos.tax.reconciliation.ui.common.LocalContentBottomInset
 import com.pos.tax.reconciliation.ui.common.entrance
 import com.pos.tax.reconciliation.ui.feature.supplier_debts.components.DebtFilterRow
+import com.pos.tax.reconciliation.ui.feature.supplier_debts.components.DebtHeroSummary
 import com.pos.tax.reconciliation.ui.feature.supplier_debts.components.DebtListCard
-import com.pos.tax.reconciliation.ui.feature.supplier_debts.components.DebtSummaryCard
-import com.pos.tax.reconciliation.ui.feature.supplier_debts.components.TopSuppliersRow
 import kotlinx.coroutines.launch
 
 private const val LOAD_MORE_THRESHOLD = 4
 private const val ENTRANCE_ITEMS = 6
 private const val EMPTY_STATE_HEIGHT_FRACTION = 0.5f
 
-/** Tab Sổ nợ NCC trong Dashboard (khung và thanh menu do Dashboard cung cấp). */
+/** Sổ nợ nhà cung cấp: route riêng, mở từ menu Thêm. Chạm một khoản nợ để xem chi tiết và trả nợ. */
 @Composable
 fun SupplierDebtsScreen(
     viewModel: SupplierDebtsViewModel = hiltViewModel(),
-    onOpenDebt: (String) -> Unit = {}
+    onNavigateBack: () -> Unit,
+    onOpenDebt: (String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -70,30 +69,48 @@ fun SupplierDebtsScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        SupplierDebtsContent(uiState, viewModel::onEvent, onOpenDebt)
-        SnackbarHost(
-            snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalContentBottomInset.current)
-        )
-    }
+    SupplierDebtsContent(
+        uiState = uiState,
+        onEvent = viewModel::onEvent,
+        onNavigateBack = onNavigateBack,
+        onOpenDebt = onOpenDebt,
+        snackbarHostState = snackbarHostState
+    )
 }
 
 @Composable
 private fun SupplierDebtsContent(
     uiState: SupplierDebtsUiState,
     onEvent: (SupplierDebtsUiEvent) -> Unit,
-    onOpenDebt: (String) -> Unit
+    onNavigateBack: () -> Unit,
+    onOpenDebt: (String) -> Unit,
+    snackbarHostState: SnackbarHostState
 ) {
-    val listState = rememberLazyListState()
-    when {
-        uiState.isLoading && uiState.debts.isEmpty() && uiState.summary == null -> LoadingState()
-        uiState.loadError != null && uiState.debts.isEmpty() -> ErrorState(
-            message = uiState.loadError,
-            retryLabel = stringResource(R.string.m1_retry),
-            onRetry = { onEvent(SupplierDebtsUiEvent.OnRefresh) }
-        )
-        else -> DebtList(uiState, listState, onEvent, onOpenDebt)
+    AppScreenScaffold(
+        snackbarHostState = snackbarHostState,
+        drawBehindStatusBar = true,
+        topBar = {
+            AppHero {
+                AppHeroTopBar(
+                    title = stringResource(R.string.m7_title),
+                    onBack = onNavigateBack,
+                    bottomPadding = if (uiState.summary != null) 12.dp else 20.dp
+                )
+                uiState.summary?.let { DebtHeroSummary(it) }
+            }
+        }
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            when {
+                uiState.isLoading && uiState.debts.isEmpty() && uiState.summary == null -> LoadingState()
+                uiState.loadError != null && uiState.debts.isEmpty() -> ErrorState(
+                    message = uiState.loadError,
+                    retryLabel = stringResource(R.string.m1_retry),
+                    onRetry = { onEvent(SupplierDebtsUiEvent.OnRefresh) }
+                )
+                else -> DebtList(uiState, rememberLazyListState(), onEvent, onOpenDebt)
+            }
+        }
     }
 }
 
@@ -117,35 +134,11 @@ private fun DebtList(
     LazyColumn(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(
-            start = 16.dp, end = 16.dp, top = 12.dp,
-            bottom = LocalContentBottomInset.current + 16.dp
-        ),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        uiState.summary?.let { summary ->
-            item(key = "summary") { DebtSummaryCard(summary, Modifier.entrance()) }
-            item(key = "top") {
-                TopSuppliersRow(
-                    suppliers = summary.topSuppliers,
-                    selected = uiState.supplierFilter,
-                    onSelect = { onEvent(SupplierDebtsUiEvent.OnSupplierSelected(it)) },
-                    onClear = { onEvent(SupplierDebtsUiEvent.OnClearSupplier) }
-                )
-            }
-        }
         item(key = "filters") {
             DebtFilterRow(uiState.quickFilter) { onEvent(SupplierDebtsUiEvent.OnFilterSelected(it)) }
-        }
-        uiState.total?.let { total ->
-            item(key = "count") {
-                Text(
-                    stringResource(R.string.m7_total_count, total.toInt()),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
-            }
         }
         if (uiState.isLoading) {
             item(key = "loading") {
@@ -172,6 +165,7 @@ private fun DebtList(
             }
         } else {
             itemsIndexed(uiState.debts, key = { _, d -> d.id }) { index, debt ->
+                // Chỉ các thẻ đầu tiên có hiệu ứng xuất hiện, tránh nhấp nháy khi cuộn.
                 val entrance = if (index < ENTRANCE_ITEMS) Modifier.entrance(delayMillis = index * 40) else Modifier
                 DebtListCard(debt, entrance) { onOpenDebt(debt.id) }
             }

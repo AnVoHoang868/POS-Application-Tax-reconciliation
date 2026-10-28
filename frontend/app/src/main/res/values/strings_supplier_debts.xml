@@ -3,19 +3,19 @@
     <!-- M7: sổ nợ nhà cung cấp -->
     <string name="m7_title">Sổ nợ nhà cung cấp</string>
     <string name="m7_subtitle">Theo dõi và trả nợ</string>
+    <!-- Mô tả dòng trong menu Thêm -->
+    <string name="m7_more_desc">Tổng nợ, khoản quá hạn &amp; trả nợ nhà cung cấp</string>
+    <string name="m7_summary_no_overdue">Không có khoản quá hạn</string>
+    <string name="m7_row_paid_progress">Đã trả %1$s / %2$s</string>
     <string name="m7_summary_total">Tổng còn nợ</string>
     <string name="m7_summary_overdue">Quá hạn</string>
     <string name="m7_summary_open_count">%1$d khoản nợ · %2$d nhà cung cấp</string>
     <string name="m7_summary_overdue_chip">Quá hạn · %1$d khoản</string>
-    <string name="m7_top_title">Nợ nhiều nhất</string>
-    <string name="m7_top_item">%1$s · %2$s</string>
-    <string name="m7_filter_supplier_clear">Bỏ lọc nhà cung cấp</string>
     <string name="m7_filter_all">Tất cả</string>
     <string name="m7_filter_overdue">Quá hạn</string>
     <string name="m7_filter_unpaid">Chưa trả</string>
     <string name="m7_filter_partial">Trả một phần</string>
     <string name="m7_filter_paid">Đã trả</string>
-    <string name="m7_total_count">%1$d khoản nợ</string>
     <string name="m7_empty_title">Chưa có khoản nợ nào</string>
     <string name="m7_empty_message">Khoản nợ xuất hiện khi lập phiếu nhập và chưa trả đủ cho nhà cung cấp.</string>
     <string name="m7_empty_filter">Không có khoản nợ phù hợp bộ lọc</string>

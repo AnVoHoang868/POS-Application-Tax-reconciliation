@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Receipt
@@ -79,6 +80,7 @@ fun MoreMenuScreen(
     onNavigateToCustomers: () -> Unit = {},
     onNavigateToVouchers: () -> Unit = {},
     onNavigateToSuppliers: () -> Unit = {},
+    onNavigateToSupplierDebts: () -> Unit = {},
     onNavigateToImports: () -> Unit = {},
     onNavigateToReturns: () -> Unit = {},
     onNavigateToStockCounts: () -> Unit = {},
@@ -101,6 +103,7 @@ fun MoreMenuScreen(
                 MoreMenuUiEffect.NavigateToCustomers -> onNavigateToCustomers()
                 MoreMenuUiEffect.NavigateToVouchers -> onNavigateToVouchers()
                 MoreMenuUiEffect.NavigateToSuppliers -> onNavigateToSuppliers()
+                MoreMenuUiEffect.NavigateToSupplierDebts -> onNavigateToSupplierDebts()
                 MoreMenuUiEffect.NavigateToImports -> onNavigateToImports()
                 MoreMenuUiEffect.NavigateToReturns -> onNavigateToReturns()
                 MoreMenuUiEffect.NavigateToStockCounts -> onNavigateToStockCounts()
@@ -174,6 +177,11 @@ private fun MoreMenuContent(
         if (AppFeature.SUPPLIERS.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.LocalShipping, stringResource(R.string.m3_suppliers_title), stringResource(R.string.m3_more_suppliers_desc),
                 { onEvent(MoreMenuUiEvent.OnNavigateToSuppliers) })
+        )
+        // Sổ nợ nhà cung cấp: người có debt.pay (ADMIN, MANAGER); mở ngay sau mục Nhà cung cấp.
+        if (AppFeature.SUPPLIER_DEBTS.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.Payments, stringResource(R.string.m7_title), stringResource(R.string.m7_more_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToSupplierDebts) })
         )
         if (AppFeature.WARRANTY.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.Verified, stringResource(R.string.nav_warranty), stringResource(R.string.more_warranty_desc),

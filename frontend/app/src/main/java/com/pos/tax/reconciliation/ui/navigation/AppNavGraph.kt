@@ -50,6 +50,7 @@ import com.pos.tax.reconciliation.ui.feature.customers.CustomerFormScreen
 import com.pos.tax.reconciliation.ui.feature.customers.CustomerListScreen
 import com.pos.tax.reconciliation.ui.feature.imports.ImportsScreen
 import com.pos.tax.reconciliation.ui.feature.imports.detail.ImportDetailScreen
+import com.pos.tax.reconciliation.ui.feature.supplier_debts.SupplierDebtsScreen
 import com.pos.tax.reconciliation.ui.feature.supplier_debts.detail.SupplierDebtDetailScreen
 import com.pos.tax.reconciliation.ui.feature.imports.form.ImportFormScreen
 import com.pos.tax.reconciliation.ui.feature.suppliers.detail.SupplierDetailScreen
@@ -310,7 +311,15 @@ fun AppNavGraph(
                 onNavigateToImportList = { navController.navigateSafely(ScreenDestination.ImportList.route) },
                 onNavigateToReturns = { navController.navigateSafely(ScreenDestination.ReturnList.route) },
                 onNavigateToStockCounts = { navController.navigateSafely(ScreenDestination.StockCountList.route) },
-                onNavigateToSupplierDebt = { id -> navController.navigateSafely(ScreenDestination.SupplierDebtDetail.createRoute(id)) }
+                onNavigateToSupplierDebts = { navController.navigateSafely(ScreenDestination.SupplierDebts.route) }
+            )
+        }
+
+        // Sổ nợ nhà cung cấp: route riêng (không nằm trong khung Dashboard), mở từ menu Thêm.
+        composable(route = ScreenDestination.SupplierDebts.route) {
+            SupplierDebtsScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onOpenDebt = { id -> navController.navigateSafely(ScreenDestination.SupplierDebtDetail.createRoute(id)) }
             )
         }
 

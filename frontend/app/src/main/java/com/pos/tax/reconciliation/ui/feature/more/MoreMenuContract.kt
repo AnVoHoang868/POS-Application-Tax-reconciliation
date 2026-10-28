@@ -20,6 +20,7 @@ sealed interface MoreMenuUiEvent {
     data object OnNavigateToCustomers : MoreMenuUiEvent
     data object OnNavigateToVouchers : MoreMenuUiEvent
     data object OnNavigateToSuppliers : MoreMenuUiEvent
+    data object OnNavigateToSupplierDebts : MoreMenuUiEvent
     data object OnNavigateToImports : MoreMenuUiEvent
     data object OnNavigateToReturns : MoreMenuUiEvent
     data object OnNavigateToStockCounts : MoreMenuUiEvent
@@ -38,6 +39,7 @@ sealed interface MoreMenuUiEffect {
     data object NavigateToCustomers : MoreMenuUiEffect
     data object NavigateToVouchers : MoreMenuUiEffect
     data object NavigateToSuppliers : MoreMenuUiEffect
+    data object NavigateToSupplierDebts : MoreMenuUiEffect
     data object NavigateToImports : MoreMenuUiEffect
     data object NavigateToReturns : MoreMenuUiEffect
     data object NavigateToStockCounts : MoreMenuUiEffect
