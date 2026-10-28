@@ -883,7 +883,7 @@ Tiếp nhận trả hàng: `return.create` (mọi vai trò). Duyệt trả hàng
 #### 5. Quy tắc nghiệp vụ
 `BR-RET-01..08`, `BR-STK-01..04`, `BR-PRD-03`, `D13`, `D16`. Quy tắc riêng:
 * **M8-R1 Điều kiện trả:** hóa đơn `COMPLETED`; mỗi dòng: số lượng trả ≤ đã bán − đã trả; hàng có serial: nêu đúng serial; combo: trả nguyên dòng cha (các dòng con theo tỷ lệ).
-* **M8-R2 Giá hoàn** = thành tiền dòng sau giảm ÷ số lượng dòng gốc × số lượng trả, không vượt số đã thu; voucher và điểm tích lũy hoàn tỷ lệ.
+* **M8-R2 Giá hoàn** = thành tiền dòng sau giảm ÷ số lượng dòng gốc × số lượng trả, không vượt số đã thu; điểm tích lũy hoàn tỷ lệ. **Hóa đơn có voucher chỉ trả trọn:** phiếu phải gồm toàn bộ số hàng còn lại của mọi dòng, trả một phần → `422 RETURN_FULL_REQUIRED`; trả hết thì hoàn lại lượt dùng voucher (chủ dự án chốt 2026-10-28).
 * **M8-R3 `restock`:** `true` → `RETURN_IN` theo giá vốn của dòng gốc, vào lại đúng lô nếu có (lô đã hết hạn thì ghi hủy); `false` → `WRITE_OFF`, không cộng tồn bán được.
 * **M8-R4 Hoàn tiền:** `refundMethod` tiền mặt hoặc chuyển khoản, chi từ `accountId` (đủ số dư, `BR-CASH-01`). Chuyển khoản hoàn là thao tác ngoài hệ thống, hệ thống chỉ ghi nhận.
 * **M8-R5 Duyệt:** nếu `refundApprovalThreshold > 0` và `totalRefundAmount` lớn hơn ngưỡng → `PENDING_APPROVAL` (chưa ghi kho, quỹ); duyệt → `COMPLETED` và ghi đầy đủ; từ chối → `REJECTED`. Người tạo phiếu **không** tự duyệt phiếu của chính mình `[CẦN DUYỆT]`.
@@ -918,7 +918,7 @@ Tiếp nhận trả hàng: `return.create` (mọi vai trò). Duyệt trả hàng
 | `POST /stock-adjustments/{id}/approve` | `stock.adjust.approve` | — | `APPROVED`, các dòng `StockMovement` |
 | `POST /stock-adjustments/{id}/cancel` | `stock.count` (người tạo) hoặc `stock.adjust.approve` | — | `CANCELLED` |
 
-**Mã lỗi riêng M8:** `RETURN_INVOICE_NOT_COMPLETED` (422), `RETURN_QUANTITY_EXCEEDED` (422), `RETURN_SERIAL_MISMATCH` (422), `RETURN_COMBO_PARTIAL_NOT_SUPPORTED` (422), `RETURN_PENDING_APPROVAL` (409: chưa thể sửa/hoàn tất), `RETURN_SELF_APPROVAL` (403), `ADJUSTMENT_NOT_DRAFT` (409), `ADJUSTMENT_PRODUCT_NOT_TRACKED` (422: dịch vụ/combo), `ACCOUNT_BALANCE_INSUFFICIENT` (422).
+**Mã lỗi riêng M8:** `RETURN_INVOICE_NOT_COMPLETED` (422), `RETURN_QUANTITY_EXCEEDED` (422), `RETURN_SERIAL_MISMATCH` (422), `RETURN_COMBO_PARTIAL_NOT_SUPPORTED` (422), `RETURN_FULL_REQUIRED` (422: hóa đơn có voucher phải trả trọn), `RETURN_PENDING_APPROVAL` (409: chưa thể sửa/hoàn tất), `RETURN_SELF_APPROVAL` (403), `ADJUSTMENT_NOT_DRAFT` (409), `ADJUSTMENT_PRODUCT_NOT_TRACKED` (422: dịch vụ/combo), `ACCOUNT_BALANCE_INSUFFICIENT` (422).
 
 #### 7. Luồng chính & ngoại lệ
 1. **Khách trả 1 chiếc lỗi:** tra theo serial → chọn dòng, `restock = false` (hàng lỗi) → hoàn tiền mặt → ghi `WRITE_OFF`, không tăng tồn bán được, quỹ giảm đúng số tiền hoàn.
@@ -938,7 +938,7 @@ Mọi gói. Chỉ xem được khi `EXPIRED`.
 #### 10. Tiêu chuẩn nghiệm thu
 1. Bán 1 máy giá 379.000, trả lại (`restock = false`): tồn bán được không tăng, có dòng `WRITE_OFF`; quỹ nguồn hoàn giảm đúng 379.000; doanh thu kỳ phát sinh giảm 379.000; `returnedQuantity = 1`.
 2. Trả hàng `restock = true`: tồn tăng 1 theo giá vốn của dòng gốc.
-3. Đơn có voucher: giá hoàn dòng bằng thành tiền sau giảm ÷ số lượng, không vượt số đã thu.
+3. Đơn có voucher: trả một phần → `RETURN_FULL_REQUIRED`; trả trọn hóa đơn thì giá hoàn mỗi dòng bằng thành tiền sau giảm ÷ số lượng, tổng hoàn không vượt số đã thu.
 4. Trả quá số lượng còn trả được → `RETURN_QUANTITY_EXCEEDED`; trả combo theo dòng con riêng → `RETURN_COMBO_PARTIAL_NOT_SUPPORTED`.
 5. Với `refundApprovalThreshold = 500.000`: hoàn 600.000 → `PENDING_APPROVAL`, kho và quỹ chưa đổi; MANAGER duyệt → ghi đủ; người tạo tự duyệt → `RETURN_SELF_APPROVAL`. Với ngưỡng 0: hoàn thẳng.
 6. Kiểm kê: tồn hệ thống lúc đếm 10, đếm được 8 → duyệt ghi `ADJUST_OUT` 2; bán thêm 3 cái giữa lúc đếm và duyệt → tồn cuối đúng 5 (10 − 2 − 3), không bị ghi đè về 8.

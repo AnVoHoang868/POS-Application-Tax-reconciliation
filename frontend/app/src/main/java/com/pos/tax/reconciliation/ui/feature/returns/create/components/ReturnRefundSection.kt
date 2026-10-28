@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import com.pos.tax.reconciliation.R
-import com.pos.tax.reconciliation.domain.model.account.Account
+import com.pos.tax.reconciliation.domain.model.pos.PaymentOption
 import com.pos.tax.reconciliation.domain.model.returns.RefundMethod
 import com.pos.tax.reconciliation.ui.common.AppSectionCard
 import com.pos.tax.reconciliation.ui.common.AppSegmentedControl
@@ -21,7 +21,7 @@ import com.pos.tax.reconciliation.ui.feature.returns.labelRes
 @Composable
 internal fun ReturnRefundSection(
     method: RefundMethod,
-    accounts: List<Account>,
+    accounts: List<PaymentOption>,
     accountId: String?,
     reason: String,
     onMethodSelect: (RefundMethod) -> Unit,

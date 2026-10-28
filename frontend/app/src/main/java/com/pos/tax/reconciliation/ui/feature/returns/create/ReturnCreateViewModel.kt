@@ -8,13 +8,11 @@ import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.displayMessage
 import com.pos.tax.reconciliation.core.util.UuidV7
 import com.pos.tax.reconciliation.core.util.toDisplayString
-import com.pos.tax.reconciliation.domain.model.account.Account
-import com.pos.tax.reconciliation.domain.model.account.AccountStatus
 import com.pos.tax.reconciliation.domain.model.returns.CreateReturnParams
 import com.pos.tax.reconciliation.domain.model.returns.RefundMethod
 import com.pos.tax.reconciliation.domain.model.returns.ReturnLineParams
 import com.pos.tax.reconciliation.domain.model.returns.ReturnableInvoice
-import com.pos.tax.reconciliation.domain.usecase.account.GetAccountsUseCase
+import com.pos.tax.reconciliation.domain.usecase.pos.GetPaymentOptionsUseCase
 import com.pos.tax.reconciliation.domain.usecase.returns.CreateReturnUseCase
 import com.pos.tax.reconciliation.domain.usecase.returns.LookupReturnableInvoicesUseCase
 import com.pos.tax.reconciliation.ui.feature.returns.returnErrorRes
@@ -36,7 +34,7 @@ import kotlinx.coroutines.launch
 class ReturnCreateViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val lookup: LookupReturnableInvoicesUseCase,
-    private val getAccounts: GetAccountsUseCase,
+    private val getPaymentOptions: GetPaymentOptionsUseCase,
     private val createReturn: CreateReturnUseCase
 ) : ViewModel() {
 
@@ -97,14 +95,21 @@ class ReturnCreateViewModel @Inject constructor(
             when (val result = lookup(query)) {
                 is AppResult.Success -> {
                     val invoice = result.data.firstOrNull { it.invoiceId == invoiceId }
-                    val accounts = loadAccounts()
-                    _uiState.update { state ->
-                        state.copy(
-                            isLoading = false,
-                            invoice = invoice,
-                            drafts = invoice?.let(::buildDrafts).orEmpty(),
-                            accounts = accounts
-                        ).withMethod(state.refundMethod)
+                    // Nguồn tài khoản hoàn tiền: GET /pos/payment-options (không số dư, mở cho mọi người có sale.create).
+                    when (val options = getPaymentOptions()) {
+                        is AppResult.Success -> _uiState.update { state ->
+                            state.copy(
+                                isLoading = false,
+                                invoice = invoice,
+                                drafts = invoice?.let(::buildDrafts).orEmpty(),
+                                accounts = options.data
+                            ).withMethod(state.refundMethod)
+                        }
+                        // Không tải được danh sách: báo lỗi có nút thử lại, không hiện "chưa có tài khoản phù hợp".
+                        is AppResult.Failure -> _uiState.update {
+                            it.copy(isLoading = false, loadError = options.error.displayMessage)
+                        }
+                        AppResult.Loading -> Unit
                     }
                 }
                 is AppResult.Failure -> _uiState.update {
@@ -114,16 +119,6 @@ class ReturnCreateViewModel @Inject constructor(
             }
         }
     }
-
-    private suspend fun loadAccounts(): List<Account> =
-        when (val result = getAccounts(accountType = null, status = AccountStatus.ACTIVE)) {
-            is AppResult.Success -> result.data
-            is AppResult.Failure -> {
-                _uiEffect.send(ReturnCreateUiEffect.ShowMessage(result.error.displayMessage))
-                emptyList()
-            }
-            AppResult.Loading -> emptyList()
-        }
 
     private fun buildDrafts(invoice: ReturnableInvoice): List<ReturnLineDraft> =
         invoice.lines.filter { it.isSelectable }.map { line ->
@@ -221,7 +216,7 @@ class ReturnCreateViewModel @Inject constructor(
     private fun ReturnCreateUiState.withMethod(method: RefundMethod): ReturnCreateUiState {
         val next = copy(refundMethod = method, formErrorRes = null, serverError = null)
         val valid = next.visibleAccounts
-        val chosen = valid.firstOrNull { it.id == accountId } ?: valid.firstOrNull { it.isDefault } ?: valid.firstOrNull()
+        val chosen = valid.firstOrNull { it.id == accountId } ?: valid.firstOrNull()
         return next.copy(accountId = chosen?.id)
     }
 

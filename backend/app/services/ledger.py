@@ -37,9 +37,14 @@ def round_vnd(value: Decimal) -> int:
 
 
 async def lock_account(db: AsyncSession, store_id: uuid.UUID, account_id: uuid.UUID) -> Account:
-    """Load an account of the store with a row lock; NOT_FOUND hides other stores' ids."""
+    """
+    Load an account of the store with a row lock; NOT_FOUND hides other stores' ids.
+    populate_existing: if the Account is already in the session identity map (read earlier without a lock),
+    its attributes are refreshed from the locked row, so current_balance is never a stale pre-lock value (I-05).
+    """
     acc = (await db.execute(
-        select(Account).where(Account.id == account_id, Account.store_id == store_id).with_for_update()
+        select(Account).where(Account.id == account_id, Account.store_id == store_id)
+        .with_for_update().execution_options(populate_existing=True)
     )).scalar_one_or_none()
     if acc is None:
         raise AppError("NOT_FOUND", "Không tìm thấy tài khoản", 404)
@@ -47,10 +52,13 @@ async def lock_account(db: AsyncSession, store_id: uuid.UUID, account_id: uuid.U
 
 
 def ensure_balance_sufficient(account: Account, signed_amount: int) -> None:
-    """An outflow may not take the balance below zero unless the account allows it (BR-CASH-01)."""
+    """
+    An outflow may not take the balance below zero unless the account allows it (BR-CASH-01).
+    The error never carries the balance: the caller may be a STAFF, who must not see account balances.
+    """
     if signed_amount < 0 and account.current_balance + signed_amount < 0 and not account.allow_negative:
         raise AppError("ACCOUNT_BALANCE_INSUFFICIENT", "Số dư tài khoản không đủ", 422,
-                       {"balance": account.current_balance, "required": -signed_amount})
+                       {"required": -signed_amount})
 
 
 async def post_transaction(

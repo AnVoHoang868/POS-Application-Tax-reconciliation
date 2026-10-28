@@ -211,7 +211,7 @@ Mọi lập trình viên và AI Agent bắt buộc tuân thủ. Mỗi quy tắc 
 
 ### 2.4. Đổi trả hàng (`BR-RET`)
 * **BR-RET-01** Chỉ trả theo hóa đơn `COMPLETED` của cùng cửa hàng; mỗi dòng: số lượng trả ≤ đã bán − đã trả. Hàng có serial: xác định đúng serial trả.
-* **BR-RET-02 Giá hoàn.** Đơn giá hoàn = thành tiền dòng sau giảm ÷ số lượng của dòng hóa đơn gốc; không vượt số đã thu. Voucher và điểm tích lũy được hoàn tỷ lệ.
+* **BR-RET-02 Giá hoàn.** Đơn giá hoàn = thành tiền dòng sau giảm ÷ số lượng của dòng hóa đơn gốc; không vượt số đã thu. Điểm tích lũy được hoàn tỷ lệ. **Hóa đơn có voucher không được trả một phần:** phải trả toàn bộ số hàng còn lại của hóa đơn trong một phiếu (`RETURN_FULL_REQUIRED`); voucher được hoàn lại khi trả hết (chủ dự án chốt 2026-10-28).
 * **BR-RET-03 Hoàn tiền.** Bằng tiền mặt hoặc chuyển khoản (chuyển khoản thực hiện thủ công, hệ thống chỉ ghi nhận), chi từ tài khoản đã chọn; áp dụng điều kiện số dư (`BR-CASH-01`).
 * **BR-RET-04 Hồi kho.** Mỗi dòng trả có cờ `restock`: `true` → cộng lại tồn bán được (`RETURN_IN`); `false` (hàng lỗi, hỏng) → ghi nhận hủy hỏng (`WRITE_OFF`), **không** cộng tồn bán được. Quyết định `D16`.
 * **BR-RET-05 Combo.** Trả theo nguyên dòng combo (các dòng con theo tỷ lệ); chưa hỗ trợ trả riêng một thành phần.

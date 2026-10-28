@@ -25,15 +25,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
-import com.pos.tax.reconciliation.domain.model.account.Account
+import com.pos.tax.reconciliation.domain.model.pos.PaymentOption
 import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
 import com.pos.tax.reconciliation.ui.common.AppMenuItem
-import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatter
 
 /** Chọn tài khoản chi tiền hoàn trong danh sách đã lọc theo hình thức; rỗng thì báo chưa có tài khoản phù hợp. */
 @Composable
 internal fun ReturnAccountPicker(
-    accounts: List<Account>,
+    accounts: List<PaymentOption>,
     selectedId: String?,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -83,5 +82,6 @@ internal fun ReturnAccountPicker(
     }
 }
 
-private fun accountLabel(account: Account): String =
-    "${account.name} · ${CurrencyFormatter.formatVnd(account.currentBalance)}"
+/** Chỉ tên (và ngân hàng nếu có); không hiện số dư để STAFF không thấy dữ liệu tài chính (UI-06). */
+private fun accountLabel(account: PaymentOption): String =
+    account.bankName?.takeIf { it.isNotBlank() }?.let { "${account.name} · $it" } ?: account.name
