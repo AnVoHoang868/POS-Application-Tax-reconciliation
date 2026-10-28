@@ -1,0 +1,258 @@
+"""Phần giả của khung P1: công cụ số liệu giả, kho văn bản giả, mô hình giả. Mọi thứ giả nằm ở file này.
+
+Graph, service và API đã là bản thật; chỉ cần thay từng phần ở đây:
+- P2: `FAKE_TOOL_RUNNERS` → hàm truy vấn thật (M11/M2/M7/M1/M5), cùng tên và lược đồ trong `tools.TOOL_SPECS`.
+- R2: `FakeRetriever` → retriever pgvector + full-text + RRF (`AI_RETRIEVER=pgvector`).
+- P3: `FakeLLM` → mô hình thật (`AI_LLM_PROVIDER=anthropic`). `FakeLLM` vẫn giữ cho test chạy không cần mạng.
+
+Số liệu giả cố định, giống nhau cho mọi cửa hàng. Văn bản giả mang số hiệu `VB-GIA-...` và nội dung
+giữ chỗ, không phải quy định thật: kho văn bản thật do bước R1 thu thập và xác minh.
+"""
+from __future__ import annotations
+
+import re
+from datetime import date
+from typing import Any, Optional
+
+from pydantic import BaseModel
+
+from app.modules.ai.llm import LLMUsage
+from app.modules.ai.retrieval import Chunk
+from app.modules.ai.tools import (
+    PERIOD_LABELS, PeriodParams, ToolContext, ToolResult, TopProductsParams, period_label,
+)
+
+# ==========================================
+# CÔNG CỤ SỐ LIỆU GIẢ
+# ==========================================
+# Kỳ → (doanh thu VNĐ, số hóa đơn). Năm ngoái và các tháng cụ thể không có → "Không tìm thấy dữ liệu trong hệ thống"
+FAKE_REVENUE: dict[str, tuple[int, int]] = {
+    "today": (3_450_000, 12), "yesterday": (2_980_000, 10), "this_week": (15_700_000, 58),
+    "last_week": (17_250_000, 63), "this_month": (68_200_000, 241), "last_month": (61_500_000, 220),
+    "this_year": (612_400_000, 2_195),
+}
+FAKE_TOP_PRODUCTS = [
+    ("Nước suối Lavie 500ml", 320, 1_920_000), ("Mì Hảo Hảo tôm chua cay", 280, 1_260_000),
+    ("Sữa tươi Vinamilk 180ml", 210, 1_680_000), ("Bánh mì sandwich", 150, 2_250_000),
+    ("Cà phê lon Highlands", 120, 1_800_000), ("Nước ngọt Coca-Cola 330ml", 115, 1_150_000),
+]
+
+
+async def _today_overview(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    revenue, invoices = FAKE_REVENUE["today"]
+    return {"period_label": "hôm nay", "revenue": revenue, "invoice_count": invoices, "gross_profit": 862_500}
+
+
+async def _revenue_by_period(ctx: ToolContext, params: PeriodParams) -> ToolResult:
+    figures = FAKE_REVENUE.get(params.period) if params.period in PERIOD_LABELS else None
+    if figures is None:
+        return None
+    return {"period_label": period_label(params), "revenue": figures[0], "invoice_count": figures[1]}
+
+
+async def _top_products(ctx: ToolContext, params: TopProductsParams) -> ToolResult:
+    if params.period not in FAKE_REVENUE:
+        return None
+    items = [{"product_name": n, "quantity": q, "revenue": r} for n, q, r in FAKE_TOP_PRODUCTS[: params.limit]]
+    return {"period_label": period_label(params), "items": items}
+
+
+async def _low_stock_and_near_expiry(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    return {
+        "low_stock": [
+            {"product_name": "Sữa tươi Vinamilk 180ml", "stock": 6, "min_stock": 24},
+            {"product_name": "Trứng gà (vỉ 10)", "stock": 2, "min_stock": 10},
+        ],
+        "near_expiry": [{"product_name": "Bánh mì sandwich", "quantity": 15, "expiry_date": "2026-10-30"}],
+    }
+
+
+async def _supplier_debt(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    return {
+        "total_remain": 18_400_000, "overdue_remain": 4_200_000, "supplier_count": 3,
+        "top_suppliers": [
+            {"supplier_name": "Công ty TNHH Phân phối Minh Long", "remain": 9_800_000},
+            {"supplier_name": "Đại lý nước giải khát Sông Hàn", "remain": 6_400_000},
+            {"supplier_name": "Công ty CP Thực phẩm An Phát", "remain": 2_200_000},
+        ],
+    }
+
+
+async def _account_balances(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    return {
+        "total_balance": 27_350_000,
+        "accounts": [
+            {"account_name": "Tiền mặt tại quầy", "account_type": "CASH", "balance": 5_150_000},
+            {"account_name": "Ngân hàng MB", "account_type": "BANK", "balance": 22_200_000},
+        ],
+    }
+
+
+async def _pending_invoices(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    return {"count": 3, "total_amount": 1_250_000, "oldest_minutes": 42}
+
+
+async def _current_tax_preview(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    return {
+        "period_label": "quý 4/2026 (tạm tính)", "is_draft": True, "taxable_revenue": 68_200_000,
+        "estimated_tax": 1_023_000,
+        "lines": [{"category": "Phân phối, cung cấp hàng hóa (dữ liệu giả)", "rate_percent": 1.5,
+                   "taxable_revenue": 68_200_000, "tax": 1_023_000}],
+    }
+
+
+FAKE_TOOL_RUNNERS = {
+    "get_today_overview": _today_overview,
+    "get_revenue_by_period": _revenue_by_period,
+    "get_top_products": _top_products,
+    "get_low_stock_and_near_expiry": _low_stock_and_near_expiry,
+    "get_supplier_debt": _supplier_debt,
+    "get_account_balances": _account_balances,
+    "get_pending_invoices": _pending_invoices,
+    "get_current_tax_preview": _current_tax_preview,
+}
+
+
+# ==========================================
+# KHO VĂN BẢN GIẢ
+# ==========================================
+_FAKE_DOC = ("VB-GIA-01/2026", "Văn bản giả lập về thuế hộ kinh doanh (dữ liệu giả, thay ở R1)", date(2026, 1, 1), None)
+_EXPIRED_DOC = ("VB-GIA-02/2020", "Văn bản giả lập đã hết hiệu lực (dữ liệu giả)", date(2020, 1, 1), date(2025, 12, 31))
+
+# (văn bản, Điều, Khoản, nội dung). Nội dung giữ chỗ: đủ từ khóa để thử định tuyến và trích dẫn, không phải quy định thật.
+FAKE_CHUNKS: list[tuple[tuple, str, Optional[str], str]] = [
+    (_FAKE_DOC, "Điều 1", None,
+     "[Dữ liệu giả] Phạm vi điều chỉnh: quản lý thuế đối với hộ kinh doanh, cá nhân kinh doanh."),
+    (_FAKE_DOC, "Điều 3", "Khoản 1",
+     "[Dữ liệu giả] Kỳ kê khai thuế của hộ kinh doanh: kê khai theo tháng hoặc kê khai theo quý."),
+    (_FAKE_DOC, "Điều 3", "Khoản 2",
+     "[Dữ liệu giả] Hạn nộp hồ sơ khai thuế và hạn nộp thuế của hộ kinh doanh theo kỳ kê khai."),
+    (_FAKE_DOC, "Điều 4", None,
+     "[Dữ liệu giả] Hồ sơ khai thuế của hộ kinh doanh gồm tờ khai và phụ lục bảng kê."),
+    (_FAKE_DOC, "Điều 5", None,
+     "[Dữ liệu giả] Ngưỡng doanh thu năm không phải nộp thuế giá trị gia tăng và thuế thu nhập cá nhân."),
+    (_FAKE_DOC, "Điều 6", None,
+     "[Dữ liệu giả] Hộ kinh doanh sử dụng hóa đơn điện tử khởi tạo từ máy tính tiền khi bán hàng."),
+    (_FAKE_DOC, "Điều 7", None,
+     "[Dữ liệu giả] Tỷ lệ thuế giá trị gia tăng và thuế thu nhập cá nhân tính trên doanh thu theo nhóm ngành."),
+    (_EXPIRED_DOC, "Điều 2", None,
+     "[Dữ liệu giả, hết hiệu lực] Kỳ kê khai thuế của hộ kinh doanh theo quy định cũ: kê khai theo năm."),
+]
+
+_WORD_RE = re.compile(r"\w+", re.UNICODE)
+_STOPWORDS = frozenset("là có không thì của và cho theo với được bao nhiêu nào gì hay hoặc tôi mình ạ".split())
+
+
+def _terms(text: str) -> set[tuple[str, ...]]:
+    """Cặp từ liền nhau: tiếng Việt ghép từ nhiều tiếng, so từng tiếng lẻ thì "thu nhập" khớp nhầm "nhập khẩu"."""
+    words = [w for w in _WORD_RE.findall(text.lower()) if w not in _STOPWORDS and not w.isdigit()]
+    if len(words) == 1:
+        return {(words[0],)}
+    return set(zip(words, words[1:]))
+
+
+class FakeRetriever:
+    """Chấm điểm bằng tỉ lệ cặp từ của câu hỏi có trong đoạn; lọc văn bản hết hiệu lực trước khi xếp hạng (US-AI-09)."""
+
+    async def search(self, query: str, *, top_k: int, today: date) -> list[Chunk]:
+        q = _terms(query)
+        if not q:
+            return []
+        scored = []
+        for i, (doc, article, clause, text) in enumerate(FAKE_CHUNKS):
+            number, title, effective_from, effective_to = doc
+            if effective_from > today or (effective_to is not None and effective_to < today):
+                continue
+            score = len(q & _terms(text)) / len(q)
+            if score > 0:
+                scored.append(Chunk(f"fake-{i}", number, title, article, clause, effective_from, text, round(score, 4)))
+        scored.sort(key=lambda c: c.score, reverse=True)
+        return scored[:top_k]
+
+
+# ==========================================
+# MÔ HÌNH GIẢ
+# ==========================================
+# Như lab tuần 1: luật từ khóa cho kết quả cố định. Biết trước là sai với nhiều câu; mô hình thật thay ở P3.
+PERSONAL_HINTS = ("khách ", "nhân viên", "số điện thoại", "sđt", "[sđt]", "địa chỉ", "[email]")
+PERIOD_HINTS = (
+    ("hôm qua", "yesterday"), ("hôm nay", "today"), ("tuần trước", "last_week"), ("tuần này", "this_week"),
+    ("tháng trước", "last_month"), ("tháng này", "this_month"), ("năm ngoái", "last_year"), ("năm nay", "this_year"),
+)
+MONTH_RE = re.compile(r"tháng\s*(\d{1,2})\s*[/-]\s*(\d{4})")
+TOOL_HINTS = (  # (cụm từ, công cụ); thứ tự quan trọng
+    (("bán chạy", "bán nhiều nhất", "mặt hàng nào bán"), "get_top_products"),
+    (("sắp hết", "tồn kho", "cần nhập", "hết hạn", "cận hạn", "cận date"), "get_low_stock_and_near_expiry"),
+    (("nợ nhà cung cấp", "nợ ncc", "công nợ", "còn nợ"), "get_supplier_debt"),
+    (("số dư", "quỹ tiền", "tiền mặt", "trong tài khoản"), "get_account_balances"),
+    (("chờ thanh toán", "chưa thanh toán", "chưa trả tiền"), "get_pending_invoices"),
+    (("thuế tạm tính", "nộp bao nhiêu thuế", "thuế phải nộp kỳ này", "thuế kỳ này", "thuế tháng này", "thuế quý này"),
+     "get_current_tax_preview"),
+    (("doanh thu", "doanh số", "bán được", "tiền bán"), "get_revenue_by_period"),
+)
+DOC_HINTS = ("quy định", "kê khai", "khai thuế", "thông tư", "nghị định", "luật", "hồ sơ", "hạn nộp", "thuế suất",
+             "tỷ lệ thuế", "ngưỡng", "hóa đơn điện tử", "nghĩa vụ", "thuế")
+
+
+def _find_period(q: str) -> tuple[str, Optional[str]]:
+    m = MONTH_RE.search(q)
+    if m and 1 <= int(m.group(1)) <= 12:
+        return "month", f"{m.group(2)}-{int(m.group(1)):02d}"
+    return next((code for phrase, code in PERIOD_HINTS if phrase in q), ""), None
+
+
+def _vnd(amount: int) -> str:
+    return f"{amount:,}".replace(",", ".") + "đ"
+
+
+def _render(tool: str, r: dict[str, Any]) -> str:
+    if tool in ("get_today_overview", "get_revenue_by_period"):
+        return f"Doanh thu {r['period_label']}: {_vnd(r['revenue'])} từ {r['invoice_count']} hóa đơn."
+    if tool == "get_top_products":
+        items = ", ".join(f"{i['product_name']} ({i['quantity']})" for i in r["items"])
+        return f"Bán chạy {r['period_label']}: {items}."
+    if tool == "get_low_stock_and_near_expiry":
+        low = ", ".join(f"{i['product_name']} còn {i['stock']}" for i in r["low_stock"])
+        near = ", ".join(f"{i['product_name']} hết hạn {i['expiry_date']}" for i in r["near_expiry"])
+        return f"Hàng sắp hết: {low}. Sắp hết hạn: {near}."
+    if tool == "get_supplier_debt":
+        return (f"Đang nợ {r['supplier_count']} nhà cung cấp, tổng {_vnd(r['total_remain'])}, "
+                f"quá hạn {_vnd(r['overdue_remain'])}.")
+    if tool == "get_account_balances":
+        accounts = ", ".join(f"{a['account_name']} {_vnd(a['balance'])}" for a in r["accounts"])
+        return f"Tổng số dư {_vnd(r['total_balance'])}: {accounts}."
+    if tool == "get_pending_invoices":
+        return f"Có {r['count']} hóa đơn chờ thanh toán, tổng {_vnd(r['total_amount'])}."
+    if tool == "get_current_tax_preview":
+        return f"Thuế tạm tính {r['period_label']}: {_vnd(r['estimated_tax'])}."
+    return ""
+
+
+class FakeLLM:
+    model = "fake"
+
+    async def plan(self, *, question, history, today):
+        usage = LLMUsage("plan", self.model)
+        q = question.lower()
+        if any(h in q for h in PERSONAL_HINTS):
+            return {"route": "personal", "steps": [], "search_query": None}, usage
+        period, month = _find_period(q)
+        for phrases, tool in TOOL_HINTS:
+            if not any(p in q for p in phrases):
+                continue
+            if tool == "get_revenue_by_period" and period in ("", "today"):
+                tool = "get_today_overview"
+            args: dict[str, Any] = {}
+            if tool in ("get_revenue_by_period", "get_top_products"):
+                args = {"period": period or "this_month", "month": month}
+            return {"route": "data", "steps": [{"tool": tool, "args": args}], "search_query": None}, usage
+        if any(h in q for h in DOC_HINTS):
+            return {"route": "docs", "steps": [], "search_query": question}, usage
+        return {"route": "out_of_scope", "steps": [], "search_query": None}, usage
+
+    async def answer(self, *, question, history, route, evidence):
+        usage = LLMUsage("answer", self.model)
+        if route == "docs":
+            top = evidence[0]
+            return f"Theo {top['source']}: {top['text']} [{top['n']}]", usage
+        return " ".join(_render(e["tool"], e["result"]) for e in evidence), usage

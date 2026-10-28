@@ -4,7 +4,7 @@
 | Mục | Giá trị |
 |---|---|
 | Ngày | 2026-10-25 |
-| Trạng thái | **Tuần 1 (học LangGraph căn bản) đã xong**; các phase P0–P5 và R1–R2 chưa bắt đầu |
+| Trạng thái | **Tuần 1 (học LangGraph căn bản) đã xong**; **P1 + khung graph hai nhánh trên dữ liệu giả xong 28/10/2026** (mục 9); P0, P2–P5, R1–R2 chưa bắt đầu |
 | Quyết định 25/10/2026 | Làm **Agentic (9 công cụ số liệu) và RAG (văn bản thuế hộ kinh doanh) song song**, không đợi V2. Embedding chạy **model local** trong container riêng. Cần nhóm duyệt sửa spec M13 (mục 1) |
 | Căn cứ | `Agentic RAG → POSTAX Lộ trình học & Roadmap triển khai.md` (22/10/2026); `PROJECT_MODULES_ROADMAP.md` mục 6.13 (M13); `SYSTEM_SPECIFICATION.md` mục 2.9 (BR-AI-01..05); mã nguồn tham chiếu `/home/anvo/Data/Ai-RAG/kinden-me-rag` (commit `71a3fb1`) |
 | Thư mục làm việc | Mã: `AgenticResearch/research/weekN/` (ngang hàng `backend/`, có trong git; venv riêng `AgenticResearch/.venv`). Tài liệu: `backend/Docs/` (cá nhân, không vào git): kế hoạch này, roadmap `Agentic RAG → POSTAX ...md`, sơ đồ `week1_graph.mmd` |
@@ -105,7 +105,7 @@ Node `answer` dùng chung cho hai nhánh: bằng chứng (`evidence`) là kết 
 | `get_supplier_debt` | `/supplier-debts/summary` (M7) | **Có** (nhánh M7, chờ merge) |
 | `get_account_balances` | `GET /accounts/summary` (M1) | **Có** |
 | `get_pending_invoices` | `GET /orders` (viết lại ở M5) | Có nhưng chưa an toàn |
-| `get_expiring_warranties` | M6 | Chưa có |
+| `get_expiring_warranties` | M6 | Chưa có; **hoãn sau V1** (28/10/2026), V1 còn 8 công cụ |
 | `get_current_tax_preview` | `/tax/periods/{p}/preview` (M11) | Chưa có |
 
 ### 3.3. Pipeline RAG cho văn bản thuế
@@ -373,3 +373,28 @@ Tình huống 6 cho thấy hai điều quan trọng cho POSTAX:
 **Việc song song, không cần code:** lập danh sách văn bản thuế hộ kinh doanh còn hiệu lực (bước 1 của R1) và gửi nhóm duyệt đề xuất M13-R7.
 
 **Việc tuần 2:** đọc 1–2 `SKILL.md`, `catalog/skill_registry.py`, `planning/skill_selection.py`; viết bản mô tả 9 công cụ POSTAX theo kiểu frontmatter (`description`, `use_when`, `do_not_use_when`, ví dụ câu hỏi tiếng Việt). Đây sẽ là prompt cho node `plan` ở P3. Song song có thể bắt đầu **P0 (vá bảo mật)**, vì phase này không cần kiến thức AI.
+
+### P1 — Nền AI + khung graph hai nhánh trên dữ liệu giả (28/10/2026)
+Cách làm: dựng **trọn luồng** ngay từ P1 thay vì ghép ở P3. Một câu hỏi đã đi `plan → execute | retrieve → answer | refuse` qua `POST /api/v1/ai/chat` thật (quyền, hạn mức, nhật ký); chỉ dữ liệu là giả. P2, R2, P3 chỉ thay phần giả, không đổi graph, service hay API.
+
+| Thành phần | File (`backend/app/modules/ai/`) | Trạng thái |
+|---|---|---|
+| Graph 5 node, outcome-routing, `GraphDependencies` qua `partial`, reducer cộng dồn `llm_usage` | `graph.py` | **Thật** |
+| `ExecutionPlan` + validator: nhánh đã biết, whitelist, ≤ 4 bước, tham số đúng lược đồ (`extra="forbid"` chặn LLM truyền `store_id`) | `planning.py` | **Thật** |
+| Lược đồ 8 công cụ, `ToolContext` (trusted slot), `resolve_period` | `tools.py` | **Thật** (hàm chạy là giả) |
+| Kiểm trích dẫn `[n]` thuộc top-k, dòng miễn trừ, câu "không có dữ liệu" do code trả | `graph.py` | **Thật** |
+| Client LLM: giao diện chung + `AnthropicLLM` (structured output cho plan, effort thấp, cache prompt hệ thống, mọi lỗi SDK → `LLMUnavailable`) | `llm.py`, `prompts.py` | **Thật**, chưa chạy với khóa API thật |
+| Bộ lọc PII: che SĐT/email/số tài khoản; bằng chứng lọc theo danh sách khóa cho phép | `pii.py` | Bản đầu; P2 thêm nhận diện họ tên |
+| `UsageCounter` (bảng `usage_counters`, migration `f1a3c5e7b9d2`), giữ chỗ lượt bằng một câu `INSERT … ON CONFLICT … WHERE value < limit`, trả lại lượt khi mô hình lỗi | `service.py` | **Thật** |
+| Nhật ký công cụ: mỗi lần gọi một dòng `audit()` (`module=AI`, `action=TOOL_CALL`); không ghi câu hỏi (M13-R5) | `service.py` | **Thật** |
+| `POST /ai/chat`, `GET /ai/usage`, quyền `ai.use` | `controller.py` | **Thật** |
+| Công cụ số liệu, kho văn bản, mô hình định tuyến bằng luật | `fakes.py` | **Giả**: P2 thay `FAKE_TOOL_RUNNERS`, R2 thay `FakeRetriever`, P3 đặt `AI_LLM_PROVIDER=anthropic` |
+| Eval định tuyến: 60 câu số liệu, 30 câu văn bản, 15 câu từ chối | `backend/evals/ai/` | **Thật**; `expected_citations` chờ R1 |
+
+Cấu hình mới (`app/core/config.py`): `AI_LLM_PROVIDER=fake`, `AI_LLM_MODEL=claude-haiku-5-5`, `ANTHROPIC_API_KEY`, `AI_RETRIEVER=fake`, `AI_QUOTA_PER_MONTH=100`, `AI_HISTORY_TURNS=6`, `AI_MAX_MESSAGE_CHARS=1000`, `AI_MAX_PLAN_STEPS=4`, `AI_RAG_TOP_K=5`, `AI_RAG_MIN_SCORE=0.3` (`[CẦN ĐO]`). Phụ thuộc mới: `langgraph==1.2.9`, `anthropic==2.3.0`.
+
+API trả thêm `citations[]` (số đoạn `n`, số hiệu, Điều, Khoản) cạnh `answer`, `tools_used`, `usage`; spec 6.13 mục 6 chưa có trường này, đi cùng đề xuất M13-R7.
+
+Kiểm thử: `backend/tests/ai/` 61 test (graph hai nhánh, kế hoạch sai bị chặn, PII, hạn mức 3 lượt, lỗi mô hình không trừ lượt, MANAGER/STAFF bị chặn, hai cửa hàng hỏi chéo, nhật ký công cụ). Mức nền eval với mô hình giả (luật từ khóa): đúng nhánh 44/60 số liệu, 22/30 văn bản, 13/15 từ chối. Mô hình thật ở P3 phải vượt mức này.
+
+Còn mở: `ENTITLEMENT_REQUIRED` chờ M12 (Plan/PlanFeature); nhận diện họ tên trong câu hỏi (P2); số chiều vector và ngưỡng điểm (R2).

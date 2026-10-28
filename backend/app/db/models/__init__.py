@@ -3,7 +3,7 @@ from app.db.models.store import Store
 from app.db.models.user import User
 from app.db.models.account import Account
 from app.db.models.account_transaction import AccountTransaction
-from app.db.models.subscription import StoreSubscription
+from app.db.models.subscription import StoreSubscription, UsageCounter
 from app.db.models.sequence import DocumentSequence
 from app.db.models.category import Category
 from app.db.models.product import (
@@ -35,6 +35,7 @@ __all__ = [
     "Account",
     "AccountTransaction",
     "StoreSubscription",
+    "UsageCounter",
     "DocumentSequence",
     "Category",
     "Product",

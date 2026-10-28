@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, func, text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -34,3 +34,16 @@ class StoreSubscription(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), onupdate=func.now(), nullable=True)
+
+
+class UsageCounter(Base):
+    """Mức dùng theo kỳ của cửa hàng, ví dụ số lượt hỏi AI trong tháng (BR-AI-05, M13-R4)."""
+
+    __tablename__ = "usage_counters"
+
+    store_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("stores.id", ondelete="CASCADE"), primary_key=True
+    )
+    metric: Mapped[str] = mapped_column(String(50), primary_key=True)       # AI_QUERY...
+    period_key: Mapped[str] = mapped_column(String(20), primary_key=True)   # ví dụ 2026-10 (giờ Việt Nam)
+    value: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))

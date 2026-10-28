@@ -40,6 +40,19 @@ class Settings(BaseSettings):
     # Tax Threshold (Decree 141/2026/ND-CP) - 1 Billion VND
     TAX_ANNUAL_THRESHOLD: int = 1_000_000_000
 
+    # Trợ lý AI (M13). Mặc định chạy mô hình giả và kho văn bản giả: không cần khóa API, không tốn tiền.
+    AI_LLM_PROVIDER: str = "fake"            # fake | anthropic (M13-R6 [CẦN DUYỆT])
+    AI_LLM_MODEL: str = "claude-haiku-5-5"
+    AI_LLM_TIMEOUT_SECONDS: float = 30.0
+    ANTHROPIC_API_KEY: Optional[str] = None
+    AI_RETRIEVER: str = "fake"               # fake | pgvector (R2)
+    AI_QUOTA_PER_MONTH: int = 100            # dùng khi gói chưa có aiQuotaPerMonth [NHÁP]
+    AI_HISTORY_TURNS: int = 6                # N lượt lịch sử gần nhất (M13-R5) [NHÁP]
+    AI_MAX_MESSAGE_CHARS: int = 1000
+    AI_MAX_PLAN_STEPS: int = 4
+    AI_RAG_TOP_K: int = 5
+    AI_RAG_MIN_SCORE: float = 0.3            # [CẦN ĐO] bằng bộ eval văn bản
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

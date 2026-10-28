@@ -33,6 +33,7 @@ from app.modules.customers import customers_router
 from app.modules.vouchers import vouchers_router
 from app.modules.pos import pos_router
 from app.modules.pos.expiry import run_expiry_loop
+from app.modules.ai import ai_router
 
 
 @asynccontextmanager
@@ -126,6 +127,7 @@ def create_app() -> FastAPI:
     app.include_router(customers_router, prefix=settings.API_V1_STR)
     app.include_router(vouchers_router, prefix=settings.API_V1_STR)
     app.include_router(pos_router, prefix=settings.API_V1_STR)
+    app.include_router(ai_router, prefix=settings.API_V1_STR)
 
     return app
 
