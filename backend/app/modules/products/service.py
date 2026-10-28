@@ -152,6 +152,11 @@ def _same_request(existing: Product, p: ProductCreate, created_purchase_price: i
     return True
 
 
+# Attempts when a concurrent create takes the auto-generated SKU. Each round exactly one of N simultaneous creates
+# wins, so N requests need up to N attempts; 10 covers a store with up to 10 devices creating at the same instant.
+AUTO_SKU_MAX_ATTEMPTS = 10
+
+
 class ProductService:
     # ------------------------------------------------------------------ queries
     @staticmethod
@@ -309,7 +314,8 @@ class ProductService:
         sku = payload.sku.strip() if payload.sku and payload.sku.strip() else None
         barcode = payload.barcode.strip() if payload.barcode and payload.barcode.strip() else None
         await ProductService._check_unique(db, store_id, sku=sku, barcode=barcode)
-        if sku is None:
+        auto_sku = sku is None
+        if auto_sku:
             sku = await ProductService._next_sku(db, store_id)
         if payload.category_id:
             await ProductService._check_category(db, store_id, payload.category_id)
@@ -318,26 +324,42 @@ class ProductService:
             Product.store_id == store_id, Product.is_deleted.is_(False)))) or 0
         await enforce_limit(db, store_id, "max_products", usage)
 
-        product = Product(
-            id=payload.id or new_uuid7(), store_id=store_id, category_id=payload.category_id,
-            sku=sku, barcode=barcode, name=payload.name.strip(),
-            unit=payload.unit.strip() if payload.unit and payload.unit.strip() else "cái",
-            product_type=payload.product_type,
-            is_inventory_tracked=payload.product_type in INVENTORY_TYPES,
-            selling_price=payload.selling_price, purchase_price=payload.purchase_price,
-            average_cost=payload.purchase_price,  # no stock yet: cost = latest purchase price (BR-PRD-06)
-            stock_quantity=Decimal("0.000"), min_stock_alert=payload.min_stock_alert,
-            tax_category_code=tax_code, track_warranty=payload.track_warranty,
-            warranty_days=payload.warranty_days if payload.track_warranty else 0,
-            track_expiry=payload.track_expiry, business_status=payload.business_status,
-            is_deleted=False,
-        )
-        db.add(product)
-        try:
-            await db.flush()
-        except IntegrityError as exc:
-            await db.rollback()
-            raise ProductService._map_integrity(exc)
+        product_id = payload.id or new_uuid7()
+
+        def build(code: str) -> Product:
+            return Product(
+                id=product_id, store_id=store_id, category_id=payload.category_id,
+                sku=code, barcode=barcode, name=payload.name.strip(),
+                unit=payload.unit.strip() if payload.unit and payload.unit.strip() else "cái",
+                product_type=payload.product_type,
+                is_inventory_tracked=payload.product_type in INVENTORY_TYPES,
+                selling_price=payload.selling_price, purchase_price=payload.purchase_price,
+                average_cost=payload.purchase_price,  # no stock yet: cost = latest purchase price (BR-PRD-06)
+                stock_quantity=Decimal("0.000"), min_stock_alert=payload.min_stock_alert,
+                tax_category_code=tax_code, track_warranty=payload.track_warranty,
+                warranty_days=payload.warranty_days if payload.track_warranty else 0,
+                track_expiry=payload.track_expiry, business_status=payload.business_status,
+                is_deleted=False,
+            )
+
+        # An auto-generated SKU (SPxxxxxx) can be taken by a concurrent create between the check in _next_sku and
+        # this insert. The user never typed that code, so retry with the next free one instead of reporting
+        # SKU_ALREADY_USED. A SAVEPOINT keeps the rest of the transaction (and the loaded user) usable after a
+        # failed flush. A SKU typed by the user is never retried.
+        for attempt in range(AUTO_SKU_MAX_ATTEMPTS if auto_sku else 1):
+            product = build(sku)
+            try:
+                async with db.begin_nested():
+                    db.add(product)
+                    await db.flush()
+                break
+            except IntegrityError as exc:
+                error = ProductService._map_integrity(exc)
+                if auto_sku and error.code == "SKU_ALREADY_USED" and attempt < AUTO_SKU_MAX_ATTEMPTS - 1:
+                    sku = await ProductService._next_sku(db, store_id)
+                    continue
+                await db.rollback()
+                raise error
         audit(db, store_id=store_id, user_id=current_user.id, module="PRODUCT", action="CREATE",
               entity="Product", entity_id=product.id, summary=f"Tạo sản phẩm {product.sku} - {product.name}")
         await db.commit()

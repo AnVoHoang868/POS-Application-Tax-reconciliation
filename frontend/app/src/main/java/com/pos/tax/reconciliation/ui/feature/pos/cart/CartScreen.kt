@@ -49,6 +49,7 @@ import com.pos.tax.reconciliation.ui.feature.pos.cart.components.CartSearchBar
 import com.pos.tax.reconciliation.ui.feature.pos.cart.components.CartSummaryBar
 import com.pos.tax.reconciliation.ui.feature.pos.cart.components.ConfirmClearDialog
 import com.pos.tax.reconciliation.ui.feature.pos.cart.components.ManualDiscountDialog
+import com.pos.tax.reconciliation.ui.feature.pos.cart.components.PriceOverrideDialog
 import com.pos.tax.reconciliation.ui.feature.pos.cart.components.SerialInputDialog
 import com.pos.tax.reconciliation.ui.feature.pos.picker.PosProductPickerSheet
 import com.pos.tax.reconciliation.ui.theme.AppWhite
@@ -199,7 +200,10 @@ private fun CartContent(
                     CartLineCard(
                         item = item,
                         onQuantityChange = { onEvent(CartUiEvent.OnQuantityChanged(item.lineId, it)) },
-                        onRemove = { onEvent(CartUiEvent.OnRemoveLine(item.lineId)) }
+                        onRemove = { onEvent(CartUiEvent.OnRemoveLine(item.lineId)) },
+                        canOverridePrice = state.canOverridePrice,
+                        onChangePrice = { onEvent(CartUiEvent.OnPriceOverrideClick(item.lineId)) },
+                        onRestorePrice = { onEvent(CartUiEvent.OnPriceOverrideClear(item.lineId)) }
                     )
                 }
                 item(key = "options") {
@@ -252,6 +256,15 @@ private fun CartSheets(state: CartUiState, onEvent: (CartUiEvent) -> Unit, onSca
             onDismiss = dismiss
         )
         CartSheet.ConfirmClear -> ConfirmClearDialog(onConfirm = { onEvent(CartUiEvent.OnConfirmClear) }, onDismiss = dismiss)
+        is CartSheet.PriceOverride -> state.items.firstOrNull { it.lineId == sheet.lineId }?.let { line ->
+            PriceOverrideDialog(
+                productName = line.product.name,
+                initialPrice = line.unitPrice,
+                initialReason = line.priceOverride?.reason,
+                onSet = { price, reason -> onEvent(CartUiEvent.OnPriceOverrideSet(line.lineId, price, reason)) },
+                onDismiss = dismiss
+            )
+        }
         is CartSheet.Serial -> SerialInputDialog(
             productName = sheet.product.name,
             serial = sheet.draft,

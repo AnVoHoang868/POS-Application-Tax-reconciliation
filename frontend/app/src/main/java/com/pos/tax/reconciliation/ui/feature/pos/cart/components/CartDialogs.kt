@@ -60,6 +60,52 @@ internal fun ManualDiscountDialog(
     }
 }
 
+/** Đổi giá bán một dòng: giá mới (được bằng 0) và lý do bắt buộc (cần quyền `price.override`). */
+@Composable
+internal fun PriceOverrideDialog(
+    productName: String,
+    initialPrice: Long,
+    initialReason: String?,
+    onSet: (Long, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var priceText by remember { mutableStateOf(initialPrice.toString()) }
+    var reason by remember { mutableStateOf(initialReason.orEmpty()) }
+    val price = priceText.toLongOrNull()
+    AppDialog(
+        title = stringResource(R.string.pos_price_override_title),
+        onDismiss = onDismiss,
+        confirmLabel = stringResource(R.string.common_confirm),
+        dismissLabel = stringResource(R.string.common_cancel),
+        confirmEnabled = price != null && reason.isNotBlank(),
+        onConfirm = { price?.let { onSet(it, reason) } }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(productName, style = MaterialTheme.typography.bodyMedium)
+            AppTextField(
+                value = priceText,
+                onValueChange = { input ->
+                    val digits = input.filter { it.isDigit() }
+                    // giá 0 đ hợp lệ (máy chủ nhận price >= 0): giữ một chữ số 0, bỏ các số 0 đứng đầu
+                    priceText = if (digits.isNotEmpty() && digits.all { it == '0' }) "0" else digits.trimStart('0')
+                },
+                label = stringResource(R.string.pos_price_override_label),
+                keyboardType = KeyboardType.Number,
+                maxLength = MONEY_DIGITS,
+                suffixText = stringResource(R.string.pos_currency_suffix),
+                thousandsSeparator = true
+            )
+            AppTextField(
+                value = reason,
+                onValueChange = { reason = it },
+                label = stringResource(R.string.pos_reason_label),
+                imeAction = ImeAction.Done,
+                maxLength = REASON_MAX
+            )
+        }
+    }
+}
+
 @Composable
 internal fun ConfirmClearDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AppDialog(

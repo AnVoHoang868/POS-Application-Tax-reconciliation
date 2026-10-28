@@ -45,9 +45,13 @@ coverage.json
 cov.json
 htmlcov/
 
-# QA artifacts (ảnh chụp màn hình emulator ~34 MB, file tạm do QA/agent sinh ra)
-frontend/doc/test/screenshots/
-frontend/doc/test/**/*.tmp
+# Công cụ agent của Claude Code (định nghĩa agent QA, devops, ...): không thuộc mã nguồn dự án
+.claude/
+
+# Tài liệu và bằng chứng QA (báo cáo, test plan, script API, ảnh chụp, nhật ký dữ liệu test): chỉ giữ trên máy.
+# Ngoại lệ: M2_MANUAL_TEST.md là kịch bản thủ công có từ trước, vẫn theo dõi.
+frontend/doc/test/*
+!frontend/doc/test/M2_MANUAL_TEST.md
 # Thư mục lạ do công cụ ghi đường dẫn Windows "C:\..." thành tên thư mục (xóa tay nếu còn)
 /backend/C:/
 

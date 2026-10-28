@@ -136,10 +136,9 @@ async def test_m2_o04_by_barcode_returns_stop_selling_with_status_but_not_delete
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(strict=True, reason="Lỗi có từ trước (phát hiện khi sửa QA-M2-RR-01): SKU tự sinh `SPxxxxxx` lấy theo số đếm "
-                                       "nên hai POST song song không nhập SKU sinh cùng mã, một bên nhận 409 SKU_ALREADY_USED sai. "
-                                       "Khi sửa (thử lại với SKU kế tiếp), gỡ xfail này.")
 async def test_m2_auto_sku_concurrent_creates_both_succeed(client: AsyncClient):
+    """Lỗi có từ trước (phát hiện khi sửa QA-M2-RR-01), đã sửa: SKU tự sinh `SPxxxxxx` lấy theo số đếm nên hai POST
+    song song không nhập SKU từng sinh cùng mã và một bên nhận 409 SKU_ALREADY_USED sai. Nay tự thử lại mã kế tiếp."""
     h = (await register_store(client))["headers"]
     failures = 0
     for _ in range(8):
@@ -148,3 +147,16 @@ async def test_m2_auto_sku_concurrent_creates_both_succeed(client: AsyncClient):
             client.post(API, headers=h, json={"name": "b", "selling_price": 1}))
         failures += sum(1 for r in (a, b) if r.status_code != 201)
     assert failures == 0
+
+
+@pytest.mark.asyncio
+async def test_m2_auto_sku_concurrent_creates_get_distinct_codes_and_typed_sku_still_conflicts(client: AsyncClient):
+    h = (await register_store(client))["headers"]
+    results = await asyncio.gather(*[
+        client.post(API, headers=h, json={"name": f"p{i}", "selling_price": 1}) for i in range(4)])
+    assert [r.status_code for r in results] == [201] * 4, [r.text for r in results]
+    skus = [r.json()["sku"] for r in results]
+    assert len({s.lower() for s in skus}) == 4 and all(s.startswith("SP") for s in skus)
+    # SKU do người dùng nhập KHÔNG được thử lại: trùng vẫn là 409 SKU_ALREADY_USED
+    r = await client.post(API, headers=h, json={"name": "typed", "selling_price": 1, "sku": skus[0].lower()})
+    assert r.status_code == 409 and r.json()["code"] == "SKU_ALREADY_USED"
