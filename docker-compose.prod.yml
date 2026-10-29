@@ -1,0 +1,8 @@
+# Chạy trên server cùng docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# HTTPS do Nginx trên host đảm nhiệm (api.postax.app -> 127.0.0.1:8002), xem deploy/nginx/postax.conf.
+services:
+  backend:
+    environment:
+      ENVIRONMENT: production
+    command: uvicorn app.server:app --host 0.0.0.0 --port 8000
