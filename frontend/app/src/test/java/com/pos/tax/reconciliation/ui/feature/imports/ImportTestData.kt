@@ -49,27 +49,17 @@ fun sampleReceipt(
 fun sampleReceiptDetail(receipt: ImportReceipt = sampleReceipt()) =
     ImportReceiptDetail(receipt = receipt, lines = emptyList(), debt = null)
 
+
+/** Tài khoản chi tiền từ GET /import-receipts/payment-accounts: không có số dư (SEC-M9-09). */
 fun sampleAccount(
     id: String = "acc1",
-    balance: Long = 1_000_000L,
-    allowNegative: Boolean = false,
     isDefault: Boolean = false,
     status: AccountStatus = AccountStatus.ACTIVE
-) = Account(
+) = com.pos.tax.reconciliation.domain.model.cashbook.CashbookAccountOption(
     id = id,
-    storeId = "s1",
     name = "Tài khoản $id",
     accountType = AccountType.CASH,
     bankName = null,
-    accountNumber = null,
-    accountHolderName = null,
-    branch = null,
-    initialBalance = balance,
-    currentBalance = balance,
-    allowNegative = allowNegative,
-    currency = "VND",
     isDefault = isDefault,
-    status = status,
-    createdAt = "2026-01-01T00:00:00+07:00",
-    updatedAt = null
+    status = status
 )

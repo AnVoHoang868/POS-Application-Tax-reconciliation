@@ -3,8 +3,8 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phiên bản | **2.2 — BẢN NHÁP CHỜ DUYỆT** (thay thế 1.x) |
-| Ngày cập nhật | 2026-10-02 |
+| Phiên bản | **2.6 — BẢN NHÁP CHỜ DUYỆT** (thay thế 1.x) |
+| Ngày cập nhật | 2026-10-29 |
 | Quan hệ với tài liệu khác | Quy tắc nghiệp vụ `BR-*`, quyết định `D*`, quy ước chung: [SYSTEM_SPECIFICATION.md](SYSTEM_SPECIFICATION.md). Lược đồ dữ liệu: [DATABASE_SPECIFICATION.md](DATABASE_SPECIFICATION.md) |
 | **Vai trò file này** | **Hợp đồng chi tiết của từng module**: phạm vi, quyền, dữ liệu, API (request, response chính, mã lỗi), màn hình trên điện thoại, tiêu chuẩn nghiệm thu. Danh mục mã lỗi đầy đủ nằm ở mục 5 |
 
@@ -209,7 +209,7 @@ Cập nhật 2026-10-05 sau khi đọc lại backend (phần mới sửa: sản 
 
 ### 4.3. Kiểm tra gói dịch vụ
 * Mỗi API khai báo: **tính năng cần có** (ví dụ `AI_ASSISTANT`) và **có phải API ghi hay không**.
-* Thuê bao `EXPIRED` hoặc `CANCELLED` đã hết kỳ: chặn mọi API ghi bằng `403 SUBSCRIPTION_READ_ONLY` (ngoại lệ: đăng nhập, đổi mật khẩu, xem, xuất dữ liệu, các API của M12).
+* Thuê bao `EXPIRED` hoặc `CANCELLED` đã hết kỳ: chặn mọi API ghi bằng `403 SUBSCRIPTION_READ_ONLY` (ngoại lệ: đăng nhập, đổi mật khẩu, xem, xuất dữ liệu, các API của M12). Với M1: các endpoint ghi của `accounts` (`POST /accounts`, `PATCH /accounts/{id}`, `POST /accounts/{id}/close`, `POST /accounts/{id}/adjust`, `POST /accounts/transfer`) trả `403 SUBSCRIPTION_READ_ONLY` khi hết gói (chủ dự án chốt 2026-10-29).
 * Thiếu tính năng của gói: `403 ENTITLEMENT_REQUIRED` kèm tên tính năng.
 * Vượt hạn mức (số nhân viên, lượt AI): `403 QUOTA_EXCEEDED` kèm hạn mức và mức dùng.
 * Trạng thái `TRIAL` có đầy đủ tính năng (`BR-SUB-01`); `GRACE` vẫn ghi được.
@@ -223,7 +223,7 @@ Theo SYSTEM_SPECIFICATION 4.4: `limit` (tối đa 200) và `cursor`; phản hồ
 * Ánh xạ tên đã khác nhau giữa mã hiện có và tài liệu (xác nhận khi sửa): `price` → `selling_price`; `cost_price` tách thành `purchase_price` và `average_cost`; `tax_category_id` → `tax_category_code`; `stock_quantity` chỉ đọc; `deleted_product_ids` giữ nguyên.
 
 ### 4.5. Mã chứng từ
-Mã hiển thị (`invoiceCode`, `receiptCode`, `returnCode`, `adjustmentCode`, `expenseCode`) do **máy chủ** cấp, tăng dần trong cửa hàng, theo định dạng cấu hình `invoiceCodeFormat` `[CẦN DUYỆT]` (đề xuất `HD000123`, `PN000045`, `TH000007`, `KK000003`, `PC000210`). Mã này **không** dùng làm nội dung chuyển khoản (`BR-PAY-01`).
+Mã hiển thị (`invoiceCode`, `receiptCode`, `returnCode`, `adjustmentCode`, `expenseCode`) do **máy chủ** cấp, tăng dần trong cửa hàng, theo định dạng cấu hình `invoiceCodeFormat` `[CẦN DUYỆT]` (đề xuất `HD000123`, `PN000045`, `TH000007`, `KK000003`, `PC000210` cho phiếu chi và `PT` cho phiếu thu khác, mỗi tiền tố đếm riêng theo cửa hàng; chủ dự án chốt 2026-10-28, Q-17). Phiếu thu chi hủy rồi lập lại tạo phiếu mới với mã mới, mã cũ không cấp lại (chủ dự án chốt 2026-10-28, Q-16). Mã này **không** dùng làm nội dung chuyển khoản (`BR-PAY-01`).
 
 ### 4.6. Quyền theo vai trò trên màn hình điện thoại
 Ứng dụng hiển thị menu theo cờ quyền do `GET /auth/me` trả về (`permissions`), nhưng **máy chủ luôn kiểm lại**. Ba vai trò dùng chung một ứng dụng (SYSTEM_SPECIFICATION 1.5). Thanh điều hướng đề xuất:
@@ -233,6 +233,8 @@ Mã hiển thị (`invoiceCode`, `receiptCode`, `returnCode`, `adjustmentCode`, 
 | ADMIN | Tổng quan · Bán hàng · Kho · Sổ quỹ · Thêm |
 | MANAGER | Tổng quan · Bán hàng · Kho · Thu chi · Thêm |
 | STAFF | Bán hàng · Bảo hành · Đổi trả · Thêm |
+
+Không thêm tab cho M9; nhóm "Thu chi & Sổ quỹ" nằm trong menu Thêm, hiện khi có `cashbook.write`; mục "Báo cáo sổ quỹ" và "Tài khoản & Sổ quỹ" chỉ hiện khi `can_view_balances` (ADR 11.3).
 
 ---
 
@@ -287,7 +289,7 @@ Không phụ thuộc. Mã người dùng và tài khoản **đang chạy** (xem 
 | Khóa chính | Số nguyên | UUIDv7 (`D1`; bước B1 mục 3.3) |
 
 #### 3. Vai trò & cờ quyền
-`user.manage`, `account.manage` chỉ ADMIN. MANAGER **xem** danh sách tài khoản và số dư (không sửa). STAFF chỉ xem tên và loại tài khoản khi chọn nơi nhận tiền lúc bán (qua `GET /pos/payment-options` ở M5). Đăng nhập và đổi mật khẩu: mọi người.
+`user.manage`, `account.manage` chỉ ADMIN. Người có `can_view_balances` (`account.manage`, hoặc MANAGER có `cashbook.write`) **xem** danh sách tài khoản và số dư (MANAGER không sửa). STAFF, kể cả được cấp `cashbook.write`, không xem số dư; chỉ xem tên và loại tài khoản khi chọn nơi nhận tiền lúc bán (qua `GET /pos/payment-options` ở M5). Đăng nhập và đổi mật khẩu: mọi người.
 
 #### 4. Dữ liệu
 * **Ghi:** `Store`, `User`, `Account`, `AccountTransaction`, `OperationHistory`, `StoreSubscription` (tạo `TRIAL` khi đăng ký).
@@ -304,7 +306,7 @@ Không phụ thuộc. Mã người dùng và tài khoản **đang chạy** (xem 
 * **M1-R7 Số dư tài khoản ngân hàng là số dư sổ sách** (`BR-REC-06`; đồng bộ số dư qua API ngân hàng `[HOÃN]`). Người dùng đối chiếu với số dư theo sao kê hiển thị ở M10 hoặc với ứng dụng ngân hàng và sửa bằng điều chỉnh quỹ.
 * **M1-R8 Tài khoản ngân hàng** (loại `BANK`): bắt buộc `bankCode`, `accountNumber`, `accountHolder` nếu dùng tạo VietQR; (`bankCode`, `accountNumber`) duy nhất toàn hệ thống cho tài khoản chưa đóng (`BR-PAY-02`).
 * **M1-R9 Điều chỉnh quỹ:** ADMIN nhập số dư thực đếm được và lý do; hệ thống tính chênh lệch và ghi một dòng `ADJUSTMENT` (chênh lệch có dấu). Cùng số dư thì từ chối (`STATE_CONFLICT`).
-* **M1-R10 Chuyển quỹ:** ADMIN hoặc người có `cashbook.write`; hai tài khoản khác nhau, cùng cửa hàng, đều hoạt động; số tiền > 0; ghi hai dòng `TRANSFER_OUT`/`TRANSFER_IN` cùng `refType = ACCOUNT_TRANSFER` và cùng `refId`.
+* **M1-R10 Chuyển quỹ:** ADMIN hoặc MANAGER có `cashbook.write` (`can_view_balances`); STAFF được cấp `cashbook.write` không chuyển quỹ (`403 PERMISSION_DENIED`); hai tài khoản khác nhau, cùng cửa hàng, đều hoạt động; số tiền là số nguyên strict `1..MAX_MONEY_VND` (10.000.000.000.000); ghi hai dòng `TRANSFER_OUT`/`TRANSFER_IN` cùng `refType = ACCOUNT_TRANSFER` và cùng `refId`; chống ghi lặp theo `id`: gửi lại cùng `id` cùng nội dung trả kết quả cũ, không ghi lần hai; cùng `id` khác nội dung `409 DUPLICATE_REQUEST` (chủ dự án chốt 2026-10-29).
 
 #### 6. API
 
@@ -314,7 +316,7 @@ Không phụ thuộc. Mã người dùng và tài khoản **đang chạy** (xem 
 |---|---|---|---|
 | `POST /auth/register-store` | Công khai | `storeName`, `businessType`, `taxCode?`, `adminName`, `email`, `password`, `phone?` | `accessToken`, `expiresAt`, `user`, `store`, `subscription` |
 | `POST /auth/login` | Công khai | `email`, `password`, `deviceId?` | `accessToken`, `expiresAt`, `mustChangePassword`, `user` (kèm `permissions` hiệu lực), `subscription` (trạng thái, gói, hạn) |
-| `GET /auth/me` | Đăng nhập | — | `user`, `permissions`, `store`, `subscription`, `entitlements`, `usage` |
+| `GET /auth/me` | Đăng nhập | — | `user`, `permissions`, `can_view_balances` (boolean), `can_manage_expense_categories` (boolean: ADMIN, hoặc MANAGER có `cashbook.write`), `store`, `subscription`, `entitlements`, `usage` |
 | `POST /auth/change-password` | Đăng nhập | `currentPassword`, `newPassword` | `accessToken` mới (tăng `tokenVersion`, máy hiện tại không bị đăng xuất); `mustChangePassword = false` |
 
 **Nhân sự**
@@ -342,15 +344,17 @@ Không phụ thuộc. Mã người dùng và tài khoản **đang chạy** (xem 
 
 | Phương thức, đường dẫn | Quyền | Request chính | Response chính |
 |---|---|---|---|
-| `GET /accounts` | `account.manage` hoặc MANAGER (chỉ xem) | lọc `accountType`, `status` | danh sách kèm `currentBalance` |
-| `POST /accounts` | `account.manage` | `name`, `accountType`, `openingBalance`, `isDefault?`, `allowNegative?`, `feeRate?`, thông tin ngân hàng (nếu `BANK`) | tài khoản; nếu `openingBalance ≠ 0` ghi dòng `OPENING` |
-| `GET /accounts/summary` | `account.manage` hoặc MANAGER (chỉ xem) | — | tổng tiền mặt, tổng ngân hàng, tổng ví, tổng cộng |
-| `GET /accounts/{id}` | như trên | — | chi tiết |
+| `GET /accounts` | người có `can_view_balances` (`account.manage`, hoặc MANAGER có `cashbook.write`; chỉ xem); STAFF được cấp `cashbook.write` nhận `403` | lọc `accountType`, `status` | danh sách kèm `currentBalance` |
+| `POST /accounts` | `account.manage` | `name`, `accountType`, `openingBalance` (số nguyên strict, `≤ MAX_MONEY_VND`), `isDefault?`, `allowNegative?`, `feeRate?`, thông tin ngân hàng (nếu `BANK`) | tài khoản; nếu `openingBalance ≠ 0` ghi dòng `OPENING` |
+| `GET /accounts/summary` | người có `can_view_balances` (như `GET /accounts`) | — | tổng tiền mặt, tổng ngân hàng, tổng ví, tổng cộng |
+| `GET /accounts/{id}` | người có `can_view_balances` | — | chi tiết |
 | `PATCH /accounts/{id}` | `account.manage` | `name?`, thông tin ngân hàng, `isDefault?`, `allowNegative?`, `feeRate?`, `status?` (`ACTIVE`/`INACTIVE`) | tài khoản |
 | `POST /accounts/{id}/close` | `account.manage` | — | `status = CLOSED`; chỉ khi số dư = 0 (`ACCOUNT_NOT_EMPTY`) |
-| `POST /accounts/{id}/adjust` | `account.manage` | `id` (UUID), `actualBalance`, `reason` | giao dịch `ADJUSTMENT` |
-| `GET /accounts/{id}/transactions` | như trên | `from`, `to`, `txnType`, `cursor` | dòng sổ cái, có `balanceAfter` |
-| `POST /accounts/transfer` | `cashbook.write` | `id`, `fromAccountId`, `toAccountId`, `amount`, `note?` | hai dòng sổ cái |
+| `POST /accounts/{id}/adjust` | `account.manage` | `id` (UUID), `actualBalance` (số nguyên strict, `≤ MAX_MONEY_VND`), `reason` | giao dịch `ADJUSTMENT` |
+| `GET /accounts/{id}/transactions` | người có `can_view_balances` | `from`, `to`, `txnType`, `cursor` | dòng sổ cái, có `balanceAfter` |
+| `POST /accounts/transfer` | `cashbook.write` và `can_view_balances` (ADMIN, MANAGER); STAFF được cấp nhận `403 PERMISSION_DENIED` | `id`, `fromAccountId`, `toAccountId`, `amount` (số nguyên strict `1..MAX_MONEY_VND`), `note?` | hai dòng sổ cái; chống ghi lặp theo `id`: cùng `id` cùng nội dung trả kết quả cũ, khác nội dung `409 DUPLICATE_REQUEST` |
+
+Mọi trường chữ của `accounts` từ chối ký tự điều khiển và ký tự bidi (`400 VALIDATION_FAILED`). Các endpoint ghi (`POST /accounts`, `PATCH`, `close`, `adjust`, `transfer`) trả `403 SUBSCRIPTION_READ_ONLY` khi hết gói (chủ dự án chốt 2026-10-29).
 
 **Mã lỗi riêng M1:** `EMAIL_ALREADY_USED` (409), `USERNAME_ALREADY_USED` (409), `PASSWORD_WEAK` (400), `STAFF_PROTECTED` (422: không khóa/xóa/hạ vai trò ADMIN, không tự khóa mình), `ACCOUNT_NOT_EMPTY` (422), `ACCOUNT_CLOSED` (422), `BANK_ACCOUNT_DUPLICATE` (409), `ACCOUNT_BALANCE_INSUFFICIENT` (422), `ACCOUNT_SAME_TRANSFER` (422).
 
@@ -365,7 +369,8 @@ Không phụ thuộc. Mã người dùng và tài khoản **đang chạy** (xem 
 #### 8. Màn hình trên điện thoại
 * **Mọi vai trò:** đăng nhập, đổi mật khẩu (bắt buộc ở lần đầu), hồ sơ, khóa ứng dụng PIN/sinh trắc (`BR-SEC-07`).
 * **ADMIN:** đăng ký cửa hàng; quản lý nhân viên (danh sách, thêm, khóa, đặt lại mật khẩu, bật/tắt từng cờ quyền); cấu hình cửa hàng; danh sách tài khoản và thẻ tổng hợp số dư; thêm/sửa/đóng tài khoản; điều chỉnh quỹ; chuyển quỹ; lịch sử sổ cái từng tài khoản.
-* **MANAGER:** xem danh sách tài khoản và số dư (chỉ xem).
+* **MANAGER:** xem danh sách tài khoản và số dư (chỉ xem); chuyển quỹ khi có `cashbook.write`.
+* **Hiển thị theo `can_view_balances`:** hàng "Tài khoản & Sổ quỹ", danh sách tài khoản, thẻ tổng số dư và lịch sử sổ cái chỉ hiện khi `can_view_balances`.
 * Bỏ màn "Kích hoạt tài khoản nhân viên" của bản cũ.
 
 #### 9. Gói dịch vụ & hạn mức
@@ -376,11 +381,11 @@ Số nhân viên tối đa theo gói (`UsageCounter` không cần; đếm trực
 2. ADMIN tạo nhân viên A (STAFF). A đăng nhập, gọi bất kỳ API nghiệp vụ nào → `AUTH_MUST_CHANGE_PASSWORD`; sau khi đổi mật khẩu dùng bình thường. Hai cửa hàng khác nhau tạo được hai nhân viên cùng `username` nhưng khác email.
 3. ADMIN khóa A khi A đang đăng nhập → request kế tiếp của A trả `AUTH_TOKEN_REVOKED`/`AUTH_ACCOUNT_LOCKED`.
 4. Đăng nhập sai 5 lần liên tiếp → bị khóa tạm 15 phút; đúng mật khẩu sau thời gian đó thì vào được và bộ đếm về 0.
-5. STAFF gọi `GET /accounts` → `PERMISSION_DENIED`; MANAGER gọi được nhưng `POST /accounts` bị từ chối; ADMIN làm được cả hai.
+5. STAFF gọi `GET /accounts` → `PERMISSION_DENIED`; MANAGER gọi được nhưng `POST /accounts` bị từ chối; ADMIN làm được cả hai. STAFF được cấp `cashbook.write` gọi `GET /accounts` hoặc `POST /accounts/transfer` → `PERMISSION_DENIED`.
 6. Tạo tài khoản tiền mặt số dư đầu 5.000.000 → có một dòng `OPENING`; chi 1.500.000 (qua M9) → số dư 3.500.000 và tổng các dòng sổ cái (gồm dòng `OPENING`) bằng đúng số dư (I-05).
 7. Điều chỉnh số dư từ 3.500.000 về 3.400.000 → sinh dòng `ADJUSTMENT` −100.000 kèm lý do, có bản ghi `OperationHistory`.
 8. Đóng tài khoản còn số dư → `ACCOUNT_NOT_EMPTY`; số dư 0 thì đóng được và không dùng được cho chứng từ mới.
-9. Chuyển quỹ 2.000.000 từ tiền mặt sang ngân hàng → hai dòng sổ cái cùng `refId`, tổng số dư toàn cửa hàng không đổi.
+9. Chuyển quỹ 2.000.000 từ tiền mặt sang ngân hàng → hai dòng sổ cái cùng `refId`, tổng số dư toàn cửa hàng không đổi. 30 lượt chuyển quỹ song song cùng `id` → một lần ghi, sổ cái 2 dòng; cùng `id` khác nội dung → `DUPLICATE_REQUEST`. `amount` sai kiểu hoặc > `MAX_MONEY_VND` → `VALIDATION_FAILED`; `openingBalance`, `actualBalance` sai kiểu hoặc vượt cận, hoặc trường chữ có ký tự điều khiển/bidi → `VALIDATION_FAILED`. Đặt thuê bao `EXPIRED`: `POST /accounts`, `adjust`, `transfer` → `SUBSCRIPTION_READ_ONLY`.
 10. Truy cập dữ liệu cửa hàng khác bằng id đoán được → `NOT_FOUND`.
 
 #### 11. Rủi ro, chuyển đổi, câu hỏi mở
@@ -520,6 +525,7 @@ Phụ thuộc M1, M2. Backend có model nhập kho và nợ nhà cung cấp như
 | `GET /import-receipts` | `import.create` hoặc `debt.pay` | `supplierId`, `from`, `to`, `status`, `cursor` | danh sách |
 | `GET /import-receipts/{id}` | như trên | — | chi tiết dòng, lô, khoản nợ |
 | `POST /import-receipts/{id}/cancel` | `import.create` | `reason` | phiếu `CANCELLED` |
+| `GET /import-receipts/payment-accounts` | `import.create` | — | tài khoản `ACTIVE` để chi: `id`, `name`, `account_type`, `bank_name`, `is_default`, `status`; **không** có số dư |
 
 **Mã lỗi riêng M3:** `SUPPLIER_HAS_DEBT` (422), `IMPORT_LINE_INVALID_PRODUCT` (422: dịch vụ/combo), `IMPORT_BATCH_REQUIRED` (422), `IMPORT_PAID_EXCEEDS_TOTAL` (422), `IMPORT_CANNOT_CANCEL` (422, `details.reason`: `DEBT_PAID`, `STOCK_CONSUMED`), `ACCOUNT_BALANCE_INSUFFICIENT` (422).
 
@@ -532,7 +538,7 @@ Phụ thuộc M1, M2. Backend có model nhập kho và nợ nhà cung cấp như
 
 #### 8. Màn hình trên điện thoại
 * Danh sách nhà cung cấp (tên, số nợ hiện tại), thêm/sửa.
-* Lập phiếu nhập: chọn nhà cung cấp → quét/tìm sản phẩm, nhập số lượng, đơn giá, số lô, hạn dùng → ô "Trả ngay" (tự hiện "Còn nợ") → chọn tài khoản chi → xem lại → lưu.
+* Lập phiếu nhập: chọn nhà cung cấp → quét/tìm sản phẩm, nhập số lượng, đơn giá, số lô, hạn dùng → ô "Trả ngay" (tự hiện "Còn nợ") → chọn tài khoản chi (danh sách lấy từ `GET /import-receipts/payment-accounts`, không hiện số dư) → xem lại → lưu.
 * Lịch sử phiếu nhập, chi tiết, hủy (kèm lý do).
 
 #### 9. Gói dịch vụ & hạn mức
@@ -834,7 +840,7 @@ Phụ thuộc M3. Backend có model nợ; làm lại phần trả nợ để ghi
 | `GET /supplier-debts/payment-accounts` | `debt.pay` | — | tài khoản đang hoạt động để chi (id, name, account_type, bank_name; **không** có số dư) |
 | `POST /supplier-debts/{id}/payments` | `debt.pay` | `id` (UUID), `amount`, `accountId`, `paymentTime?`, `note?` | đợt trả, khoản nợ sau cập nhật |
 
-`GET /accounts` chỉ mở cho `account.manage` / `cashbook.write`, nên người chỉ có `debt.pay` lấy danh sách tài khoản chi qua `payment-accounts` (cùng cách với `GET /pos/payment-options` của M5). Phiếu nhập (danh sách, chi tiết, `recent_receipts` của nhà cung cấp) trả thêm `debt_remain_amount` (còn nợ hiện tại, 0 khi đã trả đủ / không nợ / đã hủy) và `debt_status` (`UNPAID`, `PARTIAL`, `PAID`, `CANCELLED`, null khi không nợ); `debt_amount` vẫn là nợ phát sinh lúc lập phiếu (I-07), màn hình hiển thị "còn nợ" theo `debt_remain_amount`. Khóa nhà cung cấp là **UUID** (`suppliers.id`, `import_receipts.supplier_id`, `supplier_debts.supplier_id`), khớp DATABASE_SPECIFICATION; migration `f1a8c3d5e7b9` đổi từ BIGINT và giữ nguyên dữ liệu cũ.
+`GET /accounts` chỉ mở cho người có `can_view_balances`, nên người chỉ có `debt.pay` lấy danh sách tài khoản chi qua `payment-accounts` (cùng cách với `GET /pos/payment-options` của M5). Phiếu nhập (danh sách, chi tiết, `recent_receipts` của nhà cung cấp) trả thêm `debt_remain_amount` (còn nợ hiện tại, 0 khi đã trả đủ / không nợ / đã hủy) và `debt_status` (`UNPAID`, `PARTIAL`, `PAID`, `CANCELLED`, null khi không nợ); `debt_amount` vẫn là nợ phát sinh lúc lập phiếu (I-07), màn hình hiển thị "còn nợ" theo `debt_remain_amount`. Khóa nhà cung cấp là **UUID** (`suppliers.id`, `import_receipts.supplier_id`, `supplier_debts.supplier_id`), khớp DATABASE_SPECIFICATION; migration `f1a8c3d5e7b9` đổi từ BIGINT và giữ nguyên dữ liệu cũ.
 
 **Mã lỗi riêng M7:** `DEBT_PAYMENT_EXCEEDS_REMAIN` (422), `DEBT_ALREADY_PAID` (409), `ACCOUNT_BALANCE_INSUFFICIENT` (422), `ACCOUNT_CLOSED` (422), `STATE_CONFLICT` (409, khoản nợ của phiếu nhập đã hủy), `VALIDATION_FAILED` (400), `DUPLICATE_REQUEST` (409, cùng `id` khác nội dung).
 
@@ -906,6 +912,7 @@ Tiếp nhận trả hàng: `return.create` (mọi vai trò). Duyệt trả hàng
 | `GET /returns/{id}` | `return.create` | — | chi tiết |
 | `POST /returns/{id}/approve` | `return.approve` | — | `COMPLETED` |
 | `POST /returns/{id}/reject` | `return.approve` | `reason` | `REJECTED` |
+| `GET /returns/refund-accounts` | `return.create` | — | tài khoản `ACTIVE` để hoàn tiền: `id`, `name`, `account_type`, `bank_name`, `is_default`, `status`; **không** có số dư |
 
 **Kiểm kê**
 
@@ -929,7 +936,7 @@ Tiếp nhận trả hàng: `return.create` (mọi vai trò). Duyệt trả hàng
 6. **Cửa hàng bắt đầu dùng:** nhập tồn đầu kỳ bằng phiếu `OPENING_BALANCE`.
 
 #### 8. Màn hình trên điện thoại
-* **Trả hàng (mọi vai trò):** tìm hóa đơn (quét/nhập), chọn dòng và số lượng, chọn "nhập lại kho / hàng hỏng", chọn nguồn hoàn tiền; **MANAGER, ADMIN:** danh sách chờ duyệt (duyệt từ xa).
+* **Trả hàng (mọi vai trò):** tìm hóa đơn (quét/nhập), chọn dòng và số lượng, chọn "nhập lại kho / hàng hỏng", chọn nguồn hoàn tiền (danh sách lấy từ `GET /returns/refund-accounts`, không hiện số dư); **MANAGER, ADMIN:** danh sách chờ duyệt (duyệt từ xa).
 * **Kiểm kê:** danh sách phiếu, màn đếm bằng camera hoặc nhập tay (STAFF chỉ nhập số đếm), bảng chênh lệch thừa/thiếu, nút duyệt (MANAGER, ADMIN).
 
 #### 9. Gói dịch vụ & hạn mức
@@ -962,7 +969,7 @@ Mọi gói. Chỉ xem được khi `EXPIRED`.
 Phụ thuộc M1. Chưa có mã đã xác nhận; coi như làm mới.
 
 #### 3. Vai trò & cờ quyền
-`cashbook.write` (ADMIN, MANAGER). STAFF không truy cập. Xem báo cáo sổ quỹ: ADMIN, MANAGER (MANAGER chỉ xem số liệu sổ theo quyền xem tài khoản của M1).
+`cashbook.write` (ADMIN, MANAGER). Báo cáo sổ quỹ: ADMIN, MANAGER xem mọi tài khoản, chỉ xem (chủ dự án chốt 2026-10-28). STAFF mặc định không truy cập; STAFF được cấp `cashbook.write` lập phiếu và xem danh sách nhưng không xem báo cáo, không thấy số dư (chủ dự án chốt 2026-10-28). Báo cáo yêu cầu thêm quyền xem tài khoản như M1. Hủy phiếu: `account.manage`. Quản lý danh mục thu chi (tạo, sửa, ngừng, kích hoạt lại): ADMIN hoặc MANAGER có `cashbook.write` (`can_manage_expense_categories` trong `/auth/me`, cùng `can_view_balances`); STAFF được cấp `cashbook.write` chỉ `GET` danh mục và chọn khi lập phiếu (chủ dự án chốt 2026-10-29). Chuyển quỹ thuộc M1, không thuộc M9.
 
 #### 4. Dữ liệu
 * **Ghi (một giao dịch):** `Expense`, `AccountTransaction`, `OperationHistory`.
@@ -971,11 +978,11 @@ Phụ thuộc M1. Chưa có mã đã xác nhận; coi như làm mới.
 
 #### 5. Quy tắc nghiệp vụ
 `BR-CASH-01`, `BR-CASH-07`. Quy tắc riêng:
-* **M9-R1 Danh mục** có `type` (`EXPENSE`/`OTHER_INCOME`) và `isTaxDeductible`; không xóa danh mục đã dùng (chỉ ngừng).
+* **M9-R1 Danh mục** có `type` (`EXPENSE`/`OTHER_INCOME`) và `isTaxDeductible`; không xóa danh mục đã dùng (chỉ ngừng). Tên danh mục duy nhất theo (cửa hàng, loại), không phân biệt hoa thường, chuẩn hóa NFC, ràng buộc ở cơ sở dữ liệu (ADR D-03). V1 không xóa danh mục, chỉ ngừng và kích hoạt lại. `type` không đổi sau khi tạo. Đổi `isTaxDeductible` được; cờ chụp vào từng phiếu lúc lập (ADR D-14).
 * **M9-R2 Phiếu:** `amount > 0` luôn là số dương; chiều thu/chi suy ra từ loại danh mục; tài khoản đang hoạt động; chi phải đủ số dư (`BR-CASH-01`).
-* **M9-R3 Không sửa phiếu.** Sai sót: **hủy phiếu** (`void`) bởi ADMIN kèm lý do, sinh dòng sổ cái đối ứng và đánh dấu phiếu `VOIDED`; ghi nhật ký `[CẦN DUYỆT]`.
-* **M9-R4 Thời điểm** (`expenseTime`) mặc định lúc tạo, cho phép quá khứ gần (không quá 30 ngày `[NHÁP]`), không tương lai.
-* **M9-R5 Báo cáo sổ quỹ:** tồn đầu kỳ = số dư tại đầu ngày `from` (giờ Việt Nam); tổng thu và tổng chi trong kỳ theo `AccountTransaction`; tồn cuối = tồn đầu + thu − chi; nguồn là sổ cái nên khớp I-05.
+* **M9-R3 Không sửa phiếu.** Sai sót: **hủy phiếu** (`void`). Chỉ ADMIN (`account.manage`) hủy, bắt buộc lý do, sinh một dòng sổ cái đối ứng (`refType = EXPENSE_VOID`), phiếu `VOIDED` một chiều, ghi `OperationHistory`; hủy phiếu thu khác là chi ra, áp `BR-CASH-01` (chủ dự án chốt 2026-10-28).
+* **M9-R4 Thời điểm** (`expenseTime`) mặc định lúc tạo, lùi tối đa 30 ngày giờ Việt Nam; không cho tương lai (không dung sai) (chủ dự án chốt 2026-10-28). Ngoài khoảng cho phép: `EXPENSE_TIME_OUT_OF_RANGE`.
+* **M9-R5 Báo cáo sổ quỹ:** tồn đầu kỳ = số dư tại đầu ngày `from` (giờ Việt Nam); tổng thu và tổng chi trong kỳ theo `AccountTransaction`; tồn cuối = tồn đầu + thu − chi; nguồn là sổ cái nên khớp I-05. Nguồn là mọi dòng sổ cái của phạm vi (không chỉ phiếu thu chi), kể cả dòng hủy và đối ứng; ranh giới ngày nửa mở theo giờ Việt Nam; `occurredAt` của dòng sổ là thời điểm ghi; chuyển quỹ gộp cả hai chân, kèm `breakdown`; phân trang keyset `limit`, `cursor`; các số liệu tổng và `as_of` không đổi giữa các trang; kỳ tối đa 366 ngày.
 * **M9-R6 Khoản thu khác** (`OTHER_INCOME`) tách riêng khỏi doanh thu bán hàng trong báo cáo thuế (M11, `[XÁC MINH]`).
 
 #### 6. API
@@ -983,15 +990,16 @@ Phụ thuộc M1. Chưa có mã đã xác nhận; coi như làm mới.
 | Phương thức, đường dẫn | Quyền | Request chính | Response chính |
 |---|---|---|---|
 | `GET /expense-categories` | `cashbook.write` | `type`, `status` | danh sách |
-| `POST /expense-categories` | `cashbook.write` | `name`, `type`, `isTaxDeductible` | danh mục |
-| `PATCH /expense-categories/{id}` | `cashbook.write` | `name?`, `isTaxDeductible?`, `status?` | danh mục |
-| `POST /expenses` | `cashbook.write` | `id`, `categoryId`, `accountId`, `amount`, `expenseTime?`, `recipientName?`, `description?` | phiếu (`expenseCode`) và dòng sổ cái |
-| `GET /expenses` | `cashbook.write` | `from`, `to`, `categoryId`, `accountId`, `type`, `cursor` | danh sách |
-| `GET /expenses/{id}` | `cashbook.write` | — | chi tiết |
+| `POST /expense-categories` | `cashbook.write` và `can_manage_expense_categories` (ADMIN, MANAGER) | `name`, `type`, `isTaxDeductible` | danh mục |
+| `PATCH /expense-categories/{id}` | `cashbook.write` và `can_manage_expense_categories` (ADMIN, MANAGER) | `name?`, `isTaxDeductible?`, `status?` | danh mục |
+| `POST /expenses` | `cashbook.write` | `id`, `categoryId`, `accountId`, `amount`, `expenseTime?`, `recipientName?`, `description?` | phiếu (`expenseCode`, kèm `is_tax_deductible` chụp từ danh mục) và dòng sổ cái; không trả `balance_after` |
+| `GET /expenses` | `cashbook.write` | `from`, `to`, `categoryId`, `accountId`, `type`, `status` (`ACTIVE`/`VOIDED`), `limit`, `cursor` | danh sách (mỗi phiếu có `is_tax_deductible` và `category.is_tax_deductible`; không trả `balance_after`), `summary {total_expense, total_other_income, count}` (chỉ phiếu `ACTIVE`, cùng bộ lọc, ADR D-15), `next_cursor`, `total` |
+| `GET /expenses/{id}` | `cashbook.write` | — | chi tiết (không trả `balance_after`) |
 | `POST /expenses/{id}/void` | `account.manage` | `reason` | phiếu `VOIDED`, dòng đối ứng |
-| `GET /cashbook/report` | `cashbook.write` | `accountId?`, `from`, `to` | tồn đầu, các dòng sổ, tổng thu, tổng chi, tồn cuối |
+| `GET /cashbook/report` | `cashbook.write` và `can_view_balances` (ADMIN, MANAGER) | `accountId?`, `from`, `to`, `limit`, `cursor` | `as_of`, `opening_balance`, `total_in`, `total_out`, `closing_balance`, `breakdown[{txn_type, total_in, total_out, count}]`, `items`, `next_cursor`, `total` |
+| `GET /cashbook/account-options` | `cashbook.write` | `include_inactive?` | `id`, `name`, `account_type`, `bank_name`, `is_default`, `status`; không trả số dư (ADR D-09) |
 
-**Mã lỗi riêng M9:** `EXPENSE_CATEGORY_INACTIVE` (422), `EXPENSE_AMOUNT_INVALID` (400), `EXPENSE_ALREADY_VOIDED` (409), `ACCOUNT_BALANCE_INSUFFICIENT` (422).
+**Mã lỗi riêng M9:** `EXPENSE_CATEGORY_INACTIVE` (422), `EXPENSE_AMOUNT_INVALID` (400; áp cho số nguyên `< 1` hoặc `> 10.000.000.000.000`, kèm `details.min_amount`, `details.max_amount`), `EXPENSE_ALREADY_VOIDED` (409, kèm `details {status, voided_at, voided_by}`), `ACCOUNT_BALANCE_INSUFFICIENT` (422), `EXPENSE_TIME_OUT_OF_RANGE` (422), `EXPENSE_CATEGORY_NAME_ALREADY_USED` (409), `ACCOUNT_CLOSED` (422, mã M1 dùng lại), `STATE_CONFLICT` (409, hủy phiếu không có dòng gốc, phòng vệ), `REPORT_RANGE_TOO_LARGE` (400, kỳ > 366 ngày, mã M11 dùng lại).
 
 #### 7. Luồng chính & ngoại lệ
 1. **Chi tiền điện 1.500.000 bằng tiền mặt:** tạo phiếu → két giảm → xuất hiện trong sổ quỹ tiền mặt.
@@ -1002,7 +1010,7 @@ Phụ thuộc M1. Chưa có mã đã xác nhận; coi như làm mới.
 Danh sách phiếu thu chi (lọc theo ngày, danh mục), nút "Chi" và "Thu" nhanh, chọn danh mục và tài khoản, báo cáo sổ quỹ (chọn tài khoản và kỳ).
 
 #### 9. Gói dịch vụ & hạn mức
-Mọi gói. Xuất báo cáo sổ quỹ vẫn dùng được khi `EXPIRED`.
+Mọi gói. Xuất báo cáo sổ quỹ không thuộc M9: xuất thuộc M11 (`tax.manage`), hành vi khi `EXPIRED` do M11 quyết (chủ dự án chốt 2026-10-28, Q-12).
 
 #### 10. Tiêu chuẩn nghiệm thu
 1. Chi 1.500.000 tiền điện từ két có 5.000.000: két còn 3.500.000, phiếu xuất hiện trong `cashbook/report` với tồn đầu − chi = tồn cuối.
@@ -1010,10 +1018,13 @@ Mọi gói. Xuất báo cáo sổ quỹ vẫn dùng được khi `EXPIRED`.
 3. Phiếu thu `OTHER_INCOME` 300.000 cộng đúng vào tài khoản và không cộng vào doanh thu bán hàng ở M11.
 4. ADMIN hủy phiếu chi 1.500.000: két trở về 5.000.000, có hai dòng sổ cái (chi và đối ứng), phiếu `VOIDED`; hủy lần hai → `EXPENSE_ALREADY_VOIDED`.
 5. Báo cáo sổ quỹ một tháng: tồn đầu + tổng thu − tổng chi bằng đúng `currentBalance` cuối kỳ.
+6. STAFF được cấp `cashbook.write` lập được phiếu nhưng `GET /cashbook/report` → `403`.
+7. `GET /expenses` trả `summary`.
+8. Đổi cờ thuế của danh mục không đổi cờ phiếu cũ.
+9. STAFF được cấp `cashbook.write` tạo, sửa hoặc ngừng danh mục → `PERMISSION_DENIED`; vẫn `GET /expense-categories` và chọn danh mục khi lập phiếu được (chủ dự án chốt 2026-10-29).
 
 #### 11. Rủi ro, chuyển đổi, câu hỏi mở
 * Tên và mẫu sổ quỹ chuẩn (S3-HKD hay tên khác) `[XÁC MINH]` — khi chốt, báo cáo này là nguồn xuất tệp ở M11.
-* Cơ chế hủy phiếu `[CẦN DUYỆT]`.
 
 ---
 
@@ -1400,7 +1411,6 @@ Chỉ liệt kê những gì chưa chốt; các mục đã chốt (D1–D16, Q1�
 | M4 | Điểm tích lũy: tỷ lệ quy đổi và hạn dùng | `[NHÁP]` | Chỉ ảnh hưởng cấu hình, không có bảng giao dịch điểm (đã bỏ `LoyaltyTransaction`) |
 | M5 | Đóng/mở ca và đối chiếu tiền mặt cuối ca có cần trong V1 không | `[CẦN DUYỆT]` | Hiện chưa có bảng ca; nếu cần phải bổ sung |
 | M8 | Ngưỡng `refundApprovalThreshold` mặc định 0 (không cần duyệt) có phù hợp khi có nhân viên | `[CẦN DUYỆT]` | Rủi ro hoàn tiền sai |
-| M9 | Phiếu thu chi hủy rồi có cho tạo lại với cùng mã không | `[CẦN DUYỆT]` | Quy tắc cấp mã chứng từ (mục 4.5) |
 | M10 | Ngân hàng nào có mẫu cột dựng sẵn trước; sao kê không có mã giao dịch và không có số dư thì có chấp nhận rủi ro coi trùng không | `[CẦN DUYỆT]` | Chỉ ảnh hưởng độ tiện; không chặn thiết kế |
 | M10 | `COLLECT_REMAINDER` cho khoản thiếu tiền; tệp có dòng lỗi thì ghi các dòng hợp lệ hay từ chối cả tệp | `[CẦN DUYỆT]` | Cách xử lý lệch tiền |
 | M10 | Nhận giao dịch tự động (webhook) và đồng bộ số dư qua API ngân hàng | `[HOÃN]` | Chờ có API; dùng lại bảng và thuật toán của M10 |
@@ -1416,6 +1426,8 @@ Chỉ liệt kê những gì chưa chốt; các mục đã chốt (D1–D16, Q1�
 | Phiên bản | Ngày | Thay đổi |
 |---|---|---|
 | 1.x | trước 2026-10 | Bản đầu: danh sách module mức khái quát, theo hướng POS máy bán hàng |
+| 2.6 | 2026-10-29 | Vòng 2 đề xuất sửa M9 (m9-spec 12.2, bản 1.3): chuyển quỹ chỉ `cashbook.write` và `can_view_balances` (đảo lại vòng 1: bỏ `balance_after = null` cho STAFF), chống ghi lặp theo `id`, cận `MAX_MONEY_VND`; quản lý danh mục thu chi chỉ ADMIN/MANAGER (`can_manage_expense_categories`); M1: kiểm kiểu và ký tự, `SUBSCRIPTION_READ_ONLY` cho endpoint ghi; thêm `GET /import-receipts/payment-accounts` (M3), `GET /returns/refund-accounts` (M8) |
+| 2.6 | 2026-10-28 | Áp dụng đề xuất sửa M9 (m9-spec 12.2): chốt hủy phiếu, thời điểm phiếu, quyền STAFF/MANAGER; sửa M9-R1, R3, R4, R5, bảng API (thêm `GET /cashbook/account-options`), mã lỗi, nghiệm thu, mã `PC`/`PT`; xóa câu hỏi mở M9; sửa kèm M1 (`can_view_balances`, chuyển quỹ `balance_after = null`) và mục 4.6 |
 | **2.0** | 2026-10-02 | Viết lại hoàn toàn: khung 11 mục cho từng module M1–M13; thêm M12 (gói dịch vụ) làm sớm; thêm M13 (AI); M10 đối soát (V1 bằng nhập sao kê, phần API ngân hàng `[HOÃN]`); theo hướng chỉ điện thoại, chỉ bán khi trực tuyến, đăng nhập bằng email, ngưỡng thuế là cấu hình; đồng bộ với SYSTEM_SPECIFICATION 2.4 và DATABASE_SPECIFICATION 2.4 (37 bảng) |
 | 2.0 (bổ sung) | 2026-10-02 | Thêm cờ `customer.manage` (SYSTEM 3.1) cho việc xóa khách hàng; thêm cột hủy phiếu `status`, `voidedAt`, `voidedBy`, `voidReason` cho `Expense` (DATABASE); sửa BR-TAX-03 cho khớp quyết định không có bảng quy tắc thuế |
 | 2.1 | 2026-10-02 | **Sửa M10 theo chỉ đạo:** đối soát làm được ở V1 bằng nhập sao kê Excel/CSV thủ công; chỉ hoãn phần cần API ngân hàng (webhook, đồng bộ số dư). Viết đầy đủ mục 6.10 (nhập hai bước, ánh xạ cột, chống trùng, khớp theo `transferCode`, xử lý lệch, rà soát xác nhận thủ công, API, nghiệm thu); đưa M10 vào giai đoạn 4; cập nhật các mục liên quan |

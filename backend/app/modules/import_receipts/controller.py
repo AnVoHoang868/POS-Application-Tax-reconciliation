@@ -11,6 +11,8 @@ from app.db.enum import ImportReceiptStatus
 from app.db.models.user import User
 from app.dependencies.auth import require_any_permission, require_permission
 from app.dependencies.db import get_db
+from app.modules.accounts.schemas import AccountOption
+from app.modules.accounts.service import AccountService
 from app.modules.import_receipts.schemas import (
     ImportReceiptCreate,
     ImportReceiptCancelRequest,
@@ -56,6 +58,13 @@ async def list_import_receipts(
     )
     return build_page([ImportReceiptService.to_response(r) for r in rows], limit, offset, total)
 
+
+
+@router.get("/payment-accounts", response_model=list[AccountOption],
+            summary="Tài khoản để chọn khi trả ngay phiếu nhập (không kèm số dư)")
+async def payment_accounts(current_user: ReceiptWriter, db: DbSession):
+    """Quyền: `import.create`. Chỉ tài khoản đang hoạt động của cửa hàng; không trả số dư (người lập phiếu chưa chắc được xem số dư)."""
+    return await AccountService.options(db, current_user.store_id, include_inactive=False)
 
 @router.post(
     "",

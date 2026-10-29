@@ -67,9 +67,13 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun getCurrentUserProfile(): AppResult<UserProfile> {
         return when (val result = safeApiCall { apiService.getCurrentUserProfile() }) {
             is AppResult.Success -> {
-                val profile = result.data.user.toDomain()
-                    .copy(permissions = result.data.permissions.toSet())
-                permissionChecker.update(profile.permissions)
+                val profile = result.data.user.toDomain().copy(
+                    permissions = result.data.permissions.toSet(),
+                    canViewBalances = result.data.canViewBalances,
+                    canManageExpenseCategories = result.data.canManageExpenseCategories,
+                    subscriptionReadOnly = result.data.subscription?.readOnly ?: false
+                )
+                permissionChecker.update(profile.permissions, profile.canViewBalances, profile.subscriptionReadOnly, profile.canManageExpenseCategories)
                 AppResult.Success(profile)
             }
             is AppResult.Failure -> result
@@ -114,7 +118,8 @@ class AuthRepositoryImpl @Inject constructor(
                     storeId = session.user.storeId,
                     userId = session.user.id
                 )
-                permissionChecker.update(session.user.permissions)
+                // /login không trả can_view_balances và can_manage_expense_categories: mặc định false tới khi /auth/me trả (SEC-M9-06).
+                permissionChecker.update(session.user.permissions, canViewBalances = false, canManageExpenseCategories = false)
                 AppResult.Success(session, result.message)
             }
             is AppResult.Failure -> result

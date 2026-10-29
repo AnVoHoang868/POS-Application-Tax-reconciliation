@@ -15,6 +15,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
+from app.services.ledger import vn_day_start_utc, vn_next_day_start_utc
 from app.core.errors import AppError
 from app.core.ids import new_uuid7
 from app.db.models.category import Category
@@ -68,7 +69,7 @@ def _like(keyword: str) -> str:
 
 
 def vn_day_start(d: date) -> datetime:
-    return datetime.combine(d, time.min, VN_TZ).astimezone(timezone.utc)
+    return vn_day_start_utc(d)
 
 
 def _load_opts():
@@ -703,9 +704,9 @@ class StockMovementService:
         if movement_type:
             filters.append(StockMovement.movement_type == movement_type)
         if date_from:
-            filters.append(StockMovement.occurred_at >= vn_day_start(date_from))
+            filters.append(StockMovement.occurred_at >= vn_day_start_utc(date_from))
         if date_to:
-            filters.append(StockMovement.occurred_at < vn_day_start(date_to + timedelta(days=1)))
+            filters.append(StockMovement.occurred_at < vn_next_day_start_utc(date_to))
         total = (await db.execute(select(func.count(StockMovement.id)).where(and_(*filters)))).scalar() or 0
         stmt = (select(StockMovement).where(and_(*filters))
                 .order_by(StockMovement.occurred_at.desc(), StockMovement.id.desc())

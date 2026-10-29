@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional, TYPE_CHECKING
 from sqlalchemy import String, BigInteger, Text, DateTime, func, ForeignKey
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -38,6 +38,10 @@ class AuditLog(Base):
         nullable=False,
     )
     changes_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # M9 (ADR-M9-0001 4.3): trạng thái trước / sau (chỉ khóa đổi) và thiết bị gửi yêu cầu
+    before_data: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    after_data: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    device_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
 
     store: Mapped[Optional[Store]] = relationship("Store", back_populates="audit_logs")
     user: Mapped[Optional[User]] = relationship("User", back_populates="audit_logs")

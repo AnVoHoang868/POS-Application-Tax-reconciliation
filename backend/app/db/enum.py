@@ -139,3 +139,18 @@ class AdjustmentStatus(StrEnum):
     DRAFT = "DRAFT"
     APPROVED = "APPROVED"
     CANCELLED = "CANCELLED"
+
+
+class ExpenseType(StrEnum):
+    EXPENSE = "EXPENSE"  # M9: phiếu chi
+    OTHER_INCOME = "OTHER_INCOME"  # M9: phiếu thu khác
+
+
+class ExpenseStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    VOIDED = "VOIDED"
+
+
+class ExpenseCategoryStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    INACTIVE = "INACTIVE"

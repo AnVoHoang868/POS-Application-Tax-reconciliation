@@ -23,6 +23,16 @@ class ReturnRepositoryImpl @Inject constructor(
     private val api: ReturnApiService
 ) : ReturnRepository {
 
+    override suspend fun refundAccounts(): AppResult<List<com.pos.tax.reconciliation.domain.model.pos.PaymentOption>> =
+        safeApiCall { api.refundAccounts() }.map { list ->
+            list.map { o ->
+                com.pos.tax.reconciliation.domain.model.pos.PaymentOption(
+                    id = o.id, name = o.name, accountType = o.accountType, bankName = o.bankName,
+                    supportsQr = false, methods = emptyList()
+                )
+            }
+        }
+
     override suspend fun lookup(query: String): AppResult<List<ReturnableInvoice>> =
         safeApiCall { api.lookup(query.trim()) }.map { list -> list.map { it.toDomain() } }
 

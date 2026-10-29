@@ -97,6 +97,21 @@ sealed class ScreenDestination(val route: String) {
         fun createRoute(adjustmentId: String) = "stock_counts/${android.net.Uri.encode(adjustmentId)}"
     }
 
+    // M9: thu chi và sổ quỹ nội bộ (mở từ nhóm "Thu chi & Sổ quỹ" trong menu Thêm, không có tab thanh dưới)
+    data object ExpenseList : ScreenDestination("cashbook_expenses")
+    data object ExpenseForm : ScreenDestination("expense_form/{type}") {
+        fun createRoute(type: String) = "expense_form/${android.net.Uri.encode(type)}"
+    }
+    data object ExpenseDetail : ScreenDestination("expenses/{expenseId}") {
+        fun createRoute(expenseId: String) = "expenses/${android.net.Uri.encode(expenseId)}"
+    }
+    data object ExpenseCategories : ScreenDestination("expense_categories?createType={createType}") {
+        fun createRoute(createType: String? = null): String =
+            if (createType == null) "expense_categories"
+            else "expense_categories?createType=${android.net.Uri.encode(createType)}"
+    }
+    data object CashbookReport : ScreenDestination("cashbook_report")
+
     // Internal Dashboard Tabs
     data object Overview : ScreenDestination("overview")
     data object Pos : ScreenDestination("pos")

@@ -77,6 +77,17 @@ import com.pos.tax.reconciliation.ui.feature.stockcount.ARG_ADJUSTMENT_ID
 import com.pos.tax.reconciliation.ui.feature.stockcount.detail.StockCountDetailScreen
 import com.pos.tax.reconciliation.ui.feature.stockcount.form.StockCountFormScreen
 import com.pos.tax.reconciliation.ui.feature.stockcount.list.StockCountListScreen
+import com.pos.tax.reconciliation.ui.feature.cashbook.ARG_CREATE_TYPE
+import com.pos.tax.reconciliation.ui.feature.cashbook.ARG_EXPENSE_ID
+import com.pos.tax.reconciliation.ui.feature.cashbook.ARG_EXPENSE_TYPE
+import com.pos.tax.reconciliation.ui.feature.cashbook.KEY_CREATED_CATEGORY_ID
+import com.pos.tax.reconciliation.ui.feature.cashbook.KEY_POSTED_NOTICE
+import com.pos.tax.reconciliation.ui.feature.cashbook.PostedNotice
+import com.pos.tax.reconciliation.ui.feature.cashbook.categories.ExpenseCategoriesScreen
+import com.pos.tax.reconciliation.ui.feature.cashbook.detail.ExpenseDetailScreen
+import com.pos.tax.reconciliation.ui.feature.cashbook.form.ExpenseFormScreen
+import com.pos.tax.reconciliation.ui.feature.cashbook.list.ExpenseListScreen
+import com.pos.tax.reconciliation.ui.feature.cashbook.report.CashbookReportScreen
 
 /**
  * Root navigation graph with animated page transitions (Slide + Fade)
@@ -121,8 +132,10 @@ fun AppNavGraph(
                     sessionViewModel.refreshPermissions()
                     scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.m1_permission_denied)) }
                 }
-                SessionEvent.SubscriptionReadOnly ->
+                SessionEvent.SubscriptionReadOnly -> {
+                    sessionViewModel.onSubscriptionReadOnly()
                     scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.m1_subscription_read_only)) }
+                }
                 is SessionEvent.EntitlementRequired ->
                     scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.m1_entitlement_required)) }
                 is SessionEvent.QuotaExceeded ->
@@ -311,7 +324,11 @@ fun AppNavGraph(
                 onNavigateToImportList = { navController.navigateSafely(ScreenDestination.ImportList.route) },
                 onNavigateToReturns = { navController.navigateSafely(ScreenDestination.ReturnList.route) },
                 onNavigateToStockCounts = { navController.navigateSafely(ScreenDestination.StockCountList.route) },
-                onNavigateToSupplierDebts = { navController.navigateSafely(ScreenDestination.SupplierDebts.route) }
+                onNavigateToSupplierDebts = { navController.navigateSafely(ScreenDestination.SupplierDebts.route) },
+                onNavigateToExpenseForm = { type -> navController.navigateSafely(ScreenDestination.ExpenseForm.createRoute(type.code)) },
+                onNavigateToExpenseList = { navController.navigateSafely(ScreenDestination.ExpenseList.route) },
+                onNavigateToCashbookReport = { navController.navigateSafely(ScreenDestination.CashbookReport.route) },
+                onNavigateToExpenseCategories = { navController.navigateSafely(ScreenDestination.ExpenseCategories.createRoute()) }
             )
         }
 
@@ -461,6 +478,73 @@ fun AppNavGraph(
             StockCountDetailScreen(
                 onNavigateBack = { navController.popBackStackSafely() },
                 onEdit = { id -> navController.navigateSafely(ScreenDestination.StockCountForm.createRoute(id)) }
+            )
+        }
+
+        // M9: thu chi và sổ quỹ nội bộ, mở từ nhóm "Thu chi & Sổ quỹ" trong menu Thêm (không có tab thanh dưới).
+        composable(route = ScreenDestination.ExpenseList.route) { entry ->
+            // Thông báo "Đã ghi phiếu" từ form lập phiếu, truyền qua savedStateHandle của mục này.
+            val posted by entry.savedStateHandle.getStateFlow<PostedNotice?>(KEY_POSTED_NOTICE, null).collectAsStateWithLifecycle()
+            ExpenseListScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onOpenExpense = { id -> navController.navigateSafely(ScreenDestination.ExpenseDetail.createRoute(id)) },
+                onCreateExpense = { type -> navController.navigateSafely(ScreenDestination.ExpenseForm.createRoute(type.code)) },
+                onOpenReport = { navController.navigateSafely(ScreenDestination.CashbookReport.route) },
+                onOpenCategories = { navController.navigateSafely(ScreenDestination.ExpenseCategories.createRoute()) },
+                postedNotice = posted,
+                onPostedNoticeConsumed = { entry.savedStateHandle[KEY_POSTED_NOTICE] = null }
+            )
+        }
+
+        composable(
+            route = ScreenDestination.ExpenseForm.route,
+            arguments = listOf(navArgument(ARG_EXPENSE_TYPE) { type = NavType.StringType })
+        ) { entry ->
+            // Danh mục vừa tạo ở màn danh mục trả về qua savedStateHandle của mục này.
+            val createdCategoryId by entry.savedStateHandle
+                .getStateFlow<String?>(KEY_CREATED_CATEGORY_ID, null)
+                .collectAsStateWithLifecycle()
+            // Ghi xong: về danh sách phiếu; nếu danh sách chưa có ngay dưới thì thay form bằng danh sách.
+            val backToList = { notice: PostedNotice? -> navController.backToExpenseList(notice) }
+            ExpenseFormScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onCreated = { notice -> backToList(notice) },
+                onNavigateToList = { backToList(null) },
+                onCreateCategory = { type ->
+                    navController.navigateSafely(ScreenDestination.ExpenseCategories.createRoute(type.code))
+                },
+                createdCategoryId = createdCategoryId,
+                onCreatedCategoryConsumed = { entry.savedStateHandle[KEY_CREATED_CATEGORY_ID] = null }
+            )
+        }
+
+        composable(
+            route = ScreenDestination.ExpenseDetail.route,
+            arguments = listOf(navArgument(ARG_EXPENSE_ID) { type = NavType.StringType })
+        ) {
+            ExpenseDetailScreen(onNavigateBack = { navController.popBackStackSafely() })
+        }
+
+        composable(
+            route = ScreenDestination.ExpenseCategories.route,
+            arguments = listOf(
+                navArgument(ARG_CREATE_TYPE) { type = NavType.StringType; nullable = true; defaultValue = null }
+            )
+        ) {
+            ExpenseCategoriesScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onReturnCreated = { id ->
+                    // Về form lập phiếu và chọn sẵn danh mục vừa tạo.
+                    navController.previousBackStackEntry?.savedStateHandle?.set(KEY_CREATED_CATEGORY_ID, id)
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(route = ScreenDestination.CashbookReport.route) {
+            CashbookReportScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onOpenExpense = { id -> navController.navigateSafely(ScreenDestination.ExpenseDetail.createRoute(id)) }
             )
         }
 

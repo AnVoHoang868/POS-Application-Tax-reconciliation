@@ -17,7 +17,7 @@ import com.pos.tax.reconciliation.domain.model.returns.ReturnStatus
 import com.pos.tax.reconciliation.domain.model.returns.ReturnSummary
 import com.pos.tax.reconciliation.domain.model.returns.ReturnableInvoice
 import com.pos.tax.reconciliation.domain.model.returns.ReturnableLine
-import com.pos.tax.reconciliation.domain.usecase.pos.GetPaymentOptionsUseCase
+import com.pos.tax.reconciliation.domain.usecase.returns.GetReturnRefundAccountsUseCase
 import com.pos.tax.reconciliation.domain.usecase.returns.CreateReturnUseCase
 import com.pos.tax.reconciliation.domain.usecase.returns.LookupReturnableInvoicesUseCase
 import com.pos.tax.reconciliation.ui.feature.returns.create.ARG_INVOICE_CODE
@@ -51,7 +51,7 @@ import org.junit.Test
 class ReturnCreateViewModelTest {
 
     private val lookup = mockk<LookupReturnableInvoicesUseCase>()
-    private val getAccounts = mockk<GetPaymentOptionsUseCase>()
+    private val getAccounts = mockk<GetReturnRefundAccountsUseCase>()
     private val createReturn = mockk<CreateReturnUseCase>()
 
     private fun line(

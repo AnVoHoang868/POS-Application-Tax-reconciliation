@@ -1,7 +1,12 @@
 package com.pos.tax.reconciliation.ui.feature.more
 
+import com.pos.tax.reconciliation.ui.feature.more.components.rememberAdminEntries
+import com.pos.tax.reconciliation.ui.feature.more.components.rememberCashbookEntries
+import com.pos.tax.reconciliation.ui.feature.more.components.rememberToolEntries
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.pos.tax.reconciliation.ui.feature.more.components.MenuSection
+import com.pos.tax.reconciliation.ui.feature.more.components.CashbookMenuSection
+import com.pos.tax.reconciliation.domain.model.cashbook.ExpenseType
 import com.pos.tax.reconciliation.ui.feature.more.components.MenuEntry
 import com.pos.tax.reconciliation.ui.feature.more.components.DarkModeRow
 import com.pos.tax.reconciliation.ui.common.LocalContentBottomInset
@@ -86,6 +91,10 @@ fun MoreMenuScreen(
     onNavigateToStockCounts: () -> Unit = {},
     onNavigateToAiChat: () -> Unit,
     onNavigateToAccounts: () -> Unit = {},
+    onNavigateToExpenseForm: (com.pos.tax.reconciliation.domain.model.cashbook.ExpenseType) -> Unit = {},
+    onNavigateToExpenseList: () -> Unit = {},
+    onNavigateToCashbookReport: () -> Unit = {},
+    onNavigateToExpenseCategories: () -> Unit = {},
     onNavigateToChangePassword: () -> Unit = {},
     onNavigateToStoreProfile: () -> Unit = {},
     onNavigateToLogin: () -> Unit
@@ -109,6 +118,10 @@ fun MoreMenuScreen(
                 MoreMenuUiEffect.NavigateToStockCounts -> onNavigateToStockCounts()
                 MoreMenuUiEffect.NavigateToAiChat -> onNavigateToAiChat()
                 MoreMenuUiEffect.NavigateToAccounts -> onNavigateToAccounts()
+                is MoreMenuUiEffect.NavigateToExpenseForm -> onNavigateToExpenseForm(effect.type)
+                MoreMenuUiEffect.NavigateToExpenseList -> onNavigateToExpenseList()
+                MoreMenuUiEffect.NavigateToCashbookReport -> onNavigateToCashbookReport()
+                MoreMenuUiEffect.NavigateToExpenseCategories -> onNavigateToExpenseCategories()
                 MoreMenuUiEffect.NavigateToChangePassword -> onNavigateToChangePassword()
                 MoreMenuUiEffect.NavigateToStoreProfile -> onNavigateToStoreProfile()
                 MoreMenuUiEffect.NavigateToLogin -> onNavigateToLogin()
@@ -133,65 +146,11 @@ private fun MoreMenuContent(
         AppLockSettingsDialog(onDismiss = { showLockSettings = false })
     }
 
-    val permissions = uiState.permissions
-    val adminEntries = buildList {
-        if (AppFeature.STAFF_MANAGEMENT.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.Badge, stringResource(R.string.nav_staff), stringResource(R.string.more_staff_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToStaff) })
-        )
-        if (AppFeature.ACCOUNTS_AND_CASHBOOK.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.AccountBalanceWallet, stringResource(R.string.nav_accounts), stringResource(R.string.nav_accounts_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToAccounts) })
-        )
-        // Hồ sơ cửa hàng chỉ dành cho ADMIN (cờ user.manage), cùng điều kiện với Nhân sự.
-        if (AppFeature.STAFF_MANAGEMENT.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.Store, stringResource(R.string.more_store_profile_title), stringResource(R.string.more_store_profile_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToStoreProfile) })
-        )
-    }
-    val toolEntries = buildList {
-        if (AppFeature.PRODUCTS.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.Inventory, stringResource(R.string.product_screen_title), stringResource(R.string.more_products_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToProducts) })
-        )
-        if (AppFeature.CUSTOMERS.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.People, stringResource(R.string.m4_customers_title), stringResource(R.string.m4_more_customers_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToCustomers) })
-        )
-        if (AppFeature.VOUCHERS.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.LocalOffer, stringResource(R.string.m4_vouchers_title), stringResource(R.string.m4_more_vouchers_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToVouchers) })
-        )
-        if (AppFeature.IMPORTS.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.Inventory, stringResource(R.string.m3i_more_imports_title), stringResource(R.string.m3i_more_imports_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToImports) })
-        )
-        if (AppFeature.RETURNS.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.Receipt, stringResource(R.string.returns_list_title), stringResource(R.string.returns_more_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToReturns) })
-        )
-        if (AppFeature.STOCK_COUNT.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.Inventory, stringResource(R.string.stockcount_list_title), stringResource(R.string.stockcount_more_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToStockCounts) })
-        )
-        if (AppFeature.SUPPLIERS.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.LocalShipping, stringResource(R.string.m3_suppliers_title), stringResource(R.string.m3_more_suppliers_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToSuppliers) })
-        )
-        // Sổ nợ nhà cung cấp: người có debt.pay (ADMIN, MANAGER); mở ngay sau mục Nhà cung cấp.
-        if (AppFeature.SUPPLIER_DEBTS.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.Payments, stringResource(R.string.m7_title), stringResource(R.string.m7_more_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToSupplierDebts) })
-        )
-        if (AppFeature.WARRANTY.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.Verified, stringResource(R.string.nav_warranty), stringResource(R.string.more_warranty_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToWarranty) })
-        )
-        if (AppFeature.AI_ASSISTANT.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.AutoAwesome, stringResource(R.string.ai_screen_title), stringResource(R.string.more_ai_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToAiChat) })
-        )
-    }
+    // M9: nhóm "Thu chi & Sổ quỹ" ẩn theo cờ cashbook.write (không suy từ vai trò).
+    val showCashbook = AppFeature.CASHBOOK_EXPENSES.isVisibleFor(uiState.permissions)
+    val adminEntries = rememberAdminEntries(uiState, onEvent)
+    val cashbookEntries = rememberCashbookEntries(uiState, onEvent)
+    val toolEntries = rememberToolEntries(uiState, onEvent)
     val systemEntries = listOf(
         MenuEntry(Icons.Default.Fingerprint, stringResource(R.string.m1_lock_settings_title), stringResource(R.string.m1_more_lock_desc),
             { showLockSettings = true }),
@@ -212,6 +171,13 @@ private fun MoreMenuContent(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         MenuSection(stringResource(R.string.more_section_admin), adminEntries)
+        if (showCashbook) {
+            CashbookMenuSection(
+                onExpense = { onEvent(MoreMenuUiEvent.OnNavigateToExpenseForm(ExpenseType.EXPENSE)) },
+                onIncome = { onEvent(MoreMenuUiEvent.OnNavigateToExpenseForm(ExpenseType.OTHER_INCOME)) },
+                entries = cashbookEntries
+            )
+        }
         MenuSection(stringResource(R.string.more_section_tools), toolEntries)
         MenuSection(stringResource(R.string.more_section_appearance), emptyList()) {
             DarkModeRow(

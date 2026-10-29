@@ -105,6 +105,12 @@ private fun AccountTransactionsContent(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
+                state.noPermission -> EmptyState(
+                    icon = Icons.Default.ReceiptLong,
+                    title = stringResource(R.string.m9_no_permission_title),
+                    message = stringResource(R.string.m9_no_permission_message)
+                )
+
                 state.isLoading && state.items.isEmpty() ->
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
 
@@ -171,7 +177,7 @@ private fun AccountTransactionsContent(
 
 @Composable
 private fun TransactionRow(txn: AccountTransaction) {
-    val style = txnStyle(txn.txnType, txn.signedAmount)
+    val style = txnStyle(txn.txnType, txn.signedAmount, txn.refType)
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -213,11 +219,14 @@ private fun TransactionRow(txn: AccountTransaction) {
                     fontWeight = FontWeight.ExtraBold,
                     color = style.tint
                 )
-                Text(
-                    stringResource(R.string.acc_ui_ledger_balance_after, CurrencyFormatter.formatVnd(txn.balanceAfter)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // balance_after có thể null (người xem không được thấy số dư): không hiện dòng này.
+                txn.balanceAfter?.let { after ->
+                    Text(
+                        stringResource(R.string.acc_ui_ledger_balance_after, CurrencyFormatter.formatVnd(after)),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

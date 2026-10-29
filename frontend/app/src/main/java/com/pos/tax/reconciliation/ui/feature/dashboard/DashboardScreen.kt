@@ -79,7 +79,11 @@ fun DashboardScreen(
     onNavigateToStockCounts: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onNavigateToPosSale: () -> Unit = {},
-    onNavigateToSupplierDebts: () -> Unit = {}
+    onNavigateToSupplierDebts: () -> Unit = {},
+    onNavigateToExpenseForm: (com.pos.tax.reconciliation.domain.model.cashbook.ExpenseType) -> Unit = {},
+    onNavigateToExpenseList: () -> Unit = {},
+    onNavigateToCashbookReport: () -> Unit = {},
+    onNavigateToExpenseCategories: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onEvent(DashboardUiEvent.OnResume) }
@@ -117,6 +121,10 @@ fun DashboardScreen(
         onNavigateToStockCounts = onNavigateToStockCounts,
         onNavigateToPosSale = onNavigateToPosSale,
         onNavigateToSupplierDebts = onNavigateToSupplierDebts,
+        onNavigateToExpenseForm = onNavigateToExpenseForm,
+        onNavigateToExpenseList = onNavigateToExpenseList,
+        onNavigateToCashbookReport = onNavigateToCashbookReport,
+        onNavigateToExpenseCategories = onNavigateToExpenseCategories,
         snackbarHostState = snackbarHostState
     )
 }
@@ -140,6 +148,10 @@ private fun DashboardContent(
     onNavigateToProfile: () -> Unit = {},
     onNavigateToPosSale: () -> Unit = {},
     onNavigateToSupplierDebts: () -> Unit = {},
+    onNavigateToExpenseForm: (com.pos.tax.reconciliation.domain.model.cashbook.ExpenseType) -> Unit = {},
+    onNavigateToExpenseList: () -> Unit = {},
+    onNavigateToCashbookReport: () -> Unit = {},
+    onNavigateToExpenseCategories: () -> Unit = {},
     snackbarHostState: SnackbarHostState
 ) {
     val online by rememberIsOnline()
@@ -214,6 +226,10 @@ private fun DashboardContent(
                     onNavigateToStockCounts = onNavigateToStockCounts,
                     onNavigateToAiChat = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.AiChat.route)) },
                     onNavigateToAccounts = onNavigateToAccounts,
+                    onNavigateToExpenseForm = onNavigateToExpenseForm,
+                    onNavigateToExpenseList = onNavigateToExpenseList,
+                    onNavigateToCashbookReport = onNavigateToCashbookReport,
+                    onNavigateToExpenseCategories = onNavigateToExpenseCategories,
                     onNavigateToChangePassword = onNavigateToChangePassword,
                     onNavigateToStoreProfile = onNavigateToStoreProfile,
                     onNavigateToLogin = { onEvent(DashboardUiEvent.OnLogoutClick) }

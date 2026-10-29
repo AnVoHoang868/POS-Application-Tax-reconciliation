@@ -6,9 +6,11 @@ data class AccountTransaction(
     val accountId: String,
     val txnType: String,
     val signedAmount: Long,
-    val balanceAfter: Long,
+    /** Số dư sau giao dịch; null khi người xem không được thấy số dư (ví dụ phản hồi chuyển quỹ của người không can_view_balances). */
+    val balanceAfter: Long? = null,
     val note: String?,
-    val occurredAt: String
+    val occurredAt: String,
+    val refType: String? = null
 )
 
 data class AccountTransactionPage(

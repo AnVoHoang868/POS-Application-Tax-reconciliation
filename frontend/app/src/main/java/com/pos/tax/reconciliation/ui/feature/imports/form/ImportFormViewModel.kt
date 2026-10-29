@@ -14,7 +14,7 @@ import com.pos.tax.reconciliation.core.util.IsoDate
 import com.pos.tax.reconciliation.core.util.UuidV7
 import com.pos.tax.reconciliation.domain.model.account.AccountStatus
 import com.pos.tax.reconciliation.domain.model.importreceipt.CreateImportReceiptParams
-import com.pos.tax.reconciliation.domain.usecase.account.GetAccountsUseCase
+import com.pos.tax.reconciliation.domain.usecase.importreceipt.GetImportPaymentAccountsUseCase
 import com.pos.tax.reconciliation.domain.model.product.ProductType
 import com.pos.tax.reconciliation.domain.usecase.importreceipt.CreateImportReceiptUseCase
 import com.pos.tax.reconciliation.domain.usecase.product.GetProductByBarcodeUseCase
@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class ImportFormViewModel @Inject constructor(
     permissionChecker: PermissionChecker,
-    private val getAccounts: GetAccountsUseCase,
+    private val getAccounts: GetImportPaymentAccountsUseCase,
     private val createReceipt: CreateImportReceiptUseCase,
     private val getSupplier: GetSupplierUseCase,
     private val getProductByBarcode: GetProductByBarcodeUseCase
@@ -208,7 +208,7 @@ class ImportFormViewModel @Inject constructor(
 
     private fun loadAccounts() {
         viewModelScope.launch {
-            when (val result = getAccounts(status = AccountStatus.ACTIVE)) {
+            when (val result = getAccounts()) {
                 is AppResult.Success -> _uiState.update { s ->
                     val active = result.data.filter { it.status == AccountStatus.ACTIVE }
                     val keep = s.accountId?.takeIf { id -> active.any { it.id == id } }
@@ -267,7 +267,7 @@ class ImportFormViewModel @Inject constructor(
     private suspend fun handleFailure(error: AppError) {
         when (error.apiCode) {
             "ACCOUNT_BALANCE_INSUFFICIENT" -> _uiState.update {
-                it.copy(isSaving = false, showReview = false, accountError = FieldError.Text(error.displayMessage))
+                it.copy(isSaving = false, showReview = false, accountError = FieldError.Res(R.string.m9_import_err_balance))
             }
             "SUPPLIER_INACTIVE" -> _uiState.update {
                 it.copy(isSaving = false, showReview = false, supplierError = FieldError.Text(error.displayMessage))

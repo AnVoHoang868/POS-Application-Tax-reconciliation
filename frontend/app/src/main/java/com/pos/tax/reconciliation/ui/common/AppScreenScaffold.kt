@@ -50,6 +50,8 @@ fun AppScreenScaffold(
     bottomBar: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    // Mặc định là Snackbar chuẩn; M9 truyền AppToastHost.
+    snackbarHost: @Composable (SnackbarHostState) -> Unit = { SnackbarHost(hostState = it) },
     containerColor: Color = MaterialTheme.colorScheme.background,
     // Mặc định chừa chỗ cho thanh điều hướng của hệ thống (nút Back/Home) để nút nổi, danh sách không bị che.
     // Màn có thanh nút riêng ở đáy tự xử lý inset thì truyền WindowInsets(0, 0, 0, 0).
@@ -69,7 +71,7 @@ fun AppScreenScaffold(
             },
             topBar = topBar,
             bottomBar = bottomBar,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            snackbarHost = { snackbarHost(snackbarHostState) },
             floatingActionButton = floatingActionButton,
             containerColor = containerColor,
             contentWindowInsets = contentWindowInsets

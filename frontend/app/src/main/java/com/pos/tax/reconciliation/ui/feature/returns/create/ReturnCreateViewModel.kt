@@ -12,7 +12,7 @@ import com.pos.tax.reconciliation.domain.model.returns.CreateReturnParams
 import com.pos.tax.reconciliation.domain.model.returns.RefundMethod
 import com.pos.tax.reconciliation.domain.model.returns.ReturnLineParams
 import com.pos.tax.reconciliation.domain.model.returns.ReturnableInvoice
-import com.pos.tax.reconciliation.domain.usecase.pos.GetPaymentOptionsUseCase
+import com.pos.tax.reconciliation.domain.usecase.returns.GetReturnRefundAccountsUseCase
 import com.pos.tax.reconciliation.domain.usecase.returns.CreateReturnUseCase
 import com.pos.tax.reconciliation.domain.usecase.returns.LookupReturnableInvoicesUseCase
 import com.pos.tax.reconciliation.ui.feature.returns.returnErrorRes
@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 class ReturnCreateViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val lookup: LookupReturnableInvoicesUseCase,
-    private val getPaymentOptions: GetPaymentOptionsUseCase,
+    private val getPaymentOptions: GetReturnRefundAccountsUseCase,
     private val createReturn: CreateReturnUseCase
 ) : ViewModel() {
 
@@ -95,7 +95,7 @@ class ReturnCreateViewModel @Inject constructor(
             when (val result = lookup(query)) {
                 is AppResult.Success -> {
                     val invoice = result.data.firstOrNull { it.invoiceId == invoiceId }
-                    // Nguồn tài khoản hoàn tiền: GET /pos/payment-options (không số dư, mở cho mọi người có sale.create).
+                    // Nguồn tài khoản hoàn tiền: GET /returns/refund-accounts (không số dư, cờ return.create).
                     when (val options = getPaymentOptions()) {
                         is AppResult.Success -> _uiState.update { state ->
                             state.copy(

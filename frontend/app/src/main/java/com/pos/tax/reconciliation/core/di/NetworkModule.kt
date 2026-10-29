@@ -151,4 +151,10 @@ object NetworkModule {
     fun provideStockAdjustmentApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.StockAdjustmentApiService {
         return retrofit.create(com.pos.tax.reconciliation.data.remote.api.StockAdjustmentApiService::class.java)
     }
+
+    @Provides
+    @Singleton
+    fun provideCashbookApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.CashbookApiService {
+        return retrofit.create(com.pos.tax.reconciliation.data.remote.api.CashbookApiService::class.java)
+    }
 }

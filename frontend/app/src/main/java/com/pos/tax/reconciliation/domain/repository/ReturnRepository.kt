@@ -10,6 +10,9 @@ import com.pos.tax.reconciliation.domain.model.returns.ReturnableInvoice
 
 /** Trả hàng theo hóa đơn gốc (M8). Giá hoàn, kho và quỹ do máy chủ tính. */
 interface ReturnRepository {
+    /** Tài khoản hoàn tiền không số dư (GET /returns/refund-accounts). */
+    suspend fun refundAccounts(): AppResult<List<com.pos.tax.reconciliation.domain.model.pos.PaymentOption>>
+
     /** Tra theo mã hóa đơn, số điện thoại khách hoặc serial. */
     suspend fun lookup(query: String): AppResult<List<ReturnableInvoice>>
 

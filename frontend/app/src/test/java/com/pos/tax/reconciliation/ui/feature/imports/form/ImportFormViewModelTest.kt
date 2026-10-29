@@ -7,7 +7,7 @@ import com.pos.tax.reconciliation.core.security.PermissionChecker
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.model.account.AccountStatus
 import com.pos.tax.reconciliation.domain.model.importreceipt.CreateImportReceiptParams
-import com.pos.tax.reconciliation.domain.usecase.account.GetAccountsUseCase
+import com.pos.tax.reconciliation.domain.usecase.importreceipt.GetImportPaymentAccountsUseCase
 import com.pos.tax.reconciliation.domain.model.product.ProductType
 import com.pos.tax.reconciliation.domain.model.supplier.SupplierDetail
 import com.pos.tax.reconciliation.domain.usecase.importreceipt.CreateImportReceiptUseCase
@@ -44,7 +44,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ImportFormViewModelTest {
 
-    private val getAccounts = mockk<GetAccountsUseCase>()
+    private val getAccounts = mockk<GetImportPaymentAccountsUseCase>()
     private val createReceipt = mockk<CreateImportReceiptUseCase>()
     private val getSupplier = mockk<GetSupplierUseCase>()
     private val getProductByBarcode = mockk<GetProductByBarcodeUseCase>()
@@ -53,7 +53,7 @@ class ImportFormViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        coEvery { getAccounts(any(), any()) } returns AppResult.Success(
+        coEvery { getAccounts() } returns AppResult.Success(
             listOf(sampleAccount("a1"), sampleAccount("a2", isDefault = true))
         )
         coEvery { createReceipt(any()) } returns AppResult.Success(sampleReceipt(code = "PN-0009"))
@@ -102,7 +102,7 @@ class ImportFormViewModelTest {
 
     @Test
     fun `tai khoan mac dinh duoc chon san va chi lay tai khoan dang hoat dong`() {
-        coEvery { getAccounts(any(), any()) } returns AppResult.Success(
+        coEvery { getAccounts() } returns AppResult.Success(
             listOf(sampleAccount("a1"), sampleAccount("a2", isDefault = true), sampleAccount("a3", status = AccountStatus.CLOSED))
         )
         val s = newVm().uiState.value
@@ -112,7 +112,7 @@ class ImportFormViewModelTest {
 
     @Test
     fun `khong co tai khoan mac dinh thi chon tai khoan dau tien`() {
-        coEvery { getAccounts(any(), any()) } returns AppResult.Success(listOf(sampleAccount("a1"), sampleAccount("a2")))
+        coEvery { getAccounts() } returns AppResult.Success(listOf(sampleAccount("a1"), sampleAccount("a2")))
         assertEquals("a1", newVm().uiState.value.accountId)
     }
 
@@ -274,23 +274,17 @@ class ImportFormViewModelTest {
     }
 
     @Test
-    fun `tai khoan khong du so du thi chan xem lai tru khi cho phep am`() {
-        coEvery { getAccounts(any(), any()) } returns AppResult.Success(
-            listOf(sampleAccount("low", balance = 10_000, isDefault = true), sampleAccount("neg", balance = 10_000, allowNegative = true))
-        )
+    fun `app khong tu chan theo so du, thieu so du do may chu quyet dinh`() {
+        coEvery { getAccounts() } returns AppResult.Success(listOf(sampleAccount("low", isDefault = true)))
         val vm = newVm().ready()
         vm.onEvent(ImportFormUiEvent.OnPayModeSelected(PayMode.FULL))
-        assertTrue(vm.uiState.value.insufficientBalance)
-        assertFalse(vm.uiState.value.canReview)
-
-        vm.onEvent(ImportFormUiEvent.OnAccountSelected("neg"))
-        assertFalse(vm.uiState.value.insufficientBalance)
+        // Máy khách không còn số dư nên không tính thiếu số dư: cho xem lại, máy chủ trả 422 nếu thiếu.
         assertTrue(vm.uiState.value.canReview)
     }
 
     @Test
     fun `khong tra ngay thi khong can tai khoan`() {
-        coEvery { getAccounts(any(), any()) } returns AppResult.Success(emptyList())
+        coEvery { getAccounts() } returns AppResult.Success(emptyList())
         val vm = newVm().ready()
         assertFalse(vm.uiState.value.needsAccount)
         assertTrue(vm.uiState.value.canReview)
@@ -428,7 +422,7 @@ class ImportFormViewModelTest {
         val vm = newVm().ready()
         vm.onEvent(ImportFormUiEvent.OnPayModeSelected(PayMode.FULL))
         vm.save()
-        assertEquals(FieldError.Text("Số dư không đủ"), vm.uiState.value.accountError)
+        assertEquals(FieldError.Res(com.pos.tax.reconciliation.R.string.m9_import_err_balance), vm.uiState.value.accountError)
         assertFalse(vm.uiState.value.showReview)
         assertFalse(vm.uiState.value.isSaving)
     }
@@ -469,7 +463,7 @@ class ImportFormViewModelTest {
 
     @Test
     fun `thu lai tai khoan khi lan dau that bai`() {
-        coEvery { getAccounts(any(), any()) } returnsMany listOf(
+        coEvery { getAccounts() } returnsMany listOf(
             AppResult.Failure(AppError.Network()),
             AppResult.Success(listOf(sampleAccount("a1", isDefault = true)))
         )

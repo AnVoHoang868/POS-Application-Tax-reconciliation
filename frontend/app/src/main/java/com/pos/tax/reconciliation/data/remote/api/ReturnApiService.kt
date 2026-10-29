@@ -16,6 +16,10 @@ import retrofit2.http.Query
 
 /** M8 trả hàng, mọi đường dẫn dưới `/returns`. Tạo/tra cứu cần `return.create`; duyệt/từ chối cần `return.approve`. */
 interface ReturnApiService {
+    /** Cần return.create. Tài khoản hoàn tiền, KHÔNG có số dư (cùng schema account-options). */
+    @GET("returns/refund-accounts")
+    suspend fun refundAccounts(): Response<ApiEnvelope<List<com.pos.tax.reconciliation.data.remote.dto.cashbook.AccountOptionDto>>>
+
     @GET("returns/lookup")
     suspend fun lookup(
         @Query("q") query: String,

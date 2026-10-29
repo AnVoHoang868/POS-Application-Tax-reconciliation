@@ -12,6 +12,8 @@ from app.db.enum import ReturnStatus
 from app.db.models.user import User
 from app.dependencies.auth import require_permission
 from app.dependencies.db import get_db
+from app.modules.accounts.schemas import AccountOption
+from app.modules.accounts.service import AccountService
 from app.modules.pos.actor import Actor
 from app.modules.returns import mappers
 from app.modules.returns.schemas import (
@@ -66,6 +68,13 @@ async def list_returns(
         from_date=from_date, to_date=to_date, limit=limit + 1, offset=offset)
     return build_page([mappers.to_summary(r) for r in rows], limit, offset, total)
 
+
+
+@router.get("/refund-accounts", response_model=list[AccountOption],
+            summary="Tài khoản để chọn khi hoàn tiền (không kèm số dư)")
+async def refund_accounts(user: Returner, db: DbSession):
+    """Quyền: `return.create`. Chỉ tài khoản đang hoạt động của cửa hàng; không trả số dư."""
+    return await AccountService.options(db, user.store_id, include_inactive=False)
 
 @router.get("/{return_id}", response_model=ReturnResponse, summary="Chi tiết phiếu trả")
 async def get_return(return_id: uuid.UUID, user: Returner, db: DbSession):

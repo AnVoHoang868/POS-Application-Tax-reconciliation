@@ -28,6 +28,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -53,14 +55,25 @@ class AccountViewModel @Inject constructor(
     val uiEffect = _uiEffect.receiveAsFlow()
 
     init {
-        applyPermissions()
-        if (_uiState.value.canView) loadData()
+        // Theo cờ mới nhất của máy chủ (CR-M9-03): mất quyền thì ẩn, có lại quyền thì tải lại.
+        viewModelScope.launch {
+            combine(permissionChecker.permissions, permissionChecker.canViewBalances) { _, viewer -> viewer }
+                .distinctUntilChanged()
+                .collect { viewer -> applyPermissions(viewer) }
+        }
     }
 
-    private fun applyPermissions() {
+    private fun applyPermissions(canView: Boolean) {
         val manage = permissionChecker.has(Permissions.ACCOUNT_MANAGE)
         val write = permissionChecker.has(Permissions.CASHBOOK_WRITE)
-        _uiState.update { it.copy(canManage = manage, canTransfer = write, canView = manage || write) }
+        // Xem tài khoản và số dư theo can_view_balances do máy chủ trả (ADR-M9-0001 D-08), không theo cashbook.write.
+        // Chuyển quỹ chỉ cho người can_view_balances (máy chủ trả 403 với STAFF được cấp cashbook.write).
+        val wasViewer = _uiState.value.canView
+        _uiState.update {
+            if (canView) it.copy(canManage = manage, canTransfer = write, canView = true)
+            else AccountUiState(canManage = manage, canTransfer = false, canView = false)
+        }
+        if (canView && !wasViewer) loadData()
     }
 
     private fun str(id: Int) = context.getString(id)

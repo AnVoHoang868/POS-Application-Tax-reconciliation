@@ -1,6 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.imports.form
 
-import com.pos.tax.reconciliation.domain.model.account.Account
+import com.pos.tax.reconciliation.domain.model.cashbook.CashbookAccountOption
 import com.pos.tax.reconciliation.domain.model.supplier.Supplier
 import com.pos.tax.reconciliation.ui.common.FieldError
 
@@ -14,7 +14,7 @@ data class ImportFormUiState(
     val payMode: PayMode = PayMode.NONE,
     /** Chỉ chữ số; dùng khi [payMode] = CUSTOM. */
     val customPaid: String = "",
-    val accounts: List<Account> = emptyList(),
+    val accounts: List<CashbookAccountOption> = emptyList(),
     val accountId: String? = null,
     /** Mốc ngày của DatePicker. */
     val dueDateMillis: Long? = null,
@@ -51,17 +51,14 @@ data class ImportFormUiState(
     val debtAmount: Long get() = (totalAmount - paidAmount).coerceAtLeast(0L)
     val paidExceedsTotal: Boolean get() = paidAmount > totalAmount
     val needsAccount: Boolean get() = paidAmount > 0
-    val selectedAccount: Account? get() = accounts.firstOrNull { it.id == accountId }
+    val selectedAccount: CashbookAccountOption? get() = accounts.firstOrNull { it.id == accountId }
 
-    /** Số dư tài khoản chi không đủ (trừ tài khoản cho phép âm). Chặn trước khi gửi máy chủ. */
-    val insufficientBalance: Boolean
-        get() = needsAccount && selectedAccount?.let { !it.allowNegative && paidAmount > it.currentBalance } == true
 
     val totalQuantity: Double get() = lines.sumOf { it.quantity }
 
     val canReview: Boolean
         get() = canWrite && !isSaving && supplier != null && lines.isNotEmpty() &&
-            !paidExceedsTotal && (!needsAccount || (accountId != null && !insufficientBalance)) &&
+            !paidExceedsTotal && (!needsAccount || accountId != null) &&
             dueDateError == null && importDateError == null
 }
 

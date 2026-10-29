@@ -29,18 +29,48 @@ object Permissions {
     const val USER_MANAGE = "user.manage"
 }
 
-/** Giữ tập cờ quyền của người dùng hiện tại; cập nhật sau đăng nhập và mỗi lần gọi /auth/me. */
+/**
+ * Giữ cờ quyền của người dùng hiện tại; cập nhật sau đăng nhập và mỗi lần gọi /auth/me.
+ * [canViewBalances] do máy chủ trả (ADR-M9-0001 D-08), ứng dụng không tự suy từ vai trò.
+ * [subscriptionReadOnly] lấy từ `subscription.read_only` của /auth/me hoặc khi nhận 403 SUBSCRIPTION_READ_ONLY.
+ */
 @Singleton
 class PermissionChecker @Inject constructor() {
     private val _permissions = MutableStateFlow<Set<String>>(emptySet())
     val permissions: StateFlow<Set<String>> = _permissions.asStateFlow()
 
-    fun update(flags: Collection<String>) {
+    private val _canViewBalances = MutableStateFlow(false)
+    val canViewBalances: StateFlow<Boolean> = _canViewBalances.asStateFlow()
+
+    private val _canManageExpenseCategories = MutableStateFlow(false)
+    /** Máy chủ trả (ADMIN/MANAGER): thêm, sửa, ngừng dùng danh mục thu chi. STAFF được cấp cashbook.write chỉ xem danh sách. */
+    val canManageExpenseCategories: StateFlow<Boolean> = _canManageExpenseCategories.asStateFlow()
+
+    private val _subscriptionReadOnly = MutableStateFlow(false)
+    val subscriptionReadOnly: StateFlow<Boolean> = _subscriptionReadOnly.asStateFlow()
+
+    /** Tham số null nghĩa là giữ nguyên giá trị cũ (đăng nhập chưa có thông tin số dư, /auth/me sẽ bổ sung). */
+    fun update(
+        flags: Collection<String>,
+        canViewBalances: Boolean? = null,
+        subscriptionReadOnly: Boolean? = null,
+        canManageExpenseCategories: Boolean? = null
+    ) {
         _permissions.value = flags.toSet()
+        if (canViewBalances != null) _canViewBalances.value = canViewBalances
+        if (subscriptionReadOnly != null) _subscriptionReadOnly.value = subscriptionReadOnly
+        if (canManageExpenseCategories != null) _canManageExpenseCategories.value = canManageExpenseCategories
+    }
+
+    fun setSubscriptionReadOnly(readOnly: Boolean) {
+        _subscriptionReadOnly.value = readOnly
     }
 
     fun clear() {
         _permissions.value = emptySet()
+        _canViewBalances.value = false
+        _subscriptionReadOnly.value = false
+        _canManageExpenseCategories.value = false
     }
 
     fun has(flag: String): Boolean = flag in _permissions.value
@@ -48,4 +78,16 @@ class PermissionChecker @Inject constructor() {
     fun hasAny(vararg flags: String): Boolean = flags.any { it in _permissions.value }
 
     fun hasAll(vararg flags: String): Boolean = flags.all { it in _permissions.value }
+
+    /** Được dùng thu chi (phiếu, danh mục). */
+    fun canUseCashbook(): Boolean = has(Permissions.CASHBOOK_WRITE)
+
+    /** Chỉ ADMIN (account.manage) được hủy phiếu thu chi. */
+    fun canVoidExpense(): Boolean = has(Permissions.ACCOUNT_MANAGE)
+
+    /** Báo cáo sổ quỹ: cần cashbook.write và can_view_balances do máy chủ trả. */
+    fun canViewCashbookReport(): Boolean = has(Permissions.CASHBOOK_WRITE) && _canViewBalances.value
+
+    /** Thêm, sửa, ngừng dùng danh mục thu chi: cờ do máy chủ trả, cần cả cashbook.write. */
+    fun canManageCategories(): Boolean = has(Permissions.CASHBOOK_WRITE) && _canManageExpenseCategories.value
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.core.result.onFailure
 import com.pos.tax.reconciliation.core.result.onSuccess
+import com.pos.tax.reconciliation.core.security.PermissionChecker
 import com.pos.tax.reconciliation.domain.usecase.account.GetAccountByIdUseCase
 import com.pos.tax.reconciliation.domain.usecase.account.GetAccountTransactionsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,7 +20,8 @@ import javax.inject.Inject
 class AccountTransactionsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getTransactions: GetAccountTransactionsUseCase,
-    private val getAccountById: GetAccountByIdUseCase
+    private val getAccountById: GetAccountByIdUseCase,
+    private val permissionChecker: PermissionChecker
 ) : ViewModel() {
 
     private val accountId: String = checkNotNull(savedStateHandle[ARG_ACCOUNT_ID])
@@ -28,7 +30,17 @@ class AccountTransactionsViewModel @Inject constructor(
     val uiState: StateFlow<AccountTransactionsUiState> = _uiState.asStateFlow()
 
     init {
-        refresh()
+        // Theo cờ can_view_balances mới nhất (CR-M9-03): mất quyền thì bỏ dữ liệu, có lại quyền thì tải lại.
+        viewModelScope.launch {
+            permissionChecker.canViewBalances.collect { allowed ->
+                if (allowed) {
+                    _uiState.update { it.copy(noPermission = false) }
+                    refresh()
+                } else {
+                    _uiState.update { AccountTransactionsUiState(noPermission = true) }
+                }
+            }
+        }
     }
 
     fun onEvent(event: AccountTransactionsUiEvent) {
@@ -39,6 +51,7 @@ class AccountTransactionsViewModel @Inject constructor(
     }
 
     private fun refresh() {
+        if (!permissionChecker.canViewBalances.value) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             getAccountById(accountId).onSuccess { acc ->

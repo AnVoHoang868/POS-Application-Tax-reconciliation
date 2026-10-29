@@ -18,7 +18,7 @@ object CurrencyFormatter {
 
     fun formatVnd(amount: Long?): String {
         if (amount == null) return "0 đ"
-        return "${formatter.format(amount)} đ"
+        return com.pos.tax.reconciliation.core.util.MoneyInput.format(amount) // một bộ định dạng tiền duy nhất
     }
 
     fun formatMasked(amount: Long?, isHidden: Boolean): String {

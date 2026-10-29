@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import AppError
-from app.core.permissions import effective_permissions
+from app.core.permissions import can_manage_expense_categories, can_view_balances, effective_permissions
 from app.core.security import (
     create_access_token,
     hash_password,
@@ -147,6 +147,9 @@ class AuthService:
         return MeResponse(
             user=user_out(user),
             permissions=sorted(effective_permissions(user.role, user.permissions)),
+            can_view_balances=can_view_balances(user.role, effective_permissions(user.role, user.permissions)),
+            can_manage_expense_categories=can_manage_expense_categories(
+                user.role, effective_permissions(user.role, user.permissions)),
             store=StoreOut.model_validate(store),
             subscription=await get_payload(db, user.store_id), entitlements={}, usage={"staff_count": staff_count or 0},
         )
