@@ -9,7 +9,7 @@ import com.pos.tax.reconciliation.domain.model.importreceipt.ImportReceiptStatus
 import com.pos.tax.reconciliation.domain.model.importreceipt.ImportSupplierRef
 import com.pos.tax.reconciliation.domain.model.supplier.Supplier
 
-fun sampleSupplier(id: Long = 1L, name: String = "Công ty An Phát", debt: Long = 0L) = Supplier(
+fun sampleSupplier(id: String = "sup-1", name: String = "Công ty An Phát", debt: Long = 0L) = Supplier(
     id = id,
     name = name,
     phone = "0281234567",
@@ -30,11 +30,13 @@ fun sampleReceipt(
 ) = ImportReceipt(
     id = id,
     receiptCode = code,
-    supplier = ImportSupplierRef(1L, "Công ty An Phát"),
+    supplier = ImportSupplierRef("sup-1", "Công ty An Phát"),
     importTime = "2026-10-20T10:00:00+07:00",
     totalAmount = total,
     paidAmount = paid,
     debtAmount = total - paid,
+    debtRemainAmount = if (status == ImportReceiptStatus.CANCELLED) 0L else total - paid,
+    debtStatus = if (total - paid > 0) "UNPAID" else null,
     accountId = if (paid > 0) "acc1" else null,
     supplierDebtId = null,
     status = status,
@@ -47,27 +49,17 @@ fun sampleReceipt(
 fun sampleReceiptDetail(receipt: ImportReceipt = sampleReceipt()) =
     ImportReceiptDetail(receipt = receipt, lines = emptyList(), debt = null)
 
+
+/** Tài khoản chi tiền từ GET /import-receipts/payment-accounts: không có số dư (SEC-M9-09). */
 fun sampleAccount(
     id: String = "acc1",
-    balance: Long = 1_000_000L,
-    allowNegative: Boolean = false,
     isDefault: Boolean = false,
     status: AccountStatus = AccountStatus.ACTIVE
-) = Account(
+) = com.pos.tax.reconciliation.domain.model.cashbook.CashbookAccountOption(
     id = id,
-    storeId = "s1",
     name = "Tài khoản $id",
     accountType = AccountType.CASH,
     bankName = null,
-    accountNumber = null,
-    accountHolderName = null,
-    branch = null,
-    initialBalance = balance,
-    currentBalance = balance,
-    allowNegative = allowNegative,
-    currency = "VND",
     isDefault = isDefault,
-    status = status,
-    createdAt = "2026-01-01T00:00:00+07:00",
-    updatedAt = null
+    status = status
 )

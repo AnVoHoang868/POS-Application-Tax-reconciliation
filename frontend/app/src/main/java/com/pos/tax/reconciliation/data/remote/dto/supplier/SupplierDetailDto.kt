@@ -8,7 +8,7 @@ import com.squareup.moshi.JsonClass
 /** GET /suppliers/{id}: thêm phiếu nhập gần đây và các khoản nợ đang mở. */
 @JsonClass(generateAdapter = true)
 data class SupplierDetailDto(
-    @Json(name = "id") val id: Long,
+    @Json(name = "id") val id: String,
     @Json(name = "name") val name: String,
     @Json(name = "phone") val phone: String? = null,
     @Json(name = "email") val email: String? = null,

@@ -21,6 +21,9 @@ class ImportReceiptRepositoryImpl @Inject constructor(
     private val api: ImportReceiptApiService
 ) : ImportReceiptRepository {
 
+    override suspend fun paymentAccounts(): AppResult<List<com.pos.tax.reconciliation.domain.model.cashbook.CashbookAccountOption>> =
+        safeApiCall { api.paymentAccounts() }.map { list -> list.map { it.toDomain() } }
+
     override suspend fun list(filter: ImportReceiptFilter, cursor: String?): AppResult<PagedResult<ImportReceipt>> =
         safeApiCall {
             api.list(

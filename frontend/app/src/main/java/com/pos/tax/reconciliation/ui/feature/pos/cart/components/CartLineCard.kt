@@ -3,6 +3,7 @@ package com.pos.tax.reconciliation.ui.feature.pos.cart.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
@@ -40,15 +43,19 @@ import com.pos.tax.reconciliation.ui.feature.products.formatQuantity
 import com.pos.tax.reconciliation.ui.feature.products.parseQuantity
 
 /**
- * Một dòng giỏ hàng. Số tiền là tạm tính theo giá niêm yết (giá bán không sửa được ở giỏ); dòng có serial luôn là 1 đơn vị nên không có
- * nút đổi số lượng.
+ * Một dòng giỏ hàng. Số tiền là tạm tính (máy chủ tính lại khi chốt đơn); người có `price.override` đổi được giá bán của dòng
+ * ([canOverridePrice]), dòng đã đổi giá hiện giá gốc gạch ngang và nút về giá gốc. Dòng có serial luôn là 1 đơn vị nên không có nút
+ * đổi số lượng.
  */
 @Composable
 internal fun CartLineCard(
     item: CartItem,
     onQuantityChange: (Double) -> Unit,
     onRemove: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canOverridePrice: Boolean = false,
+    onChangePrice: () -> Unit = {},
+    onRestorePrice: () -> Unit = {}
 ) {
     var editQuantity by remember { mutableStateOf(false) }
 
@@ -76,12 +83,41 @@ internal fun CartLineCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    val overridden = item.priceOverride != null
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (overridden) {
+                            Text(
+                                text = CurrencyFormatter.formatVnd(item.product.sellingPrice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textDecoration = TextDecoration.LineThrough
+                            )
+                        }
                         Text(
                             text = CurrencyFormatter.formatVnd(item.unitPrice),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = if (overridden) FontWeight.SemiBold else null,
+                            color = if (overridden) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    if (overridden) {
+                        Text(
+                            text = stringResource(R.string.pos_line_price_changed),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                    if (canOverridePrice) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = onChangePrice, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                Text(stringResource(R.string.pos_line_change_price), style = MaterialTheme.typography.labelLarge)
+                            }
+                            if (overridden) {
+                                TextButton(onClick = onRestorePrice, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                    Text(stringResource(R.string.pos_line_restore_price), style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
                     }
                 }
                 IconButton(onClick = onRemove) {

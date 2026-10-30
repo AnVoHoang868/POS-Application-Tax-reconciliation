@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Optional, List
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.core.limits import MAX_BIGINT_ID, MAX_MONEY_VND, MAX_QUANTITY, MAX_UNIT_PRICE_VND
+from app.core.limits import MAX_MONEY_VND, MAX_QUANTITY, MAX_UNIT_PRICE_VND
 
 
 # ==========================================
@@ -39,7 +39,7 @@ class ImportReceiptCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: uuid.UUID = Field(..., description="UUIDv7 chứng từ do máy khách sinh")
-    supplier_id: int = Field(..., ge=1, le=MAX_BIGINT_ID)
+    supplier_id: uuid.UUID
     import_time: Optional[datetime] = Field(
         None, description="Ngày chứng từ (ISO-8601 có múi giờ); mặc định lúc lưu, lùi tối đa 30 ngày"
     )
@@ -87,7 +87,7 @@ class ImportReceiptCancelRequest(BaseModel):
 # RESPONSE SCHEMAS
 # ==========================================
 class SupplierBrief(BaseModel):
-    id: int
+    id: uuid.UUID
     name: str
 
 
@@ -98,7 +98,9 @@ class ImportReceiptResponse(BaseModel):
     import_time: datetime
     total_amount: int
     paid_amount: int
-    debt_amount: int
+    debt_amount: int = Field(..., description="Nợ phát sinh khi lập phiếu (= tổng - trả ngay), không đổi sau khi trả nợ")
+    debt_remain_amount: int = Field(0, description="Còn nợ hiện tại của phiếu (theo khoản nợ NCC); 0 khi không nợ, đã trả đủ hoặc phiếu đã hủy")
+    debt_status: Optional[str] = Field(None, description="UNPAID, PARTIAL, PAID hoặc CANCELLED; null khi phiếu không có nợ")
     account_id: Optional[uuid.UUID] = None
     supplier_debt_id: Optional[uuid.UUID] = None
     status: str

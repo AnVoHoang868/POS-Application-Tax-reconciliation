@@ -314,7 +314,9 @@ async def test_staff_role_matrix_on_accounts(client: AsyncClient):  # AC permiss
                        json={"permissions": {"grant": ["cashbook.write"], "revoke": []}})
     again = await login(client, stf["email"], stf["password"])
     h = {"Authorization": f"Bearer {again.json()['access_token']}"}
-    assert (await client.get(f"{API}/accounts", headers=h)).status_code == 200
+    # ADR-M9-0001 D-08: a STAFF granted cashbook.write may NOT see account balances (was 200 before M9)
+    denied = await client.get(f"{API}/accounts", headers=h)
+    assert denied.status_code == 403 and denied.json()["code"] == "PERMISSION_DENIED"
     # cashbook.write alone does not allow creating accounts
     assert (await client.post(f"{API}/accounts", headers=h, json={"name": "Z", "account_type": "CASH"})).status_code == 403
 

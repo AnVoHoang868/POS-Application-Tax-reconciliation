@@ -18,6 +18,7 @@ from app.db.models.inventory import ImportReceipt, Supplier
 from app.db.models.user import User
 from app.modules.import_receipts.schemas import SupplierBrief
 from app.modules.supplier_debts.schemas import (
+    DebtPaymentAccountResponse,
     DebtReceiptBrief,
     PaymentAccountBrief,
     SupplierDebtDetailResponse,
@@ -289,7 +290,7 @@ class SupplierDebtService:
         db: AsyncSession,
         current_user: User,
         today: date,
-        supplier_id: Optional[int] = None,
+        supplier_id: Optional[uuid.UUID] = None,
         status_filter: Optional[str] = None,
         overdue: Optional[bool] = None,
         due_from: Optional[date] = None,
@@ -335,6 +336,16 @@ class SupplierDebtService:
             .offset(offset)
         )
         return list(rows.scalars().all()), total
+
+    @staticmethod
+    async def payment_accounts(db: AsyncSession, store_id: uuid.UUID) -> list[DebtPaymentAccountResponse]:
+        """Tài khoản đang hoạt động để chi trả nợ; không kèm số dư (người trả nợ không cần xem sổ quỹ)."""
+        accounts = (await db.execute(
+            select(Account)
+            .where(Account.store_id == store_id, Account.status == AccountStatus.ACTIVE.value)
+            .order_by(Account.is_default.desc(), Account.name)
+        )).scalars().all()
+        return [DebtPaymentAccountResponse.model_validate(a) for a in accounts]
 
     @staticmethod
     async def summary(db: AsyncSession, current_user: User) -> SupplierDebtSummaryResponse:

@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, Text, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -22,6 +22,9 @@ class AccountTransaction(Base):
         Index("ix_account_txn_account_time", "account_id", "occurred_at"),
         Index("ix_account_txn_store_time", "store_id", "occurred_at"),
         Index("ix_account_txn_ref", "ref_type", "ref_id"),
+        # SEC-M9-01: a transfer id posts at most one row per account (blocks double posting on concurrent replays)
+        Index("uq_account_txn_transfer_once", "ref_type", "ref_id", "account_id", unique=True,
+              postgresql_where=text("ref_type = 'ACCOUNT_TRANSFER'")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_uuid7)

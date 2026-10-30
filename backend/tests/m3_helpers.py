@@ -96,7 +96,7 @@ async def create_supplier(client: AsyncClient, headers: dict, **fields) -> dict:
     return res.json()
 
 
-async def get_supplier(client: AsyncClient, headers: dict, supplier_id: int) -> dict:
+async def get_supplier(client: AsyncClient, headers: dict, supplier_id: str) -> dict:
     res = await client.get(f"/api/v1/suppliers/{supplier_id}", headers=headers)
     assert res.status_code == 200, res.text
     return res.json()
@@ -145,7 +145,7 @@ def line(
 
 
 def receipt_payload(
-    supplier_id: int,
+    supplier_id: str,
     lines: list[dict],
     *,
     paid_amount: int = 0,

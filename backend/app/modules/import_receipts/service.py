@@ -67,7 +67,7 @@ def compute_request_hash(payload: ImportReceiptCreate) -> str:
     dùng để phân biệt 'gửi lại cùng nội dung' và 'cùng id khác nội dung' (SYSTEM_SPEC 4.7).
     """
     canonical = {
-        "supplier_id": payload.supplier_id,
+        "supplier_id": str(payload.supplier_id),
         "import_time": payload.import_time.isoformat() if payload.import_time else None,  # schema đã đổi về UTC
         "lines": [
             {
@@ -104,6 +104,19 @@ def _primary_image_url(product: Product) -> Optional[str]:
     if not images:
         return None
     return (next((i for i in images if i.is_primary), images[0])).image_url
+
+
+def moving_average_cost(old_qty: Decimal, old_cost: int, quantity: Decimal, unit_price: int) -> int:
+    """
+    Giá vốn bình quân gia quyền di động (BR-PRD-06, M3-R1):
+    (tồn cũ × giá vốn cũ + số lượng nhập × giá nhập) ÷ (tồn cũ + số lượng nhập), làm tròn nửa lên về VNĐ nguyên MỘT LẦN
+    ở kết quả cuối. Không dùng thành tiền dòng đã làm tròn (round_vnd(quantity × unit_price)): với số lượng thập phân
+    nhỏ phần lẻ bị mất (0,003 × 1 → 0) và giá vốn thấp hơn thật. Tồn cũ ≤ 0 thì giá vốn = giá nhập.
+    Dùng chung cho lúc lập phiếu và lúc phát lại giá vốn khi hủy phiếu để hai nơi không lệch nhau.
+    """
+    if old_qty <= 0:
+        return unit_price
+    return round_vnd((old_qty * Decimal(old_cost) + quantity * Decimal(unit_price)) / (old_qty + quantity))
 
 
 class ImportReceiptService:
@@ -253,7 +266,7 @@ class ImportReceiptService:
                 "SUPPLIER_INACTIVE",
                 "Nhà cung cấp đang ngừng hợp tác.",
                 422,
-                {"supplier_id": supplier.id},
+                {"supplier_id": str(supplier.id)},
             )
 
         # 2. Dòng hàng
@@ -441,10 +454,7 @@ class ImportReceiptService:
             prev_average_cost = product.average_cost
             prev_purchase_price = product.purchase_price
             old_qty = product.stock_quantity
-            if old_qty <= 0:
-                new_cost = line.unit_price
-            else:
-                new_cost = round_vnd((old_qty * prev_average_cost + amount) / (old_qty + line.quantity))
+            new_cost = moving_average_cost(old_qty, prev_average_cost, line.quantity, line.unit_price)
 
             post_stock_movement(
                 db,
@@ -654,11 +664,7 @@ class ImportReceiptService:
         for product_id, group in groupby(rows, key=lambda r: r.product_id):
             avg = start_cost.get(product_id, firsts[product_id].unit_cost)
             for r in group:
-                if r.qty_before <= 0:
-                    avg = r.unit_cost
-                else:
-                    amount = round_vnd(r.quantity * r.unit_cost)
-                    avg = round_vnd((r.qty_before * avg + amount) / (r.qty_before + r.quantity))
+                avg = moving_average_cost(r.qty_before, avg, r.quantity, r.unit_cost)
             result[product_id] = avg
         return result
 
@@ -965,7 +971,7 @@ class ImportReceiptService:
     async def list_receipts(
         db: AsyncSession,
         current_user: User,
-        supplier_id: Optional[int] = None,
+        supplier_id: Optional[uuid.UUID] = None,
         status_filter: Optional[str] = None,
         from_date: Optional[date] = None,
         to_date: Optional[date] = None,
@@ -1048,6 +1054,11 @@ class ImportReceiptService:
             "total_amount": receipt.total_amount,
             "paid_amount": receipt.paid_amount,
             "debt_amount": receipt.debt_amount,
+            "debt_remain_amount": (
+                receipt.debt.remain_amount
+                if receipt.debt is not None and receipt.debt.status in ("UNPAID", "PARTIAL") else 0
+            ),
+            "debt_status": receipt.debt.status if receipt.debt is not None else None,
             "account_id": receipt.account_id,
             "supplier_debt_id": receipt.debt.id if receipt.debt is not None else None,
             "status": receipt.status,

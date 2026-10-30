@@ -6,7 +6,7 @@ package com.pos.tax.reconciliation.domain.model.importreceipt
  */
 data class CreateImportReceiptParams(
     val id: String,
-    val supplierId: Long,
+    val supplierId: String,
     /** ISO-8601 có múi giờ; null = lúc lưu. Không ở tương lai, lùi tối đa 30 ngày. */
     val importTime: String?,
     val lines: List<ImportLineParams>,

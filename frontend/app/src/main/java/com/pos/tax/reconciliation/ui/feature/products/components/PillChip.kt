@@ -2,6 +2,9 @@ package com.pos.tax.reconciliation.ui.feature.products.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
@@ -53,13 +56,16 @@ internal fun PillChip(
         selected -> content
         else -> MaterialTheme.colorScheme.primary
     }
-    // vùng chạm tối thiểu 48dp; phần nhìn thấy vẫn cao đúng [height] như thiết kế
+    // Vùng chạm THẬT cao tối thiểu 48dp: onClick nằm ở hộp ngoài (không còn ở Surface 36dp như bản cũ, gốc lỗi chip 36dp của M7).
+    // Phần nhìn thấy vẫn cao đúng [height] như thiết kế. Trạng thái chọn được đọc cho trình đọc màn hình.
     androidx.compose.foundation.layout.Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.defaultMinSize(minHeight = 48.dp)
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
     ) {
         Surface(
-            onClick = onClick,
             shape = RoundedCornerShape(height / 2),
             color = container,
             border = if (selected || danger) null else BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -94,7 +100,7 @@ internal fun PillChip(
                     ) {
                         Text(
                             text = badge.toString(),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary
                         )

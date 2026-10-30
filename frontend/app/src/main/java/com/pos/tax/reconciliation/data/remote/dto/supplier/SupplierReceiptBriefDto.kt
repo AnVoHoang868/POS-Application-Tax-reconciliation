@@ -12,10 +12,11 @@ data class SupplierReceiptBriefDto(
     @Json(name = "total_amount") val totalAmount: Long = 0L,
     @Json(name = "paid_amount") val paidAmount: Long = 0L,
     @Json(name = "debt_amount") val debtAmount: Long = 0L,
+    @Json(name = "debt_remain_amount") val debtRemainAmount: Long = 0L,
     @Json(name = "status") val status: String = ""
 ) {
     fun toDomain() = SupplierReceiptBrief(
         id = id, receiptCode = receiptCode, importTime = importTime, totalAmount = totalAmount,
-        paidAmount = paidAmount, debtAmount = debtAmount, status = status
+        paidAmount = paidAmount, debtAmount = debtAmount, debtRemainAmount = debtRemainAmount, status = status
     )
 }

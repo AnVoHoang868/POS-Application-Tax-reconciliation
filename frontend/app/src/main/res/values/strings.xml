@@ -168,7 +168,7 @@
     <string name="overview_metric_profit">Lãi</string>
     <string name="overview_metric_expense">Chi phí</string>
     <string name="overview_metric_net_collected">Thực thu</string>
-    <string name="overview_metric_debt">Công nợ</string>
+    <string name="overview_metric_debt">Nợ NCC</string>
     <string name="overview_metric_stock">Tồn kho</string>
     <string name="overview_action_sell">Bán hàng</string>
     <string name="overview_action_import">Nhập hàng</string>

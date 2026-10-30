@@ -44,10 +44,10 @@ class SupplierFormViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        coEvery { createSupplier(any()) } returns AppResult.Success(sampleSupplier(9L))
-        coEvery { updateSupplier(any(), any()) } returns AppResult.Success(sampleSupplier(5L))
-        coEvery { getSupplier(5L) } returns AppResult.Success(
-            SupplierDetail(sampleSupplier(5L, name = "Cũ").copy(isActive = false), emptyList(), emptyList())
+        coEvery { createSupplier(any()) } returns AppResult.Success(sampleSupplier("sup-9"))
+        coEvery { updateSupplier(any(), any()) } returns AppResult.Success(sampleSupplier("sup-5"))
+        coEvery { getSupplier("sup-5") } returns AppResult.Success(
+            SupplierDetail(sampleSupplier("sup-5", name = "Cũ").copy(isActive = false), emptyList(), emptyList())
         )
     }
 
@@ -122,7 +122,7 @@ class SupplierFormViewModelTest {
     @Test
     fun `tao moi thanh cong bao Saved voi ma may chu cap`() = runTest {
         val slot = slot<CreateSupplierParams>()
-        coEvery { createSupplier(capture(slot)) } returns AppResult.Success(sampleSupplier(9L))
+        coEvery { createSupplier(capture(slot)) } returns AppResult.Success(sampleSupplier("sup-9"))
         val vm = newVm()
         vm.onEvent(SupplierFormUiEvent.OnNameChanged("An Phát"))
         vm.onEvent(SupplierFormUiEvent.OnPhoneChanged("0281234567"))
@@ -130,7 +130,7 @@ class SupplierFormViewModelTest {
 
         assertEquals("An Phát", slot.captured.name)
         assertEquals("0281234567", slot.captured.phone)
-        assertEquals(SupplierFormUiEffect.Saved(9L), vm.uiEffect.first())
+        assertEquals(SupplierFormUiEffect.Saved("sup-9"), vm.uiEffect.first())
         assertFalse(vm.uiState.value.isSaving)
     }
 
@@ -147,8 +147,8 @@ class SupplierFormViewModelTest {
     @Test
     fun `che do sua nap du lieu hien co va gui cap nhat kem trang thai`() = runTest {
         val slot = slot<UpdateSupplierParams>()
-        coEvery { updateSupplier(5L, capture(slot)) } returns AppResult.Success(sampleSupplier(5L))
-        val vm = newVm(editId = "5")
+        coEvery { updateSupplier("sup-5", capture(slot)) } returns AppResult.Success(sampleSupplier("sup-5"))
+        val vm = newVm(editId = "sup-5")
         val s = vm.uiState.value
         assertTrue(s.isEdit)
         assertEquals("Cũ", s.name)
@@ -157,14 +157,14 @@ class SupplierFormViewModelTest {
         vm.onEvent(SupplierFormUiEvent.OnActiveChanged(true))
         vm.onEvent(SupplierFormUiEvent.OnSubmit)
         assertTrue(slot.captured.isActive)
-        assertEquals(SupplierFormUiEffect.Saved(5L), vm.uiEffect.first())
+        assertEquals(SupplierFormUiEffect.Saved("sup-5"), vm.uiEffect.first())
         coVerify(exactly = 0) { createSupplier(any()) }
     }
 
     @Test
     fun `loi nap du lieu khi sua thi luu loadError`() {
-        coEvery { getSupplier(5L) } returns AppResult.Failure(AppError.Network("Mất mạng"))
-        val vm = newVm(editId = "5")
+        coEvery { getSupplier("sup-5") } returns AppResult.Failure(AppError.Network("Mất mạng"))
+        val vm = newVm(editId = "sup-5")
         assertEquals("Mất mạng", vm.uiState.value.loadError)
         assertFalse(vm.uiState.value.canSubmit)
     }

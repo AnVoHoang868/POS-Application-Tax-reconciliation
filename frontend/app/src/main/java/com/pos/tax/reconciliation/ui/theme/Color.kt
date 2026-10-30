@@ -39,6 +39,9 @@ val SuccessDark = Color(0xFF0A5C3D)
 val SemanticSuccess = Color(0xFF16A36A)
 val SemanticWarning = Color(0xFFE9A23B)
 val SemanticError = Color(0xFFD9534F)
+
+/** Đỏ chữ/nút nguy hiểm ở giao diện sáng: >= 4,5:1 trên trắng, trên nền xám nhạt và trên nền chip đỏ 13%. */
+val ErrorAccessibleLight = Color(0xFFB3302C)
 val SemanticInfo = Color(0xFF3A8DDE)
 
 
@@ -120,3 +123,21 @@ val AvatarPalette = listOf(AvatarTeal, AvatarBlue, AvatarPurple, AvatarOrange, A
  * Theme.kt should not contain hardcoded color values.
  */
 
+
+/*
+ * ============================================================
+ * Chi (M9) - tông chàm
+ * ============================================================
+ *
+ * Chi KHÔNG dùng đỏ (đỏ chỉ cho lỗi, xóa, hủy; quyết định C-7). Tông chàm chỉ dùng cho biểu tượng, nút, thanh,
+ * chấm timeline; chữ số tiền Chi vẫn là onSurface. Đo tương phản WCAG trong ExpenseTokensContrastTest.
+ */
+
+val ExpenseAccentLight = Color(0xFF4B55C8)
+val ExpenseAccentDark = Color(0xFFA5ADFF)
+val ExpenseOnAccentLight = Color(0xFFFFFFFF)
+val ExpenseOnAccentDark = Color(0xFF1A1F5C)
+val ExpenseContainerLight = Color(0xFFE8EAFB)
+val ExpenseContainerDark = Color(0xFF2B3270)
+val ExpenseOnContainerLight = Color(0xFF2E3690)
+val ExpenseOnContainerDark = Color(0xFFDDE0FF)

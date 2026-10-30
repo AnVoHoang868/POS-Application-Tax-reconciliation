@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M8 Kiểm kê kho: chung -->
+    <string name="stockcount_status_draft">Nháp</string>
+    <string name="stockcount_status_approved">Đã duyệt</string>
+    <string name="stockcount_status_cancelled">Đã hủy</string>
+    <string name="stockcount_type_count">Đếm định kỳ</string>
+    <string name="stockcount_type_opening">Nhập tồn đầu kỳ</string>
+    <string name="stockcount_retry">Thử lại</string>
+    <string name="stockcount_offline_banner">Mất kết nối mạng. Cần có mạng để thực hiện thao tác này.</string>
+    <string name="stockcount_diff_surplus">Thừa %1$s</string>
+    <string name="stockcount_diff_deficit">Thiếu %1$s</string>
+    <string name="stockcount_diff_equal">Khớp</string>
+
+    <!-- Danh sách -->
+    <string name="stockcount_list_title">Kiểm kê kho</string>
+    <string name="stockcount_list_subtitle">Đếm hàng thực tế và đối chiếu tồn kho</string>
+    <string name="stockcount_list_filter_all">Tất cả</string>
+    <string name="stockcount_list_empty">Chưa có phiếu kiểm kê</string>
+    <string name="stockcount_list_empty_hint">Lập phiếu để ghi nhận số hàng đếm thực tế.</string>
+    <string name="stockcount_list_empty_filter">Không có phiếu phù hợp bộ lọc</string>
+    <string name="stockcount_list_create">Lập phiếu</string>
+    <string name="stockcount_card_lines">%1$d dòng</string>
+    <string name="stockcount_card_awaiting">Chờ bạn duyệt</string>
+    <string name="stockcount_card_by">Người lập: %1$s</string>
+
+    <!-- Form -->
+    <string name="stockcount_form_title_create">Lập phiếu kiểm kê</string>
+    <string name="stockcount_form_title_edit">Sửa phiếu kiểm kê</string>
+    <string name="stockcount_form_type_title">Loại phiếu</string>
+    <string name="stockcount_form_type_opening_hint">Chỉ dùng cho sản phẩm chưa có biến động kho nào.</string>
+    <string name="stockcount_form_reason_label">Lý do / ghi chú</string>
+    <string name="stockcount_form_reason_placeholder">Ví dụ: Kiểm kê cuối ngày</string>
+    <string name="stockcount_form_lines_title">Hàng đã đếm (%1$d)</string>
+    <string name="stockcount_form_blind_note">Nhập số đếm thực tế. Chênh lệch được tính tại thời điểm đếm khi phiếu được duyệt.</string>
+    <string name="stockcount_form_add_product">Thêm sản phẩm</string>
+    <string name="stockcount_form_scan">Quét mã vạch</string>
+    <string name="stockcount_form_lines_empty">Chưa có sản phẩm nào</string>
+    <string name="stockcount_form_lines_empty_hint">Chọn sản phẩm hoặc quét mã vạch để nhập số đếm.</string>
+    <string name="stockcount_form_line_count">Đếm: %1$s</string>
+    <string name="stockcount_form_line_batch">Lô %1$s</string>
+    <string name="stockcount_form_line_edit">Sửa số đếm</string>
+    <string name="stockcount_form_line_remove">Xóa dòng</string>
+    <string name="stockcount_form_save_create">Lưu phiếu nháp</string>
+    <string name="stockcount_form_save_edit">Lưu thay đổi</string>
+    <string name="stockcount_form_discard_title">Bỏ thay đổi?</string>
+    <string name="stockcount_form_discard_message">Những gì bạn đã nhập sẽ không được lưu.</string>
+    <string name="stockcount_form_discard_confirm">Bỏ thay đổi</string>
+    <string name="stockcount_form_discard_keep">Tiếp tục nhập</string>
+    <string name="stockcount_form_saved">Đã lưu phiếu kiểm kê</string>
+
+    <!-- Bảng nhập số đếm -->
+    <string name="stockcount_editor_title_add">Thêm vào phiếu</string>
+    <string name="stockcount_editor_title_edit">Sửa số đếm</string>
+    <string name="stockcount_editor_qty_label">Số đếm thực tế</string>
+    <string name="stockcount_editor_qty_placeholder">0</string>
+    <string name="stockcount_editor_batch_title">Chọn lô cần đếm</string>
+    <string name="stockcount_editor_batch_item">Lô %1$s · HSD %2$s</string>
+    <string name="stockcount_editor_batch_empty">Sản phẩm này chưa có lô nào để kiểm kê.</string>
+    <string name="stockcount_editor_confirm_add">Thêm vào phiếu</string>
+    <string name="stockcount_editor_confirm_update">Cập nhật</string>
+    <string name="stockcount_editor_replaced">Đã cập nhật số đếm của dòng có sẵn.</string>
+
+    <!-- Chọn sản phẩm -->
+    <string name="stockcount_picker_title">Chọn sản phẩm cần đếm</string>
+    <string name="stockcount_picker_search">Tìm theo tên hoặc mã sản phẩm</string>
+    <string name="stockcount_picker_empty">Không tìm thấy sản phẩm</string>
+    <string name="stockcount_picker_track_expiry">Theo lô, hạn dùng</string>
+    <string name="stockcount_search_clear">Xóa tìm kiếm</string>
+
+    <!-- Lỗi -->
+    <string name="stockcount_error_qty_required">Nhập số đếm</string>
+    <string name="stockcount_error_qty_invalid">Số đếm không hợp lệ</string>
+    <string name="stockcount_error_qty_decimals">Tối đa 3 chữ số thập phân</string>
+    <string name="stockcount_error_qty_too_large">Số đếm quá lớn</string>
+    <string name="stockcount_error_batch_required">Chọn lô để kiểm kê</string>
+    <string name="stockcount_error_not_tracked">Dịch vụ, combo hoặc sản phẩm không theo dõi tồn kho thì không kiểm kê được.</string>
+    <string name="stockcount_error_barcode_not_found">Không tìm thấy sản phẩm với mã vạch này.</string>
+    <string name="stockcount_error_not_draft">Phiếu đã được xử lý trước đó, chỉ phiếu nháp mới thao tác được.</string>
+    <string name="stockcount_error_opening_not_allowed">Sản phẩm đã có biến động kho nên không nhập tồn đầu kỳ được.</string>
+    <string name="stockcount_error_edit_not_allowed">Chỉ sửa được phiếu nháp.</string>
+
+    <!-- Chi tiết -->
+    <string name="stockcount_detail_title">Chi tiết kiểm kê</string>
+    <string name="stockcount_detail_info_title">Thông tin phiếu</string>
+    <string name="stockcount_detail_code">Mã phiếu</string>
+    <string name="stockcount_detail_type">Loại phiếu</string>
+    <string name="stockcount_detail_status">Trạng thái</string>
+    <string name="stockcount_detail_creator">Người lập</string>
+    <string name="stockcount_detail_time">Thời gian lập</string>
+    <string name="stockcount_detail_approved_at">Duyệt lúc</string>
+    <string name="stockcount_detail_cancelled_at">Hủy lúc</string>
+    <string name="stockcount_detail_reason">Lý do</string>
+    <string name="stockcount_detail_cancel_reason">Lý do hủy</string>
+    <string name="stockcount_detail_lines_title">Chi tiết đếm (%1$d)</string>
+    <string name="stockcount_detail_counted">Đếm thực tế</string>
+    <string name="stockcount_detail_system">Tồn hệ thống lúc đếm</string>
+    <string name="stockcount_detail_diff">Chênh lệch</string>
+    <string name="stockcount_detail_total_surplus">Tổng thừa</string>
+    <string name="stockcount_detail_total_deficit">Tổng thiếu</string>
+    <string name="stockcount_detail_blind_note">Đếm không xem tồn hệ thống: chênh lệch chỉ hiện với người duyệt phiếu.</string>
+    <string name="stockcount_detail_approve">Duyệt phiếu</string>
+    <string name="stockcount_detail_approve_title">Duyệt phiếu kiểm kê?</string>
+    <string name="stockcount_detail_approve_message">Duyệt sẽ ghi bút toán chênh lệch tại thời điểm đếm, không ghi đè tồn kho. Không thể hoàn tác.</string>
+    <string name="stockcount_detail_approved_done">Đã duyệt phiếu kiểm kê</string>
+    <string name="stockcount_detail_cancel">Hủy phiếu</string>
+    <string name="stockcount_detail_cancel_title">Hủy phiếu kiểm kê?</string>
+    <string name="stockcount_detail_cancel_message">Phiếu nháp sẽ bị hủy và không còn duyệt được.</string>
+    <string name="stockcount_detail_cancel_reason_label">Lý do (không bắt buộc)</string>
+    <string name="stockcount_detail_cancelled_done">Đã hủy phiếu kiểm kê</string>
+    <string name="stockcount_detail_edit">Sửa phiếu</string>
+    <string name="stockcount_detail_keep">Giữ lại</string>
+    <string name="stockcount_error_no_permission">Bạn không có quyền lập phiếu kiểm kê.</string>
+    <string name="stockcount_error_edit_forbidden">Bạn không có quyền sửa phiếu này.</string>
+    <string name="stockcount_form_remove_title">Xóa dòng đã đếm?</string>
+    <string name="stockcount_form_remove_message">%1$s sẽ bị gỡ khỏi phiếu.</string>
+    <string name="stockcount_more_desc">Đếm hàng thực tế, nhập tồn đầu kỳ</string>
+</resources>

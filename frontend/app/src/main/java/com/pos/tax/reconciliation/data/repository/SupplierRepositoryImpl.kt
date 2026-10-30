@@ -32,7 +32,7 @@ class SupplierRepositoryImpl @Inject constructor(
             )
         }.map { page -> PagedResult(page.items.map { it.toDomain() }, page.nextCursor, page.total) }
 
-    override suspend fun get(id: Long): AppResult<SupplierDetail> =
+    override suspend fun get(id: String): AppResult<SupplierDetail> =
         safeApiCall { api.get(id) }.map { it.toDomain() }
 
     override suspend fun create(params: CreateSupplierParams): AppResult<Supplier> {
@@ -46,7 +46,7 @@ class SupplierRepositoryImpl @Inject constructor(
         return safeApiCall { api.create(dto) }.map { it.toDomain() }
     }
 
-    override suspend fun update(id: Long, params: UpdateSupplierParams): AppResult<Supplier> {
+    override suspend fun update(id: String, params: UpdateSupplierParams): AppResult<Supplier> {
         // Chuỗi rỗng = xóa trường (máy chủ chuẩn hóa về null).
         val dto = SupplierUpdateDto(
             name = params.name.trim(),
@@ -59,5 +59,5 @@ class SupplierRepositoryImpl @Inject constructor(
         return safeApiCall { api.update(id, dto) }.map { it.toDomain() }
     }
 
-    override suspend fun delete(id: Long): AppResult<Unit> = safeApiCallNoContent { api.delete(id) }
+    override suspend fun delete(id: String): AppResult<Unit> = safeApiCallNoContent { api.delete(id) }
 }

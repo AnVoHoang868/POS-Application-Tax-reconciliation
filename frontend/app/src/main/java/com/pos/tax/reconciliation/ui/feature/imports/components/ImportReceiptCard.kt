@@ -103,9 +103,9 @@ fun ImportReceiptCard(
                     )
                     ReceiptStatusChip(receipt)
                 }
-                if (!cancelled && receipt.debtAmount > 0) {
+                if (receipt.hasOutstandingDebt) {
                     Text(
-                        text = stringResource(R.string.m3i_debt_amount, CurrencyFormatter.formatVnd(receipt.debtAmount)),
+                        text = stringResource(R.string.m3i_debt_amount, CurrencyFormatter.formatVnd(receipt.debtRemainAmount)),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = com.pos.tax.reconciliation.ui.theme.SemanticWarning
@@ -121,7 +121,9 @@ fun ImportReceiptCard(
 fun ReceiptStatusChip(receipt: ImportReceipt, modifier: Modifier = Modifier) {
     when {
         receipt.isCancelled -> AppStatusChip(stringResource(R.string.m3i_status_cancelled), ChipTone.Error, modifier)
-        receipt.debtAmount > 0 -> AppStatusChip(stringResource(R.string.m3i_status_debt), ChipTone.Warning, modifier)
+        receipt.hasOutstandingDebt && receipt.isDebtPartial ->
+            AppStatusChip(stringResource(R.string.m3_debt_status_partial), ChipTone.Info, modifier)
+        receipt.hasOutstandingDebt -> AppStatusChip(stringResource(R.string.m3i_status_debt), ChipTone.Warning, modifier)
         else -> AppStatusChip(stringResource(R.string.m3i_status_paid), ChipTone.Success, modifier)
     }
 }

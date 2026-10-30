@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,9 +37,14 @@ def round_vnd(value: Decimal) -> int:
 
 
 async def lock_account(db: AsyncSession, store_id: uuid.UUID, account_id: uuid.UUID) -> Account:
-    """Load an account of the store with a row lock; NOT_FOUND hides other stores' ids."""
+    """
+    Load an account of the store with a row lock; NOT_FOUND hides other stores' ids.
+    populate_existing: if the Account is already in the session identity map (read earlier without a lock),
+    its attributes are refreshed from the locked row, so current_balance is never a stale pre-lock value (I-05).
+    """
     acc = (await db.execute(
-        select(Account).where(Account.id == account_id, Account.store_id == store_id).with_for_update()
+        select(Account).where(Account.id == account_id, Account.store_id == store_id)
+        .with_for_update().execution_options(populate_existing=True)
     )).scalar_one_or_none()
     if acc is None:
         raise AppError("NOT_FOUND", "Không tìm thấy tài khoản", 404)
@@ -47,10 +52,13 @@ async def lock_account(db: AsyncSession, store_id: uuid.UUID, account_id: uuid.U
 
 
 def ensure_balance_sufficient(account: Account, signed_amount: int) -> None:
-    """An outflow may not take the balance below zero unless the account allows it (BR-CASH-01)."""
+    """
+    An outflow may not take the balance below zero unless the account allows it (BR-CASH-01).
+    The error never carries the balance: the caller may be a STAFF, who must not see account balances.
+    """
     if signed_amount < 0 and account.current_balance + signed_amount < 0 and not account.allow_negative:
         raise AppError("ACCOUNT_BALANCE_INSUFFICIENT", "Số dư tài khoản không đủ", 422,
-                       {"balance": account.current_balance, "required": -signed_amount})
+                       {"required": -signed_amount})
 
 
 async def post_transaction(
@@ -138,3 +146,87 @@ def post_stock_movement(
     )
     db.add(movement)
     return movement
+
+
+# --------------------------------------------------------------------------------------------------
+# Read-only ledger queries for the cashbook report (M9, ADR-M9-0001 8.2).
+# account_id = None means every account of the store (all statuses). Always filtered by store_id.
+# --------------------------------------------------------------------------------------------------
+def _scope(store_id: uuid.UUID, account_id: Optional[uuid.UUID]) -> list:
+    conds = [AccountTransaction.store_id == store_id]
+    if account_id is not None:
+        conds.append(AccountTransaction.account_id == account_id)
+    return conds
+
+
+async def sum_before(db: AsyncSession, store_id: uuid.UUID, account_id: Optional[uuid.UUID],
+                     at: datetime) -> int:
+    """Opening balance: sum of every ledger row (OPENING included) strictly before `at` (I-05)."""
+    value = await db.scalar(
+        select(func.coalesce(func.sum(AccountTransaction.signed_amount), 0))
+        .where(*_scope(store_id, account_id), AccountTransaction.occurred_at < at))
+    return int(value or 0)
+
+
+async def period_breakdown(db: AsyncSession, store_id: uuid.UUID, account_id: Optional[uuid.UUID],
+                           start: datetime, end: datetime) -> list[dict]:
+    """In / out totals per txn_type for rows with start <= occurred_at < end (one scan)."""
+    amount = AccountTransaction.signed_amount
+    rows = (await db.execute(
+        select(
+            AccountTransaction.txn_type,
+            func.coalesce(func.sum(amount).filter(amount > 0), 0).label("total_in"),
+            func.coalesce(-func.sum(amount).filter(amount < 0), 0).label("total_out"),
+            func.count().label("count"),
+        ).where(*_scope(store_id, account_id), AccountTransaction.occurred_at >= start,
+                AccountTransaction.occurred_at < end)
+        .group_by(AccountTransaction.txn_type).order_by(AccountTransaction.txn_type))).all()
+    return [{"txn_type": r.txn_type, "total_in": int(r.total_in), "total_out": int(r.total_out),
+             "count": int(r.count)} for r in rows]
+
+
+async def count_entries(db: AsyncSession, store_id: uuid.UUID, account_id: Optional[uuid.UUID],
+                        start: datetime, end: datetime) -> int:
+    return int(await db.scalar(
+        select(func.count()).select_from(AccountTransaction)
+        .where(*_scope(store_id, account_id), AccountTransaction.occurred_at >= start,
+               AccountTransaction.occurred_at < end)) or 0)
+
+
+async def list_entries(db: AsyncSession, store_id: uuid.UUID, account_id: Optional[uuid.UUID],
+                       start: datetime, end: datetime,
+                       after: Optional[tuple[datetime, uuid.UUID]], limit: int) -> list[tuple[AccountTransaction, str]]:
+    """Page of rows ordered by (occurred_at, id) ascending; `after` is the keyset of the last row seen."""
+    q = (select(AccountTransaction, Account.name)
+         .join(Account, Account.id == AccountTransaction.account_id)
+         .where(*_scope(store_id, account_id), AccountTransaction.occurred_at >= start,
+                AccountTransaction.occurred_at < end))
+    if after is not None:
+        q = q.where(tuple_(AccountTransaction.occurred_at, AccountTransaction.id) > tuple_(*after))
+    q = q.order_by(AccountTransaction.occurred_at, AccountTransaction.id).limit(limit)
+    return [(r[0], r[1]) for r in (await db.execute(q)).all()]
+
+
+
+_UTC_MIN = datetime.min.replace(tzinfo=timezone.utc)
+_UTC_MAX = datetime.max.replace(tzinfo=timezone.utc)
+
+
+def vn_day_start_utc(day) -> datetime:
+    """
+    00:00:00 giờ Việt Nam (UTC+7 cố định) của `day` (kiểu date), quy về UTC. Dùng chung cho M1 và M9.
+    Ngày ở sát cận miền datetime (0001-01-01, 9999-12-31) không bao giờ ném OverflowError (M9-BUG-01): kết quả
+    bị chặn ở cận datetime, nên bộ lọc cho tập rỗng hoặc toàn bộ thay vì lỗi 500.
+    """
+    try:
+        return datetime(day.year, day.month, day.day, tzinfo=VN_TZ).astimezone(timezone.utc)
+    except OverflowError:
+        return _UTC_MIN if day.year <= 1 else _UTC_MAX
+
+
+def vn_next_day_start_utc(day) -> datetime:
+    """00:00 giờ VN của ngày kế tiếp `day`, quy về UTC (cận trên nửa mở của một khoảng ngày); chặn ở cận datetime."""
+    try:
+        return vn_day_start_utc(day + timedelta(days=1))
+    except OverflowError:
+        return _UTC_MAX

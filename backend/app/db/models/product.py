@@ -4,7 +4,10 @@ import uuid
 from datetime import datetime, timezone, date
 from decimal import Decimal
 from typing import Optional, List, TYPE_CHECKING
-from sqlalchemy import String, BigInteger, Numeric, Integer, Boolean, DateTime, Date, func, ForeignKey, Identity, Index, text, UniqueConstraint
+from sqlalchemy import (
+    String, BigInteger, SmallInteger, Numeric, Integer, Boolean, DateTime, Date, Text, func, ForeignKey, Identity,
+    Index, text, UniqueConstraint, CheckConstraint,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -30,9 +33,10 @@ class Product(Base):
     """
     __tablename__ = "products"
     __table_args__ = (
-        Index("uq_products_store_sku", "store_id", "sku", unique=True,
+        # BR-PRD-04: SKU and barcode are unique per store, case-insensitively (ABC-1 == abc-1).
+        Index("uq_products_store_sku_ci", "store_id", text("lower(sku)"), unique=True,
               postgresql_where=text("is_deleted = false")),
-        Index("uq_products_store_barcode", "store_id", "barcode", unique=True,
+        Index("uq_products_store_barcode_ci", "store_id", text("lower(barcode)"), unique=True,
               postgresql_where=text("is_deleted = false AND barcode IS NOT NULL")),
         Index("ix_products_store_business_status", "store_id", "business_status"),
     )
@@ -250,14 +254,22 @@ class StockMovement(Base):
 
 class StockAdjustment(Base):
     """
-    Stock adjustment header entity (Periodic count & opening balance).
+    Phiếu kiểm kê (M8): `COUNT` đếm định kỳ, `OPENING_BALANCE` nhập tồn đầu kỳ. DRAFT -> APPROVED / CANCELLED.
+    Chênh lệch tính tại thời điểm đếm; duyệt ghi bút toán vào sổ kho, không ghi đè tồn (D13, BR-STK-03).
     """
     __tablename__ = "stock_adjustments"
+    __table_args__ = (
+        UniqueConstraint("store_id", "adjustment_code", name="uq_stock_adjustments_store_code"),
+        Index("ix_stock_adjustments_store_status", "store_id", "status"),
+        Index("ix_stock_adjustments_store_time", "store_id", "adjustment_time"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=new_uuid7
     )
     store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=False)
+    adjustment_code: Mapped[str] = mapped_column(String(50), nullable=False)  # KK000001
+    adjustment_type: Mapped[str] = mapped_column(String(20), default="COUNT", server_default="COUNT", nullable=False)
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), index=True, nullable=False)
     adjustment_time: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -266,7 +278,14 @@ class StockAdjustment(Base):
         nullable=False,
     )
     reason: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
-    status: Mapped[str] = mapped_column(String(30), default="COMPLETED", nullable=False)
+    status: Mapped[str] = mapped_column(String(30), default="DRAFT", nullable=False)
+    request_hash: Mapped[str] = mapped_column(String(64), default="", server_default="", nullable=False)
+
+    approved_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    cancelled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancel_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -274,31 +293,44 @@ class StockAdjustment(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+    updated_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), onupdate=lambda: datetime.now(timezone.utc), nullable=True)
 
+    creator: Mapped[User] = relationship("User", foreign_keys=[created_by], lazy="raise")
     details: Mapped[List[StockAdjustmentDetail]] = relationship(
-        "StockAdjustmentDetail", back_populates="adjustment", cascade="all, delete-orphan"
+        "StockAdjustmentDetail", back_populates="adjustment", order_by="StockAdjustmentDetail.line_no",
+        cascade="all, delete-orphan", lazy="raise",
     )
 
 
 class StockAdjustmentDetail(Base):
     """
-    Stock adjustment detail line item.
+    Dòng kiểm kê. `system_quantity` là tồn của sản phẩm (hoặc lô) trong sổ kho tại `counted_at`;
+    `diff_quantity = actual_quantity - system_quantity`.
     """
     __tablename__ = "stock_adjustment_details"
+    __table_args__ = (
+        UniqueConstraint("adjustment_id", "line_no", name="uq_stock_adjustment_details_line"),
+        CheckConstraint("actual_quantity >= 0", name="ck_stock_adjustment_details_actual"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     adjustment_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("stock_adjustments.id", ondelete="CASCADE"), index=True, nullable=False
     )
+    line_no: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1", nullable=False)
     product_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("products.id"), index=True, nullable=False
     )
     batch_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("inventory_batches.id"), nullable=True
     )
+    counted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), default=lambda: datetime.now(timezone.utc), nullable=False)
     system_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False)
     actual_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False)
     diff_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False)
+    unit_cost: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0", nullable=False)
 
-    adjustment: Mapped[StockAdjustment] = relationship("StockAdjustment", back_populates="details")
-    product: Mapped[Product] = relationship("Product")
+    adjustment: Mapped[StockAdjustment] = relationship("StockAdjustment", back_populates="details", lazy="raise")
+    product: Mapped[Product] = relationship("Product", lazy="raise")

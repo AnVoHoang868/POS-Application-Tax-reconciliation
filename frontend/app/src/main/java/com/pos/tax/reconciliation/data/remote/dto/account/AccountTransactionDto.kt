@@ -10,7 +10,7 @@ data class AccountTransactionDto(
     @Json(name = "account_id") val accountId: String,
     @Json(name = "txn_type") val txnType: String,
     @Json(name = "signed_amount") val signedAmount: Long,
-    @Json(name = "balance_after") val balanceAfter: Long,
+    @Json(name = "balance_after") val balanceAfter: Long? = null,
     @Json(name = "ref_type") val refType: String? = null,
     @Json(name = "ref_id") val refId: String? = null,
     @Json(name = "note") val note: String? = null,
@@ -22,6 +22,7 @@ data class AccountTransactionDto(
         txnType = txnType,
         signedAmount = signedAmount,
         balanceAfter = balanceAfter,
+        refType = refType,
         note = note,
         occurredAt = occurredAt
     )

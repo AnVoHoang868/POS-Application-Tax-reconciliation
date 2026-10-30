@@ -6,13 +6,13 @@ from typing import Annotated, Optional
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.limits import MAX_BIGINT_ID
 from app.core.pagination import Page, build_page, clamp_limit, decode_cursor
 from app.db.enum import SupplierDebtStatus
 from app.db.models.user import User
 from app.dependencies.auth import require_permission
 from app.dependencies.db import get_db
 from app.modules.supplier_debts.schemas import (
+    DebtPaymentAccountResponse,
     SupplierDebtDetailResponse,
     SupplierDebtPaymentCreate,
     SupplierDebtPaymentResult,
@@ -33,7 +33,7 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 async def list_supplier_debts(
     current_user: DebtPayer,
     db: DbSession,
-    supplier_id: Optional[int] = Query(None, ge=1, le=MAX_BIGINT_ID),
+    supplier_id: Optional[uuid.UUID] = Query(None),
     debt_status: Optional[SupplierDebtStatus] = Query(None, alias="status"),
     overdue: Optional[bool] = Query(None, description="true: chỉ khoản quá hạn; false: bỏ khoản quá hạn"),
     due_from: Optional[date] = Query(None, description="Hạn trả từ ngày (YYYY-MM-DD)"),
@@ -68,6 +68,16 @@ async def list_supplier_debts(
 async def supplier_debt_summary(current_user: DebtPayer, db: DbSession):
     """Quyền: `debt.pay`. Tổng nợ, nợ quá hạn, số nhà cung cấp đang nợ và 5 nhà cung cấp nợ nhiều nhất."""
     return await SupplierDebtService.summary(db, current_user)
+
+
+@router.get(
+    "/payment-accounts",
+    response_model=list[DebtPaymentAccountResponse],
+    summary="Tài khoản chi trả nợ (không kèm số dư)",
+)
+async def list_payment_accounts(current_user: DebtPayer, db: DbSession):
+    """Quyền: `debt.pay`. Chỉ tài khoản đang hoạt động; không trả số dư. Dùng cho ô chọn tài khoản khi trả nợ."""
+    return await SupplierDebtService.payment_accounts(db, current_user.store_id)
 
 
 @router.get("/{debt_id}", response_model=SupplierDebtDetailResponse, summary="Chi tiết khoản nợ và lịch sử trả")

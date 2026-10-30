@@ -28,16 +28,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
-import com.pos.tax.reconciliation.domain.model.account.Account
+import com.pos.tax.reconciliation.domain.model.cashbook.CashbookAccountOption
 import com.pos.tax.reconciliation.ui.common.AppDropdownMenu
 import com.pos.tax.reconciliation.ui.common.AppMenuItem
 import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatter
 
-/** Chọn tài khoản chi tiền trả nhà cung cấp; mỗi lựa chọn hiện kèm số dư. */
+/** Chọn tài khoản chi tiền trả nhà cung cấp; chỉ tên, không số dư (SEC-M9-09). */
 @Composable
 internal fun ImportAccountSelector(
-    accounts: List<Account>,
-    selected: Account?,
+    accounts: List<CashbookAccountOption>,
+    selected: CashbookAccountOption?,
     error: String?,
     enabled: Boolean,
     onSelect: (String) -> Unit,
@@ -76,20 +76,13 @@ internal fun ImportAccountSelector(
                         modifier = Modifier.weight(1f),
                         maxLines = 1
                     )
-                    selected?.let {
-                        Text(
-                            CurrencyFormatter.formatVnd(it.currentBalance),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                     Icon(Icons.Default.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 accounts.forEach { account ->
                     AppMenuItem(
-                        text = "${account.name} · ${CurrencyFormatter.formatVnd(account.currentBalance)}",
+                        text = account.name,
                         onClick = {
                             expanded = false
                             onSelect(account.id)

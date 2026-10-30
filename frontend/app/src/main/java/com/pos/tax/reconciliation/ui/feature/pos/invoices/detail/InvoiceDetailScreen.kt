@@ -46,6 +46,8 @@ import com.pos.tax.reconciliation.ui.feature.pos.invoices.detail.components.Pend
 @Composable
 fun InvoiceDetailScreen(
     onNavigateBack: () -> Unit,
+    /** Lập phiếu trả cho hóa đơn đã hoàn tất: (id, mã hóa đơn). */
+    onReturnInvoice: (String, String) -> Unit = { _, _ -> },
     viewModel: InvoiceDetailViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -79,7 +81,7 @@ fun InvoiceDetailScreen(
                 AppHeroTopBar(title = stringResource(R.string.pos_detail_title), onBack = onNavigateBack)
             }
         },
-        bottomBar = { if (invoice != null) ActionBar(invoice, uiState, viewModel::onEvent) }
+        bottomBar = { if (invoice != null) ActionBar(invoice, uiState, viewModel::onEvent, onReturnInvoice) }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             when {
@@ -118,7 +120,12 @@ private fun DetailBody(invoice: Invoice, state: InvoiceDetailUiState, onEvent: (
 }
 
 @Composable
-private fun ActionBar(invoice: Invoice, state: InvoiceDetailUiState, onEvent: (InvoiceDetailUiEvent) -> Unit) {
+private fun ActionBar(
+    invoice: Invoice,
+    state: InvoiceDetailUiState,
+    onEvent: (InvoiceDetailUiEvent) -> Unit,
+    onReturnInvoice: (String, String) -> Unit
+) {
     when (invoice.status) {
         InvoiceStatus.PENDING_PAYMENT -> AppBottomActionBar {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -139,6 +146,11 @@ private fun ActionBar(invoice: Invoice, state: InvoiceDetailUiState, onEvent: (I
             }
         }
         InvoiceStatus.COMPLETED -> AppBottomActionBar {
+            AppOutlinedButton(
+                text = stringResource(R.string.returns_invoice_action),
+                onClick = { onReturnInvoice(invoice.id, invoice.summary.code) },
+                modifier = Modifier.fillMaxWidth()
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppOutlinedButton(
                     text = stringResource(R.string.pos_detail_share_pdf),

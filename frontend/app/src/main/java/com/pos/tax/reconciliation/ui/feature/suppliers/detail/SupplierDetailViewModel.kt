@@ -28,12 +28,13 @@ class SupplierDetailViewModel @Inject constructor(
     private val deleteSupplier: DeleteSupplierUseCase
 ) : ViewModel() {
 
-    private val supplierId: Long = checkNotNull(savedStateHandle.get<String>(ARG_SUPPLIER_ID)).toLong()
+    private val supplierId: String = checkNotNull(savedStateHandle.get<String>(ARG_SUPPLIER_ID))
 
     private val _uiState = MutableStateFlow(
         SupplierDetailUiState(
             canEdit = permissionChecker.has(Permissions.IMPORT_CREATE),
-            canDelete = permissionChecker.has(Permissions.IMPORT_CREATE)
+            canDelete = permissionChecker.has(Permissions.IMPORT_CREATE),
+            canOpenDebt = permissionChecker.has(Permissions.DEBT_PAY)
         )
     )
     val uiState: StateFlow<SupplierDetailUiState> = _uiState.asStateFlow()

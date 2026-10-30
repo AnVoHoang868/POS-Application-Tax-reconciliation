@@ -7,6 +7,8 @@ data class SupplierDetailUiState(
     val canEdit: Boolean = false,
     /** import.create: được xóa nhà cung cấp (máy chủ vẫn chặn khi còn nợ hoặc đã có phiếu nhập). */
     val canDelete: Boolean = false,
+    /** debt.pay: được mở chi tiết khoản nợ để trả. */
+    val canOpenDebt: Boolean = false,
     val detail: SupplierDetail? = null,
     val isLoading: Boolean = false,
     val loadError: String? = null,

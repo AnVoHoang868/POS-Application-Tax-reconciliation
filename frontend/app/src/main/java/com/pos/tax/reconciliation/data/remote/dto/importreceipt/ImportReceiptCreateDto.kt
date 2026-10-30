@@ -7,7 +7,7 @@ import com.squareup.moshi.JsonClass
 @JsonClass(generateAdapter = true)
 data class ImportReceiptCreateDto(
     @Json(name = "id") val id: String,
-    @Json(name = "supplier_id") val supplierId: Long,
+    @Json(name = "supplier_id") val supplierId: String,
     @Json(name = "import_time") val importTime: String? = null,
     @Json(name = "lines") val lines: List<ImportReceiptLineCreateDto>,
     @Json(name = "paid_amount") val paidAmount: Long = 0L,

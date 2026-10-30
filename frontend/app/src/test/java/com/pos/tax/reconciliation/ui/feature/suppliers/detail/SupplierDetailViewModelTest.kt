@@ -37,8 +37,8 @@ class SupplierDetailViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        coEvery { getSupplier(3L) } returns AppResult.Success(SupplierDetail(sampleSupplier(3L), emptyList(), emptyList()))
-        coEvery { deleteSupplier(3L) } returns AppResult.Success(Unit)
+        coEvery { getSupplier("sup-3") } returns AppResult.Success(SupplierDetail(sampleSupplier("sup-3"), emptyList(), emptyList()))
+        coEvery { deleteSupplier("sup-3") } returns AppResult.Success(Unit)
     }
 
     @After
@@ -47,7 +47,7 @@ class SupplierDetailViewModelTest {
     private fun newVm(write: Boolean = true): SupplierDetailViewModel {
         val checker = PermissionChecker()
         if (write) checker.update(listOf(Permissions.IMPORT_CREATE))
-        return SupplierDetailViewModel(SavedStateHandle(mapOf(ARG_SUPPLIER_ID to "3")), checker, getSupplier, deleteSupplier)
+        return SupplierDetailViewModel(SavedStateHandle(mapOf(ARG_SUPPLIER_ID to "sup-3")), checker, getSupplier, deleteSupplier)
     }
 
     @Test
@@ -62,13 +62,13 @@ class SupplierDetailViewModelTest {
     fun `tai chi tiet khi hien thi`() = runTest {
         val vm = newVm()
         vm.onEvent(SupplierDetailUiEvent.OnScreenResumed)
-        assertEquals(3L, vm.uiState.value.detail?.supplier?.id)
+        assertEquals("sup-3", vm.uiState.value.detail?.supplier?.id)
         assertFalse(vm.uiState.value.isLoading)
     }
 
     @Test
     fun `loi tai lan dau thi hien loadError`() = runTest {
-        coEvery { getSupplier(3L) } returns AppResult.Failure(AppError.Network("Mất mạng"))
+        coEvery { getSupplier("sup-3") } returns AppResult.Failure(AppError.Network("Mất mạng"))
         val vm = newVm()
         vm.onEvent(SupplierDetailUiEvent.OnScreenResumed)
         assertEquals("Mất mạng", vm.uiState.value.loadError)
@@ -105,7 +105,7 @@ class SupplierDetailViewModelTest {
 
     @Test
     fun `xoa bi may chu tu choi thi bao ly do bang toast`() = runTest {
-        coEvery { deleteSupplier(3L) } returns
+        coEvery { deleteSupplier("sup-3") } returns
             AppResult.Failure(AppError.Api(409, "SUPPLIER_HAS_DEBT", "Nhà cung cấp còn nợ"))
         val vm = newVm()
         vm.onEvent(SupplierDetailUiEvent.OnDeleteClick)

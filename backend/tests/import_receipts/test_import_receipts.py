@@ -774,7 +774,7 @@ async def test_product_create_replay_after_import(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_input_bounds_never_500(client: AsyncClient):
-    """Giá trị biên (id ngoài BIGINT, ngày 0001 / 9999, id không phải UUIDv7, trường lạ) → 400 hoặc 200, không 500."""
+    """Giá trị biên (supplier_id không phải UUID, ngày 0001 / 9999, id không phải UUIDv7, trường lạ) → 400 hoặc 200, không 500."""
     admin = await register_admin(client)
     h = admin["headers"]
     supplier = await create_supplier(client, h)
@@ -782,7 +782,7 @@ async def test_input_bounds_never_500(client: AsyncClient):
     lines = [line(product["id"], "1.000", 1_000)]
 
     bad_payloads = [
-        (receipt_payload(2**63, lines), "supplier_id"),
+        (receipt_payload("123", lines), "supplier_id"),
         (receipt_payload(supplier["id"], lines, import_time="0001-01-01T00:00:00+07:00"), "import_time"),
         (receipt_payload(supplier["id"], lines, import_time="9999-12-31T23:59:59-07:00"), "import_time"),
         (receipt_payload(supplier["id"], lines, receipt_id=str(uuid.uuid4())), "id"),

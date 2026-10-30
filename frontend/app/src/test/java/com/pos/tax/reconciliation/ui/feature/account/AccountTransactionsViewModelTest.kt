@@ -1,6 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.account
 
 import androidx.lifecycle.SavedStateHandle
+import com.pos.tax.reconciliation.core.security.PermissionChecker
 import com.pos.tax.reconciliation.core.result.AppError
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.domain.model.account.Account
@@ -58,7 +59,9 @@ class AccountTransactionsViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun vm() = AccountTransactionsViewModel(SavedStateHandle(mapOf("accountId" to "a1")), getTx, getAccount)
+    private fun vm() = AccountTransactionsViewModel(SavedStateHandle(mapOf("accountId" to "a1")), getTx, getAccount, viewerChecker())
+
+    private fun viewerChecker() = PermissionChecker().apply { update(emptyList(), canViewBalances = true) }
 
     @Test
     fun `tai trang dau hien ten so du va danh sach`() = runTest {

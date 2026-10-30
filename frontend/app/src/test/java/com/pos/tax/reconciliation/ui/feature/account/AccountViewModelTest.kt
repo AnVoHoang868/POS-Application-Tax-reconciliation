@@ -70,16 +70,25 @@ class AccountViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun vm(vararg flags: String) = AccountViewModel(
-        context, PermissionChecker().apply { update(flags.toList()) },
+    /** [viewer] là cờ can_view_balances do máy chủ trả (ADR-M9-0001 D-08), tách khỏi cờ cashbook.write. */
+    private fun vm(vararg flags: String, viewer: Boolean = true) = AccountViewModel(
+        context, PermissionChecker().apply { update(flags.toList(), canViewBalances = viewer) },
         getAccounts, getSummary, create, update, adjust, transfer, close
     )
 
     @Test
     fun withoutAnyCashFlagTheScreenIsDeniedAndNothingIsLoaded() {
-        val v = vm(Permissions.SALE_CREATE)
+        val v = vm(Permissions.SALE_CREATE, viewer = false)
         assertFalse(v.uiState.value.canView)
         coVerify(exactly = 0) { getSummary() }
+    }
+
+    @Test
+    fun staffWithCashbookWriteButWithoutBalanceViewCannotSeeAccountsAndNothingIsLoaded() {
+        val v = vm(Permissions.CASHBOOK_WRITE, viewer = false)
+        assertFalse(v.uiState.value.canView)
+        coVerify(exactly = 0) { getSummary() }
+        coVerify(exactly = 0) { getAccounts(any(), any()) }
     }
 
     @Test
@@ -175,5 +184,35 @@ class AccountViewModelTest {
         assertFalse(v.uiState.value.showCloseConfirmDialog)
         assertNull(v.uiState.value.closingAccount)
         assertEquals(2, v.uiState.value.accounts.size)
+    }
+
+    @Test
+    fun canViewBalancesArrivingLaterRevealsAccountsAndLoads() {
+        val checker = PermissionChecker().apply { update(listOf(Permissions.CASHBOOK_WRITE), canViewBalances = false) }
+        val v = AccountViewModel(context, checker, getAccounts, getSummary, create, update, adjust, transfer, close)
+        assertFalse(v.uiState.value.canView)
+        coVerify(exactly = 0) { getSummary() }
+        checker.update(listOf(Permissions.CASHBOOK_WRITE), canViewBalances = true)
+        assertTrue(v.uiState.value.canView)
+        assertTrue(v.uiState.value.canTransfer)
+        coVerify(exactly = 1) { getSummary() }
+    }
+
+    @Test
+    fun losingCanViewBalancesClearsBalancesAndTransferRight() {
+        val checker = PermissionChecker().apply { update(listOf(Permissions.CASHBOOK_WRITE), canViewBalances = true) }
+        val v = AccountViewModel(context, checker, getAccounts, getSummary, create, update, adjust, transfer, close)
+        assertEquals(2, v.uiState.value.accounts.size)
+        checker.update(listOf(Permissions.CASHBOOK_WRITE), canViewBalances = false)
+        assertFalse(v.uiState.value.canView)
+        assertFalse(v.uiState.value.canTransfer)
+        assertTrue(v.uiState.value.accounts.isEmpty())
+        assertNull(v.uiState.value.summary)
+    }
+
+    @Test
+    fun transferRightNeedsBalanceViewEvenWithCashbookWrite() {
+        assertFalse(vm(Permissions.CASHBOOK_WRITE, viewer = false).uiState.value.canTransfer)
+        assertTrue(vm(Permissions.CASHBOOK_WRITE, viewer = true).uiState.value.canTransfer)
     }
 }

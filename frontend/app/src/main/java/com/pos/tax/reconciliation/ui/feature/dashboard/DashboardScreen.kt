@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.dashboard
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.rememberCoroutineScope
 import com.pos.tax.reconciliation.R
 import androidx.compose.runtime.CompositionLocalProvider
@@ -57,7 +58,6 @@ import com.pos.tax.reconciliation.ui.feature.overview.OverviewScreen
 import com.pos.tax.reconciliation.ui.feature.pos.PosLandingScreen
 import com.pos.tax.reconciliation.ui.feature.reconciliation.ReconciliationScreen
 import com.pos.tax.reconciliation.ui.feature.reports.ReportsScreen
-import com.pos.tax.reconciliation.ui.feature.supplier_debts.SupplierDebtsScreen
 import com.pos.tax.reconciliation.ui.feature.tax.TaxScreen
 import com.pos.tax.reconciliation.ui.feature.warranty.WarrantyScreen
 import com.pos.tax.reconciliation.ui.navigation.ScreenDestination
@@ -75,8 +75,15 @@ fun DashboardScreen(
     onNavigateToVouchers: () -> Unit = {},
     onNavigateToSuppliers: () -> Unit = {},
     onNavigateToImportList: () -> Unit = {},
+    onNavigateToReturns: () -> Unit = {},
+    onNavigateToStockCounts: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
-    onNavigateToPosSale: () -> Unit = {}
+    onNavigateToPosSale: () -> Unit = {},
+    onNavigateToSupplierDebts: () -> Unit = {},
+    onNavigateToExpenseForm: (com.pos.tax.reconciliation.domain.model.cashbook.ExpenseType) -> Unit = {},
+    onNavigateToExpenseList: () -> Unit = {},
+    onNavigateToCashbookReport: () -> Unit = {},
+    onNavigateToExpenseCategories: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onEvent(DashboardUiEvent.OnResume) }
@@ -110,7 +117,14 @@ fun DashboardScreen(
         onNavigateToVouchers = onNavigateToVouchers,
         onNavigateToSuppliers = onNavigateToSuppliers,
         onNavigateToImportList = onNavigateToImportList,
+        onNavigateToReturns = onNavigateToReturns,
+        onNavigateToStockCounts = onNavigateToStockCounts,
         onNavigateToPosSale = onNavigateToPosSale,
+        onNavigateToSupplierDebts = onNavigateToSupplierDebts,
+        onNavigateToExpenseForm = onNavigateToExpenseForm,
+        onNavigateToExpenseList = onNavigateToExpenseList,
+        onNavigateToCashbookReport = onNavigateToCashbookReport,
+        onNavigateToExpenseCategories = onNavigateToExpenseCategories,
         snackbarHostState = snackbarHostState
     )
 }
@@ -129,13 +143,24 @@ private fun DashboardContent(
     onNavigateToVouchers: () -> Unit = {},
     onNavigateToSuppliers: () -> Unit = {},
     onNavigateToImportList: () -> Unit = {},
+    onNavigateToReturns: () -> Unit = {},
+    onNavigateToStockCounts: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onNavigateToPosSale: () -> Unit = {},
+    onNavigateToSupplierDebts: () -> Unit = {},
+    onNavigateToExpenseForm: (com.pos.tax.reconciliation.domain.model.cashbook.ExpenseType) -> Unit = {},
+    onNavigateToExpenseList: () -> Unit = {},
+    onNavigateToCashbookReport: () -> Unit = {},
+    onNavigateToExpenseCategories: () -> Unit = {},
     snackbarHostState: SnackbarHostState
 ) {
     val online by rememberIsOnline()
     val scope = rememberCoroutineScope()
     val notificationsSoon = stringResource(id = R.string.m1_dash_notifications_soon)
+    // Từ màn con của menu Thêm (Sổ nợ NCC, Bảo hành, Trợ lý AI): Back về menu Thêm thay vì rời Dashboard.
+    BackHandler(enabled = uiState.isMoreSubScreen) {
+        onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.MoreMenu.route))
+    }
     AppScreenScaffold(
         snackbarHostState = snackbarHostState,
         drawBehindStatusBar = true,
@@ -161,7 +186,7 @@ private fun DashboardContent(
                     items = uiState.availableNavItems.map {
                         AppBottomBarItem(it.route, stringResource(id = it.titleRes), it.icon)
                     },
-                    selectedKey = uiState.selectedRoute,
+                    selectedKey = uiState.bottomBarSelectedRoute,
                     onSelect = {
                         // Bán hàng mở màn riêng toàn màn hình thay vì chiếm khung Dashboard.
                         if (it == ScreenDestination.Pos.route) onNavigateToPosSale()
@@ -195,15 +220,21 @@ private fun DashboardContent(
                     onNavigateToCustomers = onNavigateToCustomers,
                     onNavigateToVouchers = onNavigateToVouchers,
                     onNavigateToSuppliers = onNavigateToSuppliers,
+                    onNavigateToSupplierDebts = onNavigateToSupplierDebts,
                     onNavigateToImports = onNavigateToImportList,
+                    onNavigateToReturns = onNavigateToReturns,
+                    onNavigateToStockCounts = onNavigateToStockCounts,
                     onNavigateToAiChat = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.AiChat.route)) },
                     onNavigateToAccounts = onNavigateToAccounts,
+                    onNavigateToExpenseForm = onNavigateToExpenseForm,
+                    onNavigateToExpenseList = onNavigateToExpenseList,
+                    onNavigateToCashbookReport = onNavigateToCashbookReport,
+                    onNavigateToExpenseCategories = onNavigateToExpenseCategories,
                     onNavigateToChangePassword = onNavigateToChangePassword,
                     onNavigateToStoreProfile = onNavigateToStoreProfile,
                     onNavigateToLogin = { onEvent(DashboardUiEvent.OnLogoutClick) }
                 )
                 ScreenDestination.Warranty.route -> WarrantyScreen()
-                ScreenDestination.SupplierDebts.route -> SupplierDebtsScreen()
                 ScreenDestination.Tax.route -> TaxScreen()
                 ScreenDestination.AiChat.route -> AiChatScreen()
                 else -> OverviewScreen(

@@ -48,3 +48,22 @@ def build_page(rows: list, limit: int, offset: int, total: Optional[int] = None)
         "next_cursor": encode_cursor(offset + limit) if has_next else None,
         "total": total,
     }
+
+
+def encode_keyset(key: dict) -> str:
+    """Opaque keyset cursor: base64url of the sort key of the last row of the page (ADR-M9-0001 6.2)."""
+    return base64.urlsafe_b64encode(json.dumps(key, separators=(",", ":")).encode()).decode()
+
+
+def decode_keyset(cursor: Optional[str], keys: tuple[str, ...]) -> Optional[dict]:
+    """Decode a keyset cursor; None when absent; 400 VALIDATION_FAILED (cursor) when malformed."""
+    if not cursor:
+        return None
+    try:
+        data = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+        if not isinstance(data, dict) or any(k not in data or not isinstance(data[k], str) for k in keys):
+            raise ValueError("bad keys")
+        return data
+    except Exception:
+        raise AppError("VALIDATION_FAILED", "cursor không hợp lệ", 400,
+                       {"fields": [{"field": "cursor", "message": "invalid"}]})

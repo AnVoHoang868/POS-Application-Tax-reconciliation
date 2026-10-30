@@ -1,6 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.account.transactions
 
 import androidx.lifecycle.SavedStateHandle
+import com.pos.tax.reconciliation.core.security.PermissionChecker
 import com.pos.tax.reconciliation.core.result.AppError
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.Page
@@ -12,6 +13,7 @@ import com.pos.tax.reconciliation.domain.model.account.AccountType
 import com.pos.tax.reconciliation.domain.usecase.account.GetAccountByIdUseCase
 import com.pos.tax.reconciliation.domain.usecase.account.GetAccountTransactionsUseCase
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -60,7 +62,10 @@ class AccountTransactionsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun createVm(): AccountTransactionsViewModel =
-        AccountTransactionsViewModel(savedStateHandle, getTransactions, getAccountById)
+        AccountTransactionsViewModel(
+            savedStateHandle, getTransactions, getAccountById,
+            PermissionChecker().apply { update(emptyList(), canViewBalances = true) }
+        )
 
     @Test
     fun `khoi tao tai thong tin tai khoan va danh sach giao dich ban dau`() = runTest {
@@ -114,5 +119,32 @@ class AccountTransactionsViewModelTest {
 
         assertEquals("Lỗi mạng", vm.uiState.value.errorMessage)
         assertFalse(vm.uiState.value.isLoading)
+    }
+
+    @Test
+    fun `nguoi khong co can_view_balances thi khong goi API va hien khong co quyen`() = runTest {
+        val vm = AccountTransactionsViewModel(
+            savedStateHandle, getTransactions, getAccountById,
+            PermissionChecker().apply { update(listOf("cashbook.write"), canViewBalances = false) }
+        )
+
+        assertTrue(vm.uiState.value.noPermission)
+        coVerify(exactly = 0) { getTransactions(any(), any()) }
+        coVerify(exactly = 0) { getAccountById(any()) }
+        vm.onEvent(AccountTransactionsUiEvent.OnRefresh)
+        coVerify(exactly = 0) { getTransactions(any(), any()) }
+    }
+
+    @Test
+    fun `co can_view_balances ve sau thi bo khong quyen va tai giao dich`() = runTest {
+        val checker = PermissionChecker().apply { update(listOf("cashbook.write"), canViewBalances = false) }
+        val vm = AccountTransactionsViewModel(savedStateHandle, getTransactions, getAccountById, checker)
+        assertTrue(vm.uiState.value.noPermission)
+        checker.update(listOf("cashbook.write"), canViewBalances = true)
+        assertFalse(vm.uiState.value.noPermission)
+        coVerify(exactly = 1) { getTransactions(any(), any()) }
+        checker.update(listOf("cashbook.write"), canViewBalances = false)
+        assertTrue(vm.uiState.value.noPermission)
+        assertTrue(vm.uiState.value.items.isEmpty())
     }
 }

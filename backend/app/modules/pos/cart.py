@@ -59,8 +59,8 @@ def _combo_children(
     children = []
     for component in components:
         product = products[component.component_product_id]
-        if product.is_deleted:
-            raise _not_sellable(product, "DELETED")
+        # BR-PRD-08: a component that is deleted or STOP_SELLING makes the whole combo unsellable
+        _require_sellable(product)
         if product.track_warranty:
             raise _not_sellable(product, "COMBO_COMPONENT_REQUIRES_SERIAL")
         children.append(CartChild(

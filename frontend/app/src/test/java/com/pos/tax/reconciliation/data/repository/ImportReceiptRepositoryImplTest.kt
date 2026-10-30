@@ -31,13 +31,14 @@ class ImportReceiptRepositoryImplTest {
     private fun <T> ok(data: T) = Response.success(ApiEnvelope(success = true, data = data))
 
     private val dto = ImportReceiptDto(
-        id = "r1", receiptCode = "PN-0001", supplier = ImportSupplierRefDto(1L, "An Phát"),
-        totalAmount = 100_000, paidAmount = 40_000, debtAmount = 60_000, status = "COMPLETED"
+        id = "r1", receiptCode = "PN-0001", supplier = ImportSupplierRefDto("sup-1", "An Phát"),
+        totalAmount = 100_000, paidAmount = 40_000, debtAmount = 60_000,
+        debtRemainAmount = 25_000, debtStatus = "PARTIAL", status = "COMPLETED"
     )
 
     private fun params(paid: Long, accountId: String?, batch: String? = null, note: String? = null) =
         CreateImportReceiptParams(
-            id = "id-1", supplierId = 1L, importTime = null,
+            id = "id-1", supplierId = "sup-1", importTime = null,
             lines = listOf(ImportLineParams("p1", 2.0, 50_000, batch, null)),
             paidAmount = paid, accountId = accountId, dueDate = null, note = note
         )
@@ -53,6 +54,10 @@ class ImportReceiptRepositoryImplTest {
         assertEquals("PN-0001", page.items.single().receiptCode)
         assertEquals(ImportReceiptStatus.COMPLETED, page.items.single().status)
         assertEquals(60_000L, page.items.single().debtAmount)
+        // Còn nợ hiển thị theo khoản nợ hiện tại, không phải nợ lúc lập phiếu.
+        assertEquals(25_000L, page.items.single().debtRemainAmount)
+        assertEquals(true, page.items.single().hasOutstandingDebt)
+        assertEquals(true, page.items.single().isDebtPartial)
         assertEquals("next", page.nextCursor)
         assertEquals(4L, page.total)
     }

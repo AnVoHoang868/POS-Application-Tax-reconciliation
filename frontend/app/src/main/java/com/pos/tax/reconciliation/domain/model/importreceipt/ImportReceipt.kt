@@ -9,8 +9,12 @@ data class ImportReceipt(
     val totalAmount: Long,
     /** Số tiền trả ngay, đồng. */
     val paidAmount: Long,
-    /** Phần còn nợ nhà cung cấp, đồng. */
+    /** Nợ phát sinh khi lập phiếu, đồng; không đổi sau khi trả nợ. */
     val debtAmount: Long,
+    /** Còn nợ hiện tại, đồng (0 khi đã trả đủ, không nợ hoặc phiếu đã hủy). */
+    val debtRemainAmount: Long,
+    /** UNPAID, PARTIAL, PAID, CANCELLED; null khi phiếu không có nợ. */
+    val debtStatus: String?,
     val accountId: String?,
     val supplierDebtId: String?,
     val status: ImportReceiptStatus,
@@ -20,4 +24,6 @@ data class ImportReceipt(
     val cancelReason: String?
 ) {
     val isCancelled: Boolean get() = status == ImportReceiptStatus.CANCELLED
+    val hasOutstandingDebt: Boolean get() = !isCancelled && debtRemainAmount > 0L
+    val isDebtPartial: Boolean get() = debtStatus.equals("PARTIAL", ignoreCase = true)
 }

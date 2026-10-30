@@ -51,7 +51,7 @@ fun SupplierPickerSheet(
     onDismiss: () -> Unit,
     onPick: (Supplier) -> Unit,
     onAddSupplier: (() -> Unit)?,
-    selectedId: Long? = null,
+    selectedId: String? = null,
     viewModel: SupplierPickerViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -111,7 +111,7 @@ fun SupplierPickerSheet(
 @Composable
 private fun SupplierPickList(
     uiState: SupplierPickerUiState,
-    selectedId: Long?,
+    selectedId: String?,
     onEvent: (SupplierPickerUiEvent) -> Unit,
     onPick: (Supplier) -> Unit
 ) {

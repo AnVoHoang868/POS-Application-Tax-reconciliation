@@ -31,16 +31,16 @@ interface SupplierApiService {
     suspend fun create(@Body body: SupplierCreateDto): Response<ApiEnvelope<SupplierDto>>
 
     @GET("suppliers/{id}")
-    suspend fun get(@Path("id") id: Long): Response<ApiEnvelope<SupplierDetailDto>>
+    suspend fun get(@Path("id") id: String): Response<ApiEnvelope<SupplierDetailDto>>
 
     /** Cần import.create. */
     @PATCH("suppliers/{id}")
     suspend fun update(
-        @Path("id") id: Long,
+        @Path("id") id: String,
         @Body body: SupplierUpdateDto
     ): Response<ApiEnvelope<SupplierDto>>
 
     /** Cần import.create. 204 không có thân; 422 SUPPLIER_HAS_DEBT / SUPPLIER_HAS_RECEIPTS khi bị chặn. */
     @DELETE("suppliers/{id}")
-    suspend fun delete(@Path("id") id: Long): Response<Unit>
+    suspend fun delete(@Path("id") id: String): Response<Unit>
 }
