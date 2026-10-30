@@ -31,7 +31,8 @@ class AuthRepositoryImpl @Inject constructor(
     private val apiService: AuthApiService,
     private val tokenManager: TokenManager,
     private val permissionChecker: PermissionChecker,
-    private val catalogRepository: com.pos.tax.reconciliation.domain.repository.CatalogRepository
+    private val catalogRepository: com.pos.tax.reconciliation.domain.repository.CatalogRepository,
+    private val warrantyLocalData: com.pos.tax.reconciliation.data.local.memory.WarrantyLocalData
 ) : AuthRepository {
 
     override suspend fun login(params: LoginParams): AppResult<UserSession> {
@@ -105,6 +106,8 @@ class AuthRepositoryImpl @Inject constructor(
         permissionChecker.clear()
         // Điện thoại có thể dùng chung: bỏ bộ đệm danh mục của cửa hàng cũ (AGENT_FRONTEND 5.2).
         catalogRepository.clear()
+        // M6: bỏ dữ liệu khách/serial trong bộ nhớ và ảnh chia sẻ (dùng cả khi phiên bị thu hồi qua endSession).
+        warrantyLocalData.clear()
     }
 
     /** Lưu phiên và cờ quyền sau khi máy chủ cấp token (đăng nhập, đăng ký, đổi mật khẩu). */

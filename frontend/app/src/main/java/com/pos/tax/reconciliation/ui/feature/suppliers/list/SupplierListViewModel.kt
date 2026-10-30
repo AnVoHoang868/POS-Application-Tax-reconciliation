@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.usecase.supplier.GetSuppliersUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,7 +21,7 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class SupplierListViewModel @Inject constructor(
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getSuppliers: GetSuppliersUseCase
 ) : ViewModel() {
 
@@ -28,6 +29,10 @@ class SupplierListViewModel @Inject constructor(
         SupplierListUiState(canCreate = permissionChecker.has(Permissions.IMPORT_CREATE))
     )
     val uiState: StateFlow<SupplierListUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canCreate = permissionChecker.has(Permissions.IMPORT_CREATE)) }
+    }
 
     private val _uiEffect = Channel<SupplierListUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

@@ -5,7 +5,7 @@
 | Mục | Giá trị |
 |---|---|
 | Phiên bản | **2.7 — BẢN NHÁP CHỜ DUYỆT** (D1–D16 và câu hỏi sản phẩm đã được chủ dự án chốt; kết nối API ngân hàng tạm hoãn) (thay thế 1.x) |
-| Ngày cập nhật | 2026-10-29 |
+| Ngày cập nhật | 2026-10-30 |
 | Phạm vi file này | Nghiệp vụ, quy tắc, phân quyền, mô hình kinh doanh, quy ước kỹ thuật chung, chỉ mục API, quy trình |
 | Không nằm trong file này | Lược đồ cơ sở dữ liệu → [DATABASE_SPECIFICATION.md](DATABASE_SPECIFICATION.md). Đặc tả chi tiết từng module (API đầy đủ, màn hình, nghiệm thu) → [PROJECT_MODULES_ROADMAP.md](PROJECT_MODULES_ROADMAP.md). Kiến trúc & quy tắc UI → AGENT_FRONTEND.md, UIRule.md |
 
@@ -177,8 +177,9 @@ Mọi lập trình viên và AI Agent bắt buộc tuân thủ. Mỗi quy tắc 
 * **BR-PRD-06 Giá vốn.** Bình quân gia quyền di động. Khi nhập: `giá vốn mới = (tồn cũ × giá vốn cũ + số lượng nhập × giá nhập) ÷ (tồn cũ + số lượng nhập)`, làm tròn nửa lên về VNĐ nguyên **một lần ở kết quả cuối (không dùng thành tiền dòng đã làm tròn)**; tồn cũ = 0 thì giá vốn = giá nhập. Mỗi dòng hóa đơn chụp `costPrice` tại lúc bán. Giá vốn combo = tổng giá vốn thành phần. Đổi trả cộng lại tồn theo giá vốn của dòng hóa đơn gốc.
 * **BR-PRD-07 Lô và hạn sử dụng.** Sản phẩm `trackExpiry`: nhập hàng bắt buộc có số lô và hạn dùng; bán **tự động xuất theo FEFO** (hết hạn trước xuất trước); **không bán lô đã hết hạn**; tổng tồn các lô = `stockQuantity`; ngưỡng cảnh báo cận hạn lấy từ cấu hình cửa hàng.
 * **BR-PRD-08 Xóa sản phẩm.** Chỉ xóa mềm. Ngừng kinh doanh (`STOP_SELLING`) thì ẩn khỏi POS nhưng vẫn hiện trong lịch sử. API tra cứu theo barcode vẫn **trả** sản phẩm `STOP_SELLING` kèm `business_status` để thu ngân biết lý do; máy chủ chặn bán ở bước chốt đơn (`PRODUCT_NOT_SELLABLE`).
-* **BR-PRD-09 Bảo hành & serial.** Sản phẩm `trackWarranty`: bán bắt buộc nhập serial/IMEI; **một serial một đơn vị** (dòng có serial tách quantity = 1). Serial duy nhất trên các dòng đã bán chưa trả của cùng sản phẩm trong cửa hàng. Số ngày bảo hành chụp snapshot vào dòng hóa đơn; `warrantyEndDate = ngày bán + warrantyDays` (tính theo giờ Việt Nam).
+* **BR-PRD-09 Bảo hành & serial.** Sản phẩm `trackWarranty`: bán bắt buộc nhập serial/IMEI; **một serial một đơn vị** (dòng có serial tách quantity = 1). Serial duy nhất trên các dòng đã bán chưa trả của cùng sản phẩm trong cửa hàng. Số ngày bảo hành chụp snapshot vào dòng hóa đơn; `warrantyEndDate = ngày bán + warrantyDays` (tính theo giờ Việt Nam). Tra cứu bảo hành (M6) tìm serial không phân biệt hoa thường, khớp chính xác, tối đa 100 ký tự; hai serial khác hoa thường được coi là khác nhau khi bán (M5) nhưng cùng khớp một lần tra.
 * **BR-PRD-10 Cảnh báo tồn thấp.** `stockQuantity ≤ minStockAlert` thì hiện cảnh báo (chỉ cảnh báo, không chặn bán).
+* **BR-PRD-11 Tra cứu bảo hành (M6).** Chỉ đọc; chỉ máy có serial của hóa đơn `COMPLETED`. Trạng thái tính lúc truy vấn theo ngày lịch giờ Việt Nam: `ACTIVE` (còn hơn 30 ngày), `EXPIRING` (còn từ 0 đến 30 ngày), `EXPIRED` (quá hạn), `RETURNED` (đã trả hết), `NO_WARRANTY` (`warrantyDays = 0`); ngưỡng 30 ngày là hằng trong mã. Mọi người có `sale.create` (kể cả STAFF) tra cứu toàn bộ máy đã bán của cửa hàng: ngoại lệ so với quy tắc "STAFF chỉ thấy hóa đơn của mình" của POS (M5), chỉ áp cho các API `/warranty*`. Không bao giờ trả giá nhập, giá vốn, tồn kho, thanh toán chi tiết (chủ dự án chốt 2026-10-30).
 
 ### 2.2. Bán hàng & thanh toán tại quầy (`BR-POS`, `BR-PAY`)
 * **BR-POS-01 Giá do máy chủ quyết định.** Ứng dụng chỉ gửi `productId`, số lượng, serial. Đơn giá = `Product.sellingPrice` tại thời điểm chốt. Muốn sửa giá bán, người dùng phải có quyền `price.override`, gửi giá mới và lý do; việc sửa được ghi nhật ký. *(Bản cũ cho ứng dụng gửi `sellingPrice` tự do: sai.)*
@@ -278,7 +279,7 @@ Mọi lập trình viên và AI Agent bắt buộc tuân thủ. Mỗi quy tắc 
 ### 2.10. Gói dịch vụ (`BR-SUB`)
 * **BR-SUB-01** Mỗi cửa hàng luôn có đúng một thuê bao hiện hành. Cửa hàng mới vào `TRIAL` (số ngày `[NHÁP]` 14) với đầy đủ tính năng.
 * **BR-SUB-02 Trạng thái:** `TRIAL → ACTIVE` (đã thanh toán) hoặc `TRIAL → EXPIRED`; `ACTIVE → GRACE` (quá hạn) `→ EXPIRED`; `EXPIRED → ACTIVE` khi thanh toán; `CANCELLED` = không gia hạn, dùng đến hết kỳ đã trả.
-* **BR-SUB-03 Chế độ chỉ đọc khi `EXPIRED`.** Được xem, tra cứu, xuất sổ sách và tệp thuế của dữ liệu đã có; **không tạo chứng từ mới**. Dữ liệu không bị xóa. `[XÁC MINH]` thời hạn lưu trữ bắt buộc.
+* **BR-SUB-03 Chế độ chỉ đọc khi `EXPIRED`.** Được xem, tra cứu (ví dụ tra cứu bảo hành, vẫn trả `200`), xuất sổ sách và tệp thuế của dữ liệu đã có; **không tạo chứng từ mới**. Dữ liệu không bị xóa. `[XÁC MINH]` thời hạn lưu trữ bắt buộc.
 * **BR-SUB-04 Quyền sử dụng.** Máy chủ kiểm tra tính năng và hạn mức (số nhân viên, lượt AI) mỗi request. Vì ứng dụng chỉ dùng khi có mạng nên không cần bản `entitlement` cache có hạn dùng.
 * **BR-SUB-05 Hạ gói.** Không xóa dữ liệu. Vượt hạn mức (ví dụ số nhân viên) thì chặn tạo mới; cách xử lý người dùng vượt hạn mức `[CẦN DUYỆT]`.
 * **BR-SUB-06 Kênh thu.** Xem 1.4. Mọi giao dịch thu phí sinh `SubscriptionEvent` để truy vết.
@@ -331,7 +332,8 @@ Quyền = **vai trò** (ADMIN, MANAGER, STAFF) **cộng** các **cờ quyền ch
 | Chọn tài khoản nhận tiền khi bán (chỉ tên và loại, không số dư) | ✅ | ✅ | ✅ |
 | Xem danh mục và giá bán | ✅ | ✅ | ✅ |
 | Tạo, sửa sản phẩm, combo | ✅ | ✅ | ❌ |
-| Bán hàng, lập và chia sẻ biên lai, tra cứu bảo hành | ✅ | ✅ | ✅ |
+| Bán hàng, lập và chia sẻ biên lai | ✅ | ✅ | ✅ |
+| Tra cứu bảo hành (toàn bộ máy đã bán của cửa hàng, kể cả STAFF; chủ dự án chốt 2026-10-30) | ✅ | ✅ | ✅ *(toàn cửa hàng)* |
 | Tiếp nhận đổi trả | ✅ | ✅ | ✅ |
 | Lập phiếu nhập kho, nhà cung cấp | ✅ | ✅ | ❌ *(ủy quyền được)* |
 | Nợ nhà cung cấp, trả nợ | ✅ | ✅ | ❌ |
@@ -449,7 +451,7 @@ Dữ liệu kế toán không xóa vật lý. Người dùng, sản phẩm, nhà
 | M3 Nhập kho | `/suppliers` · `/import-receipts`, `/import-receipts/{id}/cancel` |
 | M4 Khách hàng, voucher | `/customers` · `/vouchers`, `/vouchers/validate` |
 | M5 POS | `/pos/checkout` · `/pos/invoices`, `/pos/invoices/{id}`, `/pos/invoices/{id}/payments`, `/pos/invoices/{id}/cancel-pending` · `/pos/payment-options` · `/pos/invoices/{id}/receipt` |
-| M6 Bảo hành | `/warranty/search`, `/warranty` |
+| M6 Bảo hành | `/warranty/search`, `/warranty`, `/warranty/{invoice_detail_id}` |
 | M7 Nợ NCC | `/supplier-debts`, `/supplier-debts/{id}/payments` |
 | M8 Đổi trả, kiểm kê | `/returns`, `/returns/{id}/approve` · `/stock-adjustments`, `/stock-adjustments/{id}/approve` |
 | M9 Thu chi, sổ quỹ | `/expense-categories` · `/expenses` · `/cashbook/report` · `/cashbook/account-options` |
@@ -620,4 +622,5 @@ Các điểm dưới đây được ghi nhận từ chủ dự án làm hướng
 | 2.6 (nháp) | 2026-10-05 | Đối chiếu M1, M2 với mã nguồn: chốt `D17` (danh mục một cấp) và `D18` (tên trường API `snake_case`) |
 | 2.7 (nháp) | 2026-10-28 | M9: sửa `BR-CASH-01` (số dư = Σ `signedAmount`), `BR-CASH-07` (hủy phiếu, thời điểm phiếu, quyền STAFF), `BR-SEC-05`, cờ `cashbook.write`/`account.manage`, ma trận 3.2 (báo cáo sổ quỹ, hủy phiếu, `can_view_balances`); thêm `D19`–`D21` |
 | 2.7 (nháp) | 2026-10-29 | M9 vòng 2: `BR-CASH-04` (chuyển quỹ chỉ `cashbook.write` và `can_view_balances`, chống ghi lặp, cận số tiền), `BR-CASH-07` (quản lý danh mục chỉ ADMIN/MANAGER), cờ `cashbook.write`, mục 3.1 (`can_manage_expense_categories`), ma trận 3.2 tách hàng thu chi, chuyển quỹ, danh mục |
+| 2.7 (nháp) | 2026-10-30 | M6: thêm `BR-PRD-11` (tra cứu bảo hành: năm trạng thái, ngưỡng 30 ngày, chỉ hóa đơn `COMPLETED`, chỉ đọc, STAFF tra cứu toàn cửa hàng); `BR-PRD-09` (tra cứu không phân biệt hoa thường, tối đa 100 ký tự); `BR-SUB-03` (ví dụ tra cứu bảo hành); ma trận 3.2 tách hàng tra cứu bảo hành; chỉ mục API M6 thêm `/warranty/{invoice_detail_id}` |
 | 1.x | — | Bản gốc (đặc tả đầu tiên) |

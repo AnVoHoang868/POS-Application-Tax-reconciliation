@@ -11,6 +11,7 @@ from pydantic import (
     field_validator, model_validator,
 )
 
+from app.core.serializers import UtcDatetime
 from app.core.text import clean_text
 from app.db.enum import ExpenseCategoryStatus, ExpenseType
 def normalize_text(value: Optional[str], *, allow_newline: bool = False) -> Optional[str]:
@@ -18,11 +19,6 @@ def normalize_text(value: Optional[str], *, allow_newline: bool = False) -> Opti
     return clean_text(value, allow_newline=allow_newline)
 
 
-def _utc_z(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
-UtcDatetime = Annotated[datetime, PlainSerializer(_utc_z, return_type=str, when_used="json")]
 
 
 def _required_name(value: str) -> str:

@@ -7,6 +7,7 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.result.onFailure
 import com.pos.tax.reconciliation.core.result.onSuccess
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.core.validation.Validators
 import com.pos.tax.reconciliation.domain.model.store.Store
@@ -27,7 +28,7 @@ import javax.inject.Inject
 @HiltViewModel
 class StoreProfileViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getStore: GetStoreUseCase,
     private val updateStore: UpdateStoreUseCase
 ) : ViewModel() {
@@ -36,6 +37,10 @@ class StoreProfileViewModel @Inject constructor(
         StoreProfileUiState(canEdit = permissionChecker.has(Permissions.USER_MANAGE))
     )
     val uiState: StateFlow<StoreProfileUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canEdit = permissionChecker.has(Permissions.USER_MANAGE)) }
+    }
 
     private val _uiEffect = Channel<StoreProfileUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

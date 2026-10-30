@@ -142,6 +142,11 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideWarrantyApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.WarrantyApiService =
+        retrofit.create(com.pos.tax.reconciliation.data.remote.api.WarrantyApiService::class.java)
+
+    @Provides
+    @Singleton
     fun provideReturnApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.ReturnApiService {
         return retrofit.create(com.pos.tax.reconciliation.data.remote.api.ReturnApiService::class.java)
     }

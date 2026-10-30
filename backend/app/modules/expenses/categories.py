@@ -10,11 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, is_unique_violation, not_found
 from app.core.ids import new_uuid7
-from app.core.pagination import decode_keyset, encode_keyset
+from app.core.pagination import decode_time_id_cursor, encode_keyset
 from app.db.enum import ExpenseCategoryStatus, ExpenseType
 from app.db.models.expense import ExpenseCategory
 from app.db.models.user import User
-from app.modules.expenses.common import iso_utc, keyset_after
+from app.modules.expenses.common import iso_utc
 from app.modules.expenses.schemas import CategoryCreateRequest, CategoryOut, CategoryPage, CategoryUpdateRequest
 from app.services.audit import audit
 
@@ -46,7 +46,7 @@ class CategoryService:
             conds.append(ExpenseCategory.status == status.value)
         total = await db.scalar(select(func.count()).select_from(ExpenseCategory).where(*conds)) or 0
         q = select(ExpenseCategory).where(*conds)
-        after = keyset_after(decode_keyset(cursor, ("t", "i")))
+        after = decode_time_id_cursor(cursor)
         if after is not None:
             q = q.where(tuple_(ExpenseCategory.created_at, ExpenseCategory.id) < tuple_(*after))
         rows = list((await db.execute(

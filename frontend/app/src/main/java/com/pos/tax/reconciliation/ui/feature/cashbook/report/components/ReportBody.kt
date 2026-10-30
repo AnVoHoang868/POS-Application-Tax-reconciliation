@@ -60,6 +60,7 @@ import com.pos.tax.reconciliation.domain.model.account.AccountStatus
 import com.pos.tax.reconciliation.domain.model.cashbook.CashbookReport
 import com.pos.tax.reconciliation.domain.model.cashbook.ReportLine
 import com.pos.tax.reconciliation.ui.common.AppHero
+import com.pos.tax.reconciliation.ui.common.LoadMoreOnNearEnd
 import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
 import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
 import com.pos.tax.reconciliation.ui.common.AppStatusChip
@@ -84,7 +85,6 @@ import com.pos.tax.reconciliation.ui.feature.cashbook.components.formatSignedLed
 import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.feature.cashbook.report.*
 
-internal const val LOAD_MORE_THRESHOLD = 4
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -183,14 +183,3 @@ internal fun groupByDay(lines: List<ReportLine>): List<ReportRow> {
 }
 
 
-/** Gần cuối danh sách (còn <= [LOAD_MORE_THRESHOLD] dòng) và còn trang sau thì tải tiếp. */
-@Composable
-internal fun LoadMoreOnNearEnd(listState: LazyListState, hasMore: Boolean, onLoadMore: () -> Unit) {
-    val nearEnd by remember {
-        derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            last >= listState.layoutInfo.totalItemsCount - LOAD_MORE_THRESHOLD
-        }
-    }
-    LaunchedEffect(nearEnd, hasMore) { if (nearEnd && hasMore) onLoadMore() }
-}

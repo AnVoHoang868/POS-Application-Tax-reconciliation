@@ -116,6 +116,10 @@ sealed class ScreenDestination(val route: String) {
     data object Overview : ScreenDestination("overview")
     data object Pos : ScreenDestination("pos")
     data object Warranty : ScreenDestination("warranty")
+    data object WarrantyDetail : ScreenDestination("warranty_detail/{invoiceDetailId}") {
+        fun createRoute(invoiceDetailId: String) = "warranty_detail/${android.net.Uri.encode(invoiceDetailId)}"
+    }
+    data object WarrantyScan : ScreenDestination("warranty_scan")
     data object SupplierDebts : ScreenDestination("supplier_debts")
     data object Reconciliation : ScreenDestination("reconciliation")
     data object Reports : ScreenDestination("reports")

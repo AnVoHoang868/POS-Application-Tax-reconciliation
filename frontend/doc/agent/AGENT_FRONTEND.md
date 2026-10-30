@@ -3,7 +3,7 @@
 | Mục | Giá trị |
 |---|---|
 | Phiên bản | **2.0 — BẢN NHÁP CHỜ DUYỆT** (thay thế 1.x) |
-| Ngày cập nhật | 2026-10-05 |
+| Ngày cập nhật | 2026-10-30 |
 | Nguồn sự thật nghiệp vụ | [SYSTEM_SPECIFICATION.md](SYSTEM_SPECIFICATION.md) (quy tắc `BR-*`, quyết định `D*`), [DATABASE_SPECIFICATION.md](DATABASE_SPECIFICATION.md), [PROJECT_MODULES_ROADMAP.md](PROJECT_MODULES_ROADMAP.md) (API, màn hình, nghiệm thu từng module) |
 | Vai trò file này | **Quy chuẩn kỹ thuật cho ứng dụng Android**: kiến trúc, quy ước mã, mẫu mã chuẩn, phân quyền giao diện, kiểm thử. **Không** lặp lại nghiệp vụ hay danh sách API: khi mâu thuẫn, ba file trên thắng, hãy sửa file này |
 
@@ -43,7 +43,7 @@ Mỗi phân hệ ứng với một module trong PROJECT_MODULES_ROADMAP (màn h�
 | `suppliers`, `imports`, `supplier_debts` | M3, M7 | Nhà cung cấp, phiếu nhập, thêm nhanh sản phẩm trong phiếu nhập, công nợ và trả nợ |
 | `customers` | M4 | Khách hàng, voucher, điểm tích lũy |
 | `pos` | M5 | Bán hàng, thanh toán 100%, chia thanh toán, VietQR, xác nhận thủ công, biên lai |
-| `warranty` | M6 | **Chỉ tra cứu** theo serial/số điện thoại (không phiếu sửa chữa) |
+| `warranty` | M6 | **Chỉ tra cứu** theo serial, số điện thoại, mã hóa đơn (không phiếu sửa chữa); đường vào từ menu Thêm, không có tab thanh dưới (chủ dự án chốt 2026-10-30); năm trạng thái `ACTIVE`/`EXPIRING`/`EXPIRED`/`RETURNED`/`NO_WARRANTY`, ba tab đầu; không bộ đệm Room |
 | `returns`, `stock_count` | M8 | Đổi trả (combo trả nguyên bộ), kiểm kê |
 | `cashbook` | M9 | Thu chi, chuyển quỹ, hủy phiếu |
 | `reconciliation` | M10 | **Nhập sao kê Excel/CSV**, tự khớp, xử lý lệch (mục 7) |
@@ -167,7 +167,9 @@ Sau đăng nhập, `GET /auth/me` trả `user`, `permissions` (hiệu lực), `s
 |---|---|
 | ADMIN | Tổng quan · Bán hàng · Kho · Sổ quỹ · Thêm |
 | MANAGER | Tổng quan · Bán hàng · Kho · Thu chi · Thêm |
-| STAFF | Bán hàng · Bảo hành · Đổi trả · Thêm |
+| STAFF | Bán hàng · Đổi trả · Thêm |
+
+Tra cứu bảo hành (M6) nằm trong menu Thêm cho mọi người có `sale.create`, không có tab "Bảo hành" ở thanh dưới (chủ dự án chốt 2026-10-30).
 
 **Quy tắc ẩn/hiện (ví dụ, chi tiết ở từng module):**
 
@@ -606,7 +608,7 @@ fun `checkout giữ nguyên invoiceId khi thử lại sau lỗi mạng`() = runT
 | UI-03 | Quét camera liên tục | Debounce 1000 ms, mỗi lần quét thêm đúng một món |
 | UI-04 | Thêm sản phẩm có bảo hành | Hộp thoại serial hiện ngay; xác nhận mờ khi rỗng; số lượng > 1 hỏi từng serial |
 | UI-05 | Thanh toán thiếu so với tổng | Nút hoàn tất mờ; **không** có nút ghi nợ ở bất kỳ màn hình nào |
-| UI-06 | Đăng nhập STAFF | Chỉ thấy Bán hàng, Bảo hành, Đổi trả, Thêm; **không** thấy đối soát, báo cáo, thuế, nhân sự, AI, số dư tài khoản |
+| UI-06 | Đăng nhập STAFF | Thanh dưới chỉ có Bán hàng, Đổi trả, Thêm (không có tab Bảo hành; "Tra cứu bảo hành" nằm trong menu Thêm); **không** thấy đối soát, báo cáo, thuế, nhân sự, AI, số dư tài khoản |
 | UI-07 | Đăng nhập MANAGER | Thấy kho, thu chi, xem (không sửa) danh sách tài khoản; không thấy báo cáo, thuế, AI nếu không có cờ |
 | UI-08 | Màn sản phẩm | Không có ô nhập tồn kho; có chú thích |
 | UI-09 | Thuê bao `EXPIRED` | Biểu ngữ chỉ đọc; mọi nút tạo/sửa/xác nhận bị vô hiệu; vẫn xem và xuất dữ liệu |
@@ -623,6 +625,10 @@ fun `checkout giữ nguyên invoiceId khi thử lại sau lỗi mạng`() = runT
 | UI-20 | Đồng bộ tăng dần danh mục | Sản phẩm đổi giá hiện giá mới sau đồng bộ; sản phẩm đã xóa/ngừng bán biến khỏi tìm kiếm; `catalogLastSyncAt` không đổi khi đồng bộ lỗi |
 | UI-21 | Đăng xuất rồi đăng nhập tài khoản khác | Bộ đệm bị xóa sạch; STAFF không bao giờ thấy giá nhập/giá vốn trong bộ đệm |
 | UI-22 | Giá đệm lệch giá máy chủ khi chốt | Hóa đơn hiển thị giá của máy chủ, có thông báo; sản phẩm được làm mới |
+| UI-23 | Mở "Tra cứu bảo hành" từ menu Thêm (ADMIN, MANAGER, STAFF) | Hàng có ở cả ba vai trò (cờ `sale.create`), tới màn trong ≤ 2 lần chạm, Back về menu Thêm; thanh dưới không có tab Bảo hành (chủ dự án chốt 2026-10-30) |
+| UI-24 | Tra cứu bảo hành: serial hoa/thường, SĐT `+84…`/`0…`, mã hóa đơn | Chỉ tìm khi bấm Tìm (không theo từng phím); nút Tìm mờ khi ô rỗng; tối đa 100 ký tự; nhiều kết quả hiện danh sách, chạm một thẻ vào chi tiết; không có kết quả hiện "Không tìm thấy máy với «q»", không phải lỗi |
+| UI-25 | Ba tab Còn bảo hành / Sắp hết hạn / Hết bảo hành | Nhãn luôn là chữ, màu chỉ bổ trợ; trạng thái rỗng riêng từng tab; `RETURNED`, `NO_WARRANTY` chỉ ở kết quả tìm kiếm và chi tiết (chip riêng); mất mạng hiện lỗi kèm "Thử lại", không hiện dữ liệu cũ; trạng thái và số ngày theo máy chủ, không tự tính lại; về tiền cảnh khi đã sang ngày mới thì tự tải lại |
+| UI-26 | Chi tiết bảo hành và chia sẻ ảnh | Hiện tên và SĐT khách trên màn hình, không có giá nhập, giá vốn, tồn kho, thanh toán; không liên kết sang hóa đơn hay phiếu trả; ảnh chia sẻ có tên khách, không SĐT, không giá (chủ dự án chốt 2026-10-30) |
 
 ---
 
@@ -655,3 +661,4 @@ fun `checkout giữ nguyên invoiceId khi thử lại sau lỗi mạng`() = runT
 | **2.0** | 2026-10-05 | Viết lại theo hướng **chỉ điện thoại, chỉ online**: bỏ máy POS, in nhiệt ESC/POS, máy quét phần cứng, bán offline và giỏ nháp, refresh token, chọn chi nhánh, in tem, phiếu tiếp nhận bảo hành; bỏ phần Gradle và catalog phiên bản (trỏ về file trong repo). Thêm: hiển thị theo cờ quyền, gói dịch vụ và chế độ chỉ đọc, khóa ứng dụng PIN/sinh trắc, chia sẻ biên lai ảnh/PDF, nhập sao kê Excel/CSV (M10), `id` UUIDv7 chống lặp, khung phản hồi và mã lỗi mới, danh sách phân hệ theo M1–M13, bảng QA giao diện mới |
 | 2.0 (bổ sung) | 2026-10-05 | Theo chỉ đạo: **thêm bộ đệm danh mục sản phẩm bằng Room** (chỉ đọc, đồng bộ tăng dần qua `GET /sync/catalog`, xóa khi đăng xuất, không đệm tồn/giá vốn); cập nhật mục 1.2, 2, 3, 5, 6.3, QA UI-19..22, DO/DON'T |
 | 2.1 (nháp) | 2026-10-05 | Đồng bộ `D17` (danh mục một cấp, một `categoryId`) và `D18` (JSON `snake_case`) |
+| 2.1 (nháp) | 2026-10-30 | M6: danh sách phân hệ `warranty` (tra cứu theo serial, SĐT, mã hóa đơn; đường vào menu Thêm); thanh điều hướng STAFF bỏ tab Bảo hành; QA UI-06 sửa, thêm UI-23..UI-26 cho tra cứu bảo hành |

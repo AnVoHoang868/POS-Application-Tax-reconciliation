@@ -20,8 +20,9 @@ class DashboardUiStateTest {
     }
 
     @Test
-    fun `bao hanh va tro ly ai cung la man con cua menu them`() {
-        listOf(ScreenDestination.Warranty.route, ScreenDestination.AiChat.route).forEach {
+    fun `tro ly ai la man con cua menu them, bao hanh da tach route rieng (M6)`() {
+        assertFalse(state(ScreenDestination.Warranty.route).isMoreSubScreen)
+        listOf(ScreenDestination.AiChat.route).forEach {
             assertTrue(it, state(it).isMoreSubScreen)
             assertEquals(ScreenDestination.MoreMenu.route, state(it).bottomBarSelectedRoute)
         }

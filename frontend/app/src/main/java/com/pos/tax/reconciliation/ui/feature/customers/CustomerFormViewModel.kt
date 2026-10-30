@@ -8,6 +8,7 @@ import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.apiCode
 import com.pos.tax.reconciliation.core.result.displayMessage
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.core.util.UuidV7
 import com.pos.tax.reconciliation.core.validation.Validators
@@ -34,7 +35,7 @@ private const val CODE_DUPLICATE_REQUEST = "DUPLICATE_REQUEST"
 @HiltViewModel
 class CustomerFormViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getCustomer: GetCustomerUseCase,
     private val createCustomer: CreateCustomerUseCase,
     private val updateCustomer: UpdateCustomerUseCase
@@ -50,6 +51,10 @@ class CustomerFormViewModel @Inject constructor(
         )
     )
     val uiState: StateFlow<CustomerFormUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canWrite = permissionChecker.has(Permissions.SALE_CREATE)) }
+    }
 
     private val _uiEffect = Channel<CustomerFormUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

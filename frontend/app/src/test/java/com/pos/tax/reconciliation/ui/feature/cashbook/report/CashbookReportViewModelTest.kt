@@ -315,4 +315,30 @@ class CashbookReportViewModelTest {
         assertEquals(VnDate(2026, 9, 1), s.from)
         assertEquals(VnDate(2026, 9, 30), s.to)
     }
+
+    // ---- APP-BUG-01: am kill, quyền chưa nạp lúc mở màn ----
+
+    @Test
+    fun `quyen chua nap thi khong ket luan khong quyen, khong goi API, nap xong thi tai bao cao`() {
+        val perms = PermissionChecker()
+        val vm = vm(perms)
+        assertFalse(vm.uiState.value.noPermission)
+        vm.onEvent(CashbookReportUiEvent.OnScreenResumed)
+        coVerify(exactly = 0) { getReport(any(), any(), any(), any()) }
+        perms.update(listOf(Permissions.CASHBOOK_WRITE), canViewBalances = true)
+        assertFalse(vm.uiState.value.noPermission)
+        assertNotNull(vm.uiState.value.report)
+        coVerify(exactly = 1) { getReport(null, "2026-10-01", "2026-10-28", null) }
+        coVerify(exactly = 1) { getAccounts(true) }
+    }
+
+    @Test
+    fun `quyen chua nap roi nap STAFF khong can_view_balances thi bao khong co quyen va khong goi API`() {
+        val perms = PermissionChecker()
+        val vm = vm(perms)
+        vm.onEvent(CashbookReportUiEvent.OnScreenResumed)
+        perms.update(listOf(Permissions.CASHBOOK_WRITE), canViewBalances = false)
+        assertTrue(vm.uiState.value.noPermission)
+        coVerify(exactly = 0) { getReport(any(), any(), any(), any()) }
+    }
 }

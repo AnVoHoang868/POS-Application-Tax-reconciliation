@@ -88,6 +88,12 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindWarrantyRepository(
+        impl: com.pos.tax.reconciliation.data.repository.WarrantyRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.WarrantyRepository
+
+    @Binds
+    @Singleton
     abstract fun bindReturnRepository(
         impl: com.pos.tax.reconciliation.data.repository.ReturnRepositoryImpl
     ): com.pos.tax.reconciliation.domain.repository.ReturnRepository

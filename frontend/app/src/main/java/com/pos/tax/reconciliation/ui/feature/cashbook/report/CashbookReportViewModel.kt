@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -50,11 +51,17 @@ class CashbookReportViewModel @Inject constructor(
     private var loadJob: Job? = null
     private var moreJob: Job? = null
     private var firstLoadDone = false
+    /** OnScreenResumed đến khi quyền chưa nạp xong (sau am kill): tải sau khi quyền loaded. */
+    private var resumePending = false
 
     init {
         // Quyền theo cờ mới nhất của máy chủ (CR-M9-03): mất quyền thì bỏ dữ liệu, có lại quyền thì tải lại.
         viewModelScope.launch {
-            combine(permissionChecker.permissions, permissionChecker.canViewBalances) { _, _ -> permissionChecker.canViewCashbookReport() }
+            // Chỉ kết luận quyền khi cờ đã nạp xong: sau am kill cờ còn trống, không được coi là "không có quyền".
+            combine(permissionChecker.loaded, permissionChecker.permissions, permissionChecker.canViewBalances) { loaded, _, _ ->
+                if (loaded) permissionChecker.canViewCashbookReport() else null
+            }
+                .filterNotNull()
                 .distinctUntilChanged()
                 .collect { allowed -> onAccessChanged(allowed) }
         }
@@ -62,14 +69,17 @@ class CashbookReportViewModel @Inject constructor(
 
     private fun onAccessChanged(allowed: Boolean) {
         val denied = _uiState.value.noPermission
-        if (allowed == !denied) return
+        if (allowed == !denied && !(allowed && resumePending)) return
         if (!allowed) {
             loadJob?.cancel()
             moreJob?.cancel()
             _uiState.update { it.copy(noPermission = true, report = null, lines = emptyList(), nextCursor = null, isLoading = false) }
         } else {
             _uiState.update { it.copy(noPermission = false) }
-            if (firstLoadDone) {
+            // Màn đã vào (hoặc vừa mở lúc quyền chưa nạp xong) thì tải ngay khi quyền sẵn sàng.
+            if (firstLoadDone || resumePending) {
+                resumePending = false
+                firstLoadDone = true
                 reload()
                 loadAccounts()
             }
@@ -79,7 +89,7 @@ class CashbookReportViewModel @Inject constructor(
     private fun initialState(): CashbookReportUiState {
         val today = VnDate.fromMillis(clock.nowMillis())
         val (from, to) = ReportPeriodRules.range(ReportPeriod.THIS_MONTH, today)!!
-        val base = CashbookReportUiState(noPermission = !permissionChecker.canViewCashbookReport(), from = from, to = to, today = today)
+        val base = CashbookReportUiState(noPermission = permissionChecker.loaded.value && !permissionChecker.canViewCashbookReport(), from = from, to = to, today = today)
         // Kỳ và tài khoản giữ qua việc tiến trình bị thu hồi (CR-M9-01).
         val saved = savedStateHandle.get<ReportQuery>(KEY_QUERY) ?: return base
         return base.copy(period = saved.period, from = saved.from, to = saved.to, accountId = saved.accountId)
@@ -88,6 +98,11 @@ class CashbookReportViewModel @Inject constructor(
     fun onEvent(event: CashbookReportUiEvent) {
         // Không đủ quyền: bỏ qua mọi sự kiện, không gọi API.
         if (_uiState.value.noPermission) return
+        if (!permissionChecker.loaded.value) {
+            // Quyền chưa nạp (sau am kill): nhớ yêu cầu tải, không gọi API trước khi biết quyền.
+            if (event == CashbookReportUiEvent.OnScreenResumed || event == CashbookReportUiEvent.OnRetry) resumePending = true
+            return
+        }
         when (event) {
             CashbookReportUiEvent.OnScreenResumed -> {
                 _uiState.update { it.copy(today = VnDate.fromMillis(clock.nowMillis())) }

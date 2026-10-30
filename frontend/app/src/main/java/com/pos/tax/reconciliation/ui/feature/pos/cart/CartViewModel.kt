@@ -44,7 +44,7 @@ private data class CartLocal(
 @HiltViewModel
 class CartViewModel @Inject constructor(
     private val store: PosCartStore,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val tokenManager: TokenManager,
     private val findByBarcode: FindCatalogByBarcodeUseCase,
     private val validateVoucher: ValidateVoucherUseCase,
@@ -52,12 +52,12 @@ class CartViewModel @Inject constructor(
     private val syncCatalog: SyncCatalogUseCase
 ) : ViewModel() {
 
-    private val canManualDiscount = permissionChecker.has(Permissions.DISCOUNT_MANUAL)
-    private val canOverridePrice = permissionChecker.has(Permissions.PRICE_OVERRIDE)
+    private val canManualDiscount get() = permissionChecker.has(Permissions.DISCOUNT_MANUAL)
+    private val canOverridePrice get() = permissionChecker.has(Permissions.PRICE_OVERRIDE)
 
     private val local = MutableStateFlow(CartLocal())
 
-    val uiState: StateFlow<CartUiState> = combine(store.state, local) { cart, l ->
+    val uiState: StateFlow<CartUiState> = combine(store.state, local, permissionChecker.permissions) { cart, l, _ ->
         val withoutLoyalty = CartCalculator.estimate(cart.items, cart.voucherDiscount, cart.manualDiscount?.amount ?: 0L)
         val maxPoints = cart.customer?.let {
             CartCalculator.maxRedeemablePoints(it.loyaltyPoints, l.loyaltyConfig, withoutLoyalty.payable)

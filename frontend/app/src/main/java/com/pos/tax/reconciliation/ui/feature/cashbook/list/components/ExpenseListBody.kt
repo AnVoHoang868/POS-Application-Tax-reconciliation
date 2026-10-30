@@ -2,6 +2,7 @@
 
 package com.pos.tax.reconciliation.ui.feature.cashbook.list.components
 
+import com.pos.tax.reconciliation.ui.common.LoadMoreOnNearEnd
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +25,6 @@ import com.pos.tax.reconciliation.ui.feature.cashbook.list.ListRow
 import com.pos.tax.reconciliation.ui.feature.cashbook.list.buildRows
 import kotlinx.coroutines.delay
 
-internal const val LOAD_MORE_THRESHOLD = 4
 
 /**
  * Danh sách phiếu: thẻ tổng, bộ lọc, rồi các nhóm ngày (tiêu đề dính đỉnh + hàng liền nhau trong một thẻ chung).
@@ -40,16 +40,7 @@ internal fun ExpenseListBody(
     bottomPadding: Dp
 ) {
     val rows = remember(uiState.items, uiState.nextCursor) { buildRows(uiState.items, hasMore = uiState.nextCursor != null) }
-    val nearEnd by remember {
-        derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            last >= listState.layoutInfo.totalItemsCount - LOAD_MORE_THRESHOLD
-        }
-    }
-    LaunchedEffect(nearEnd, uiState.nextCursor) {
-        if (nearEnd && uiState.nextCursor != null) onEvent(ExpenseListUiEvent.OnLoadMore)
-    }
-    HighlightEffect(uiState.highlightId, rows, listState) { onEvent(ExpenseListUiEvent.OnHighlightConsumed) }
+    LoadMoreOnNearEnd(listState, uiState.nextCursor != null, key = uiState.nextCursor) { onEvent(ExpenseListUiEvent.OnLoadMore) }
     val animateItems = !LocalReduceMotion.current
     LazyColumn(
         state = listState,

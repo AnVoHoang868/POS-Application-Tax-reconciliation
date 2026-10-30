@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Optional
 
@@ -25,6 +25,11 @@ from app.db.models.sequence import DocumentSequence
 
 # Vietnam has no daylight saving time: fixed UTC+7 (D3)
 VN_TZ = timezone(timedelta(hours=7))
+
+
+def vn_date(moment: datetime) -> date:
+    """Ngày lịch theo giờ Việt Nam (Asia/Ho_Chi_Minh, UTC+7 cố định)."""
+    return moment.astimezone(VN_TZ).date()
 
 
 def utcnow() -> datetime:

@@ -70,3 +70,31 @@ fun amountTextColor(kind: CashflowKind, voided: Boolean = false): Color = when {
     kind == CashflowKind.Reversal -> warningContent()
     else -> MaterialTheme.colorScheme.onSurface
 }
+
+/** Chữ thông tin (Đã trả hàng). */
+@Composable
+fun infoContent(): Color = if (isDarkSurface()) InfoContentDark else InfoContentLight
+
+/** Năm trạng thái bảo hành do máy chủ trả (M6); app không tự tính. */
+enum class WarrantyKind { Active, Expiring, Expired, Returned, NoWarranty }
+
+/** Màu chữ/biểu tượng, nền và viền (null = không viền) của huy hiệu trạng thái bảo hành. */
+data class WarrantyTone(val content: Color, val container: Color, val outline: Color?)
+
+/** Tông theo trạng thái; Returned nền xanh dương nhạt có viền, NoWarranty chỉ viền (khác kiểu ba màu còn lại). */
+@Composable
+fun warrantyTone(kind: WarrantyKind): WarrantyTone {
+    val dark = isDarkSurface()
+    val scheme = MaterialTheme.colorScheme
+    return when (kind) {
+        WarrantyKind.Active -> WarrantyTone(if (dark) scheme.onTertiaryContainer else successContent(), scheme.tertiaryContainer, null)
+        WarrantyKind.Expiring -> WarrantyTone(
+            warningContent(), if (dark) SemanticWarning.copy(alpha = 0.22f) else WarningContainer, null
+        )
+        WarrantyKind.Expired -> WarrantyTone(if (dark) scheme.onSurfaceVariant else ExpiredContentLight, scheme.surfaceContainerHigh, null)
+        WarrantyKind.Returned -> WarrantyTone(
+            infoContent(), if (dark) SemanticInfo.copy(alpha = 0.22f) else InfoContainer, infoContent().copy(alpha = 0.5f)
+        )
+        WarrantyKind.NoWarranty -> WarrantyTone(scheme.onSurfaceVariant, Color.Transparent, scheme.outline)
+    }
+}

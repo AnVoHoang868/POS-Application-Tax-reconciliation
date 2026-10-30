@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.displayMessage
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.model.returns.ReturnFilter
 import com.pos.tax.reconciliation.domain.usecase.returns.GetReturnsUseCase
@@ -22,7 +23,7 @@ import kotlinx.coroutines.launch
 /** Danh sách phiếu trả hàng. Phạm vi xem do máy chủ quyết định. */
 @HiltViewModel
 class ReturnListViewModel @Inject constructor(
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getReturns: GetReturnsUseCase
 ) : ViewModel() {
 
@@ -30,6 +31,10 @@ class ReturnListViewModel @Inject constructor(
         ReturnListUiState(canApprove = permissionChecker.has(Permissions.RETURN_APPROVE))
     )
     val uiState: StateFlow<ReturnListUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canApprove = permissionChecker.has(Permissions.RETURN_APPROVE)) }
+    }
 
     private val _uiEffect = Channel<ReturnListUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

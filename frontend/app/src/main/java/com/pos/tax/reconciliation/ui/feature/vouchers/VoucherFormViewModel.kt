@@ -8,6 +8,7 @@ import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.apiCode
 import com.pos.tax.reconciliation.core.result.displayMessage
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.core.util.IsoDate
 import com.pos.tax.reconciliation.domain.model.voucher.DiscountType
@@ -39,7 +40,7 @@ private const val CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 @HiltViewModel
 class VoucherFormViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getVoucher: GetVoucherUseCase,
     private val createVoucher: CreateVoucherUseCase,
     private val updateVoucher: UpdateVoucherUseCase,
@@ -56,6 +57,10 @@ class VoucherFormViewModel @Inject constructor(
         )
     )
     val uiState: StateFlow<VoucherFormUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canWrite = permissionChecker.has(Permissions.DISCOUNT_MANUAL)) }
+    }
 
     private val _uiEffect = Channel<VoucherFormUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

@@ -18,10 +18,25 @@ class SessionViewModel @Inject constructor(
     eventBus: SessionEventBus,
     private val logoutUseCase: LogoutUseCase,
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
-    private val permissionChecker: PermissionChecker
+    private val permissionChecker: PermissionChecker,
+    private val tokenManager: com.pos.tax.reconciliation.data.local.datastore.TokenManager
 ) : ViewModel() {
 
     val events: SharedFlow<SessionEvent> = eventBus.events
+
+    init {
+        ensurePermissionsLoaded()
+    }
+
+    /**
+     * Sau khi tiến trình bị thu hồi, ngăn xếp điều hướng được khôi phục thẳng vào màn đang mở và bỏ qua Splash nên cờ quyền
+     * (chỉ nằm trong bộ nhớ) còn trống. Có token mà quyền chưa nạp thì nạp lại từ /auth/me; các màn chờ `loaded`.
+     */
+    fun ensurePermissionsLoaded() {
+        viewModelScope.launch {
+            if (!permissionChecker.loaded.value && tokenManager.getAccessToken() != null) getCurrentUserUseCase()
+        }
+    }
 
     /** Xóa token và cờ quyền cục bộ khi máy chủ báo phiên không còn hiệu lực. */
     fun endSession() {

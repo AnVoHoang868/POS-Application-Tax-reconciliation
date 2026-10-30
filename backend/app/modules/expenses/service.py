@@ -22,7 +22,7 @@ from sqlalchemy.orm import joinedload
 
 from app.core.errors import AppError, is_unique_violation, not_found
 from app.core.limits import MAX_MONEY_VND
-from app.core.pagination import decode_keyset, encode_keyset
+from app.core.pagination import decode_time_id_cursor, encode_keyset
 from app.db.enum import (
     AccountStatus, AccountTxnType, ExpenseCategoryStatus, ExpenseStatus, ExpenseType,
 )
@@ -32,7 +32,7 @@ from app.db.models.expense import Expense, ExpenseCategory
 from app.db.models.user import User
 from app.modules.accounts.service import AccountService
 from app.modules.expenses.common import (
-    begin_snapshot, day_after_start_utc, iso_utc, iso_utc_z, keyset_after, validation_error, vn_date, vn_day_start_utc,
+    begin_snapshot, day_after_start_utc, iso_utc, iso_utc_z, validation_error, vn_date, vn_day_start_utc,
 )
 from app.modules.expenses.schemas import (
     AccountRef, CategoryRef, ExpenseCreateRequest, ExpenseDetail, ExpenseItem, ExpensePage, ExpenseSummary,
@@ -146,7 +146,7 @@ class ExpenseService:
         store_id = user.store_id
         if date_from is not None and date_to is not None and date_from > date_to:
             raise validation_error("from", "from must be <= to")
-        after = keyset_after(decode_keyset(cursor, ("t", "i")))
+        after = decode_time_id_cursor(cursor)
         if category_id is not None and (await db.scalar(select(ExpenseCategory.id).where(
                 ExpenseCategory.id == category_id, ExpenseCategory.store_id == store_id))) is None:
             raise not_found("Không tìm thấy danh mục.")  # D-07: cửa hàng khác = không tồn tại

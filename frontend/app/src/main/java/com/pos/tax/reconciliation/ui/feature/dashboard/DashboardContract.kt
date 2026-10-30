@@ -6,7 +6,6 @@ import com.pos.tax.reconciliation.ui.navigation.ScreenDestination
 
 /** Màn mở từ menu Thêm và hiển thị trong khung Dashboard: không có tab riêng trên thanh dưới. */
 private val MORE_SUB_ROUTES = setOf(
-    ScreenDestination.Warranty.route,
     ScreenDestination.AiChat.route
 )
 

@@ -75,4 +75,16 @@ class OverviewViewModelTest {
         assertEquals("—", s.debt)
         assertEquals(before.revenue, s.revenue)
     }
+
+    @Test
+    fun `quyen chua nap thi cho loaded roi moi tai the no NCC`() {
+        coEvery { getSummary() } returns AppResult.Success(summary)
+        val vm = newVm()
+        vm.onEvent(OverviewUiEvent.OnScreenResumed)
+        assertFalse(vm.uiState.value.showDebt)
+        coVerify(exactly = 0) { getSummary() }
+        permissions.update(listOf(Permissions.DEBT_PAY))
+        assertTrue(vm.uiState.value.showDebt)
+        assertEquals("1.234.000 đ", vm.uiState.value.debt)
+    }
 }

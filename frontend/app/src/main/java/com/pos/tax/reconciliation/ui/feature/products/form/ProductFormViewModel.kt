@@ -10,6 +10,7 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.apiCode
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.core.util.UuidV7
 import com.pos.tax.reconciliation.domain.model.product.BusinessStatus
@@ -43,7 +44,7 @@ const val KEY_SCANNED_BARCODE = "scanned_barcode"
 class ProductFormViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getProduct: GetProductUseCase,
     private val getCategories: GetCategoriesUseCase,
     private val saveCategory: SaveCategoryUseCase,
@@ -67,6 +68,10 @@ class ProductFormViewModel @Inject constructor(
         )
     )
     val uiState: StateFlow<ProductFormUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canWrite = permissionChecker.has(Permissions.PRODUCT_WRITE)) }
+    }
 
     private val _uiEffect = Channel<ProductFormUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

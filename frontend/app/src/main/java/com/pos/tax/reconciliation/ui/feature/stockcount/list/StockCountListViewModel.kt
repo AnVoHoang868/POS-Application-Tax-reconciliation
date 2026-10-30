@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.displayMessage
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.model.stockcount.AdjustmentFilter
 import com.pos.tax.reconciliation.domain.usecase.stockcount.GetStockAdjustmentsUseCase
@@ -22,7 +23,7 @@ import kotlinx.coroutines.launch
 /** Danh sách phiếu kiểm kê: phân trang theo con trỏ, lọc theo trạng thái. */
 @HiltViewModel
 class StockCountListViewModel @Inject constructor(
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getAdjustments: GetStockAdjustmentsUseCase
 ) : ViewModel() {
 
@@ -33,6 +34,10 @@ class StockCountListViewModel @Inject constructor(
         )
     )
     val uiState: StateFlow<StockCountListUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canCreate = permissionChecker.has(Permissions.STOCK_COUNT), canApprove = permissionChecker.has(Permissions.STOCK_ADJUST_APPROVE)) }
+    }
 
     private val _uiEffect = Channel<StockCountListUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

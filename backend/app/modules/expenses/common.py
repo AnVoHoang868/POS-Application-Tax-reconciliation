@@ -1,29 +1,19 @@
-"""Hàm dùng chung của M9: giờ Việt Nam, snapshot đọc, cursor thời gian."""
+"""Hàm dùng chung của M9: giờ Việt Nam, cursor thời gian. Phần dùng chung với module khác nằm ở `app/core`
+(validation_error, begin_snapshot, cursor thời gian + id) và được re-export ở đây để mã M9 giữ nguyên tên."""
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
 
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.core.errors import AppError
-from app.services.ledger import VN_TZ, vn_day_start_utc, vn_next_day_start_utc  # noqa: F401  (re-exported)
-
-
-def vn_date(moment: datetime) -> date:
-    """Ngày lịch theo giờ Việt Nam (Asia/Ho_Chi_Minh, UTC+7 cố định)."""
-    return moment.astimezone(VN_TZ).date()
+from app.core.db_snapshot import begin_snapshot  # noqa: F401  (re-exported)
+from app.core.errors import validation_error  # noqa: F401  (re-exported)
+from app.core.pagination import decode_time_id_cursor
+from app.services.ledger import VN_TZ, vn_date, vn_day_start_utc, vn_next_day_start_utc  # noqa: F401  (re-exported)
 
 
-
-def day_after_start_utc(day: date) -> datetime:    return vn_next_day_start_utc(day)
-
-
-def validation_error(field: str, message: str) -> AppError:
-    return AppError("VALIDATION_FAILED", "Dữ liệu gửi lên không hợp lệ", 400,
-                    {"fields": [{"field": field, "message": message}]})
+def day_after_start_utc(day: date) -> datetime:
+    return vn_next_day_start_utc(day)
 
 
 def iso_utc(moment: datetime) -> str:
@@ -48,20 +38,8 @@ def parse_uuid(value: str, field: str = "cursor") -> uuid.UUID:
         raise validation_error(field, "invalid")
 
 
-async def begin_snapshot(db: AsyncSession) -> None:
-    """
-    Một giao dịch REPEATABLE READ chỉ đọc cho các truy vấn cùng ảnh chụp (ADR 6.4, 8.2).
-    Giao dịch đã mở bởi bước xác thực chỉ có SELECT: kiểm tra không có đối tượng mới/đã sửa/đã xóa rồi ROLLBACK
-    (không phải commit, để một GET không bao giờ ghi gì). Rollback làm hết hiệu lực các đối tượng đã nạp, nên
-    người gọi phải đọc store_id... từ `user` TRƯỚC khi gọi hàm này.
-    """
-    if db.new or db.dirty or db.deleted:
-        raise RuntimeError("begin_snapshot: the session has pending writes; a read endpoint must not write")
-    await db.rollback()
-    await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
-
-
 def keyset_after(decoded: Optional[dict]) -> Optional[tuple[datetime, uuid.UUID]]:
+    """Khóa (thời điểm, id) từ cursor đã giải (giữ cho mã M9 cũ); logic giải ở `core.pagination`."""
     if decoded is None:
         return None
     return parse_iso(decoded["t"]), parse_uuid(decoded["i"])
