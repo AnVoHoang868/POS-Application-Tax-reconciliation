@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="m6_more_title">Tra cứu bảo hành</string>
     <string name="m6_more_desc">Tìm theo serial, SĐT hoặc mã hóa đơn</string>
     <string name="m6_title">Tra cứu bảo hành</string>
-    <string name="m6_subtitle">Serial/IMEI, số điện thoại hoặc mã hóa đơn</string>
+    <string name="m6_subtitle" tools:ignore="UnusedResources">Serial/IMEI, số điện thoại hoặc mã hóa đơn</string>
     <string name="m6_search_hint">Serial, số điện thoại hoặc mã hóa đơn</string>
     <string name="m6_search_tip">Khớp chính xác, không phân biệt hoa thường. Ví dụ: SN-889922, 0912345678, HD-20261028-0001.</string>
     <string name="m6_search_btn">Tìm</string>
@@ -12,9 +12,9 @@
     <string name="m6_scan_cd">Quét mã vạch hoặc QR của serial</string>
     <string name="m6_input_trimmed">Đã cắt còn 100 ký tự</string>
     <string name="m6_input_counter">%1$d/100</string>
-    <string name="m6_tab_active">Còn bảo hành</string>
-    <string name="m6_tab_expiring">Sắp hết hạn</string>
-    <string name="m6_tab_expired">Hết bảo hành</string>
+    <string name="m6_tab_active">Còn bảo&#160;hành</string>
+    <string name="m6_tab_expiring">Sắp hết&#160;hạn</string>
+    <string name="m6_tab_expired">Hết bảo&#160;hành</string>
     <string name="m6_filter_returned">Đã trả hàng</string>
     <string name="m6_filter_no_warranty">Không có hạn bảo hành</string>
     <string name="m6_total_count">%1$d máy</string>
@@ -28,9 +28,8 @@
     <string name="m6_days_left_today">Hết hạn hôm nay</string>
     <string name="m6_days_overdue">Quá hạn %1$d ngày</string>
     <string name="m6_card_serial">Serial %1$s</string>
-    <string name="m6_card_dates">Mua %1$s · Hết hạn %2$s</string>
-    <string name="m6_card_dates_returned">Mua %1$s · Hạn ban đầu %2$s</string>
-    <string name="m6_card_bought">Mua %1$s</string>
+    <string name="m6_card_expiry_short">Hạn %1$s</string>
+    <string name="m6_card_expiry_returned_short">Hạn ban đầu %1$s</string>
     <string name="m6_card_customer">%1$s · %2$s</string>
     <string name="m6_customer_walkin">Khách lẻ</string>
     <string name="m6_customer_no_phone">Chưa có SĐT</string>
@@ -42,7 +41,7 @@
     <string name="m6_cd_open_detail">Xem chi tiết bảo hành</string>
     <string name="m6_result_summary">%1$d máy khớp «%2$s»</string>
     <string name="m6_result_mix">%1$d còn bảo hành · %2$d hết bảo hành</string>
-    <string name="m6_group_count">%1$d máy</string>
+    <string name="m6_group_count" tools:ignore="UnusedResources">%1$d máy</string>
     <string name="m6_group_last_purchase">Mua gần nhất %1$s</string>
     <string name="m6_group_invoice">Hóa đơn %1$s · %2$s · %3$d máy</string>
     <string name="m6_stale_at">Dữ liệu lúc %1$s, có thể đã cũ</string>
@@ -70,13 +69,13 @@
     <string name="m6_scanned_toast">Đã quét: %1$s</string>
     <string name="m6_detail_title">Chi tiết bảo hành</string>
     <string name="m6_detail_status_cd">Trạng thái: %1$s</string>
-    <string name="m6_detail_expiry_label">Hạn bảo hành</string>
+    <string name="m6_detail_expiry_label" tools:ignore="UnusedResources">Hạn bảo hành</string>
     <string name="m6_detail_expiry_value">Hết ngày %1$s</string>
-    <string name="m6_detail_expired_since">Hết hạn từ %1$s</string>
+    <string name="m6_detail_expired_since" tools:ignore="UnusedResources">Hết hạn từ %1$s</string>
     <string name="m6_detail_expiring_note">Sắp hết hạn bảo hành</string>
     <string name="m6_detail_returned_note">Không còn được bảo hành</string>
     <string name="m6_detail_returned_original">Hạn bảo hành ban đầu: hết ngày %1$s</string>
-    <string name="m6_detail_section_device">Thông tin thiết bị</string>
+    <string name="m6_detail_section_device" tools:ignore="UnusedResources">Thông tin thiết bị</string>
     <string name="m6_detail_product">Sản phẩm</string>
     <string name="m6_detail_combo">Thuộc combo: %1$s</string>
     <string name="m6_detail_serial">Serial/IMEI</string>
@@ -106,6 +105,7 @@
     <string name="m6_scan_frame_cd">Vùng quét. Đưa mã vạch vào giữa khung</string>
     <string name="m6_scan_opening">Đang mở camera…</string>
     <string name="m6_scan_manual">Nhập tay</string>
+    <string name="m6_scan_manual_cd" tools:ignore="UnusedResources">Nhập tay mã serial</string>
     <string name="m6_scan_torch_on_cd">Bật đèn pin</string>
     <string name="m6_scan_torch_off_cd">Tắt đèn pin</string>
     <string name="m6_scan_perm_title">Cần quyền camera để quét</string>

@@ -50,11 +50,11 @@ import com.pos.tax.reconciliation.ui.common.EmptyArt
 import com.pos.tax.reconciliation.ui.common.ErrorKind
 import com.pos.tax.reconciliation.ui.common.OfflineBanner
 import com.pos.tax.reconciliation.ui.common.rememberIsOnline
-import com.pos.tax.reconciliation.ui.feature.warranty.components.WarrantyCustomerCard
 import com.pos.tax.reconciliation.ui.feature.warranty.components.WarrantyDetailSkeleton
 import com.pos.tax.reconciliation.ui.feature.warranty.components.WarrantyDeviceReceipt
 import com.pos.tax.reconciliation.ui.feature.warranty.components.WarrantyStatusCard
 import com.pos.tax.reconciliation.ui.theme.CashflowKind
+import com.pos.tax.reconciliation.ui.theme.PosSpacing
 
 /** M6-W2: chi tiết thiết bị (chỉ đọc; không liên kết sang hóa đơn hay phiếu trả). */
 @Composable
@@ -142,10 +142,10 @@ private fun DetailBody(uiState: WarrantyDetailUiState, onEvent: (WarrantyDetailU
             retryLabel = stringResource(R.string.m6_error_retry),
             onRetry = { onEvent(WarrantyDetailUiEvent.OnRetry) }
         )
-        item == null -> WarrantyDetailSkeleton(Modifier.padding(16.dp).testTag("m6_detail_skeleton"))
+        item == null -> WarrantyDetailSkeleton(Modifier.padding(PosSpacing.l).testTag("m6_detail_skeleton"))
         else -> Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PosSpacing.l),
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.m)
         ) {
             if (uiState.showStale) {
                 Text(
@@ -157,8 +157,6 @@ private fun DetailBody(uiState: WarrantyDetailUiState, onEvent: (WarrantyDetailU
             }
             WarrantyStatusCard(item)
             WarrantyDeviceReceipt(item)
-            WarrantyCustomerCard(item)
-            Text(stringResource(R.string.m6_detail_today_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -173,10 +171,10 @@ private fun ShareBar(uiState: WarrantyDetailUiState, onEvent: (WarrantyDetailUiE
         ) {
             if (uiState.isSharing) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                Text(stringResource(R.string.m6_share_creating), modifier = Modifier.padding(start = 8.dp))
+                Text(stringResource(R.string.m6_share_creating), modifier = Modifier.padding(start = PosSpacing.s))
             } else {
                 Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(stringResource(R.string.m6_share_image), modifier = Modifier.padding(start = 8.dp))
+                Text(stringResource(R.string.m6_share_image), modifier = Modifier.padding(start = PosSpacing.s))
             }
         }
     }

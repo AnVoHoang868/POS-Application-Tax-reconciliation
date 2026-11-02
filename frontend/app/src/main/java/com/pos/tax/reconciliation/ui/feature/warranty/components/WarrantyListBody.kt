@@ -15,6 +15,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Button
@@ -25,10 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -51,6 +50,7 @@ import com.pos.tax.reconciliation.ui.feature.warranty.WarrantyUiState
 import com.pos.tax.reconciliation.ui.feature.warranty.resultHeader
 import com.pos.tax.reconciliation.ui.feature.warranty.showMatchChips
 import com.pos.tax.reconciliation.ui.theme.CashflowKind
+import com.pos.tax.reconciliation.ui.theme.PosSpacing
 
 
 
@@ -68,7 +68,7 @@ fun WarrantyListBody(
         uiState.noPermission -> NoPermission(onBackToMenu, modifier)
         uiState.loadError != null && !uiState.isLoading -> Column(modifier.fillMaxSize()) {
             if (!uiState.isSearchMode) {
-                WarrantyBrowseControls(uiState.browse, true, { onEvent(WarrantyUiEvent.OnBrowseSelected(it)) }, Modifier.padding(16.dp))
+                WarrantyBrowseControls(uiState.browse, true, { onEvent(WarrantyUiEvent.OnBrowseSelected(it)) }, Modifier.padding(PosSpacing.l))
             }
             val kind = if (uiState.loadError == WarrantyLoadError.Network) ErrorKind.Network else ErrorKind.Server
             ArtErrorState(
@@ -84,8 +84,8 @@ fun WarrantyListBody(
             PullToRefreshBox(isRefreshing = uiState.isRefreshing, onRefresh = { onEvent(WarrantyUiEvent.OnRefresh) }, modifier = modifier) {
                 LazyColumn(
                     state = listState,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.m),
+                    contentPadding = PaddingValues(start = PosSpacing.l, end = PosSpacing.l, top = PosSpacing.s, bottom = PosSpacing.xl),
                     modifier = Modifier.fillMaxSize()
                 ) { listContent(uiState, onEvent) }
             }
@@ -97,19 +97,21 @@ fun WarrantyListBody(
 private fun LazyListScope.listContent(uiState: WarrantyUiState, onEvent: (WarrantyUiEvent) -> Unit) {
     if (uiState.rateLimited) {
         item(key = "rate") {
-            Text(
-                stringResource(R.string.m6_err_rate_banner),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            ) {
+                Icon(Icons.Default.Error, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                Text(stringResource(R.string.m6_err_rate_banner), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            }
         }
     }
     if (!uiState.isSearchMode) {
         stickyHeader(key = "controls") {
             WarrantyBrowseControls(
                 uiState.browse, true, { onEvent(WarrantyUiEvent.OnBrowseSelected(it)) },
-                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(vertical = 8.dp)
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(vertical = PosSpacing.s)
             )
         }
     }

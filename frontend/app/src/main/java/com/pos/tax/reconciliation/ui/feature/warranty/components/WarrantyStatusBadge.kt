@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EventBusy
@@ -30,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.warranty.WarrantyStatus
 import com.pos.tax.reconciliation.ui.feature.warranty.toKind
+import com.pos.tax.reconciliation.ui.theme.PosSpacing
 import com.pos.tax.reconciliation.ui.theme.warrantyTone
 
 @StringRes
@@ -49,28 +49,38 @@ fun warrantyStatusIcon(status: WarrantyStatus): ImageVector = when (status) {
     WarrantyStatus.NO_WARRANTY -> Icons.Default.RemoveCircleOutline
 }
 
+/** Cỡ huy hiệu: Compact ở thẻ danh sách W1, Large ở thẻ trạng thái W2. */
+enum class WarrantyBadgeSize { Compact, Large }
+
 /**
- * Huy hiệu trạng thái: nhãn chữ + biểu tượng riêng + tông theo trạng thái (không chỉ màu). Không phải vùng chạm;
- * rộng tối đa 150dp và cho nhãn xuống 2 dòng ("Không có hạn bảo hành" dài). Màn cha đọc nhãn, nên ở đây bỏ ngữ nghĩa.
+ * Huy hiệu trạng thái đơn nhất: nhãn chữ + biểu tượng riêng + tông theo trạng thái (không chỉ màu). Không phải vùng
+ * chạm; nhãn dài ("Không có hạn bảo hành") xuống tối đa 2 dòng. Màn cha đọc nhãn, nên ở đây bỏ ngữ nghĩa.
  */
 @Composable
-fun WarrantyStatusBadge(status: WarrantyStatus, modifier: Modifier = Modifier) {
+fun WarrantyStatusBadge(
+    status: WarrantyStatus,
+    modifier: Modifier = Modifier,
+    size: WarrantyBadgeSize = WarrantyBadgeSize.Compact
+) {
     val tone = warrantyTone(status.toKind())
+    val large = size == WarrantyBadgeSize.Large
     Surface(
         shape = RoundedCornerShape(50),
         color = tone.container,
         border = tone.outline?.let { BorderStroke(1.dp, it) },
-        modifier = modifier.widthIn(max = 150.dp).clearAndSetSemantics {}
+        modifier = modifier.clearAndSetSemantics {}
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.heightIn(min = 28.dp).padding(horizontal = 10.dp, vertical = 4.dp)
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+            modifier = Modifier
+                .heightIn(min = if (large) 36.dp else 28.dp)
+                .padding(horizontal = if (large) PosSpacing.m else PosSpacing.s, vertical = PosSpacing.xs)
         ) {
-            Icon(warrantyStatusIcon(status), contentDescription = null, tint = tone.content, modifier = Modifier.size(16.dp))
+            Icon(warrantyStatusIcon(status), contentDescription = null, tint = tone.content, modifier = Modifier.size(if (large) 20.dp else 16.dp))
             Text(
                 stringResource(warrantyStatusLabel(status)),
-                style = MaterialTheme.typography.labelLarge,
+                style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = tone.content,
                 maxLines = 2

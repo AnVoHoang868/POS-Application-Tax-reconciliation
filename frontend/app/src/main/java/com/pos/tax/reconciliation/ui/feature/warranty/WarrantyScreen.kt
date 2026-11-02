@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -30,6 +29,7 @@ import com.pos.tax.reconciliation.ui.common.rememberIsOnline
 import com.pos.tax.reconciliation.ui.feature.warranty.components.WarrantyListBody
 import com.pos.tax.reconciliation.ui.feature.warranty.components.WarrantySearchBarState
 import com.pos.tax.reconciliation.ui.feature.warranty.components.WarrantySearchHeader
+import com.pos.tax.reconciliation.ui.theme.PosSpacing
 
 /** Kết quả W3/W2 trả về W1 qua savedStateHandle của mục này; W1 đọc một lần rồi xóa. */
 data class WarrantyNavResults(
@@ -113,7 +113,6 @@ fun WarrantyContent(
         topBar = {
             WarrantySearchHeader(
                 title = stringResource(R.string.m6_title),
-                subtitle = stringResource(R.string.m6_subtitle),
                 state = searchState,
                 focusRequester = focusRequester,
                 onBack = onNavigateBack,
@@ -132,7 +131,7 @@ fun WarrantyContent(
                     stringResource(R.string.m6_stale_at, uiState.loadedAt.orEmpty()),
                     style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = PosSpacing.l, vertical = PosSpacing.s)
                         .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
                 )
             }

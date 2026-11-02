@@ -5,7 +5,10 @@ import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** M6 mục 2.3: chữ huy hiệu trạng thái >= 4,5:1 trên nền thẻ và nền tonal, sáng và tối. */
+/**
+ * M6 mục 2.3: chữ huy hiệu trạng thái >= 4,5:1 trên nền thẻ và nền tonal, sáng và tối. Màu nền/chữ chung đọc từ
+ * PosTaxLightColorScheme / PosTaxDarkColorScheme (không hex rời), nên đổi token là test theo.
+ */
 class WarrantyTokensContrastTest {
     private fun contrast(a: Color, b: Color): Double {
         val l1 = a.luminance().toDouble()
@@ -19,10 +22,17 @@ class WarrantyTokensContrastTest {
         blue = bg.blue * (1 - fg.alpha) + fg.blue * fg.alpha
     )
 
-    private val lightSurface = AppSurface
-    private val lightBg = AppBackground
-    private val darkSurface = Color(0xFF161C20)
-    private val darkCard = Color(0xFF232B30)
+    private val light = PosTaxLightColorScheme
+    private val dark = PosTaxDarkColorScheme
+
+    private val lightSurface = light.surface
+    private val lightBg = light.background
+    private val lightHigh = light.surfaceContainerHigh
+    private val darkSurface = dark.surface
+    private val darkHigh = dark.surfaceContainerHigh
+
+    /** Nền thẻ tối: thẻ thường (surfaceContainer) và thẻ nổi (surfaceContainerHigh) của AppSurfaceCard. */
+    private val darkCards = listOf(dark.surfaceContainer, dark.surfaceContainerHigh)
 
     @Test
     fun `info chu va nen tonal ban sang dat 4,5`() {
@@ -34,9 +44,11 @@ class WarrantyTokensContrastTest {
     @Test
     fun `info chu va nen tonal ban toi dat 4,5`() {
         assertTrue(contrast(InfoContentDark, darkSurface) >= 4.5)
-        assertTrue(contrast(InfoContentDark, darkCard) >= 4.5)
         assertTrue(contrast(InfoContentDark, over(SemanticInfo.copy(alpha = 0.22f), darkSurface)) >= 4.5)
-        assertTrue(contrast(InfoContentDark, over(SemanticInfo.copy(alpha = 0.22f), darkCard)) >= 4.5)
+        darkCards.forEach { card ->
+            assertTrue(contrast(InfoContentDark, card) >= 4.5)
+            assertTrue(contrast(InfoContentDark, over(SemanticInfo.copy(alpha = 0.22f), card)) >= 4.5)
+        }
     }
 
     @Test
@@ -44,26 +56,54 @@ class WarrantyTokensContrastTest {
         assertTrue(contrast(WarningContentLight, WarningContainer) >= 4.5)
         assertTrue(contrast(WarningContentLight, lightSurface) >= 4.5)
         assertTrue(contrast(WarningContentDark, over(SemanticWarning.copy(alpha = 0.22f), darkSurface)) >= 4.5)
-        assertTrue(contrast(WarningContentDark, over(SemanticWarning.copy(alpha = 0.22f), darkCard)) >= 4.5)
+        darkCards.forEach { card ->
+            assertTrue(contrast(WarningContentDark, over(SemanticWarning.copy(alpha = 0.22f), card)) >= 4.5)
+        }
     }
 
     @Test
     fun `xanh con bao hanh chu tren nen tonal dat 4,5`() {
         assertTrue(contrast(SuccessContentLight, SuccessContainer) >= 4.5)
-        // Nền tonal tối là tertiaryContainer 0A5C3D; chữ dùng onTertiaryContainer BFF0DB (SuccessContentDark chỉ khoảng 4,4:1 trên nền đó).
-        assertTrue(contrast(Color(0xFFBFF0DB), Color(0xFF0A5C3D)) >= 4.5)
+        // Nền tonal tối là tertiaryContainer; chữ dùng onTertiaryContainer (SuccessContentDark chỉ khoảng 4,4:1 trên nền đó).
+        assertTrue(contrast(dark.onTertiaryContainer, dark.tertiaryContainer) >= 4.5)
         assertTrue(contrast(SuccessContentDark, darkSurface) >= 4.5)
     }
 
     @Test
+    fun `anh chia se pill trang thai va chu mo tren nen sang dat 4,5`() {
+        val c = com.pos.tax.reconciliation.ui.feature.warranty.warrantyShareColors()
+        fun col(argb: Int) = Color(argb)
+        assertTrue(contrast(col(c.active), col(c.activeContainer)) >= 4.5)
+        assertTrue(contrast(col(c.expiring), col(c.expiringContainer)) >= 4.5)
+        assertTrue(contrast(col(c.returned), col(c.returnedContainer)) >= 4.5)
+        assertTrue(contrast(col(c.neutral), col(c.neutralContainer)) >= 4.5)
+        assertTrue(contrast(col(c.ink), col(c.background)) >= 4.5)
+        assertTrue(contrast(col(c.muted), col(c.background)) >= 4.5)
+    }
+
+    @Test
+    fun `nut Tim vo hieu va scrim quet dat 4,5`() {
+        // Chữ nút Tìm vô hiệu (readableDisabledContent): ExpiredContentLight (sáng) / onSurfaceVariant (tối) trên surfaceContainerHigh.
+        assertTrue(contrast(ExpiredContentLight, lightHigh) >= 4.5)
+        assertTrue(contrast(dark.onSurfaceVariant, darkHigh) >= 4.5)
+        // Chữ trắng trên scrim đen 55% đặt trên nền camera sáng nhất (trắng): vẫn >= 4,5.
+        assertTrue(contrast(ScanOverlayContent, over(ScanOverlayScrim, Color.White)) >= 4.5)
+    }
+
+    @Test
     fun `het bao hanh va khong co han chu dat 4,5 sang va toi`() {
-        val lightHigh = Color(0xFFEEF1F5)
-        val darkHigh = Color(0xFF222A2F)
         assertTrue(contrast(ExpiredContentLight, lightHigh) >= 4.5)
         assertTrue(contrast(ExpiredContentLight, lightSurface) >= 4.5)
-        assertTrue(contrast(Color(0xFFA9B4BA), darkHigh) >= 4.5)
+        assertTrue(contrast(dark.onSurfaceVariant, darkHigh) >= 4.5)
         assertTrue(contrast(AppTextSecondary, lightSurface) >= 4.5)
         assertTrue(contrast(AppTextSecondary, lightBg) >= 4.5)
-        assertTrue(contrast(Color(0xFFA9B4BA), darkSurface) >= 4.5)
+        assertTrue(contrast(dark.onSurfaceVariant, darkSurface) >= 4.5)
+    }
+
+    @Test
+    fun `serial the W1 mau onSurfaceVariant dat 4,5 tren nen the sang va toi`() {
+        assertTrue(contrast(light.onSurfaceVariant, lightSurface) >= 4.5)
+        assertTrue(contrast(dark.onSurfaceVariant, darkSurface) >= 4.5)
+        darkCards.forEach { assertTrue(contrast(dark.onSurfaceVariant, it) >= 4.5) }
     }
 }

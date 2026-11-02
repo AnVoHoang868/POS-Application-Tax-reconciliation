@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.dp
 
 private const val SCAN_LINE_MILLIS = 1800
 
+/** Chiều cao khung quét; màn khác (gợi ý W3) đặt nội dung theo hằng này thay vì số rời. */
+internal val SCAN_FRAME_HEIGHT = 180.dp
+
 /** Lớp phủ tối quanh khung quét, bốn góc sáng và một vạch quét chạy lên xuống. */
 @Composable
 internal fun ScanOverlay(modifier: Modifier = Modifier, cornerColor: Color = Color.White) {
@@ -36,7 +39,7 @@ internal fun ScanOverlay(modifier: Modifier = Modifier, cornerColor: Color = Col
 
     Canvas(modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
         val frameW = 280.dp.toPx()
-        val frameH = 180.dp.toPx()
+        val frameH = SCAN_FRAME_HEIGHT.toPx()
         val radius = 20.dp.toPx()
         val left = (size.width - frameW) / 2f
         val top = (size.height - frameH) / 2f

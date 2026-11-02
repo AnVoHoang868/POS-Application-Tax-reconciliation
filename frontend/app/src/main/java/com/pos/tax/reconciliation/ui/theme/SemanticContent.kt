@@ -98,3 +98,16 @@ fun warrantyTone(kind: WarrantyKind): WarrantyTone {
         WarrantyKind.NoWarranty -> WarrantyTone(scheme.onSurfaceVariant, Color.Transparent, scheme.outline)
     }
 }
+
+/**
+ * Màu chữ cho nút vô hiệu trên nền surfaceContainerHigh (nút Tìm khi ô rỗng): đọc được >= 4,5:1, cùng giá trị với chữ
+ * "Hết bảo hành" nhưng không mượn tông trạng thái.
+ */
+@Composable
+fun readableDisabledContent(): Color =
+    if (isDarkSurface()) MaterialTheme.colorScheme.onSurfaceVariant else ExpiredContentLight
+
+/** Lớp phủ trên camera (W3): MỘT scrim chung cho Back, đèn pin, gợi ý, Nhập tay; chữ/biểu tượng trắng; nền sau camera. */
+data class ScanOverlayColors(val scrim: Color, val content: Color, val backdrop: Color)
+
+fun scanOverlayColors() = ScanOverlayColors(ScanOverlayScrim, ScanOverlayContent, ScanOverlayBackdrop)
