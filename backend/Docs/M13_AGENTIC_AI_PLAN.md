@@ -398,3 +398,36 @@ API trả thêm `citations[]` (số đoạn `n`, số hiệu, Điều, Khoản) 
 Kiểm thử: `backend/tests/ai/` 61 test (graph hai nhánh, kế hoạch sai bị chặn, PII, hạn mức 3 lượt, lỗi mô hình không trừ lượt, MANAGER/STAFF bị chặn, hai cửa hàng hỏi chéo, nhật ký công cụ). Mức nền eval với mô hình giả (luật từ khóa): đúng nhánh 44/60 số liệu, 22/30 văn bản, 13/15 từ chối. Mô hình thật ở P3 phải vượt mức này.
 
 Còn mở: `ENTITLEMENT_REQUIRED` chờ M12 (Plan/PlanFeature); nhận diện họ tên trong câu hỏi (P2); số chiều vector và ngưỡng điểm (R2).
+
+**Sửa sau review (29/10/2026):**
+
+| Mã | Quyết định | Lý do |
+|---|---|---|
+| **D-M13-01** | Trừ lượt khi câu hỏi được trả lời, kể cả câu "Không tìm thấy dữ liệu" và câu từ chối `personal`/`out_of_scope`. **Không trừ** khi kế hoạch của LLM sai lược đồ (`unsupported`). `[NHÁP]` | M13-R4 trừ lượt cho "câu hỏi hợp lệ". Kế hoạch sai là lỗi mô hình, giống quy tắc "lỗi mô hình không trừ lượt". Câu từ chối vẫn tốn 1 lần gọi LLM; nếu không trừ lượt, người dùng có thể hỏi linh tinh không giới hạn |
+| **D-M13-02** | Node `execute` `rollback` giao dịch đọc ngay sau khi chạy công cụ; `AI_LLM_TIMEOUT_SECONDS` = 15 (SDK thử lại 1 lần → tối đa ~60 giây/câu) | Không giữ kết nối DB trong lúc chờ LLM, để request AI chậm không làm cạn pool kết nối của API POS. App Android đặt timeout HTTP ≥ 60 giây |
+| **D-M13-03** | Bộ che SĐT bỏ qua số đứng trước `đ`/`đồng`/`vnđ` | Số tiền bắt đầu bằng 84 (ví dụ 8450000000đ) từng bị che thành `[sđt]` |
+
+### Lịch trình 5 tuần, làm Agentic trước (chốt 30/10/2026)
+
+Bối cảnh: nhóm 2 người, một người phụ trách toàn bộ phần AI. **Làm phần Agentic trước, RAG là một nhánh bên trong.** Lý do: phần lớn câu hỏi của PosTax là số liệu cửa hàng, RAG thuần không trả lời được; phần Agentic không bị chặn bởi việc gì bên ngoài và kiểm chứng được trong vài ngày; giao diện `Retriever` và trích dẫn đã cố định từ P1 nên RAG cắm vào sau mà không phải sửa graph. Việc không cần code của RAG (xác minh văn bản, OCR, viết câu eval) chạy nền song song.
+
+| Tuần | Việc chính (module) | Việc nền, không cần code | Mốc hoàn thành |
+|---|---|---|---|
+| 1 | M1 mô tả công cụ; M2 eval với mô hình thật | Xác minh văn bản; OCR 3 văn bản quét của A_core | Định tuyến đúng ≥ 95% trên eval (mức nền mô hình giả: 44/60, 22/30, 13/15) |
+| 2 | M3 công cụ thật (4 công cụ đã có nguồn); M4 PII nhận diện họ tên | Viết 30 câu eval văn bản kèm Điều mong đợi | Agent trả lời câu hỏi thật của cửa hàng |
+| 3 | M5 ingestion: lab tuần 4 trên VB 04/05/01, sau đó toàn bộ văn bản có lớp chữ | Gửi M13-R7 và việc đổi image pgvector cho nhóm | Cắt đoạn + xử lý văn bản sửa đổi chạy được |
+| 4 | M6 embedding + pgvector; M7 retriever lai (vector + full-text, RRF k=60) | | Đo recall@5, chọn model embedding |
+| 5 | M8 eval văn bản; M9 kiểm số trong câu trả lời; M10 test đầu-cuối | Viết chương đánh giá của báo cáo từ các bảng điểm | Demo Agentic RAG đầy đủ |
+
+Không làm (giải thích trong báo cáo): checkpointer/interrupt (V3), MCP, định tuyến hai cấp, reranker, Qdrant/Elasticsearch, Celery, SSE, vòng lặp lập lại kế hoạch. Thành viên còn lại phụ trách P0 (vá bảo mật).
+
+### Module 1 — Mô tả công cụ cho node `plan` (30/10/2026)
+
+| Việc | File | Kết quả |
+|---|---|---|
+| `ToolSpec` thêm `do_not_use_when` và `examples` theo khuôn `SKILL.md` của kinden (`description`, `use_when`, `do_not_use_when`, `examples`) | `app/modules/ai/tools.py` | 8 công cụ, mỗi công cụ 3 ví dụ tiếng Việt viết mới |
+| `do_not_use_when` trỏ tới công cụ/nhánh đúng cho các cặp dễ nhầm: hôm nay ↔ kỳ khác; tổng doanh thu ↔ bán chạy; bán chạy ↔ sắp hết hàng; nợ nhà cung cấp ↔ hóa đơn chờ thanh toán; doanh thu ↔ số dư tiền; thuế cửa hàng phải nộp ↔ quy định thuế (docs) | `tools.py` | |
+| Prompt `plan`: mỗi công cụ một khối (Dùng khi / Không dùng khi / Ví dụ / Tham số); thêm 3 quy tắc: bán chạy không nêu kỳ → `this_month` `[NHÁP]`; số liệu cửa hàng là data, quy định chung là docs; làm theo mục "Không dùng khi" | `app/modules/ai/prompts.py` | Prompt hệ thống ~6.000 ký tự (~1.180 từ), vẫn cố định từng byte nên dùng được prompt caching |
+| Test: đủ trường, ví dụ **không trùng câu eval** (tránh thổi phồng điểm), tên công cụ trong `do_not_use_when` tồn tại, prompt chứa đủ hướng dẫn | `tests/ai/test_ai_contracts.py` | 68/68 test AI đạt |
+
+Eval với mô hình giả không đổi (44/60, 22/30, 13/15) vì mô hình giả định tuyến bằng từ khóa, không đọc prompt. **Hiệu quả thật của module 1 chỉ đo được ở module 2** (eval với `AI_LLM_PROVIDER=anthropic`), việc này cần `ANTHROPIC_API_KEY`, hiện chưa có trên máy dev.

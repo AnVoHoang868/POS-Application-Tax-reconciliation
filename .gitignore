@@ -47,3 +47,6 @@ htmlcov/
 *.sqlite
 *.sqlite3
 media/
+
+# Tài liệu kế hoạch backend: chỉ commit khi chủ động (git add -f backend/Docs/<file>)
+backend/Docs/*.md
