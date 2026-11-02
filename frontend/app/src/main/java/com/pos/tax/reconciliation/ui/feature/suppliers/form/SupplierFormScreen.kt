@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
 fun SupplierFormScreen(
     viewModel: SupplierFormViewModel = hiltViewModel(),
     onNavigateBack: () -> Unit,
-    onSaved: (Long) -> Unit = { onNavigateBack() }
+    onSaved: (String) -> Unit = { onNavigateBack() }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }

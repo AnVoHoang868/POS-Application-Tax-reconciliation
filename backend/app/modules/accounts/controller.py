@@ -7,9 +7,8 @@ from typing import Annotated, Optional
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError
 from app.db.models.user import User
-from app.dependencies.auth import CurrentUser, permissions_of, require_permission
+from app.dependencies.auth import require_balance_viewer, require_permission, require_writable_store
 from app.dependencies.db import get_db
 from app.modules.accounts.schemas import (
     AccountAdjustRequest,
@@ -27,18 +26,12 @@ router = APIRouter(prefix="/accounts", tags=["Accounts & Cashbook"])
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 Manager = Annotated[User, Depends(require_permission("account.manage"))]
-Writer = Annotated[User, Depends(require_permission("cashbook.write"))]
 
 
-async def _viewer(user: CurrentUser) -> User:
-    """ADMIN (account.manage) or MANAGER (cashbook.write) may view; STAFF may not."""
-    have = permissions_of(user)
-    if "account.manage" not in have and "cashbook.write" not in have:
-        raise AppError("PERMISSION_DENIED", "Bạn không có quyền xem tài khoản", 403)
-    return user
-
-
-Viewer = Annotated[User, Depends(_viewer)]
+# ADR-M9-0001 D-08: only people who may see balances (account.manage, or MANAGER with cashbook.write).
+# A STAFF granted cashbook.write gets 403 here: these APIs all carry current_balance / balance_after.
+Viewer = Annotated[User, Depends(require_balance_viewer)]
+WritableStore = Annotated[User, Depends(require_writable_store)]  # declared AFTER the permission guard
 
 
 @router.get("", response_model=list[AccountResponse])
@@ -50,7 +43,7 @@ async def list_accounts(user: Viewer, db: DbSession, account_type: Optional[str]
 
 @router.post("", response_model=AccountResponse, status_code=status.HTTP_201_CREATED)
 @router.post("/", response_model=AccountResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
-async def create_account(data: AccountCreateRequest, user: Manager, db: DbSession):
+async def create_account(data: AccountCreateRequest, user: Manager, _writable: WritableStore, db: DbSession):
     return await AccountService.create(db, user, data)
 
 
@@ -60,7 +53,9 @@ async def summary(user: Viewer, db: DbSession):
 
 
 @router.post("/transfer", response_model=TransferResponse, status_code=status.HTTP_201_CREATED)
-async def transfer(data: AccountTransferRequest, user: Writer, db: DbSession, response: Response):
+async def transfer(data: AccountTransferRequest, user: Viewer, _writable: WritableStore, db: DbSession,
+                   response: Response):
+    """Chỉ người xem được số dư (can_view_balances): ADMIN, MANAGER có cashbook.write (SEC-M9-02)."""
     result, created = await AccountService.transfer(db, user, data)
     if not created:
         response.status_code = status.HTTP_200_OK
@@ -73,17 +68,19 @@ async def get_account(account_id: uuid.UUID, user: Viewer, db: DbSession):
 
 
 @router.patch("/{account_id}", response_model=AccountResponse)
-async def update_account(account_id: uuid.UUID, data: AccountUpdateRequest, user: Manager, db: DbSession):
+async def update_account(account_id: uuid.UUID, data: AccountUpdateRequest, user: Manager,
+                         _writable: WritableStore, db: DbSession):
     return await AccountService.update(db, user, account_id, data)
 
 
 @router.post("/{account_id}/close", response_model=AccountResponse)
-async def close_account(account_id: uuid.UUID, user: Manager, db: DbSession):
+async def close_account(account_id: uuid.UUID, user: Manager, _writable: WritableStore, db: DbSession):
     return await AccountService.close(db, user, account_id)
 
 
 @router.post("/{account_id}/adjust", response_model=TransactionResponse, status_code=status.HTTP_201_CREATED)
 async def adjust_account(account_id: uuid.UUID, data: AccountAdjustRequest, user: Manager,
+                         _writable: WritableStore,
                          db: DbSession, response: Response):
     txn, created = await AccountService.adjust(db, user, account_id, data)
     if not created:

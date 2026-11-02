@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.displayMessage
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.usecase.supplier.DeleteSupplierUseCase
 import com.pos.tax.reconciliation.domain.usecase.supplier.GetSupplierUseCase
@@ -23,20 +24,25 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class SupplierDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getSupplier: GetSupplierUseCase,
     private val deleteSupplier: DeleteSupplierUseCase
 ) : ViewModel() {
 
-    private val supplierId: Long = checkNotNull(savedStateHandle.get<String>(ARG_SUPPLIER_ID)).toLong()
+    private val supplierId: String = checkNotNull(savedStateHandle.get<String>(ARG_SUPPLIER_ID))
 
     private val _uiState = MutableStateFlow(
         SupplierDetailUiState(
             canEdit = permissionChecker.has(Permissions.IMPORT_CREATE),
-            canDelete = permissionChecker.has(Permissions.IMPORT_CREATE)
+            canDelete = permissionChecker.has(Permissions.IMPORT_CREATE),
+            canOpenDebt = permissionChecker.has(Permissions.DEBT_PAY)
         )
     )
     val uiState: StateFlow<SupplierDetailUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canEdit = permissionChecker.has(Permissions.IMPORT_CREATE), canDelete = permissionChecker.has(Permissions.IMPORT_CREATE), canOpenDebt = permissionChecker.has(Permissions.DEBT_PAY)) }
+    }
 
     private val _uiEffect = Channel<SupplierDetailUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

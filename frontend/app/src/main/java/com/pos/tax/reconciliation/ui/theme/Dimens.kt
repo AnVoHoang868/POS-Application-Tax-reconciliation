@@ -1,0 +1,27 @@
+package com.pos.tax.reconciliation.ui.theme
+
+import androidx.compose.ui.unit.dp
+
+/** Khoảng cách chuẩn của M9 (lề ngang màn = l). */
+object PosSpacing {
+    val xs = 4.dp
+    val s = 8.dp
+    val m = 12.dp
+    val l = 16.dp
+    val xl = 24.dp
+}
+
+/** Bo góc chuẩn của M9. */
+object PosRadius {
+    val tile = 12.dp
+    val card = 20.dp
+    val field = 16.dp
+    val sheetTop = 28.dp
+}
+
+/** Độ nổi: bóng chỉ cho thẻ tổng, hero tồn cuối kỳ, biên lai, thanh đáy (không bóng từng hàng danh sách). */
+object PosElevation {
+    val card = 1.dp
+    val raised = 4.dp
+    val bar = 8.dp
+}

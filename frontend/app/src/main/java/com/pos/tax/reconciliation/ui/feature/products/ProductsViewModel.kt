@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.usecase.product.GetCategoriesUseCase
 import com.pos.tax.reconciliation.domain.usecase.product.GetProductsUseCase
@@ -21,7 +22,7 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class ProductsViewModel @Inject constructor(
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getProducts: GetProductsUseCase,
     private val getCategories: GetCategoriesUseCase
 ) : ViewModel() {
@@ -30,6 +31,10 @@ class ProductsViewModel @Inject constructor(
         ProductsUiState(canWrite = permissionChecker.has(Permissions.PRODUCT_WRITE))
     )
     val uiState: StateFlow<ProductsUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canWrite = permissionChecker.has(Permissions.PRODUCT_WRITE)) }
+    }
 
     private val _uiEffect = Channel<ProductsUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

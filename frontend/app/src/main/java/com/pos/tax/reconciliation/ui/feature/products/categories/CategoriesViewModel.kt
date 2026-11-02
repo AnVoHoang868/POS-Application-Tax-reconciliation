@@ -7,6 +7,7 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.apiCode
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.usecase.product.DeleteCategoryUseCase
 import com.pos.tax.reconciliation.domain.usecase.product.GetCategoriesUseCase
@@ -26,7 +27,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class CategoriesViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getCategories: GetCategoriesUseCase,
     private val saveCategory: SaveCategoryUseCase,
     private val setActive: SetCategoryActiveUseCase,
@@ -37,6 +38,10 @@ class CategoriesViewModel @Inject constructor(
         CategoriesUiState(canWrite = permissionChecker.has(Permissions.PRODUCT_WRITE))
     )
     val uiState: StateFlow<CategoriesUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canWrite = permissionChecker.has(Permissions.PRODUCT_WRITE)) }
+    }
 
     private val _uiEffect = Channel<CategoriesUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

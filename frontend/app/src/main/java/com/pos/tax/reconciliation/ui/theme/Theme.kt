@@ -37,7 +37,7 @@ val PosTaxLightColorScheme: ColorScheme = lightColorScheme(
     onTertiaryContainer = Color(0xFF0A5C3D),
 
     // Error
-    error = SemanticError,
+    error = ErrorAccessibleLight,
     onError = AppWhite,
 
     errorContainer = ErrorContainer,
@@ -137,9 +137,13 @@ fun PosTaxTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = PosTaxTypography,
-        content = content
-    )
-}
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.pos.tax.reconciliation.ui.common.LocalReduceMotion provides com.pos.tax.reconciliation.ui.common.rememberReduceMotion()
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = PosTaxTypography,
+            content = content
+        )
+    }
+}

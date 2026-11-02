@@ -3,13 +3,14 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError
+from app.core.errors import AppError, is_unique_violation
 from app.core.ids import new_uuid7
+
 from app.core.pagination import build_page, clamp_limit, decode_cursor
 from app.db.enum import AccountStatus, AccountTxnType, AccountType
 from app.db.models.account import Account
@@ -18,6 +19,7 @@ from app.db.models.user import User
 from app.modules.accounts.schemas import (
     AccountAdjustRequest,
     AccountCreateRequest,
+    AccountOption,
     AccountResponse,
     AccountSummaryResponse,
     AccountTransferRequest,
@@ -26,16 +28,29 @@ from app.modules.accounts.schemas import (
     TransferResponse,
 )
 from app.services.audit import audit
-from app.services.ledger import lock_account, post_transaction
-
-VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+from app.services.ledger import lock_account, post_transaction, vn_day_start_utc, vn_next_day_start_utc
 
 
-def _vn_day_start_utc(d: date) -> datetime:
-    return datetime(d.year, d.month, d.day, tzinfo=VN_TZ).astimezone(timezone.utc)
+def _transfer_response(transfer_id: uuid.UUID, out: AccountTransaction, inn: AccountTransaction) -> TransferResponse:
+    return TransferResponse(id=transfer_id, transactions=[
+        TransactionResponse.model_validate(out), TransactionResponse.model_validate(inn)])
 
 
 class AccountService:
+    @staticmethod
+    async def options(db: AsyncSession, store_id: uuid.UUID, include_inactive: bool) -> list[AccountOption]:
+        """Accounts to pick from, without any balance (ADR-M9-0001 D-09)."""
+        q = select(Account).where(Account.store_id == store_id)
+        if not include_inactive:
+            q = q.where(Account.status == AccountStatus.ACTIVE.value)
+        rows = (await db.execute(q.order_by(Account.is_default.desc(), Account.name, Account.id))).scalars().all()
+        return [AccountOption.model_validate(a) for a in rows]
+
+    @staticmethod
+    async def exists_in_store(db: AsyncSession, store_id: uuid.UUID, account_id: uuid.UUID) -> bool:
+        return (await db.scalar(select(Account.id).where(
+            Account.id == account_id, Account.store_id == store_id))) is not None
+
     @staticmethod
     async def _get(db: AsyncSession, user: User, account_id: uuid.UUID) -> Account:
         acc = (await db.execute(
@@ -190,42 +205,68 @@ class AccountService:
         return txn, True
 
     @staticmethod
+    async def _find_transfer(db: AsyncSession, store_id: uuid.UUID, data: AccountTransferRequest
+                             ) -> Optional[tuple[AccountTransaction, AccountTransaction]]:
+        """Replay lookup by ref_id. Same content (accounts, amount, note) -> the old rows; other -> 409."""
+        rows = (await db.execute(select(AccountTransaction).where(
+            AccountTransaction.ref_type == "ACCOUNT_TRANSFER", AccountTransaction.ref_id == data.id)
+            .order_by(AccountTransaction.signed_amount).execution_options(populate_existing=True))).scalars().all()
+        if not rows:
+            return None
+        out, inn = rows[0], rows[-1]
+        same = (len(rows) == 2 and out.store_id == store_id and out.account_id == data.from_account_id
+                and inn.account_id == data.to_account_id and inn.signed_amount == data.amount
+                and out.signed_amount == -data.amount and (out.note or None) == data.note)
+        if not same:
+            raise AppError("DUPLICATE_REQUEST", "Mã yêu cầu đã dùng cho nội dung khác", 409, {"id": str(data.id)})
+        return out, inn
+
+    @staticmethod
     async def transfer(db: AsyncSession, user: User,
                        data: AccountTransferRequest) -> tuple[TransferResponse, bool]:
-        """M1-R10: two ledger rows sharing ref_type ACCOUNT_TRANSFER and ref_id = data.id."""
+        """
+        M1-R10: two ledger rows sharing ref_type ACCOUNT_TRANSFER and ref_id = data.id.
+        Idempotent by id: looked up before AND after the account locks (concurrent same-id requests queue on the
+        locks, so only the first writes), with a partial unique index as the last line of defence (SEC-M9-01).
+        """
         if data.from_account_id == data.to_account_id:
             raise AppError("ACCOUNT_SAME_TRANSFER", "Hai tài khoản phải khác nhau", 422)
-        existing = (await db.execute(select(AccountTransaction).where(
-            AccountTransaction.ref_type == "ACCOUNT_TRANSFER",
-            AccountTransaction.ref_id == data.id).order_by(AccountTransaction.signed_amount))).scalars().all()
-        if existing:
-            out, inn = existing[0], existing[-1]
-            same = (out.store_id == user.store_id and out.account_id == data.from_account_id
-                    and inn.account_id == data.to_account_id and inn.signed_amount == data.amount)
-            if not same:
-                raise AppError("DUPLICATE_REQUEST", "Mã yêu cầu đã dùng cho nội dung khác", 409)
-            return TransferResponse(id=data.id, transactions=[
-                TransactionResponse.model_validate(out), TransactionResponse.model_validate(inn)]), False
-        # lock in a stable order to avoid deadlocks between opposite transfers
-        first, second = sorted([data.from_account_id, data.to_account_id])
-        locked = {first: await lock_account(db, user.store_id, first)}
-        locked[second] = await lock_account(db, user.store_id, second)
-        src, dst = locked[data.from_account_id], locked[data.to_account_id]
-        for a in (src, dst):
-            if a.status != AccountStatus.ACTIVE.value:
-                raise AppError("ACCOUNT_CLOSED", f"Tài khoản '{a.name}' không hoạt động", 422)
-        out = await post_transaction(db, src, txn_type=AccountTxnType.TRANSFER_OUT.value,
-                                     signed_amount=-data.amount, ref_type="ACCOUNT_TRANSFER",
-                                     ref_id=data.id, note=data.note, created_by=user.id)
-        inn = await post_transaction(db, dst, txn_type=AccountTxnType.TRANSFER_IN.value,
-                                     signed_amount=data.amount, ref_type="ACCOUNT_TRANSFER",
-                                     ref_id=data.id, note=data.note, created_by=user.id)
-        audit(db, store_id=user.store_id, user_id=user.id, module="ACCOUNT", action="TRANSFER",
-              entity="AccountTransfer", entity_id=data.id,
-              summary=f"Chuyển {data.amount:,} từ '{src.name}' sang '{dst.name}'")
-        await db.commit()
-        return TransferResponse(id=data.id, transactions=[
-            TransactionResponse.model_validate(out), TransactionResponse.model_validate(inn)]), True
+        store_id, actor_id = user.store_id, user.id  # read now: a rollback below expires the instance
+        found = await AccountService._find_transfer(db, store_id, data)
+        if found:
+            return _transfer_response(data.id, *found), False
+        try:
+            # lock in a stable order to avoid deadlocks between opposite transfers
+            first, second = sorted([data.from_account_id, data.to_account_id])
+            locked = {first: await lock_account(db, store_id, first)}
+            locked[second] = await lock_account(db, store_id, second)
+            found = await AccountService._find_transfer(db, store_id, data)  # again, now holding both locks
+            if found:
+                await db.commit()  # releases the locks; nothing was written (commit keeps loaded rows usable)
+                return _transfer_response(data.id, *found), False
+            src, dst = locked[data.from_account_id], locked[data.to_account_id]
+            for a in (src, dst):
+                if a.status != AccountStatus.ACTIVE.value:
+                    raise AppError("ACCOUNT_CLOSED", f"Tài khoản '{a.name}' không hoạt động", 422)
+            out = await post_transaction(db, src, txn_type=AccountTxnType.TRANSFER_OUT.value,
+                                         signed_amount=-data.amount, ref_type="ACCOUNT_TRANSFER",
+                                         ref_id=data.id, note=data.note, created_by=actor_id)
+            inn = await post_transaction(db, dst, txn_type=AccountTxnType.TRANSFER_IN.value,
+                                         signed_amount=data.amount, ref_type="ACCOUNT_TRANSFER",
+                                         ref_id=data.id, note=data.note, created_by=actor_id)
+            audit(db, store_id=store_id, user_id=actor_id, module="ACCOUNT", action="TRANSFER",
+                  entity="AccountTransfer", entity_id=data.id,
+                  summary=f"Chuyển {data.amount:,} từ '{src.name}' sang '{dst.name}'")
+            await db.commit()
+        except IntegrityError as exc:
+            await db.rollback()
+            if not is_unique_violation(exc):
+                raise
+            found = await AccountService._find_transfer(db, store_id, data)
+            if not found:
+                raise AppError("STATE_CONFLICT", "Dữ liệu vừa được thay đổi bởi thao tác khác, vui lòng thử lại.", 409)
+            return _transfer_response(data.id, *found), False
+        return _transfer_response(data.id, out, inn), True
 
     @staticmethod
     async def transactions(db: AsyncSession, user: User, account_id: uuid.UUID,
@@ -236,9 +277,9 @@ class AccountService:
         offset = decode_cursor(cursor)
         filters = [AccountTransaction.account_id == acc.id]
         if date_from:
-            filters.append(AccountTransaction.occurred_at >= _vn_day_start_utc(date_from))
+            filters.append(AccountTransaction.occurred_at >= vn_day_start_utc(date_from))
         if date_to:
-            filters.append(AccountTransaction.occurred_at < _vn_day_start_utc(date_to + timedelta(days=1)))
+            filters.append(AccountTransaction.occurred_at < vn_next_day_start_utc(date_to))
         if txn_type:
             filters.append(AccountTransaction.txn_type == txn_type)
         total = await db.scalar(select(func.count(AccountTransaction.id)).where(*filters)) or 0

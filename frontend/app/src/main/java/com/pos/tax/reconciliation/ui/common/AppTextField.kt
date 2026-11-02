@@ -71,7 +71,9 @@ fun AppTextField(
     onTogglePasswordVisibility: (() -> Unit)? = null,
     togglePasswordDescription: String? = null,
     suffixText: String? = null,
-    thousandsSeparator: Boolean = false
+    thousandsSeparator: Boolean = false,
+    /** Số dòng tối thiểu của ô nhiều dòng (ghi chú, lý do): 3 dòng cao khoảng 96dp. */
+    minLines: Int = 1
 ) {
     val bringIntoView = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
@@ -126,6 +128,7 @@ fun AppTextField(
             isError = error != null,
             supportingText = (error ?: helper)?.let { text -> { Text(text) } },
             singleLine = singleLine,
+            minLines = if (singleLine) 1 else minLines,
             enabled = enabled,
             keyboardOptions = KeyboardOptions(
                 capitalization = capitalization,

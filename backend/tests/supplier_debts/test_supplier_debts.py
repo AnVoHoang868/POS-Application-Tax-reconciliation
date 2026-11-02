@@ -52,7 +52,7 @@ async def _list(client: AsyncClient, headers: dict, **params) -> dict:
     return res.json()
 
 
-async def _new_debt(client: AsyncClient, h: dict, supplier_id: int, total: int, **extra) -> str:
+async def _new_debt(client: AsyncClient, h: dict, supplier_id: str, total: int, **extra) -> str:
     """Phiếu nhập không trả ngay đồng nào: khoản nợ bằng đúng tổng phiếu."""
     product = await create_product(client, h)
     receipt = await create_receipt(
@@ -297,6 +297,7 @@ async def test_permissions(client: AsyncClient):
         for res in (
             await client.get("/api/v1/supplier-debts", headers=user["headers"]),
             await client.get("/api/v1/supplier-debts/summary", headers=user["headers"]),
+            await client.get("/api/v1/supplier-debts/payment-accounts", headers=user["headers"]),
             await client.get(f"/api/v1/supplier-debts/{s.debt_id}", headers=user["headers"]),
             await _pay(client, user["headers"], s.debt_id, pay_payload(1_000, s.cash["id"])),
         ):
@@ -429,3 +430,69 @@ async def test_input_validation(client: AsyncClient):
     assert (await client.get("/api/v1/supplier-debts/not-a-uuid", headers=s.h)).status_code == 400
     assert (await client.get("/api/v1/supplier-debts", params={"status": "OPEN"}, headers=s.h)).status_code == 400
     assert await _payment_rows(s.debt_id) == []
+
+
+@pytest.mark.asyncio
+async def test_payment_accounts_for_debt_payer(client: AsyncClient):
+    """`debt.pay` thấy tài khoản đang hoạt động (không kèm số dư), tài khoản đã đóng bị loại."""
+    s = await _setup(client)
+    manager = await create_staff(client, s.h, role="MANAGER")
+    bank = await create_account(client, s.h, account_type="BANK")
+    closed = await create_account(client, s.h, account_type="BANK")
+    assert (await client.post(f"/api/v1/accounts/{closed['id']}/close", headers=s.h)).status_code == 200
+
+    res = await client.get("/api/v1/supplier-debts/payment-accounts", headers=manager["headers"])
+    assert res.status_code == 200, res.text
+    items = res.json()
+    ids = {a["id"] for a in items}
+    assert s.cash["id"] in ids and bank["id"] in ids and closed["id"] not in ids
+    for item in items:
+        assert set(item) == {"id", "name", "account_type", "bank_name"}
+
+
+@pytest.mark.asyncio
+async def test_import_receipt_shows_current_debt_after_payments(client: AsyncClient):
+    """Phiếu nhập hiện nợ còn lại theo khoản nợ NCC; `debt_amount` vẫn là nợ phát sinh ban đầu."""
+    s = await _setup(client)
+    receipt_id = (await _get_debt(client, s.h, s.debt_id))["import_receipt"]["id"]
+
+    async def receipt_views() -> list[dict]:
+        detail = await client.get(f"/api/v1/import-receipts/{receipt_id}", headers=s.h)
+        assert detail.status_code == 200, detail.text
+        listing = await client.get("/api/v1/import-receipts", headers=s.h)
+        assert listing.status_code == 200, listing.text
+        item = next(r for r in listing.json()["items"] if r["id"] == receipt_id)
+        return [detail.json(), item]
+
+    for view in await receipt_views():
+        assert (view["debt_amount"], view["debt_remain_amount"], view["debt_status"]) == (6_000_000, 6_000_000, "UNPAID")
+
+    assert (await _pay(client, s.h, s.debt_id, pay_payload(2_000_000, s.cash["id"]))).status_code == 201
+    for view in await receipt_views():
+        assert (view["debt_amount"], view["debt_remain_amount"], view["debt_status"]) == (6_000_000, 4_000_000, "PARTIAL")
+    detail = await client.get(f"/api/v1/suppliers/{s.supplier['id']}", headers=s.h)
+    brief = next(r for r in detail.json()["recent_receipts"] if r["id"] == receipt_id)
+    assert (brief["debt_amount"], brief["debt_remain_amount"], brief["debt_status"]) == (6_000_000, 4_000_000, "PARTIAL")
+
+    assert (await _pay(client, s.h, s.debt_id, pay_payload(4_000_000, s.cash["id"]))).status_code == 201
+    for view in await receipt_views():
+        assert (view["debt_amount"], view["debt_remain_amount"], view["debt_status"]) == (6_000_000, 0, "PAID")
+
+
+@pytest.mark.asyncio
+async def test_import_receipt_without_debt_or_cancelled(client: AsyncClient):
+    """Phiếu trả đủ ngay: không có nợ (status null); phiếu hủy: không còn nợ."""
+    s = await _setup(client)
+    product = await create_product(client, s.h)
+    paid = await create_receipt(
+        client, s.h,
+        receipt_payload(s.supplier["id"], [line(product["id"], "1.000", 100_000)],
+                        paid_amount=100_000, account_id=s.cash["id"]),
+    )
+    assert (paid["debt_amount"], paid["debt_remain_amount"], paid["debt_status"]) == (0, 0, None)
+
+    receipt_id = (await _get_debt(client, s.h, s.debt_id))["import_receipt"]["id"]
+    res = await client.post(f"/api/v1/import-receipts/{receipt_id}/cancel", json={"reason": "Nhập nhầm"}, headers=s.h)
+    assert res.status_code == 200, res.text
+    assert res.json()["debt_remain_amount"] == 0
+    assert res.json()["debt_status"] == "CANCELLED"

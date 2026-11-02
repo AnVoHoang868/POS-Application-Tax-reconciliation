@@ -24,3 +24,26 @@ fun NavController.navigateSafely(route: String, builder: NavOptionsBuilder.() ->
     if (currentBackStackEntry?.lifecycle?.currentState != Lifecycle.State.RESUMED) return
     navigate(route, builder)
 }
+
+/**
+ * Ghi phiếu xong (hoặc "Xem danh sách phiếu"): về danh sách phiếu thu chi. Nếu danh sách đã nằm ngay dưới thì pop,
+ * không thì thay form bằng danh sách. Thông báo "Đã ghi phiếu" đi qua savedStateHandle của mục danh sách.
+ */
+fun NavController.backToExpenseList(notice: com.pos.tax.reconciliation.ui.feature.cashbook.PostedNotice?) {
+    val listRoute = ScreenDestination.ExpenseList.route
+    if (previousBackStackEntry?.destination?.route == listRoute) {
+        if (notice != null) {
+            previousBackStackEntry?.savedStateHandle?.set(
+                com.pos.tax.reconciliation.ui.feature.cashbook.KEY_POSTED_NOTICE, notice
+            )
+        }
+        popBackStack()
+    } else {
+        navigate(listRoute) { popUpTo(ScreenDestination.ExpenseForm.route) { inclusive = true } }
+        if (notice != null) {
+            runCatching {
+                getBackStackEntry(listRoute).savedStateHandle[com.pos.tax.reconciliation.ui.feature.cashbook.KEY_POSTED_NOTICE] = notice
+            }
+        }
+    }
+}

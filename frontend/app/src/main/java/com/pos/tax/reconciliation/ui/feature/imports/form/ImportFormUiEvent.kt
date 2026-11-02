@@ -5,7 +5,7 @@ import com.pos.tax.reconciliation.domain.model.supplier.Supplier
 
 sealed interface ImportFormUiEvent {
     /** Vừa tạo xong nhà cung cấp mới từ bảng chọn: tải và chọn luôn nhà cung cấp đó. */
-    data class OnSupplierCreated(val supplierId: Long) : ImportFormUiEvent
+    data class OnSupplierCreated(val supplierId: String) : ImportFormUiEvent
 
     /** Mã vạch quét được từ màn quét: tìm sản phẩm rồi mở bảng nhập dòng hàng. */
     data class OnBarcodeScanned(val code: String) : ImportFormUiEvent

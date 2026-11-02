@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from app.db.models.product import Product
     from app.db.models.payment import Payment
     from app.db.models.ledger import SettlementLedger, Reconciliation
-    from app.db.models.return_order import ReturnOrder
 
 
 class Order(Base):
@@ -79,7 +78,6 @@ class Order(Base):
         "SettlementLedger", back_populates="order", uselist=False
     )
     reconciliations: Mapped[List[Reconciliation]] = relationship("Reconciliation", back_populates="order")
-    return_orders: Mapped[List[ReturnOrder]] = relationship("ReturnOrder", back_populates="order")
 
 
 class OrderItem(Base):

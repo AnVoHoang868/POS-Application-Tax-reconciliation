@@ -91,7 +91,6 @@
 
     <!-- Navigation & Dashboard -->
     <string name="nav_pos">Bán hàng</string>
-    <string name="nav_warranty">Bảo hành</string>
     <string name="nav_products">Sản phẩm</string>
     <string name="nav_imports">Nhập kho</string>
     <string name="nav_supplier_debts">Nợ NCC</string>
@@ -124,7 +123,6 @@
     <string name="more_section_tools">Tiện ích &amp; Hàng hóa</string>
     <string name="more_section_system">Hệ thống &amp; Cài đặt</string>
     <string name="more_staff_desc">Tạo tài khoản, phân quyền &amp; quản lý nhân viên</string>
-    <string name="more_warranty_desc">Kiểm tra Serial/IMEI thiết bị bảo hành</string>
     <string name="more_products_desc">Danh mục mặt hàng, nhóm giá &amp; mã vạch</string>
     <string name="more_ai_desc">Hỏi đáp doanh thu, thuế &amp; báo cáo thông minh</string>
     <string name="more_printer_title">Cài đặt Máy in &amp; Mẫu in</string>
@@ -168,7 +166,7 @@
     <string name="overview_metric_profit">Lãi</string>
     <string name="overview_metric_expense">Chi phí</string>
     <string name="overview_metric_net_collected">Thực thu</string>
-    <string name="overview_metric_debt">Công nợ</string>
+    <string name="overview_metric_debt">Nợ NCC</string>
     <string name="overview_metric_stock">Tồn kho</string>
     <string name="overview_action_sell">Bán hàng</string>
     <string name="overview_action_import">Nhập hàng</string>

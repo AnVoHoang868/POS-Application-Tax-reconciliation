@@ -22,7 +22,14 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
-internal fun CameraPreview(paused: Boolean, onBarcode: (String) -> Unit) {
+internal fun CameraPreview(
+    paused: Boolean,
+    onBarcode: (String) -> Unit,
+    formats: IntArray = com.pos.tax.reconciliation.core.hardware.camera.DEFAULT_BARCODE_FORMATS,
+    torchOn: Boolean = false,
+    onTorchAvailable: (Boolean) -> Unit = {},
+    onCameraError: () -> Unit = {}
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember { PreviewView(context) }
@@ -30,6 +37,10 @@ internal fun CameraPreview(paused: Boolean, onBarcode: (String) -> Unit) {
     val latestOnBarcode by androidx.compose.runtime.rememberUpdatedState(onBarcode)
     // Cờ chặn: sau khi nhận một mã thì bỏ qua các khung hình tiếp theo cho tới khi màn cho phép quét lại.
     val gate = remember { AtomicBoolean(false) }
+    val camera = remember { androidx.compose.runtime.mutableStateOf<androidx.camera.core.Camera?>(null) }
+    val latestTorchAvailable by androidx.compose.runtime.rememberUpdatedState(onTorchAvailable)
+    val latestError by androidx.compose.runtime.rememberUpdatedState(onCameraError)
+    LaunchedEffect(torchOn, camera.value) { camera.value?.let { runCatching { it.cameraControl.enableTorch(torchOn) } } }
     LaunchedEffect(paused) { if (!paused) gate.set(false) }
 
     DisposableEffect(lifecycleOwner) {
@@ -41,7 +52,7 @@ internal fun CameraPreview(paused: Boolean, onBarcode: (String) -> Unit) {
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
                 .also { a ->
-                    a.setAnalyzer(executor, BarcodeAnalyzer { code ->
+                    a.setAnalyzer(executor, BarcodeAnalyzer(formats) { code ->
                         if (gate.compareAndSet(false, true)) {
                             previewView.post { latestOnBarcode(code) }
                         }
@@ -49,8 +60,10 @@ internal fun CameraPreview(paused: Boolean, onBarcode: (String) -> Unit) {
                 }
             runCatching {
                 provider.unbindAll()
-                provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-            }
+                val bound = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                camera.value = bound
+                latestTorchAvailable(bound.cameraInfo.hasFlashUnit())
+            }.onFailure { latestError() }
         }
         future.addListener(listener, ContextCompat.getMainExecutor(context))
         onDispose {

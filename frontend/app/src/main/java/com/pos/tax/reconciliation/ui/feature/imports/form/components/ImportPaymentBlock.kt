@@ -94,11 +94,8 @@ internal fun ImportPaymentBlock(
         DebtSummary(debt = state.debtAmount)
         if (state.needsAccount) {
             val account = state.selectedAccount
-            val balanceError = if (state.insufficientBalance && account != null) {
-                stringResource(R.string.m3i_err_balance, account.name, CurrencyFormatter.formatVnd(paid))
-            } else {
-                state.accountError.asText()
-            }
+            // Thiếu số dư do máy chủ quyết định (422 ACCOUNT_BALANCE_INSUFFICIENT), hiện không kèm số dư.
+            val balanceError = state.accountError.asText()
             ImportAccountSelector(
                 accounts = state.accounts,
                 selected = account,

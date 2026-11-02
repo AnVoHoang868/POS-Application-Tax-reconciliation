@@ -53,7 +53,7 @@ class ImportFormLineTest {
     @Test
     fun `tong tien va con no cua phieu`() {
         val params = CreateImportReceiptParams(
-            id = "i", supplierId = 1L, importTime = null,
+            id = "i", supplierId = "sup-1", importTime = null,
             lines = listOf(ImportLineParams("a", 2.0, 50_000), ImportLineParams("b", 1.0, 20_000)),
             paidAmount = 100_000, accountId = "acc", dueDate = null, note = null
         )

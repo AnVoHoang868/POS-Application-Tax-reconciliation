@@ -109,8 +109,18 @@ class SupplierDebtPaymentResult(BaseModel):
     debt: SupplierDebtResponse
 
 
+class DebtPaymentAccountResponse(BaseModel):
+    """Tài khoản chi trả nợ cho người có `debt.pay`: tên và loại, không kèm số dư."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    account_type: str
+    bank_name: Optional[str] = None
+
+
 class TopSupplierDebt(BaseModel):
-    supplier_id: int
+    supplier_id: uuid.UUID
     name: str
     remain_amount: int
     overdue_amount: int

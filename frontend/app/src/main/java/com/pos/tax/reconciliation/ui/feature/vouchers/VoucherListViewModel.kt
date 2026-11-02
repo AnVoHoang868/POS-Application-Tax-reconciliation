@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.model.voucher.VoucherFilter
 import com.pos.tax.reconciliation.domain.model.voucher.VoucherStatus
@@ -24,7 +25,7 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class VoucherListViewModel @Inject constructor(
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getVouchers: GetVouchersUseCase,
     private val setStatus: SetVoucherStatusUseCase
 ) : ViewModel() {
@@ -33,6 +34,10 @@ class VoucherListViewModel @Inject constructor(
         VoucherListUiState(canManage = permissionChecker.has(Permissions.DISCOUNT_MANUAL))
     )
     val uiState: StateFlow<VoucherListUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canManage = permissionChecker.has(Permissions.DISCOUNT_MANUAL)) }
+    }
 
     private val _uiEffect = Channel<VoucherListUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

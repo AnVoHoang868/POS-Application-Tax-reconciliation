@@ -57,12 +57,12 @@ internal fun SupplierReceiptRow(receipt: SupplierReceiptBrief, modifier: Modifie
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (!receipt.isCancelled && receipt.debtAmount > 0) {
+                if (receipt.hasOutstandingDebt) {
                     Text(
                         stringResource(
                             R.string.m3_receipt_paid_debt,
                             CurrencyFormatter.formatVnd(receipt.paidAmount),
-                            CurrencyFormatter.formatVnd(receipt.debtAmount)
+                            CurrencyFormatter.formatVnd(receipt.debtRemainAmount)
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

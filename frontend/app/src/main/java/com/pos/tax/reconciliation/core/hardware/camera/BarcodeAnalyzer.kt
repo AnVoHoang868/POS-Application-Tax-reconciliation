@@ -10,18 +10,23 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** Định dạng mặc định (giữ hành vi cũ của M2/M5); M6 thêm CODE-39, CODE-93, ITF, DATA_MATRIX qua [formats]. */
+val DEFAULT_BARCODE_FORMATS: IntArray = intArrayOf(
+    Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_CODE_128, Barcode.FORMAT_QR_CODE, Barcode.FORMAT_UPC_A
+)
+
+/** Định dạng cho nhãn serial/IMEI (M6). */
+val SERIAL_BARCODE_FORMATS: IntArray = DEFAULT_BARCODE_FORMATS + intArrayOf(
+    Barcode.FORMAT_CODE_39, Barcode.FORMAT_CODE_93, Barcode.FORMAT_ITF, Barcode.FORMAT_DATA_MATRIX
+)
+
 class BarcodeAnalyzer(
+    private val formats: IntArray = DEFAULT_BARCODE_FORMATS,
     private val onBarcodeDetected: (String) -> Unit
 ) : ImageAnalysis.Analyzer {
 
     private val options = BarcodeScannerOptions.Builder()
-        .setBarcodeFormats(
-            Barcode.FORMAT_EAN_13,
-            Barcode.FORMAT_EAN_8,
-            Barcode.FORMAT_CODE_128,
-            Barcode.FORMAT_QR_CODE,
-            Barcode.FORMAT_UPC_A
-        )
+        .setBarcodeFormats(formats[0], *formats.drop(1).toIntArray())
         .build()
 
     private val scanner = BarcodeScanning.getClient(options)

@@ -14,5 +14,11 @@ data class UserProfile(
     val avatar: String? = null,
     val lastLoginAt: String? = null,
     val permissions: Set<String> = emptySet(),
-    val mustChangePassword: Boolean = false
+    val mustChangePassword: Boolean = false,
+    /** Máy chủ cho phép xem số dư tài khoản (ADR-M9-0001 D-08). */
+    val canViewBalances: Boolean = false,
+    /** Máy chủ cho phép thêm, sửa, ngừng dùng danh mục thu chi. */
+    val canManageExpenseCategories: Boolean = false,
+    /** Gói dịch vụ hết hạn: chỉ xem, không ghi. */
+    val subscriptionReadOnly: Boolean = false
 )

@@ -48,6 +48,8 @@ class MoreMenuViewModel @Inject constructor(
                         it.copy(
                             role = profile.role,
                             permissions = profile.permissions,
+                            canViewBalances = profile.canViewBalances,
+                            canManageExpenseCategories = profile.canManageExpenseCategories,
                             storeName = "Hộ Kinh Doanh (${profile.storeId})",
                             userName = profile.fullName.ifEmpty { profile.username },
                             email = profile.email ?: profile.username,
@@ -72,11 +74,18 @@ class MoreMenuViewModel @Inject constructor(
             MoreMenuUiEvent.OnNavigateToCustomers -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToCustomers) }
             MoreMenuUiEvent.OnNavigateToVouchers -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToVouchers) }
             MoreMenuUiEvent.OnNavigateToSuppliers -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToSuppliers) }
+            MoreMenuUiEvent.OnNavigateToSupplierDebts -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToSupplierDebts) }
             MoreMenuUiEvent.OnNavigateToImports -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToImports) }
+            MoreMenuUiEvent.OnNavigateToReturns -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToReturns) }
+            MoreMenuUiEvent.OnNavigateToStockCounts -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToStockCounts) }
             MoreMenuUiEvent.OnNavigateToAiChat -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToAiChat) }
             MoreMenuUiEvent.OnNavigateToChangePassword -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToChangePassword) }
             MoreMenuUiEvent.OnNavigateToStoreProfile -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToStoreProfile) }
             MoreMenuUiEvent.OnNavigateToAccounts -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToAccounts) }
+            is MoreMenuUiEvent.OnNavigateToExpenseForm -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToExpenseForm(event.type)) }
+            MoreMenuUiEvent.OnNavigateToExpenseList -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToExpenseList) }
+            MoreMenuUiEvent.OnNavigateToCashbookReport -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToCashbookReport) }
+            MoreMenuUiEvent.OnNavigateToExpenseCategories -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToExpenseCategories) }
             is MoreMenuUiEvent.OnDarkModeChanged -> viewModelScope.launch { themePreferences.setDarkMode(event.enabled) }
             MoreMenuUiEvent.OnLogoutClick -> {
                 viewModelScope.launch {

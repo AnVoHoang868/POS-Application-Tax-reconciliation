@@ -54,3 +54,24 @@ def validate_overrides(overrides: dict | None) -> dict:
 def has_all(perms: Iterable[str], *required: str) -> bool:
     p = set(perms)
     return all(r in p for r in required)
+
+
+def can_view_balances(role: str, perms: Iterable[str]) -> bool:
+    """
+    Who may see account balances (ADR-M9-0001 D-08): `account.manage`, or a MANAGER holding `cashbook.write`.
+    The ONLY place that checks a role name for balance visibility. A STAFF granted `cashbook.write` may
+    record expenses and transfers but never sees a balance (P-6).
+    """
+    p = set(perms)
+    return "account.manage" in p or (role == "MANAGER" and "cashbook.write" in p)
+
+
+def can_manage_expense_categories(role: str, perms: Iterable[str]) -> bool:
+    """
+    Who may create / edit / deactivate expense categories (owner decision after SEC review of M9):
+    ADMIN (account.manage) or a MANAGER holding cashbook.write. A STAFF granted cashbook.write may only
+    read categories and post expenses. Same condition as can_view_balances, kept as its own name so the two
+    rules can diverge later.
+    """
+    p = set(perms)
+    return "account.manage" in p or (role == "MANAGER" and "cashbook.write" in p)

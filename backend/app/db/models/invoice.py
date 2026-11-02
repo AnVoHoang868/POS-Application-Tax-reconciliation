@@ -47,6 +47,8 @@ class Invoice(Base):
         Index("ix_invoices_store_creator", "store_id", "created_by"),
         Index("ix_invoices_pending_expiry", "pending_expires_at",
               postgresql_where=text("status = 'PENDING_PAYMENT'")),
+        # M6: tra cứu mã hóa đơn không phân biệt hoa thường
+        Index("ix_invoices_store_code_lower", "store_id", text("lower(invoice_code)")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
@@ -119,6 +121,9 @@ class InvoiceDetail(Base):
         CheckConstraint("returned_quantity >= 0 AND returned_quantity <= quantity", name="ck_invoice_details_returned"),
         Index("ix_invoice_details_invoice", "invoice_id"),
         Index("ix_invoice_details_product_serial", "product_id", "serial_number"),
+        # M6: tra cứu serial không phân biệt hoa thường, không cần biết product_id
+        Index("ix_invoice_details_serial_lower", text("lower(serial_number)"),
+              postgresql_where=text("serial_number IS NOT NULL")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_uuid7)

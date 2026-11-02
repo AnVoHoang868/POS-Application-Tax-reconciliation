@@ -15,6 +15,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
+from app.services.ledger import vn_day_start_utc, vn_next_day_start_utc
 from app.core.errors import AppError
 from app.core.ids import new_uuid7
 from app.db.models.category import Category
@@ -68,7 +69,7 @@ def _like(keyword: str) -> str:
 
 
 def vn_day_start(d: date) -> datetime:
-    return datetime.combine(d, time.min, VN_TZ).astimezone(timezone.utc)
+    return vn_day_start_utc(d)
 
 
 def _load_opts():
@@ -152,6 +153,11 @@ def _same_request(existing: Product, p: ProductCreate, created_purchase_price: i
     return True
 
 
+# Attempts when a concurrent create takes the auto-generated SKU. Each round exactly one of N simultaneous creates
+# wins, so N requests need up to N attempts; 10 covers a store with up to 10 devices creating at the same instant.
+AUTO_SKU_MAX_ATTEMPTS = 10
+
+
 class ProductService:
     # ------------------------------------------------------------------ queries
     @staticmethod
@@ -206,8 +212,8 @@ class ProductService:
     @staticmethod
     async def get_by_barcode(db: AsyncSession, barcode: str, current_user: User) -> Optional[Product]:
         stmt = (select(Product).options(*_load_opts())
-                .where(Product.barcode == barcode.strip(), Product.store_id == current_user.store_id,
-                       Product.is_deleted.is_(False)))
+                .where(func.lower(Product.barcode) == barcode.strip().lower(),
+                       Product.store_id == current_user.store_id, Product.is_deleted.is_(False)))
         return await db.scalar(stmt)
 
     # ------------------------------------------------------------------ helpers
@@ -224,15 +230,18 @@ class ProductService:
     @staticmethod
     async def _check_unique(db: AsyncSession, store_id: uuid.UUID, *, sku: Optional[str] = None,
                             barcode: Optional[str] = None, exclude_id: Optional[uuid.UUID] = None) -> None:
+        # BR-PRD-04: SKU and barcode are unique case-insensitively (ABC-1 and abc-1 are the same code).
         if sku is not None:
-            q = select(Product.id).where(Product.store_id == store_id, Product.sku == sku,
+            q = select(Product.id).where(Product.store_id == store_id,
+                                         func.lower(Product.sku) == sku.lower(),
                                          Product.is_deleted.is_(False))
             if exclude_id:
                 q = q.where(Product.id != exclude_id)
             if await db.scalar(q):
                 raise AppError("SKU_ALREADY_USED", f"Mã SKU '{sku}' đã tồn tại trong cửa hàng", 409)
         if barcode is not None:
-            q = select(Product.id).where(Product.store_id == store_id, Product.barcode == barcode,
+            q = select(Product.id).where(Product.store_id == store_id,
+                                         func.lower(Product.barcode) == barcode.lower(),
                                          Product.is_deleted.is_(False))
             if exclude_id:
                 q = q.where(Product.id != exclude_id)
@@ -253,7 +262,8 @@ class ProductService:
             n += 1
             sku = f"SP{n:06d}"
             taken = await db.scalar(select(Product.id).where(
-                Product.store_id == store_id, Product.sku == sku, Product.is_deleted.is_(False)))
+                Product.store_id == store_id, func.lower(Product.sku) == sku.lower(),
+                Product.is_deleted.is_(False)))
             if not taken:
                 return sku
 
@@ -305,7 +315,8 @@ class ProductService:
         sku = payload.sku.strip() if payload.sku and payload.sku.strip() else None
         barcode = payload.barcode.strip() if payload.barcode and payload.barcode.strip() else None
         await ProductService._check_unique(db, store_id, sku=sku, barcode=barcode)
-        if sku is None:
+        auto_sku = sku is None
+        if auto_sku:
             sku = await ProductService._next_sku(db, store_id)
         if payload.category_id:
             await ProductService._check_category(db, store_id, payload.category_id)
@@ -314,26 +325,42 @@ class ProductService:
             Product.store_id == store_id, Product.is_deleted.is_(False)))) or 0
         await enforce_limit(db, store_id, "max_products", usage)
 
-        product = Product(
-            id=payload.id or new_uuid7(), store_id=store_id, category_id=payload.category_id,
-            sku=sku, barcode=barcode, name=payload.name.strip(),
-            unit=payload.unit.strip() if payload.unit and payload.unit.strip() else "cái",
-            product_type=payload.product_type,
-            is_inventory_tracked=payload.product_type in INVENTORY_TYPES,
-            selling_price=payload.selling_price, purchase_price=payload.purchase_price,
-            average_cost=payload.purchase_price,  # no stock yet: cost = latest purchase price (BR-PRD-06)
-            stock_quantity=Decimal("0.000"), min_stock_alert=payload.min_stock_alert,
-            tax_category_code=tax_code, track_warranty=payload.track_warranty,
-            warranty_days=payload.warranty_days if payload.track_warranty else 0,
-            track_expiry=payload.track_expiry, business_status=payload.business_status,
-            is_deleted=False,
-        )
-        db.add(product)
-        try:
-            await db.flush()
-        except IntegrityError as exc:
-            await db.rollback()
-            raise ProductService._map_integrity(exc)
+        product_id = payload.id or new_uuid7()
+
+        def build(code: str) -> Product:
+            return Product(
+                id=product_id, store_id=store_id, category_id=payload.category_id,
+                sku=code, barcode=barcode, name=payload.name.strip(),
+                unit=payload.unit.strip() if payload.unit and payload.unit.strip() else "cái",
+                product_type=payload.product_type,
+                is_inventory_tracked=payload.product_type in INVENTORY_TYPES,
+                selling_price=payload.selling_price, purchase_price=payload.purchase_price,
+                average_cost=payload.purchase_price,  # no stock yet: cost = latest purchase price (BR-PRD-06)
+                stock_quantity=Decimal("0.000"), min_stock_alert=payload.min_stock_alert,
+                tax_category_code=tax_code, track_warranty=payload.track_warranty,
+                warranty_days=payload.warranty_days if payload.track_warranty else 0,
+                track_expiry=payload.track_expiry, business_status=payload.business_status,
+                is_deleted=False,
+            )
+
+        # An auto-generated SKU (SPxxxxxx) can be taken by a concurrent create between the check in _next_sku and
+        # this insert. The user never typed that code, so retry with the next free one instead of reporting
+        # SKU_ALREADY_USED. A SAVEPOINT keeps the rest of the transaction (and the loaded user) usable after a
+        # failed flush. A SKU typed by the user is never retried.
+        for attempt in range(AUTO_SKU_MAX_ATTEMPTS if auto_sku else 1):
+            product = build(sku)
+            try:
+                async with db.begin_nested():
+                    db.add(product)
+                    await db.flush()
+                break
+            except IntegrityError as exc:
+                error = ProductService._map_integrity(exc)
+                if auto_sku and error.code == "SKU_ALREADY_USED" and attempt < AUTO_SKU_MAX_ATTEMPTS - 1:
+                    sku = await ProductService._next_sku(db, store_id)
+                    continue
+                await db.rollback()
+                raise error
         audit(db, store_id=store_id, user_id=current_user.id, module="PRODUCT", action="CREATE",
               entity="Product", entity_id=product.id, summary=f"Tạo sản phẩm {product.sku} - {product.name}")
         await db.commit()
@@ -677,9 +704,9 @@ class StockMovementService:
         if movement_type:
             filters.append(StockMovement.movement_type == movement_type)
         if date_from:
-            filters.append(StockMovement.occurred_at >= vn_day_start(date_from))
+            filters.append(StockMovement.occurred_at >= vn_day_start_utc(date_from))
         if date_to:
-            filters.append(StockMovement.occurred_at < vn_day_start(date_to + timedelta(days=1)))
+            filters.append(StockMovement.occurred_at < vn_next_day_start_utc(date_to))
         total = (await db.execute(select(func.count(StockMovement.id)).where(and_(*filters)))).scalar() or 0
         stmt = (select(StockMovement).where(and_(*filters))
                 .order_by(StockMovement.occurred_at.desc(), StockMovement.id.desc())

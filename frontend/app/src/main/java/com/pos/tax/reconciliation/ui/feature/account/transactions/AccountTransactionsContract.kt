@@ -12,7 +12,9 @@ data class AccountTransactionsUiState(
     val nextCursor: String? = null,
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** Người không can_view_balances không được xem sổ cái (có số dư): không gọi API. */
+    val noPermission: Boolean = false
 ) {
     val canLoadMore: Boolean get() = nextCursor != null && !isLoadingMore && !isLoading
 }

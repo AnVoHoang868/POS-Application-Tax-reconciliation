@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.usecase.product.DeleteProductUseCase
 import com.pos.tax.reconciliation.domain.usecase.product.GetBatchesUseCase
@@ -29,7 +30,7 @@ const val ARG_DETAIL_PRODUCT_ID = "productId"
 class ProductDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getProduct: GetProductUseCase,
     private val getBatches: GetBatchesUseCase,
     private val getMovements: GetStockMovementsUseCase,
@@ -42,6 +43,10 @@ class ProductDetailViewModel @Inject constructor(
         ProductDetailUiState(canWrite = permissionChecker.has(Permissions.PRODUCT_WRITE))
     )
     val uiState: StateFlow<ProductDetailUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canWrite = permissionChecker.has(Permissions.PRODUCT_WRITE)) }
+    }
 
     private val _uiEffect = Channel<ProductDetailUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

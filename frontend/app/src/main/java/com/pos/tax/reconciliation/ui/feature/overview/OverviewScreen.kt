@@ -64,6 +64,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.ui.theme.ErrorContainer
@@ -83,6 +85,8 @@ fun OverviewScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val showMessage = rememberSnackMessage()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onEvent(OverviewUiEvent.OnScreenResumed) }
 
     LaunchedEffect(Unit) {
         viewModel.uiEffect.collect { effect ->
@@ -215,14 +219,16 @@ private fun OverviewContent(
                     borderColor = SemanticSuccess.copy(alpha = 0.6f),
                     modifier = Modifier.weight(1f)
                 )
-                MetricCard(
-                    value = uiState.debt,
-                    label = stringResource(id = R.string.overview_metric_debt),
-                    icon = Icons.AutoMirrored.Filled.MenuBook,
-                    color = SemanticWarning,
-                    borderColor = SemanticWarning,
-                    modifier = Modifier.weight(1f)
-                )
+                if (uiState.showDebt) {
+                    MetricCard(
+                        value = uiState.debt,
+                        label = stringResource(id = R.string.overview_metric_debt),
+                        icon = Icons.AutoMirrored.Filled.MenuBook,
+                        color = SemanticWarning,
+                        borderColor = SemanticWarning,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 MetricCard(
                     value = uiState.stockCount,
                     label = stringResource(id = R.string.overview_metric_stock),

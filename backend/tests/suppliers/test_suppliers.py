@@ -300,17 +300,18 @@ async def test_search_treats_wildcards_literally(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_supplier_id_out_of_bigint_range(client: AsyncClient):
-    """id ngoài BIGINT → 400 VALIDATION_FAILED (không phải 500); 2^63 - 1 vẫn là 404."""
+async def test_supplier_id_must_be_uuid(client: AsyncClient):
+    """id không phải UUID → 400 VALIDATION_FAILED (không phải 500); UUID không tồn tại → 404."""
     admin = await register_admin(client)
     h = admin["headers"]
-    huge = 2**63
     for res in (
-        await client.get(f"/api/v1/suppliers/{huge}", headers=h),
-        await client.patch(f"/api/v1/suppliers/{huge}", json={"note": "x"}, headers=h),
-        await client.delete(f"/api/v1/suppliers/{huge}", headers=h),
-        await client.get("/api/v1/import-receipts", params={"supplier_id": 10**20}, headers=h),
+        await client.get("/api/v1/suppliers/123", headers=h),
+        await client.patch("/api/v1/suppliers/123", json={"note": "x"}, headers=h),
+        await client.delete("/api/v1/suppliers/123", headers=h),
+        await client.get("/api/v1/import-receipts", params={"supplier_id": "abc"}, headers=h),
+        await client.get("/api/v1/supplier-debts", params={"supplier_id": "abc"}, headers=h),
     ):
         assert res.status_code == 400, res.text
         assert error_code(res) == "VALIDATION_FAILED"
-    assert (await client.get(f"/api/v1/suppliers/{huge - 1}", headers=h)).status_code == 404
+    missing = "018f0000-0000-7000-8000-000000000000"
+    assert (await client.get(f"/api/v1/suppliers/{missing}", headers=h)).status_code == 404

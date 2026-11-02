@@ -7,6 +7,7 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.displayMessage
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.core.share.ReceiptFormat
 import com.pos.tax.reconciliation.core.share.ReceiptSharer
@@ -42,7 +43,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class InvoiceDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getInvoice: GetInvoiceUseCase,
     private val getReceipt: GetReceiptUseCase,
     private val getPaymentOptions: GetPaymentOptionsUseCase,
@@ -59,6 +60,10 @@ class InvoiceDetailViewModel @Inject constructor(
         InvoiceDetailUiState(canConfirmManual = permissionChecker.has(Permissions.PAYMENT_CONFIRM_MANUAL))
     )
     val uiState: StateFlow<InvoiceDetailUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canConfirmManual = permissionChecker.has(Permissions.PAYMENT_CONFIRM_MANUAL)) }
+    }
 
     private val _uiEffect = Channel<InvoiceDetailUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

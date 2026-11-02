@@ -135,7 +135,9 @@ fun AppDialog(
                         colors = if (destructive) {
                             ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
+                                contentColor = MaterialTheme.colorScheme.onError,
+                                disabledContainerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.24f),
+                                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                             )
                         } else ButtonDefaults.buttonColors(),
                         modifier = Modifier
@@ -146,7 +148,7 @@ fun AppDialog(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
+                                color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimary
                             )
                         } else {
                             Text(confirmLabel, fontWeight = FontWeight.SemiBold, maxLines = 1)

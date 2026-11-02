@@ -106,6 +106,8 @@ class TokenResponse(BaseModel):
 class MeResponse(BaseModel):
     user: UserOut
     permissions: List[str]
+    can_view_balances: bool = False  # ADR-M9-0001 E10: the app shows balances only when true
+    can_manage_expense_categories: bool = False  # ADMIN or MANAGER with cashbook.write
     store: StoreOut
     subscription: Optional[dict[str, Any]] = None
     entitlements: dict[str, Any] = {}

@@ -14,11 +14,15 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface ImportReceiptApiService {
+    /** Cần import.create. Tài khoản để chọn chi tiền trả NCC, KHÔNG có số dư (cùng schema account-options). */
+    @GET("import-receipts/payment-accounts")
+    suspend fun paymentAccounts(): Response<ApiEnvelope<List<com.pos.tax.reconciliation.data.remote.dto.cashbook.AccountOptionDto>>>
+
     /** Cần import.create hoặc debt.pay. Mới nhất trước. */
     @GET("import-receipts")
     suspend fun list(
         @Query("q") query: String? = null,
-        @Query("supplier_id") supplierId: Long? = null,
+        @Query("supplier_id") supplierId: String? = null,
         @Query("status") status: String? = null,
         @Query("from") fromDate: String? = null,
         @Query("to") toDate: String? = null,

@@ -4,8 +4,8 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phiên bản | **2.4 — BẢN NHÁP CHỜ DUYỆT** (D1–D16 và câu hỏi sản phẩm đã được chủ dự án chốt; kết nối API ngân hàng tạm hoãn) (thay thế 1.x) |
-| Ngày cập nhật | 2026-10-02 |
+| Phiên bản | **2.7 — BẢN NHÁP CHỜ DUYỆT** (D1–D16 và câu hỏi sản phẩm đã được chủ dự án chốt; kết nối API ngân hàng tạm hoãn) (thay thế 1.x) |
+| Ngày cập nhật | 2026-10-30 |
 | Phạm vi file này | Nghiệp vụ, quy tắc, phân quyền, mô hình kinh doanh, quy ước kỹ thuật chung, chỉ mục API, quy trình |
 | Không nằm trong file này | Lược đồ cơ sở dữ liệu → [DATABASE_SPECIFICATION.md](DATABASE_SPECIFICATION.md). Đặc tả chi tiết từng module (API đầy đủ, màn hình, nghiệm thu) → [PROJECT_MODULES_ROADMAP.md](PROJECT_MODULES_ROADMAP.md). Kiến trúc & quy tắc UI → AGENT_FRONTEND.md, UIRule.md |
 
@@ -53,6 +53,9 @@
 | D16 | Đổi trả hàng lỗi | Mỗi dòng trả có cờ `restock`: có thì cộng lại tồn bán được, không thì ghi nhận hủy/hỏng | Luôn cộng lại tồn (bản cũ) |
 | D17 | Danh mục sản phẩm | **Một cấp**; mỗi sản phẩm tối đa một danh mục. Nhiều cấp, nhiều danh mục mỗi sản phẩm: bàn lại sau V1 | Đa cấp, nhiều-nhiều ngay từ đầu |
 | D18 | Quy ước tên trường API | **`snake_case`** cho JSON và tham số truy vấn (khớp mã nguồn đã có và cơ sở dữ liệu) | `camelCase` |
+| D19 | Hủy phiếu thu chi | Chỉ ADMIN (`account.manage`); bắt buộc lý do; sinh một dòng sổ cái đối ứng, phiếu `VOIDED` một chiều; hủy phiếu thu khác là chi ra, áp `BR-CASH-01` (chủ dự án chốt 2026-10-28, DC-1, DC-3) | MANAGER cũng hủy được; sửa hoặc xóa dòng sổ cái cũ |
+| D20 | Thời điểm phiếu thu chi | Mặc định lúc tạo; lùi tối đa 30 ngày giờ Việt Nam; không cho tương lai, không dung sai (chủ dự án chốt 2026-10-28, DC-2) | Cho nhập tùy ý; cho phép tương lai |
+| D21 | MANAGER xem báo cáo sổ quỹ mọi tài khoản | Chỉ xem, khớp quyền xem tài khoản của M1; STAFF không truy cập (chủ dự án chốt 2026-10-28, DC-4) | MANAGER không xem báo cáo |
 
 ### 0.2. Câu hỏi cần kế toán / nguồn pháp lý xác nhận (`[XÁC MINH]`)
 1. Số hiệu và hiệu lực các văn bản đang được dẫn chiếu (xem mục 8) có còn đúng không.
@@ -169,13 +172,14 @@ Mọi lập trình viên và AI Agent bắt buộc tuân thủ. Mỗi quy tắc 
 * **BR-PRD-02 Khai báo sản phẩm mới.** Ô tồn kho mặc định 0 và **khóa cứng** ở màn hình danh mục. Tồn kho **chỉ thay đổi qua chứng từ**: phiếu nhập, hóa đơn bán, phiếu đổi trả, phiếu kiểm kê (gồm loại **nhập tồn đầu kỳ** cho cửa hàng đang có sẵn hàng). *(Bản cũ ghi "chỉ được tăng" là thiếu: bán hàng làm giảm.)*
   * *Thêm nhanh tại màn nhập hàng:* cho phép tạo sản phẩm mới ngay trong phiếu nhập, yêu cầu quyền `product.write` hoặc được ủy quyền.
 * **BR-PRD-03 Sổ kho.** Mọi thay đổi tồn sinh một dòng `StockMovement` (số lượng có dấu, tồn sau, giá vốn đơn vị, chứng từ gốc). `Product.stockQuantity` luôn bằng tổng `StockMovement` của sản phẩm. Tồn `GOODS` **không âm** khi bán trực tuyến (ngoại lệ: `BR-POS-10`).
-* **BR-PRD-04 Mã định danh.** SKU và barcode duy nhất trong phạm vi cửa hàng (chỉ xét sản phẩm chưa xóa). Barcode có thể trống.
+* **BR-PRD-04 Mã định danh.** SKU và barcode duy nhất trong phạm vi cửa hàng (chỉ xét sản phẩm chưa xóa), **không phân biệt hoa thường** (`ABC-1` và `abc-1` là cùng một mã). Barcode có thể trống.
 * **BR-PRD-05 Thuế.** Mỗi sản phẩm thuộc một nhóm ngành tính thuế (`TaxCategory`); thuế suất lấy từ nhóm ngành tại thời điểm bán rồi **chụp snapshot** vào dòng hóa đơn. Mặc định lấy nhóm của cửa hàng. Không đặt thuế suất riêng trên sản phẩm.
-* **BR-PRD-06 Giá vốn.** Bình quân gia quyền di động. Khi nhập: `giá vốn mới = (tồn cũ × giá vốn cũ + số lượng nhập × giá nhập) ÷ (tồn cũ + số lượng nhập)`, làm tròn về VNĐ nguyên; tồn cũ = 0 thì giá vốn = giá nhập. Mỗi dòng hóa đơn chụp `costPrice` tại lúc bán. Giá vốn combo = tổng giá vốn thành phần. Đổi trả cộng lại tồn theo giá vốn của dòng hóa đơn gốc.
+* **BR-PRD-06 Giá vốn.** Bình quân gia quyền di động. Khi nhập: `giá vốn mới = (tồn cũ × giá vốn cũ + số lượng nhập × giá nhập) ÷ (tồn cũ + số lượng nhập)`, làm tròn nửa lên về VNĐ nguyên **một lần ở kết quả cuối (không dùng thành tiền dòng đã làm tròn)**; tồn cũ = 0 thì giá vốn = giá nhập. Mỗi dòng hóa đơn chụp `costPrice` tại lúc bán. Giá vốn combo = tổng giá vốn thành phần. Đổi trả cộng lại tồn theo giá vốn của dòng hóa đơn gốc.
 * **BR-PRD-07 Lô và hạn sử dụng.** Sản phẩm `trackExpiry`: nhập hàng bắt buộc có số lô và hạn dùng; bán **tự động xuất theo FEFO** (hết hạn trước xuất trước); **không bán lô đã hết hạn**; tổng tồn các lô = `stockQuantity`; ngưỡng cảnh báo cận hạn lấy từ cấu hình cửa hàng.
-* **BR-PRD-08 Xóa sản phẩm.** Chỉ xóa mềm. Ngừng kinh doanh (`STOP_SELLING`) thì ẩn khỏi POS nhưng vẫn hiện trong lịch sử.
-* **BR-PRD-09 Bảo hành & serial.** Sản phẩm `trackWarranty`: bán bắt buộc nhập serial/IMEI; **một serial một đơn vị** (dòng có serial tách quantity = 1). Serial duy nhất trên các dòng đã bán chưa trả của cùng sản phẩm trong cửa hàng. Số ngày bảo hành chụp snapshot vào dòng hóa đơn; `warrantyEndDate = ngày bán + warrantyDays` (tính theo giờ Việt Nam).
+* **BR-PRD-08 Xóa sản phẩm.** Chỉ xóa mềm. Ngừng kinh doanh (`STOP_SELLING`) thì ẩn khỏi POS nhưng vẫn hiện trong lịch sử. API tra cứu theo barcode vẫn **trả** sản phẩm `STOP_SELLING` kèm `business_status` để thu ngân biết lý do; máy chủ chặn bán ở bước chốt đơn (`PRODUCT_NOT_SELLABLE`).
+* **BR-PRD-09 Bảo hành & serial.** Sản phẩm `trackWarranty`: bán bắt buộc nhập serial/IMEI; **một serial một đơn vị** (dòng có serial tách quantity = 1). Serial duy nhất trên các dòng đã bán chưa trả của cùng sản phẩm trong cửa hàng. Số ngày bảo hành chụp snapshot vào dòng hóa đơn; `warrantyEndDate = ngày bán + warrantyDays` (tính theo giờ Việt Nam). Tra cứu bảo hành (M6) tìm serial không phân biệt hoa thường, khớp chính xác, tối đa 100 ký tự; hai serial khác hoa thường được coi là khác nhau khi bán (M5) nhưng cùng khớp một lần tra.
 * **BR-PRD-10 Cảnh báo tồn thấp.** `stockQuantity ≤ minStockAlert` thì hiện cảnh báo (chỉ cảnh báo, không chặn bán).
+* **BR-PRD-11 Tra cứu bảo hành (M6).** Chỉ đọc; chỉ máy có serial của hóa đơn `COMPLETED`. Trạng thái tính lúc truy vấn theo ngày lịch giờ Việt Nam: `ACTIVE` (còn hơn 30 ngày), `EXPIRING` (còn từ 0 đến 30 ngày), `EXPIRED` (quá hạn), `RETURNED` (đã trả hết), `NO_WARRANTY` (`warrantyDays = 0`); ngưỡng 30 ngày là hằng trong mã. Mọi người có `sale.create` (kể cả STAFF) tra cứu toàn bộ máy đã bán của cửa hàng: ngoại lệ so với quy tắc "STAFF chỉ thấy hóa đơn của mình" của POS (M5), chỉ áp cho các API `/warranty*`. Không bao giờ trả giá nhập, giá vốn, tồn kho, thanh toán chi tiết (chủ dự án chốt 2026-10-30).
 
 ### 2.2. Bán hàng & thanh toán tại quầy (`BR-POS`, `BR-PAY`)
 * **BR-POS-01 Giá do máy chủ quyết định.** Ứng dụng chỉ gửi `productId`, số lượng, serial. Đơn giá = `Product.sellingPrice` tại thời điểm chốt. Muốn sửa giá bán, người dùng phải có quyền `price.override`, gửi giá mới và lý do; việc sửa được ghi nhật ký. *(Bản cũ cho ứng dụng gửi `sellingPrice` tự do: sai.)*
@@ -211,7 +215,7 @@ Mọi lập trình viên và AI Agent bắt buộc tuân thủ. Mỗi quy tắc 
 
 ### 2.4. Đổi trả hàng (`BR-RET`)
 * **BR-RET-01** Chỉ trả theo hóa đơn `COMPLETED` của cùng cửa hàng; mỗi dòng: số lượng trả ≤ đã bán − đã trả. Hàng có serial: xác định đúng serial trả.
-* **BR-RET-02 Giá hoàn.** Đơn giá hoàn = thành tiền dòng sau giảm ÷ số lượng của dòng hóa đơn gốc; không vượt số đã thu. Voucher và điểm tích lũy được hoàn tỷ lệ.
+* **BR-RET-02 Giá hoàn.** Đơn giá hoàn = thành tiền dòng sau giảm ÷ số lượng của dòng hóa đơn gốc; không vượt số đã thu. Điểm tích lũy được hoàn tỷ lệ. **Hóa đơn có voucher không được trả một phần:** phải trả toàn bộ số hàng còn lại của hóa đơn trong một phiếu (`RETURN_FULL_REQUIRED`); voucher được hoàn lại khi trả hết (chủ dự án chốt 2026-10-28).
 * **BR-RET-03 Hoàn tiền.** Bằng tiền mặt hoặc chuyển khoản (chuyển khoản thực hiện thủ công, hệ thống chỉ ghi nhận), chi từ tài khoản đã chọn; áp dụng điều kiện số dư (`BR-CASH-01`).
 * **BR-RET-04 Hồi kho.** Mỗi dòng trả có cờ `restock`: `true` → cộng lại tồn bán được (`RETURN_IN`); `false` (hàng lỗi, hỏng) → ghi nhận hủy hỏng (`WRITE_OFF`), **không** cộng tồn bán được. Quyết định `D16`.
 * **BR-RET-05 Combo.** Trả theo nguyên dòng combo (các dòng con theo tỷ lệ); chưa hỗ trợ trả riêng một thành phần.
@@ -226,13 +230,13 @@ Mọi lập trình viên và AI Agent bắt buộc tuân thủ. Mỗi quy tắc 
 * **BR-STK-04** Phần thiếu hụt được lưu lại làm căn cứ giải trình hao hụt.
 
 ### 2.6. Sổ quỹ & thu chi (`BR-CASH`)
-* **BR-CASH-01 Sổ cái tiền.** Mọi thay đổi số dư tài khoản sinh một dòng `AccountTransaction` (số tiền có dấu, số dư sau, chứng từ gốc). `currentBalance = openingBalance + Σ giao dịch`. Tài khoản không được âm số dư trừ khi cấu hình `allowNegative` (mặc định: tiền mặt và ví không được âm; ADMIN bật được cho tài khoản ngân hàng).
+* **BR-CASH-01 Sổ cái tiền.** Mọi thay đổi số dư tài khoản sinh một dòng `AccountTransaction` (số tiền có dấu, số dư sau, chứng từ gốc). `currentBalance = Σ AccountTransaction.signedAmount` (đã gồm dòng `OPENING`, `BR-CASH-02`). Tài khoản không được âm số dư trừ khi cấu hình `allowNegative` (mặc định: tiền mặt và ví không được âm; ADMIN bật được cho tài khoản ngân hàng).
 * **BR-CASH-02 Số dư ban đầu** của tài khoản là một dòng `OPENING`.
 * **BR-CASH-03 Điều chỉnh (kiểm kê quỹ).** Chỉ ADMIN; bắt buộc lý do; sinh giao dịch `ADJUSTMENT` bằng chênh lệch và ghi nhật ký.
-* **BR-CASH-04 Chuyển quỹ** giữa hai tài khoản (ví dụ nộp tiền mặt vào ngân hàng): ADMIN/MANAGER; sinh hai giao dịch `TRANSFER_OUT`/`TRANSFER_IN` trong cùng một giao dịch dữ liệu.
+* **BR-CASH-04 Chuyển quỹ** giữa hai tài khoản (ví dụ nộp tiền mặt vào ngân hàng): ADMIN/MANAGER, cần `cashbook.write` và `can_view_balances`; STAFF được cấp `cashbook.write` không chuyển quỹ (`403 PERMISSION_DENIED`). Sinh hai giao dịch `TRANSFER_OUT`/`TRANSFER_IN` trong cùng một giao dịch dữ liệu; chống ghi lặp theo `id` (cùng `id` cùng nội dung trả kết quả cũ, khác nội dung `409 DUPLICATE_REQUEST`); số tiền là số nguyên `1..MAX_MONEY_VND` (10.000.000.000.000) (chủ dự án chốt 2026-10-29).
 * **BR-CASH-05 Đóng tài khoản.** Chỉ khi số dư bằng 0; tài khoản đã đóng không dùng cho chứng từ mới; không xóa vật lý.
 * **BR-CASH-06 Tài khoản mặc định.** Mỗi cửa hàng luôn có ít nhất một tài khoản tiền mặt (tạo tự động khi đăng ký) và mỗi loại tài khoản có tối đa một tài khoản mặc định đang hoạt động.
-* **BR-CASH-07 Thu chi.** Danh mục thu chi có loại `EXPENSE` hoặc `OTHER_INCOME` và cờ chi phí được trừ khi tính thuế. Chỉ ADMIN/MANAGER lập phiếu. Chi phí nhập hàng không nhập lại ở thu chi (đã có phiếu nhập).
+* **BR-CASH-07 Thu chi.** Danh mục thu chi có loại `EXPENSE` hoặc `OTHER_INCOME` và cờ chi phí được trừ khi tính thuế. Chỉ ADMIN/MANAGER lập phiếu (STAFF được cấp `cashbook.write` cũng lập được, xem dưới). Chi phí nhập hàng không nhập lại ở thu chi (đã có phiếu nhập). Hủy phiếu: chỉ người có `account.manage` (ADMIN), bắt buộc lý do, sinh dòng sổ cái đối ứng, phiếu `VOIDED` không đảo ngược. Hủy phiếu thu khác là chi ra, áp `BR-CASH-01`. Thời điểm phiếu mặc định lúc tạo, lùi tối đa 30 ngày giờ Việt Nam, không tương lai (chủ dự án chốt 2026-10-28). STAFF được cấp `cashbook.write` lập phiếu, xem danh sách, không xem báo cáo, không thấy số dư, không hủy, không chuyển quỹ (chủ dự án chốt 2026-10-28, 2026-10-29). Quản lý danh mục thu chi (tạo, sửa, ngừng, kích hoạt lại): chỉ ADMIN hoặc MANAGER có `cashbook.write` (`can_manage_expense_categories`); STAFF được cấp chỉ xem danh mục và chọn khi lập phiếu (chủ dự án chốt 2026-10-29).
 
 ### 2.7. Đối soát ngân hàng (`BR-REC`)
 > **Nguồn dữ liệu V1 là sao kê Excel/CSV do ADMIN nhập thủ công.** `[HOÃN]` chỉ phần cần API ngân hàng: webhook tự động (`BR-REC-07`) và đồng bộ số dư thật. Thuật toán khớp, kết quả và cách xử lý dưới đây áp dụng ngay cho dữ liệu nhập từ sao kê; khi có API chỉ thêm nguồn dữ liệu, không đổi quy tắc.
@@ -275,7 +279,7 @@ Mọi lập trình viên và AI Agent bắt buộc tuân thủ. Mỗi quy tắc 
 ### 2.10. Gói dịch vụ (`BR-SUB`)
 * **BR-SUB-01** Mỗi cửa hàng luôn có đúng một thuê bao hiện hành. Cửa hàng mới vào `TRIAL` (số ngày `[NHÁP]` 14) với đầy đủ tính năng.
 * **BR-SUB-02 Trạng thái:** `TRIAL → ACTIVE` (đã thanh toán) hoặc `TRIAL → EXPIRED`; `ACTIVE → GRACE` (quá hạn) `→ EXPIRED`; `EXPIRED → ACTIVE` khi thanh toán; `CANCELLED` = không gia hạn, dùng đến hết kỳ đã trả.
-* **BR-SUB-03 Chế độ chỉ đọc khi `EXPIRED`.** Được xem, tra cứu, xuất sổ sách và tệp thuế của dữ liệu đã có; **không tạo chứng từ mới**. Dữ liệu không bị xóa. `[XÁC MINH]` thời hạn lưu trữ bắt buộc.
+* **BR-SUB-03 Chế độ chỉ đọc khi `EXPIRED`.** Được xem, tra cứu (ví dụ tra cứu bảo hành, vẫn trả `200`), xuất sổ sách và tệp thuế của dữ liệu đã có; **không tạo chứng từ mới**. Dữ liệu không bị xóa. `[XÁC MINH]` thời hạn lưu trữ bắt buộc.
 * **BR-SUB-04 Quyền sử dụng.** Máy chủ kiểm tra tính năng và hạn mức (số nhân viên, lượt AI) mỗi request. Vì ứng dụng chỉ dùng khi có mạng nên không cần bản `entitlement` cache có hạn dùng.
 * **BR-SUB-05 Hạ gói.** Không xóa dữ liệu. Vượt hạn mức (ví dụ số nhân viên) thì chặn tạo mới; cách xử lý người dùng vượt hạn mức `[CẦN DUYỆT]`.
 * **BR-SUB-06 Kênh thu.** Xem 1.4. Mọi giao dịch thu phí sinh `SubscriptionEvent` để truy vết.
@@ -285,7 +289,7 @@ Mọi lập trình viên và AI Agent bắt buộc tuân thủ. Mỗi quy tắc 
 * **BR-SEC-02** Mọi truy vấn dữ liệu nghiệp vụ phải lọc theo `storeId`; truy cập chéo cửa hàng trả về `404`, không phải `403`.
 * **BR-SEC-03** Mật khẩu băm bcrypt hoặc argon2; chính sách tối thiểu 8 ký tự gồm chữ hoa, chữ thường, chữ số; khóa tạm sau nhiều lần sai; giới hạn tần suất đăng nhập.
 * **BR-SEC-04** Không dùng bí mật mặc định ngoài môi trường phát triển; ứng dụng không khởi động ở môi trường thật nếu thiếu bí mật.
-* **BR-SEC-05 Nhật ký thao tác** (`OperationHistory`, chỉ ghi thêm, không sửa xóa) bắt buộc cho: đăng nhập thất bại nhiều lần, tạo/khóa/đổi quyền người dùng, sửa giá sản phẩm, sửa giá khi bán, giảm giá thủ công, hủy hóa đơn chờ, đổi trả, điều chỉnh quỹ, duyệt kiểm kê, xác nhận thanh toán thủ công, xử lý sai lệch đối soát, chốt kỳ thuế, đổi gói dịch vụ.
+* **BR-SEC-05 Nhật ký thao tác** (`OperationHistory`, chỉ ghi thêm, không sửa xóa) bắt buộc cho: đăng nhập thất bại nhiều lần, tạo/khóa/đổi quyền người dùng, sửa giá sản phẩm, sửa giá khi bán, giảm giá thủ công, hủy hóa đơn chờ, đổi trả, điều chỉnh quỹ, lập phiếu thu chi, tạo/sửa/ngừng danh mục thu chi, hủy phiếu thu chi (chủ dự án chốt 2026-10-28), duyệt kiểm kê, xác nhận thanh toán thủ công, xử lý sai lệch đối soát, chốt kỳ thuế, đổi gói dịch vụ.
 * **BR-SEC-07 Khóa ứng dụng cục bộ.** Ứng dụng chạy nền quá 5 phút thì yêu cầu vân tay/sinh trắc học hoặc mã PIN 4 số để mở lại (BiometricPrompt). PIN chỉ lưu cục bộ trên máy, không gửi lên máy chủ và không thay cho đăng nhập.
 * **BR-SEC-06** Mọi API tạo chứng từ liên quan tiền chống tạo trùng bằng `uuid` chứng từ do máy khách sinh (mục 4.7).
 
@@ -294,7 +298,7 @@ Mọi lập trình viên và AI Agent bắt buộc tuân thủ. Mỗi quy tắc 
 ## 3. VAI TRÒ, QUYỀN HẠN & GÓI DỊCH VỤ
 
 ### 3.1. Mô hình quyền
-Quyền = **vai trò** (ADMIN, MANAGER, STAFF) **cộng** các **cờ quyền chi tiết** gắn từng người dùng. Vai trò quy định bộ cờ mặc định; ADMIN có thể cấp thêm hoặc thu hồi một số cờ cho từng người ("ủy quyền"). Máy chủ kiểm tra cờ, không kiểm tra tên vai trò rải rác.
+Quyền = **vai trò** (ADMIN, MANAGER, STAFF) **cộng** các **cờ quyền chi tiết** gắn từng người dùng. Vai trò quy định bộ cờ mặc định; ADMIN có thể cấp thêm hoặc thu hồi một số cờ cho từng người ("ủy quyền"). Máy chủ kiểm tra cờ, không kiểm tra tên vai trò rải rác. Quyền xem số dư theo hàm `can_view_balances` (có `account.manage`, hoặc MANAGER có `cashbook.write`); đây là chỗ duy nhất kiểm tên vai trò. Quyền quản lý danh mục thu chi theo hàm `can_manage_expense_categories` (ADMIN, hoặc MANAGER có `cashbook.write`); `/auth/me` trả cả hai cờ (chủ dự án chốt 2026-10-29).
 
 | Cờ quyền | ADMIN | MANAGER | STAFF | Ghi chú |
 |---|:---:|:---:|:---:|---|
@@ -304,14 +308,14 @@ Quyền = **vai trò** (ADMIN, MANAGER, STAFF) **cộng** các **cờ quyền ch
 | `payment.confirm_manual` | ✅ | ✅ | ❌ | Xác nhận chuyển khoản thủ công |
 | `return.create` | ✅ | ✅ | ✅ | Tiếp nhận đổi trả |
 | `return.approve` | ✅ | ✅ | ❌ | Chỉ khi bật ngưỡng duyệt |
-| `product.write` | ✅ | ✅ | ❌ | Tạo, sửa sản phẩm, combo, lô |
+| `product.write` | ✅ | ✅ | ❌ | Tạo, sửa sản phẩm, combo, lô; **xem giá nhập, giá vốn, lô, sổ kho** (STAFF khi được ủy quyền cờ này thì thấy các mục đó) |
 | `customer.manage` | ✅ | ✅ | ❌ | Xóa (mềm) khách hàng; STAFF vẫn tạo, sửa khách qua `sale.create` |
 | `import.create` | ✅ | ✅ | ❌ | **STAFF chỉ khi được ủy quyền** |
 | `debt.pay` | ✅ | ✅ | ❌ | Trả nợ nhà cung cấp |
 | `stock.count` | ✅ | ✅ | ✅ | Đếm kiểm kê (STAFF chỉ nhập số đếm) |
 | `stock.adjust.approve` | ✅ | ✅ | ❌ | Duyệt kiểm kê |
-| `cashbook.write` | ✅ | ✅ | ❌ | Thu chi, chuyển quỹ |
-| `account.manage` | ✅ | ❌ | ❌ | Tạo, sửa, đóng, điều chỉnh tài khoản |
+| `cashbook.write` | ✅ | ✅ | ❌ | Thu chi (xem danh mục, lập phiếu, xem phiếu). **Chuyển quỹ, xem báo cáo sổ quỹ và quản lý danh mục thu chi chỉ ADMIN, MANAGER** (`can_view_balances`, `can_manage_expense_categories`): STAFF được ADMIN cấp `cashbook.write` chỉ lập phiếu, xem phiếu, xem và chọn danh mục (chủ dự án chốt 2026-10-29) |
+| `account.manage` | ✅ | ❌ | ❌ | Tạo, sửa, đóng, điều chỉnh tài khoản, hủy phiếu thu chi |
 | `reconciliation.manage` | ✅ | ❌ | ❌ | Nhập sao kê, xử lý sai lệch |
 | `report.view` | ✅ | ❌ | ❌ | Báo cáo doanh thu, dòng tiền |
 | `tax.manage` | ✅ | ❌ | ❌ | Dữ liệu thuế, xuất tệp |
@@ -324,17 +328,22 @@ Quyền = **vai trò** (ADMIN, MANAGER, STAFF) **cộng** các **cờ quyền ch
 | Đăng nhập, đổi mật khẩu | ✅ | ✅ | ✅ |
 | Quản lý nhân viên, phân quyền | ✅ | ❌ | ❌ |
 | Tạo, sửa, đóng, điều chỉnh tài khoản sổ quỹ và ngân hàng | ✅ | ❌ | ❌ |
-| **Xem** danh sách tài khoản và số dư | ✅ | ✅ *(chỉ xem)* | ❌ |
+| **Xem** danh sách tài khoản và số dư | ✅ | ✅ *(chỉ xem)* | ❌ *(kể cả STAFF được cấp `cashbook.write`)* |
 | Chọn tài khoản nhận tiền khi bán (chỉ tên và loại, không số dư) | ✅ | ✅ | ✅ |
 | Xem danh mục và giá bán | ✅ | ✅ | ✅ |
 | Tạo, sửa sản phẩm, combo | ✅ | ✅ | ❌ |
-| Bán hàng, lập và chia sẻ biên lai, tra cứu bảo hành | ✅ | ✅ | ✅ |
+| Bán hàng, lập và chia sẻ biên lai | ✅ | ✅ | ✅ |
+| Tra cứu bảo hành (toàn bộ máy đã bán của cửa hàng, kể cả STAFF; chủ dự án chốt 2026-10-30) | ✅ | ✅ | ✅ *(toàn cửa hàng)* |
 | Tiếp nhận đổi trả | ✅ | ✅ | ✅ |
 | Lập phiếu nhập kho, nhà cung cấp | ✅ | ✅ | ❌ *(ủy quyền được)* |
 | Nợ nhà cung cấp, trả nợ | ✅ | ✅ | ❌ |
 | Kiểm kê: đếm | ✅ | ✅ | ✅ |
 | Kiểm kê: duyệt | ✅ | ✅ | ❌ |
-| Thu chi nội bộ, chuyển quỹ | ✅ | ✅ | ❌ |
+| Lập, xem phiếu thu chi | ✅ | ✅ | ❌ *(ủy quyền được qua `cashbook.write`; không thấy số dư)* |
+| Chuyển quỹ | ✅ | ✅ | ❌ *(không ủy quyền được cho STAFF)* |
+| Quản lý danh mục thu chi | ✅ | ✅ | ❌ *(không ủy quyền được cho STAFF; STAFF được cấp vẫn xem, chọn danh mục)* |
+| Xem báo cáo sổ quỹ | ✅ | ✅ | ❌ |
+| Hủy phiếu thu chi | ✅ | ❌ | ❌ |
 | Nhập sao kê, đối soát, xử lý sai lệch | ✅ | ❌ | ❌ |
 | Báo cáo doanh thu, tiền thực nhận | ✅ | ❌ | ❌ |
 | Dữ liệu thuế, xuất tệp | ✅ | ❌ | ❌ |
@@ -442,10 +451,10 @@ Dữ liệu kế toán không xóa vật lý. Người dùng, sản phẩm, nhà
 | M3 Nhập kho | `/suppliers` · `/import-receipts`, `/import-receipts/{id}/cancel` |
 | M4 Khách hàng, voucher | `/customers` · `/vouchers`, `/vouchers/validate` |
 | M5 POS | `/pos/checkout` · `/pos/invoices`, `/pos/invoices/{id}`, `/pos/invoices/{id}/payments`, `/pos/invoices/{id}/cancel-pending` · `/pos/payment-options` · `/pos/invoices/{id}/receipt` |
-| M6 Bảo hành | `/warranty/search`, `/warranty` |
+| M6 Bảo hành | `/warranty/search`, `/warranty`, `/warranty/{invoice_detail_id}` |
 | M7 Nợ NCC | `/supplier-debts`, `/supplier-debts/{id}/payments` |
 | M8 Đổi trả, kiểm kê | `/returns`, `/returns/{id}/approve` · `/stock-adjustments`, `/stock-adjustments/{id}/approve` |
-| M9 Thu chi, sổ quỹ | `/expense-categories` · `/expenses` · `/cashbook/report` |
+| M9 Thu chi, sổ quỹ | `/expense-categories` · `/expenses` · `/cashbook/report` · `/cashbook/account-options` |
 | M10 Đối soát (nhập sao kê) | `/reconciliation/imports` · `/reconciliation/import-mapping` · `/bank-transactions` · `/reconciliation`, `/reconciliation/{id}/resolve`, `/reconciliation/rematch`, `/reconciliation/unverified-payments`, `/reconciliation/dashboard` · `[HOÃN]` `/webhooks/bank/{provider}/{storeKey}` |
 | M11 Báo cáo, thuế | `/reports/*` · `/tax/rules`, `/tax/periods/{period}/preview`, `/tax/data`, `/tax/data/{id}/finalize`, `/tax/data/{id}/export` |
 | M12 Thuê bao | `/subscription`, `/subscription/plans`, `/subscription/events` · cổng nhận kết quả thu phí từ kênh thanh toán (nội bộ) |
@@ -611,4 +620,7 @@ Các điểm dưới đây được ghi nhận từ chủ dự án làm hướng
 | 2.4 (nháp) | 2026-10-02 | Chốt chỉ bán khi online (bỏ mã hóa đơn offline); bỏ bảng ngưỡng thuế, ngưỡng nằm trong cấu hình; hoãn kết nối API ngân hàng và đối soát tự động, V1 xác nhận chuyển khoản thủ công và số dư tài khoản ngân hàng là số dư sổ sách |
 | 2.5 (nháp) | 2026-10-02 | Sửa phạm vi hoãn: đối soát ngân hàng **làm ở V1 bằng nhập sao kê Excel/CSV thủ công**; chỉ hoãn webhook và đồng bộ số dư qua API ngân hàng. Cập nhật D10, mục 1, 2.7 (thêm `BR-REC-09`), ma trận gói, chỉ mục API M10, sơ đồ 7.4 |
 | 2.6 (nháp) | 2026-10-05 | Đối chiếu M1, M2 với mã nguồn: chốt `D17` (danh mục một cấp) và `D18` (tên trường API `snake_case`) |
+| 2.7 (nháp) | 2026-10-28 | M9: sửa `BR-CASH-01` (số dư = Σ `signedAmount`), `BR-CASH-07` (hủy phiếu, thời điểm phiếu, quyền STAFF), `BR-SEC-05`, cờ `cashbook.write`/`account.manage`, ma trận 3.2 (báo cáo sổ quỹ, hủy phiếu, `can_view_balances`); thêm `D19`–`D21` |
+| 2.7 (nháp) | 2026-10-29 | M9 vòng 2: `BR-CASH-04` (chuyển quỹ chỉ `cashbook.write` và `can_view_balances`, chống ghi lặp, cận số tiền), `BR-CASH-07` (quản lý danh mục chỉ ADMIN/MANAGER), cờ `cashbook.write`, mục 3.1 (`can_manage_expense_categories`), ma trận 3.2 tách hàng thu chi, chuyển quỹ, danh mục |
+| 2.7 (nháp) | 2026-10-30 | M6: thêm `BR-PRD-11` (tra cứu bảo hành: năm trạng thái, ngưỡng 30 ngày, chỉ hóa đơn `COMPLETED`, chỉ đọc, STAFF tra cứu toàn cửa hàng); `BR-PRD-09` (tra cứu không phân biệt hoa thường, tối đa 100 ký tự); `BR-SUB-03` (ví dụ tra cứu bảo hành); ma trận 3.2 tách hàng tra cứu bảo hành; chỉ mục API M6 thêm `/warranty/{invoice_detail_id}` |
 | 1.x | — | Bản gốc (đặc tả đầu tiên) |

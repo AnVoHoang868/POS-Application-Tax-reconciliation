@@ -1,6 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.suppliers.detail.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,13 +33,18 @@ import com.pos.tax.reconciliation.ui.feature.suppliers.components.formatSupplier
 
 /** Một khoản nợ đang mở: số còn nợ, hạn trả và trạng thái. */
 @Composable
-internal fun SupplierDebtRow(debt: SupplierDebtBrief, modifier: Modifier = Modifier) {
+internal fun SupplierDebtRow(
+    debt: SupplierDebtBrief,
+    modifier: Modifier = Modifier,
+    /** Có quyền trả nợ thì chạm để mở khoản nợ; null thì chỉ xem. */
+    onClick: (() -> Unit)? = null
+) {
     val due = formatSupplierDate(debt.dueDate)
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 3.dp,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

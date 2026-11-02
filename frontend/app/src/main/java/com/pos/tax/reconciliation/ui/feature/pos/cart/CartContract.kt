@@ -17,6 +17,9 @@ sealed interface CartSheet {
     data object ManualDiscountForm : CartSheet
     data object ConfirmClear : CartSheet
 
+    /** Đổi giá bán của một dòng (cần quyền `price.override`). */
+    data class PriceOverride(val lineId: String) : CartSheet
+
     /** Nhập serial cho một đơn vị hàng có bảo hành. */
     data class Serial(
         val product: CatalogProduct,
@@ -37,7 +40,9 @@ data class CartUiState(
     val maxLoyaltyPoints: Int = 0,
     val isValidatingVoucher: Boolean = false,
     val sheet: CartSheet = CartSheet.None,
-    val canManualDiscount: Boolean = false
+    val canManualDiscount: Boolean = false,
+    /** price.override: được đổi giá bán của dòng hàng. */
+    val canOverridePrice: Boolean = false
 ) {
     val isEmpty: Boolean get() = items.isEmpty()
     val itemCount: Int get() = items.size
@@ -49,6 +54,10 @@ sealed interface CartUiEvent {
     data class OnBarcodeScanned(val code: String) : CartUiEvent
     data class OnQuantityChanged(val lineId: String, val quantity: Double) : CartUiEvent
     data class OnRemoveLine(val lineId: String) : CartUiEvent
+
+    data class OnPriceOverrideClick(val lineId: String) : CartUiEvent
+    data class OnPriceOverrideSet(val lineId: String, val price: Long, val reason: String) : CartUiEvent
+    data class OnPriceOverrideClear(val lineId: String) : CartUiEvent
 
     data class OnSerialChanged(val value: String) : CartUiEvent
     data object OnSerialConfirmed : CartUiEvent

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import uuid
 from typing import Annotated, Optional
 from fastapi import APIRouter, Depends, Path, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.limits import MAX_BIGINT_ID
 from app.core.pagination import Page, clamp_limit, decode_cursor
 from app.db.enum import SupplierStatus
 from app.db.models.user import User
@@ -24,8 +24,7 @@ router = APIRouter(prefix="/suppliers", tags=["Suppliers (Nhà cung cấp)"])
 SupplierReader = Annotated[User, Depends(require_any_permission("import.create", "debt.pay"))]
 SupplierWriter = Annotated[User, Depends(require_permission("import.create"))]
 DbSession = Annotated[AsyncSession, Depends(get_db)]
-# Ngoài khoảng BIGINT thì asyncpg báo lỗi tràn (500) thay vì 404
-SupplierId = Annotated[int, Path(ge=1, le=MAX_BIGINT_ID)]
+SupplierId = Annotated[uuid.UUID, Path(description="UUID nhà cung cấp")]
 
 
 @router.get("", response_model=Page[SupplierResponse], summary="Danh sách nhà cung cấp (kèm công nợ hiện tại)")

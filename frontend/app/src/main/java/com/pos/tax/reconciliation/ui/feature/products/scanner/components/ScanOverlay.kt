@@ -27,21 +27,19 @@ import androidx.compose.ui.unit.dp
 
 private const val SCAN_LINE_MILLIS = 1800
 
+/** Chiều cao khung quét; màn khác (gợi ý W3) đặt nội dung theo hằng này thay vì số rời. */
+internal val SCAN_FRAME_HEIGHT = 180.dp
+
 /** Lớp phủ tối quanh khung quét, bốn góc sáng và một vạch quét chạy lên xuống. */
 @Composable
-internal fun ScanOverlay(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "scan")
-    val progress by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(SCAN_LINE_MILLIS, easing = LinearEasing), RepeatMode.Reverse),
-        label = "scanLine"
-    )
+internal fun ScanOverlay(modifier: Modifier = Modifier, cornerColor: Color = Color.White) {
+    val reduce = com.pos.tax.reconciliation.ui.common.LocalReduceMotion.current
+    val progress = scanProgress(reduce)
     val accent = MaterialTheme.colorScheme.primary
 
     Canvas(modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
         val frameW = 280.dp.toPx()
-        val frameH = 180.dp.toPx()
+        val frameH = SCAN_FRAME_HEIGHT.toPx()
         val radius = 20.dp.toPx()
         val left = (size.width - frameW) / 2f
         val top = (size.height - frameH) / 2f
@@ -69,7 +67,7 @@ internal fun ScanOverlay(modifier: Modifier = Modifier) {
             moveTo(left + arm, bottom); lineTo(left + radius, bottom)
             arcTo(Rect(left, bottom - d, left + d, bottom), 90f, 90f, false); lineTo(left, bottom - arm)
         }
-        drawPath(corners, Color.White, style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(corners, cornerColor, style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
 
         val inset = 18.dp.toPx()
         val y = top + inset + (frameH - inset * 2) * progress
@@ -81,4 +79,18 @@ internal fun ScanOverlay(modifier: Modifier = Modifier) {
             cap = StrokeCap.Round
         )
     }
+}
+
+/** Tiến trình vạch quét 0..1; giảm chuyển động thì đứng yên ở giữa và KHÔNG tạo transition vô hạn. */
+@Composable
+private fun scanProgress(reduce: Boolean): Float {
+    if (reduce) return 0.5f
+    val transition = rememberInfiniteTransition(label = "scan")
+    val value by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(SCAN_LINE_MILLIS, easing = LinearEasing), RepeatMode.Reverse),
+        label = "scanLine"
+    )
+    return value
 }

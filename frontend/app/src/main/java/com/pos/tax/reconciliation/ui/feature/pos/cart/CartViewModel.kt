@@ -12,6 +12,7 @@ import com.pos.tax.reconciliation.data.local.datastore.TokenManager
 import com.pos.tax.reconciliation.domain.model.pos.CartCalculator
 import com.pos.tax.reconciliation.domain.model.pos.CartOps
 import com.pos.tax.reconciliation.domain.model.pos.ManualDiscount
+import com.pos.tax.reconciliation.domain.model.pos.PriceOverride
 import com.pos.tax.reconciliation.domain.model.product.CatalogProduct
 import com.pos.tax.reconciliation.domain.model.store.LoyaltyConfig
 import com.pos.tax.reconciliation.domain.usecase.pos.FindCatalogByBarcodeUseCase
@@ -43,7 +44,7 @@ private data class CartLocal(
 @HiltViewModel
 class CartViewModel @Inject constructor(
     private val store: PosCartStore,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val tokenManager: TokenManager,
     private val findByBarcode: FindCatalogByBarcodeUseCase,
     private val validateVoucher: ValidateVoucherUseCase,
@@ -51,11 +52,12 @@ class CartViewModel @Inject constructor(
     private val syncCatalog: SyncCatalogUseCase
 ) : ViewModel() {
 
-    private val canManualDiscount = permissionChecker.has(Permissions.DISCOUNT_MANUAL)
+    private val canManualDiscount get() = permissionChecker.has(Permissions.DISCOUNT_MANUAL)
+    private val canOverridePrice get() = permissionChecker.has(Permissions.PRICE_OVERRIDE)
 
     private val local = MutableStateFlow(CartLocal())
 
-    val uiState: StateFlow<CartUiState> = combine(store.state, local) { cart, l ->
+    val uiState: StateFlow<CartUiState> = combine(store.state, local, permissionChecker.permissions) { cart, l, _ ->
         val withoutLoyalty = CartCalculator.estimate(cart.items, cart.voucherDiscount, cart.manualDiscount?.amount ?: 0L)
         val maxPoints = cart.customer?.let {
             CartCalculator.maxRedeemablePoints(it.loyaltyPoints, l.loyaltyConfig, withoutLoyalty.payable)
@@ -75,7 +77,8 @@ class CartViewModel @Inject constructor(
             maxLoyaltyPoints = maxPoints,
             isValidatingVoucher = l.isValidatingVoucher,
             sheet = l.sheet,
-            canManualDiscount = canManualDiscount
+            canManualDiscount = canManualDiscount,
+            canOverridePrice = canOverridePrice
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), CartUiState())
 
@@ -106,6 +109,21 @@ class CartViewModel @Inject constructor(
             }
             is CartUiEvent.OnRemoveLine -> {
                 store.update { it.copy(items = CartOps.remove(it.items, event.lineId)) }
+                afterCartChange()
+            }
+
+            // Đổi giá bán: chỉ người có price.override; máy chủ kiểm lại và tự tính giá chốt (BR-POS-01).
+            is CartUiEvent.OnPriceOverrideClick -> if (canOverridePrice) openSheet(CartSheet.PriceOverride(event.lineId))
+            is CartUiEvent.OnPriceOverrideSet -> {
+                if (canOverridePrice) {
+                    val override = PriceOverride(event.price, event.reason.trim())
+                    store.update { it.copy(items = CartOps.setPriceOverride(it.items, event.lineId, override)) }
+                    afterCartChange()
+                }
+                closeSheet()
+            }
+            is CartUiEvent.OnPriceOverrideClear -> if (canOverridePrice) {
+                store.update { it.copy(items = CartOps.setPriceOverride(it.items, event.lineId, null)) }
                 afterCartChange()
             }
 

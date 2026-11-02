@@ -14,6 +14,8 @@ data class ImportReceiptDto(
     @Json(name = "total_amount") val totalAmount: Long = 0L,
     @Json(name = "paid_amount") val paidAmount: Long = 0L,
     @Json(name = "debt_amount") val debtAmount: Long = 0L,
+    @Json(name = "debt_remain_amount") val debtRemainAmount: Long = 0L,
+    @Json(name = "debt_status") val debtStatus: String? = null,
     @Json(name = "account_id") val accountId: String? = null,
     @Json(name = "supplier_debt_id") val supplierDebtId: String? = null,
     @Json(name = "status") val status: String = "",
@@ -25,6 +27,7 @@ data class ImportReceiptDto(
     fun toDomain() = ImportReceipt(
         id = id, receiptCode = receiptCode, supplier = supplier.toDomain(), importTime = importTime,
         totalAmount = totalAmount, paidAmount = paidAmount, debtAmount = debtAmount,
+        debtRemainAmount = debtRemainAmount, debtStatus = debtStatus,
         accountId = accountId, supplierDebtId = supplierDebtId,
         status = ImportReceiptStatus.fromCode(status), note = note, createdAt = createdAt,
         cancelledAt = cancelledAt, cancelReason = cancelReason

@@ -53,6 +53,28 @@ class AccountDtoMappingTest {
     }
 
     @Test
+    fun transferResponseWithoutBalanceAfterMapsToNullForNonViewers() {
+        val dto = AccountTransferResponseDto(
+            id = "t1",
+            transactions = listOf(
+                AccountTransactionDto(id = "o", accountId = "a", txnType = "TRANSFER_OUT", signedAmount = -1, balanceAfter = null, occurredAt = "t"),
+                AccountTransactionDto(id = "i", accountId = "b", txnType = "TRANSFER_IN", signedAmount = 1, balanceAfter = null, occurredAt = "t")
+            )
+        )
+        val rows = dto.transactions.map { it.toDomain() }
+        assertEquals(listOf<Long?>(null, null), rows.map { it.balanceAfter })
+    }
+
+    @Test
+    fun transactionDtoKeepsRefTypeSoReversalRowsCanBeRecognized() {
+        val txn = AccountTransactionDto(
+            id = id, accountId = "a", txnType = "EXPENSE_OUT", signedAmount = 100, balanceAfter = 5,
+            refType = "EXPENSE_VOID", occurredAt = "2026-10-02T03:00:00Z"
+        ).toDomain()
+        assertEquals("EXPENSE_VOID", txn.refType)
+    }
+
+    @Test
     fun summaryMapsAccounts() {
         val dto = AccountSummaryResponseDto(
             totalBalance = 3, cashBalance = 1, bankBalance = 2, eWalletBalance = 0, totalAccounts = 1,

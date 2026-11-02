@@ -7,6 +7,7 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.displayMessage
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.core.validation.Validators
 import com.pos.tax.reconciliation.domain.model.supplier.CreateSupplierParams
@@ -32,13 +33,13 @@ private val SUPPLIER_PHONE = Regex("^\\+?[0-9]{8,15}$")
 @HiltViewModel
 class SupplierFormViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getSupplier: GetSupplierUseCase,
     private val createSupplier: CreateSupplierUseCase,
     private val updateSupplier: UpdateSupplierUseCase
 ) : ViewModel() {
 
-    private val editingId: Long? = savedStateHandle.get<String>(ARG_SUPPLIER_ID)?.toLongOrNull()
+    private val editingId: String? = savedStateHandle.get<String>(ARG_SUPPLIER_ID)?.takeIf { it.isNotBlank() }
 
     private val _uiState = MutableStateFlow(
         SupplierFormUiState(
@@ -48,6 +49,10 @@ class SupplierFormViewModel @Inject constructor(
         )
     )
     val uiState: StateFlow<SupplierFormUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canWrite = permissionChecker.has(Permissions.IMPORT_CREATE)) }
+    }
 
     private val _uiEffect = Channel<SupplierFormUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()
@@ -84,7 +89,7 @@ class SupplierFormViewModel @Inject constructor(
         if (value.isBlank() || Validators.isValidEmail(value)) null
         else FieldError.Res(R.string.m1_login_error_email_invalid)
 
-    private fun load(id: Long) {
+    private fun load(id: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, loadError = null) }
             when (val result = getSupplier(id)) {

@@ -57,7 +57,7 @@ private const val ENTRANCE_ITEMS = 8
 fun SupplierListScreen(
     viewModel: SupplierListViewModel = hiltViewModel(),
     onNavigateBack: () -> Unit,
-    onOpenSupplier: (Long) -> Unit,
+    onOpenSupplier: (String) -> Unit,
     onAddSupplier: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -91,7 +91,7 @@ private fun SupplierListContent(
     uiState: SupplierListUiState,
     onEvent: (SupplierListUiEvent) -> Unit,
     onNavigateBack: () -> Unit,
-    onOpenSupplier: (Long) -> Unit,
+    onOpenSupplier: (String) -> Unit,
     onAddSupplier: () -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
@@ -167,7 +167,7 @@ private fun SupplierList(
     uiState: SupplierListUiState,
     listState: LazyListState,
     onEvent: (SupplierListUiEvent) -> Unit,
-    onOpenSupplier: (Long) -> Unit
+    onOpenSupplier: (String) -> Unit
 ) {
     val nearEnd by remember {
         derivedStateOf {

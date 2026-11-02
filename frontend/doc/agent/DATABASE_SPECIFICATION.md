@@ -3,8 +3,8 @@
 
 | Mục | Giá trị |
 |---|---|
-| Phiên bản | **2.4 — BẢN NHÁP CHỜ DUYỆT** (thay thế 1.x) |
-| Ngày cập nhật | 2026-10-02 |
+| Phiên bản | **2.7 — BẢN NHÁP CHỜ DUYỆT** (thay thế 1.x) |
+| Ngày cập nhật | 2026-10-30 |
 | Quan hệ với tài liệu khác | Quy tắc nghiệp vụ, mã `BR-*`, mã quyết định `D*`: [SYSTEM_SPECIFICATION.md](SYSTEM_SPECIFICATION.md). Đặc tả module: [PROJECT_MODULES_ROADMAP.md](PROJECT_MODULES_ROADMAP.md) |
 | **Vai trò file này** | **Nơi DUY NHẤT chứa lược đồ dữ liệu (DBML).** File khác chỉ dẫn chiếu, không chép lại |
 
@@ -85,7 +85,10 @@ Enum account_type { CASH BANK E_WALLET }
 Enum account_status { ACTIVE INACTIVE CLOSED }
 Enum account_txn_type {
   OPENING SALE_PAYMENT SALE_REFUND IMPORT_PAYMENT SUPPLIER_DEBT_PAYMENT
-  EXPENSE OTHER_INCOME TRANSFER_OUT TRANSFER_IN ADJUSTMENT
+  EXPENSE_OUT INCOME_IN TRANSFER_OUT TRANSFER_IN ADJUSTMENT
+  // Giá trị thực tế trong mã (app/db/enum.py::AccountTxnType): OPENING, ADJUSTMENT, TRANSFER_IN, TRANSFER_OUT,
+  // PAYMENT_IN, REFUND_OUT, EXPENSE_OUT, SUPPLIER_PAYMENT_OUT, INCOME_IN, IMPORT_PAYMENT, IMPORT_CANCEL_REFUND.
+  // Cột txn_type lưu varchar + CHECK, không dùng enum PostgreSQL (ADR M9 D-02, D-13).
 }
 Enum product_type { GOODS SERVICE COMBO }
 Enum business_status { ON_SALE STOP_SELLING }
@@ -200,7 +203,7 @@ Table AccountTransaction {
   txnType account_txn_type [not null]
   signedAmount bigint [not null, note: 'Dương = tiền vào, âm = tiền ra']
   balanceAfter bigint [not null]
-  refType varchar(50) [note: 'INVOICE_PAYMENT, RETURN_ORDER, IMPORT_RECEIPT, SUPPLIER_DEBT_PAYMENT, EXPENSE, ACCOUNT_TRANSFER (hai dòng cùng refId = mã nhóm chuyển quỹ), ACCOUNT_ADJUST']
+  refType varchar(50) [note: 'INVOICE_PAYMENT, RETURN_ORDER, IMPORT_RECEIPT, SUPPLIER_DEBT_PAYMENT, EXPENSE, EXPENSE_VOID (dòng đối ứng khi hủy phiếu thu chi, giữ txnType gốc), ACCOUNT_TRANSFER (hai dòng cùng refId = mã nhóm chuyển quỹ), ACCOUNT_ADJUST']
   refId uuid
   note text
   createdBy uuid [ref: > User.userId]
@@ -210,6 +213,7 @@ Table AccountTransaction {
     (accountId, occurredAt)
     (storeId, occurredAt)
     (refType, refId)
+    (refType, refId, accountId) [unique, note: 'Chỉ mục duy nhất một phần uq_account_txn_transfer_once, điều kiện refType = ACCOUNT_TRANSFER: mỗi tài khoản có đúng một dòng cho mỗi lần chuyển quỹ, tức mỗi lần chuyển đúng một dòng TRANSFER_OUT và một TRANSFER_IN trên hai tài khoản khác nhau; migration j4f6b8d0e2a4_account_transfer_once (chủ dự án chốt 2026-10-29)']
   }
   Note: 'Sổ cái tiền: nguồn gốc của số dư và của sổ quỹ. Chỉ ghi thêm.'
 }
@@ -251,8 +255,8 @@ Table Product {
   updatedAt timestamptz
   deletedAt timestamptz
   indexes {
-    (storeId, sku) [unique, note: 'Chỉ xét chưa xóa']
-    (storeId, barcode) [note: 'Duy nhất nếu có, chỉ xét chưa xóa (BR-PRD-04)']
+    (storeId, `lower(sku)`) [unique, note: 'Không phân biệt hoa thường; chỉ xét chưa xóa (BR-PRD-04); chỉ mục uq_products_store_sku_ci']
+    (storeId, `lower(barcode)`) [unique, note: 'Không phân biệt hoa thường; duy nhất nếu có, chỉ xét chưa xóa (BR-PRD-04); chỉ mục uq_products_store_barcode_ci']
     (storeId, businessStatus)
   }
 }
@@ -429,7 +433,7 @@ Table Customer {
   createdAt timestamptz
   updatedAt timestamptz
   deletedAt timestamptz
-  indexes { (storeId, phone) [note: 'Duy nhất nếu có, chỉ xét chưa xóa'] }
+  indexes { (storeId, phone) [note: 'Duy nhất nếu có, chỉ xét chưa xóa. phone chuẩn hóa dạng 0xxxxxxxxx khi ghi (M4); M6 khớp SĐT bằng nhau nên dữ liệu cũ chưa chuẩn hóa cần kiểm (m6-spec Q-M6-08)'] }
 }
 
 Table Voucher {
@@ -506,7 +510,7 @@ Table InvoiceDetail {
   taxCategoryCode varchar(50) [not null, note: 'Snapshot']
   vatRateSnapshot numeric(6,4) [not null]
   pitRateSnapshot numeric(6,4) [not null]
-  serialNumber varchar(100)
+  serialNumber varchar(100) [note: 'Tối đa 100 ký tự (M6 giới hạn chuỗi tra q cùng độ dài, chủ dự án chốt 2026-10-30)']
   warrantyDays int [not null, default: 0, note: 'Snapshot']
   warrantyStartDate timestamptz
   warrantyEndDate timestamptz
@@ -514,7 +518,7 @@ Table InvoiceDetail {
   indexes {
     invoiceId
     productId
-    (productId, serialNumber) [note: 'Tra bảo hành / chống trùng serial (BR-PRD-09)']
+    (productId, serialNumber) [note: 'Tra bảo hành / chống trùng serial (BR-PRD-09). Không phục vụ tra cứu không phân biệt hoa thường khi không biết productId (M6, chủ dự án chốt 2026-10-30): khuyến nghị thêm chỉ mục theo lower(serialNumber), tên và dạng cụ thể do Dev chốt (mục 6)']
   }
 }
 
@@ -579,23 +583,26 @@ Table ReturnOrderDetail {
 
 // ============ 8. THU CHI ============
 Table ExpenseCategory {
-  categoryId uuid [pk]
+  categoryId uuid [pk, note: 'UUIDv7 do máy chủ sinh (ADR M9 D-01)']
   storeId uuid [not null, ref: > Store.storeId]
-  name varchar(255) [not null]
+  name varchar(255) [not null, note: 'Đã cắt khoảng trắng, chuẩn hóa NFC']
   type expense_type [not null, default: 'EXPENSE']
   isTaxDeductible boolean [not null, default: true]
-  status varchar(20) [not null, default: 'ACTIVE']
+  status varchar(20) [not null, default: 'ACTIVE', note: 'ACTIVE | INACTIVE']
   createdAt timestamptz [not null]
+  indexes { (storeId, type, lower(name)) [unique] }
 }
 
 Table Expense {
   expenseId uuid [pk]
   storeId uuid [not null, ref: > Store.storeId]
-  expenseCode varchar(50) [not null]
+  expenseCode varchar(50) [not null, note: 'PC (chi) hoặc PT (thu khác) + ít nhất 6 chữ số, mỗi tiền tố đếm riêng theo cửa hàng']
   categoryId uuid [not null, ref: > ExpenseCategory.categoryId]
   accountId uuid [not null, ref: > Account.accountId]
   createdBy uuid [not null, ref: > User.userId]
-  amount bigint [not null, note: 'Luôn dương; chiều thu/chi suy ra từ ExpenseCategory.type']
+  amount bigint [not null, note: 'Luôn dương, kiểm 1..10.000.000.000.000; chiều thu/chi suy ra từ ExpenseCategory.type']
+  isTaxDeductible boolean [not null, note: 'Cờ chụp từ ExpenseCategory lúc lập phiếu, bất biến (ADR M9 D-14)']
+  requestHash varchar(64) [not null, note: 'SHA-256 của payload chuẩn hóa, phân biệt gửi lại cùng nội dung và khác nội dung (ADR M9 D-05)']
   expenseTime timestamptz [not null]
   recipientName varchar(255)
   description text
@@ -604,7 +611,10 @@ Table Expense {
   voidedBy uuid [ref: > User.userId]
   voidReason text
   createdAt timestamptz [not null]
-  indexes { (storeId, expenseCode) [unique] }
+  indexes {
+    (storeId, expenseCode) [unique]
+    (storeId, expenseTime desc, expenseId desc)
+  }
 }
 
 // ============ 9. ĐỐI SOÁT NGÂN HÀNG (nhập sao kê Excel/CSV; webhook và đồng bộ số dư [HOÃN]) ============
@@ -781,7 +791,7 @@ Table OperationHistory {
     (storeId, performedAt)
     (objectType, objectId)
   }
-  Note: 'Nhật ký bất biến: chỉ ghi thêm, không sửa, không xóa (BR-SEC-05).'
+  Note: 'Nhật ký bất biến: chỉ ghi thêm, không sửa, không xóa (BR-SEC-05). Hiện thực trong mã là bảng audit_logs; M9 thêm 3 cột before_data, after_data, device_id (ADR M9 D-12).'
 }
 
 ```
@@ -819,7 +829,7 @@ Table OperationHistory {
 
 ### 3.6. Bán hàng & thanh toán
 * **`Invoice`** trạng thái `PENDING_PAYMENT → COMPLETED/CANCELLED`. `completedAt` là căn cứ kỳ thuế. Khoản giảm được tách thành voucher, thủ công, điểm tích lũy; `discountAmount` là tổng.
-* **`InvoiceDetail`** có `lineType` (`NORMAL`, `COMBO_PARENT`, `COMBO_CHILD`). Dòng cha chỉ để hiển thị; **doanh thu và thuế lấy từ `NORMAL` + `COMBO_CHILD`**. Mỗi dòng chụp snapshot giá niêm yết, giá vốn, thuế suất, nhóm ngành, số ngày bảo hành, kèm `returnedQuantity` cho đổi trả.
+* **`InvoiceDetail`** có `lineType` (`NORMAL`, `COMBO_PARENT`, `COMBO_CHILD`). Dòng cha chỉ để hiển thị; **doanh thu và thuế lấy từ `NORMAL` + `COMBO_CHILD`**. Mỗi dòng chụp snapshot giá niêm yết, giá vốn, thuế suất, nhóm ngành, số ngày bảo hành, kèm `returnedQuantity` cho đổi trả. **`InvoiceDetail` không có `storeId`**: cách ly cửa hàng bằng cách nối `Invoice.storeId` (`BR-SEC-02`). Tra cứu bảo hành (M6) chỉ đọc `InvoiceDetail` qua `Invoice.storeId`, không ghi, không tạo bảng.
 * **`Payment`** quan hệ 1–N với hóa đơn (chia thanh toán). `paymentAmount` là phần tính vào hóa đơn; tiền mặt ghi thêm `tenderedAmount`, `changeAmount`. Khoản chuyển khoản có `transferCode` riêng (đi vào QR) và `expiresAt`. **Không có phương thức ghi nợ.**
 
 ### 3.7. Đổi trả
@@ -871,6 +881,8 @@ Phải được bảo đảm bằng giao dịch, ràng buộc cơ sở dữ li�
 | I-13 | `OperationHistory`, `StockMovement`, `AccountTransaction`, `SubscriptionEvent`: chỉ ghi thêm |
 | I-14 | `Invoice` đã `COMPLETED` không bị sửa các trường tiền và dòng chi tiết |
 | I-15 | `TaxData` đã `FINALIZED` không bị sửa; chỉnh sửa tạo `version` mới |
+| I-16 | Thu chi (I-M9-a..d): (a) phiếu `ACTIVE` có đúng một dòng sổ cái gốc; (b) phiếu `VOIDED` có đúng một dòng gốc và một dòng đối ứng đối dấu; (c) `expenseCode` có tiền tố `PC`/`PT`; (d) cờ thuế của phiếu bằng cờ của danh mục tại lúc lập |
+| I-17 | Chuyển quỹ: mỗi `refId` của `refType = ACCOUNT_TRANSFER` có đúng một dòng `TRANSFER_OUT` và một dòng `TRANSFER_IN` trên hai tài khoản khác nhau, tổng `signedAmount` của hai dòng bằng 0; chỉ mục duy nhất từng phần ở mục 6 bảo đảm mỗi tài khoản không quá một dòng cho mỗi lần chuyển. Gửi lại cùng `id` được so "cùng nội dung" bằng (cửa hàng, hai tài khoản, số tiền, ghi chú) đọc từ hai dòng đã ghi, không thêm cột băm vào `AccountTransaction` |
 
 ---
 
@@ -890,7 +902,8 @@ Mỗi hàng là **một giao dịch cơ sở dữ liệu nguyên tử**.
 | Trả nợ NCC | `SupplierDebtPayment`, `SupplierDebt`, `Supplier.currentDebt`, `AccountTransaction` |
 | Phiếu đổi trả | `ReturnOrder`, `ReturnOrderDetail`, `InvoiceDetail.returnedQuantity`, `Invoice.returnStatus`, `StockMovement` (RETURN_IN hoặc WRITE_OFF), `Product`, `InventoryBatch`, `AccountTransaction` (chi), `Customer.loyaltyPoints` |
 | Duyệt kiểm kê | `StockAdjustment`, `StockMovement` (ADJUST_IN/OUT), `Product`, `InventoryBatch` |
-| Thu chi | `Expense`, `AccountTransaction` |
+| Thu chi | `Expense`, `AccountTransaction`, `Account.currentBalance`, `OperationHistory` |
+| Hủy phiếu thu chi | `Expense` (`status`, `voidedAt`, `voidedBy`, `voidReason`), `AccountTransaction` (đối ứng), `Account`, `OperationHistory` |
 | Chuyển quỹ | hai dòng `AccountTransaction` (cùng `refId`) |
 | Điều chỉnh quỹ | `AccountTransaction` (ADJUSTMENT), `Account`, `OperationHistory` |
 | Chốt kỳ thuế | `TaxData`, `OperationHistory` |
@@ -905,10 +918,12 @@ Mỗi hàng là **một giao dịch cơ sở dữ liệu nguyên tử**.
 |---|---|---|
 | `Store` | `webhookKey` duy nhất | Định tuyến webhook |
 | `User` | `email` duy nhất toàn hệ thống; (`storeId`, `username`) duy nhất; đều chỉ xét bản ghi chưa xóa | `D7` |
+| `AccountTransaction` | (`refType`, `refId`, `accountId`) duy nhất khi `refType = 'ACCOUNT_TRANSFER'` (chỉ mục từng phần `uq_account_txn_transfer_once`, migration `j4f6b8d0e2a4_account_transfer_once`) | Mỗi lần chuyển quỹ đúng một dòng `TRANSFER_OUT` và một dòng `TRANSFER_IN`; chống ghi lặp (chủ dự án chốt 2026-10-29) |
 | `Account` | (`bankCode`, `accountNumber`) duy nhất toàn hệ thống cho BANK chưa đóng | Webhook xác định cửa hàng |
-| `Product` | (`storeId`, `sku`) và (`storeId`, `barcode`) duy nhất, chưa xóa | Quét mã, nhập hàng |
+| `Product` | (`storeId`, `lower(sku)`) và (`storeId`, `lower(barcode)`) duy nhất, chưa xóa; **không phân biệt hoa thường**, chốt ở tầng cơ sở dữ liệu bằng chỉ mục unique từng phần theo `lower()` (migration `h2c4e6a8b0d1`: trước khi áp dụng phải kiểm tra không còn dữ liệu trùng, dùng `python check_product_code_duplicates.py`) | Quét mã, nhập hàng |
 | `InventoryBatch` | (`storeId`, `productId`, `batchCode`) duy nhất; (`productId`, `expiryDate`) | FEFO |
 | `Invoice` | (`storeId`, `invoiceCode`) duy nhất khi đã cấp | Mã hóa đơn |
+| `Invoice`, `InvoiceDetail` (tra cứu bảo hành M6, **khuyến nghị**; tên chỉ mục do Dev chốt) | Chỉ mục theo `lower(serialNumber)` (ví dụ chỉ mục biểu thức từng phần khi `serialNumber` khác null) để tra serial không phân biệt hoa thường rồi nối `Invoice` theo `storeId`; mã hóa đơn không phân biệt hoa thường theo cửa hàng, ví dụ (`storeId`, `lower(invoiceCode)`) hoặc chuẩn hóa chuỗi tra nếu mã luôn chữ hoa (`invoiceCodeFormat` cấu hình được nên chưa chắc); SĐT dùng chỉ mục duy nhất `Customer` (`storeId`, `phone`) hiện có, cần kiểm dữ liệu cũ chưa chuẩn hóa | Tra cứu bảo hành không phân biệt hoa thường mà không quét toàn bảng `InvoiceDetail` (chủ dự án chốt 2026-10-30; m6-spec 6.7) |
 | `Payment` | (`storeId`, `transferCode`) duy nhất khi có | Khớp webhook |
 | `BankTransaction` | (`accountId`, `sourceTransactionId`) duy nhất | Idempotent |
 | `Reconciliation` | `bankTransactionId` duy nhất | Một kết quả hiện hành |
@@ -974,8 +989,8 @@ Lưu trong cột `Store.settings` (jsonb), mỗi khóa dưới đây là một t
 | `TaxCategory` | Đã có trong mã nguồn; thêm `effectiveFrom/To`, căn cứ pháp lý, dấu xác minh | Đổi luật không sửa mã |
 | `TaxData` (`TaxDeclaration`) | Thêm `version`, `status`, `ruleSnapshot`, danh sách rà soát, `lines` | Chốt kỳ, tái hiện |
 | `OperationHistory` | Thêm `storeId`, mã máy, địa chỉ IP, trước/sau | Kiểm toán |
-| `ExpenseCategory` | Thêm `isTaxDeductible` | Chi phí được trừ |
-| `Expense` | Bỏ `paymentMethod` (suy từ tài khoản), thêm `expenseCode` | Đơn giản hóa |
+| `ExpenseCategory` | Thêm `isTaxDeductible`, `status` (`ACTIVE`/`INACTIVE`), ràng buộc duy nhất (`storeId`, `type`, `lower(name)`) | Chi phí được trừ |
+| `Expense` | Bỏ `paymentMethod` (suy từ tài khoản), thêm `expenseCode`, `status`, `voidedAt`, `voidedBy`, `voidReason`, `isTaxDeductible`, `requestHash` | Đơn giản hóa; hủy phiếu; chống lặp |
 
 **Việc cần làm sau khi duyệt (chưa thực hiện):** đối chiếu mã nguồn nhóm người dùng, tài khoản với lược đồ này; lập kế hoạch migration cho phần còn lại.
 
@@ -991,4 +1006,7 @@ Lưu trong cột `Store.settings` (jsonb), mỗi khóa dưới đây là một t
 | 2.4 (nháp) | 2026-10-02 | Bỏ `TaxThreshold` (ngưỡng nằm trong cấu hình hệ thống); số dư tài khoản ngân hàng là số dư sổ sách (phần hoãn đối soát đã được thu hẹp ở 2.5) |
 | 2.5 (nháp) | 2026-10-02 | Sửa phạm vi hoãn: nhóm bảng đối soát **được tạo ở V1** (nhập sao kê Excel/CSV thủ công); chỉ hoãn webhook và đồng bộ số dư qua API ngân hàng. Ghi chú nguồn `sourceTransactionId` sinh từ băm và `Store.settings.bankImportMapping` |
 | 2.6 (nháp) | 2026-10-05 | Chốt `D17`: danh mục một cấp (bỏ `parentCategoryId`, bỏ bảng `CategoryDetail`, thêm `Product.categoryId`, `Category.deletedAt`); chốt `D18`: JSON và tham số truy vấn của API dùng `snake_case`. Còn **36 bảng** |
+| 2.7 (nháp) | 2026-10-30 | M6: ghi chú `InvoiceDetail.serialNumber` tối đa 100 ký tự và chỉ mục `(productId, serialNumber)` không phục vụ tra cứu không phân biệt hoa thường (khuyến nghị chỉ mục theo `lower(serialNumber)`, mã hóa đơn không phân biệt hoa thường theo cửa hàng, tên do Dev chốt); `InvoiceDetail` không có `storeId` nên nối `Invoice` để cách ly (mục 3.6); `Customer.phone` chuẩn hóa khi ghi; mục 6 thêm dòng chỉ mục khuyến nghị cho M6 |
+| 2.7 (nháp) | 2026-10-29 | M9 vòng 2: `AccountTransaction` thêm chỉ mục duy nhất một phần `uq_account_txn_transfer_once` (`refType`, `refId`, `accountId`) khi `refType = 'ACCOUNT_TRANSFER'`; mục 6; thêm I-17 |
+| 2.7 (nháp) | 2026-10-28 | M9: `account_txn_type` đổi `EXPENSE`/`OTHER_INCOME` thành `EXPENSE_OUT`/`INCOME_IN` (khớp mã); `refType` thêm `EXPENSE_VOID`; `ExpenseCategory` thêm duy nhất tên và ghi chú `status`; `Expense` thêm `isTaxDeductible`, `requestHash`, kiểm `amount`, định dạng mã `PC`/`PT`, chỉ mục thời gian; thêm I-16; cập nhật ma trận ghi và mục 9; ghi chú `audit_logs` |
 | 1.x | — | Bản gốc |

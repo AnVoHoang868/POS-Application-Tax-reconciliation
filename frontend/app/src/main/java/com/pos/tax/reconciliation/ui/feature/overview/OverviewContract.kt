@@ -6,7 +6,9 @@ data class OverviewUiState(
     val profit: String = "0 đ",
     val expense: String = "0 đ",
     val netCollected: String = "0 đ",
-    val debt: String = "0 đ",
+    /** Tổng còn nợ nhà cung cấp; "—" khi chưa tải được. Chỉ hiện với người có quyền debt.pay. */
+    val debt: String = "—",
+    val showDebt: Boolean = false,
     val stockCount: String = "0",
     val selectedYearMonth: String = "tháng 9 năm 2026",
     val isLoading: Boolean = false
@@ -14,7 +16,8 @@ data class OverviewUiState(
 
 sealed interface OverviewUiEvent {
     data class OnTimeFilterSelected(val filter: String) : OverviewUiEvent
-    data object OnQuickActionSell : OverviewUiEvent
+    data object OnScreenResumed : OverviewUiEvent
+    data object OnQuickActionSell: OverviewUiEvent
     data object OnQuickActionImport : OverviewUiEvent
     data object OnQuickActionExpense : OverviewUiEvent
 }

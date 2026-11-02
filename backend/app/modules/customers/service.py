@@ -41,18 +41,36 @@ class CustomerService:
         return (await db.execute(select(Customer.id).where(*cond))).first() is not None
 
     @staticmethod
+    async def _replay_by_client_id(db: AsyncSession, store_id: uuid.UUID,
+                                   payload: CustomerCreate) -> Optional[Customer]:
+        """Row already stored under the client id: same store and same body -> that row (idempotent replay);
+        any other content -> DUPLICATE_REQUEST; no row -> None.
+        Takes the store id by value: after a rollback every ORM instance of the session (including the current
+        user) is expired and reading its attributes would need IO outside the async greenlet."""
+        if payload.id is None:
+            return None
+        existing = await db.get(Customer, payload.id)
+        if existing is None:
+            return None
+        if existing.store_id == store_id and _same_request(existing, payload):
+            return existing
+        raise AppError("DUPLICATE_REQUEST", "Mã khách hàng đã được dùng với nội dung khác", 409)
+
+    @staticmethod
     async def create(db: AsyncSession, user: User, payload: CustomerCreate) -> tuple[Customer, bool]:
         """Returns (customer, created). A replay of the same client id and body returns the existing row."""
-        if payload.id is not None:
-            existing = await db.get(Customer, payload.id)
-            if existing is not None:
-                if existing.store_id == user.store_id and _same_request(existing, payload):
-                    return existing, False
-                raise AppError("DUPLICATE_REQUEST", "Mã khách hàng đã được dùng với nội dung khác", 409)
-        if payload.phone and await CustomerService._phone_taken(db, user.store_id, payload.phone):
+        store_id = user.store_id
+        replay = await CustomerService._replay_by_client_id(db, store_id, payload)
+        if replay is not None:
+            return replay, False
+        if payload.phone and await CustomerService._phone_taken(db, store_id, payload.phone):
+            # Race: an identical request (same client id) may have committed between the check above and here.
+            replay = await CustomerService._replay_by_client_id(db, store_id, payload)
+            if replay is not None:
+                return replay, False
             raise AppError(*PHONE_USED)
         customer = Customer(
-            id=payload.id or new_uuid7(), store_id=user.store_id, name=payload.name, phone=payload.phone,
+            id=payload.id or new_uuid7(), store_id=store_id, name=payload.name, phone=payload.phone,
             email=payload.email, address=payload.address, note=payload.note, status="ACTIVE",
         )
         db.add(customer)
@@ -60,6 +78,10 @@ class CustomerService:
             await db.commit()
         except IntegrityError:
             await db.rollback()
+            # Same race lost at the unique index (primary key or phone): the winner may be this very request.
+            replay = await CustomerService._replay_by_client_id(db, store_id, payload)
+            if replay is not None:
+                return replay, False
             raise AppError(*PHONE_USED)
         await db.refresh(customer)
         return customer, True

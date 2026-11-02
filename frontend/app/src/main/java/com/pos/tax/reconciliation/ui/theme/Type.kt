@@ -199,3 +199,32 @@ val PosTaxTypography = Typography(
         letterSpacing = 0.3.sp
     )
 )
+/**
+ * Kiểu chữ số tiền M9: đọc từ MaterialTheme.typography (không fontSize rời), thêm chữ số cùng bề rộng ("tnum").
+ * Không đổi [PosTaxTypography].
+ */
+object MoneyTextStyles {
+    private const val TABULAR = "tnum"
+
+    /** Ô số tiền S2, số tiền biên lai S3, hộp xác nhận, tồn cuối kỳ S6. */
+    @androidx.compose.runtime.Composable
+    fun hero(): TextStyle = androidx.compose.material3.MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = TABULAR)
+
+    /** Tổng chênh lệch S1. */
+    @androidx.compose.runtime.Composable
+    fun large(): TextStyle = androidx.compose.material3.MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = TABULAR)
+
+    /** Thẻ thu/chi S6, tổng chi/thu S1. */
+    @androidx.compose.runtime.Composable
+    fun medium(): TextStyle = androidx.compose.material3.MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = TABULAR)
+
+    /** Số tiền ở hàng phiếu, dòng sổ cái, timeline. */
+    @androidx.compose.runtime.Composable
+    fun row(): TextStyle = androidx.compose.material3.MaterialTheme.typography.titleMedium.copy(
+        fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR
+    )
+
+    /** "Số dư sau", tổng ngày. */
+    @androidx.compose.runtime.Composable
+    fun small(): TextStyle = androidx.compose.material3.MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR)
+}
