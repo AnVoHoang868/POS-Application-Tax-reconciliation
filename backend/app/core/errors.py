@@ -99,3 +99,9 @@ def register_exception_handlers(app: FastAPI) -> None:
             error_body(request, "INTERNAL_ERROR", "Lỗi hệ thống, vui lòng thử lại sau"),
             status_code=500,
         )
+
+
+def validation_error(field: str, message: str) -> AppError:
+    """400 VALIDATION_FAILED với một lỗi trường (dùng chung M6, M9)."""
+    return AppError("VALIDATION_FAILED", "Dữ liệu gửi lên không hợp lệ", 400,
+                    {"fields": [{"field": field, "message": message}]})

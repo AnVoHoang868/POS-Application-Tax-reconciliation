@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.customer.Customer
+import com.pos.tax.reconciliation.ui.common.LoadMoreOnNearEnd
 import com.pos.tax.reconciliation.ui.common.AppAvatar
 import com.pos.tax.reconciliation.ui.common.AppHeroSearchHeader
 import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
@@ -69,7 +70,6 @@ import com.pos.tax.reconciliation.ui.common.ErrorState
 import com.pos.tax.reconciliation.ui.common.LoadingState
 import kotlinx.coroutines.launch
 
-private const val LOAD_MORE_THRESHOLD = 4
 private const val ENTRANCE_ITEMS = 8
 
 /** Danh bạ khách hàng: route riêng, mở từ menu Thêm. */
@@ -201,16 +201,7 @@ private fun CustomerList(
     onEvent: (CustomerListUiEvent) -> Unit,
     onOpenCustomer: (String) -> Unit
 ) {
-    val nearEnd by remember {
-        derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            last >= listState.layoutInfo.totalItemsCount - LOAD_MORE_THRESHOLD
-        }
-    }
-    LaunchedEffect(nearEnd, uiState.nextCursor) {
-        if (nearEnd && uiState.nextCursor != null) onEvent(CustomerListUiEvent.OnLoadMore)
-    }
-
+    LoadMoreOnNearEnd(listState, uiState.nextCursor != null, key = uiState.nextCursor) { onEvent(CustomerListUiEvent.OnLoadMore) }
     LazyColumn(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),

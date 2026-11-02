@@ -43,7 +43,8 @@ class AuthRepositoryImplTest {
     private val tokens = mockk<TokenManager>()
     private val checker = PermissionChecker()
     private val catalog = mockk<CatalogRepository>(relaxed = true)
-    private val repo = AuthRepositoryImpl(api, tokens, checker, catalog)
+    private val warranty = mockk<com.pos.tax.reconciliation.data.local.memory.WarrantyLocalData>(relaxed = true)
+    private val repo = AuthRepositoryImpl(api, tokens, checker, catalog, warranty)
 
     private fun <T> ok(data: T) = Response.success(ApiEnvelope(success = true, data = data))
 
@@ -158,6 +159,8 @@ class AuthRepositoryImplTest {
         repo.logout()
         coVerify(exactly = 1) { tokens.clearSession() }
         coVerify(exactly = 1) { catalog.clear() }
+        // M6: bỏ kho dữ liệu khách/serial và ảnh chia sẻ khi đăng xuất (cả khi phiên bị thu hồi qua endSession).
+        coVerify(exactly = 1) { warranty.clear() }
         assertTrue(checker.permissions.value.isEmpty())
     }
 

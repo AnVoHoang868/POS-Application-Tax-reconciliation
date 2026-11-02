@@ -40,12 +40,5 @@ class ReceiptSharer @Inject constructor(
         ReceiptFile(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file), format.mime)
     }
 
-    fun chooser(file: ReceiptFile, title: CharSequence?): Intent {
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = file.mime
-            putExtra(Intent.EXTRA_STREAM, file.uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        return Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
+    fun chooser(file: ReceiptFile, title: CharSequence?): Intent = shareChooser(file, title)
 }

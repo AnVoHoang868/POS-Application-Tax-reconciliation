@@ -59,7 +59,6 @@ import com.pos.tax.reconciliation.ui.feature.pos.PosLandingScreen
 import com.pos.tax.reconciliation.ui.feature.reconciliation.ReconciliationScreen
 import com.pos.tax.reconciliation.ui.feature.reports.ReportsScreen
 import com.pos.tax.reconciliation.ui.feature.tax.TaxScreen
-import com.pos.tax.reconciliation.ui.feature.warranty.WarrantyScreen
 import com.pos.tax.reconciliation.ui.navigation.ScreenDestination
 
 @Composable
@@ -76,6 +75,7 @@ fun DashboardScreen(
     onNavigateToSuppliers: () -> Unit = {},
     onNavigateToImportList: () -> Unit = {},
     onNavigateToReturns: () -> Unit = {},
+    onNavigateToWarranty: () -> Unit = {},
     onNavigateToStockCounts: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onNavigateToPosSale: () -> Unit = {},
@@ -118,6 +118,7 @@ fun DashboardScreen(
         onNavigateToSuppliers = onNavigateToSuppliers,
         onNavigateToImportList = onNavigateToImportList,
         onNavigateToReturns = onNavigateToReturns,
+        onNavigateToWarranty = onNavigateToWarranty,
         onNavigateToStockCounts = onNavigateToStockCounts,
         onNavigateToPosSale = onNavigateToPosSale,
         onNavigateToSupplierDebts = onNavigateToSupplierDebts,
@@ -144,6 +145,7 @@ private fun DashboardContent(
     onNavigateToSuppliers: () -> Unit = {},
     onNavigateToImportList: () -> Unit = {},
     onNavigateToReturns: () -> Unit = {},
+    onNavigateToWarranty: () -> Unit = {},
     onNavigateToStockCounts: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onNavigateToPosSale: () -> Unit = {},
@@ -215,7 +217,7 @@ private fun DashboardContent(
                 ScreenDestination.Reports.route -> ReportsScreen()
                 ScreenDestination.MoreMenu.route -> MoreMenuScreen(
                     onNavigateToStaff = onNavigateToStaff,
-                    onNavigateToWarranty = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Warranty.route)) },
+                    onNavigateToWarranty = onNavigateToWarranty,
                     onNavigateToProducts = onNavigateToProducts,
                     onNavigateToCustomers = onNavigateToCustomers,
                     onNavigateToVouchers = onNavigateToVouchers,
@@ -234,7 +236,6 @@ private fun DashboardContent(
                     onNavigateToStoreProfile = onNavigateToStoreProfile,
                     onNavigateToLogin = { onEvent(DashboardUiEvent.OnLogoutClick) }
                 )
-                ScreenDestination.Warranty.route -> WarrantyScreen()
                 ScreenDestination.Tax.route -> TaxScreen()
                 ScreenDestination.AiChat.route -> AiChatScreen()
                 else -> OverviewScreen(

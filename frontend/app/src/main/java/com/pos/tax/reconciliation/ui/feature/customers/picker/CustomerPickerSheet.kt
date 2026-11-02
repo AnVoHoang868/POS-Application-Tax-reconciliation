@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.customers.picker
 
+import com.pos.tax.reconciliation.ui.common.LoadMoreOnNearEnd
 import com.pos.tax.reconciliation.ui.common.clearFocusOnTapOutside
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +44,6 @@ import com.pos.tax.reconciliation.ui.common.ErrorState
 import com.pos.tax.reconciliation.ui.common.LoadingState
 import com.pos.tax.reconciliation.ui.feature.customers.CustomerCard
 
-private const val LOAD_MORE_THRESHOLD = 4
 
 /**
  * Bảng chọn khách hàng cho màn bán hàng. [onPick] nhận khách được chọn, hoặc null khi chọn "Khách lẻ".
@@ -119,15 +119,7 @@ private fun PickerList(
     onPick: (Customer?) -> Unit
 ) {
     val listState = rememberLazyListState()
-    val nearEnd by remember {
-        derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            last >= listState.layoutInfo.totalItemsCount - LOAD_MORE_THRESHOLD
-        }
-    }
-    LaunchedEffect(nearEnd, uiState.nextCursor) {
-        if (nearEnd && uiState.nextCursor != null) onEvent(CustomerPickerUiEvent.OnLoadMore)
-    }
+    LoadMoreOnNearEnd(listState, uiState.nextCursor != null, key = uiState.nextCursor) { onEvent(CustomerPickerUiEvent.OnLoadMore) }
     LazyColumn(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(8.dp),

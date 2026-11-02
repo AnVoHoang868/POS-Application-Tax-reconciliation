@@ -35,6 +35,7 @@ from app.modules.pos import pos_router
 from app.modules.returns import returns_router
 from app.modules.stock_adjustments import stock_adjustments_router
 from app.modules.expenses import cashbook_router, categories_router as expense_categories_router, expenses_router
+from app.modules.warranty import warranty_router
 from app.modules.pos.expiry import run_expiry_loop
 
 
@@ -134,6 +135,7 @@ def create_app() -> FastAPI:
     app.include_router(expense_categories_router, prefix=settings.API_V1_STR)
     app.include_router(expenses_router, prefix=settings.API_V1_STR)
     app.include_router(cashbook_router, prefix=settings.API_V1_STR)
+    app.include_router(warranty_router, prefix=settings.API_V1_STR)
 
     return app
 

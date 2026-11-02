@@ -448,4 +448,24 @@ class StockCountViewModelsTest {
         ok.onEvent(StockCountFormUiEvent.OnReasonChanged("a".repeat(600)))
         assertEquals(500, ok.uiState.value.reason.length)
     }
+
+    // ---------- APP-BUG-01: quyền nạp muộn sau am kill
+    @Test
+    fun `danh sach tao truoc khi quyen nap thi hien nut Lap phieu khi quyen loaded`() {
+        coEvery { getList(any(), any()) } returns AppResult.Success(PagedResult(emptyList(), null, 0L))
+        val checker = PermissionChecker() // chưa nạp (sau am kill)
+        val vm = StockCountListViewModel(checker, getList)
+        assertTrue(!vm.uiState.value.canCreate)
+        checker.update(listOf(Permissions.STOCK_COUNT, Permissions.STOCK_ADJUST_APPROVE))
+        assertTrue(vm.uiState.value.canCreate && vm.uiState.value.canApprove)
+    }
+
+    @Test
+    fun `form kiem ke tao truoc khi quyen nap thi canWrite bat khi quyen loaded`() {
+        val checker = PermissionChecker()
+        val vm = form(perm = checker)
+        assertTrue(!vm.uiState.value.canWrite)
+        checker.update(listOf(Permissions.STOCK_COUNT))
+        assertTrue(vm.uiState.value.canWrite)
+    }
 }

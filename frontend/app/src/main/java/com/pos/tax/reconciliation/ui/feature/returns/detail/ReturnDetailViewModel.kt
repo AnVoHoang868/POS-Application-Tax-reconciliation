@@ -9,6 +9,7 @@ import com.pos.tax.reconciliation.core.result.AppError
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.displayMessage
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.model.returns.ReturnOrder
 import com.pos.tax.reconciliation.domain.usecase.returns.ApproveReturnUseCase
@@ -29,7 +30,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class ReturnDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getReturn: GetReturnUseCase,
     private val approveReturn: ApproveReturnUseCase,
     private val rejectReturn: RejectReturnUseCase
@@ -41,6 +42,10 @@ class ReturnDetailViewModel @Inject constructor(
         ReturnDetailUiState(canApprove = permissionChecker.has(Permissions.RETURN_APPROVE))
     )
     val uiState: StateFlow<ReturnDetailUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canApprove = permissionChecker.has(Permissions.RETURN_APPROVE)) }
+    }
 
     private val _uiEffect = Channel<ReturnDetailUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

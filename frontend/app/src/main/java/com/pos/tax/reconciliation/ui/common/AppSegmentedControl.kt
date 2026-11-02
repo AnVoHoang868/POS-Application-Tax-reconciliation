@@ -55,7 +55,7 @@ fun <T> AppSegmentedControl(
 ) {
     val scheme = MaterialTheme.colorScheme
     val slide = animatedIndicator
-    val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val selectedIndex = options.indexOfFirst { it.first == selected }
     val count = options.size.coerceAtLeast(1)
     val reduce = LocalReduceMotion.current
     Box(
@@ -65,7 +65,7 @@ fun <T> AppSegmentedControl(
             .background(scheme.surfaceContainerHigh)
             .padding(4.dp)
     ) {
-        if (slide) {
+        if (slide && selectedIndex >= 0) {
             BoxWithConstraints(Modifier.matchParentSize()) {
                 val segmentWidth = (maxWidth - 4.dp * (count - 1)) / count
                 val target = (segmentWidth + 4.dp) * selectedIndex

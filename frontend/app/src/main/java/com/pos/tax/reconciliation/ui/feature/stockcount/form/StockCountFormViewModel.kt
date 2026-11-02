@@ -9,6 +9,7 @@ import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.displayMessage
 import com.pos.tax.reconciliation.core.result.map
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.core.util.IsoDate
 import com.pos.tax.reconciliation.core.util.UuidV7
@@ -50,7 +51,7 @@ private const val REASON_MAX = 500
 @HiltViewModel
 class StockCountFormViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val tokenManager: TokenManager,
     private val getAdjustment: GetStockAdjustmentUseCase,
     private val createAdjustment: CreateStockAdjustmentUseCase,
@@ -60,8 +61,8 @@ class StockCountFormViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val editingId: String? = savedStateHandle.get<String>(ARG_ADJUSTMENT_ID)?.takeIf { it.isNotBlank() }
-    private val canCount = permissionChecker.has(Permissions.STOCK_COUNT)
-    private val canApprove = permissionChecker.has(Permissions.STOCK_ADJUST_APPROVE)
+    private val canCount get() = permissionChecker.has(Permissions.STOCK_COUNT)
+    private val canApprove get() = permissionChecker.has(Permissions.STOCK_ADJUST_APPROVE)
 
     private var createId: String = savedStateHandle.get<String>(KEY_CREATE_ID)
         ?: UuidV7.generate().also { savedStateHandle[KEY_CREATE_ID] = it }
@@ -85,6 +86,9 @@ class StockCountFormViewModel @Inject constructor(
 
     init {
         if (editingId != null) loadDraft(editingId)
+        permissionChecker.bindTo(viewModelScope, _uiState) {
+            copy(canWrite = if (editingId == null) canCount else (canCount || canApprove))
+        }
     }
 
     fun onEvent(event: StockCountFormUiEvent) {

@@ -1,6 +1,11 @@
 package com.pos.tax.reconciliation.core.security
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
@@ -39,6 +44,10 @@ class PermissionChecker @Inject constructor() {
     private val _permissions = MutableStateFlow<Set<String>>(emptySet())
     val permissions: StateFlow<Set<String>> = _permissions.asStateFlow()
 
+    private val _loaded = MutableStateFlow(false)
+    /** true khi cờ quyền đã được nạp từ máy chủ (đăng nhập hoặc /auth/me) trong tiến trình này; false sau khởi động lại tiến trình. */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
     private val _canViewBalances = MutableStateFlow(false)
     val canViewBalances: StateFlow<Boolean> = _canViewBalances.asStateFlow()
 
@@ -56,10 +65,12 @@ class PermissionChecker @Inject constructor() {
         subscriptionReadOnly: Boolean? = null,
         canManageExpenseCategories: Boolean? = null
     ) {
-        _permissions.value = flags.toSet()
+        // Thứ tự: cờ phụ trước, rồi permissions, cuối cùng loaded; người quan sát thấy loaded=true thì mọi cờ đã sẵn sàng.
         if (canViewBalances != null) _canViewBalances.value = canViewBalances
         if (subscriptionReadOnly != null) _subscriptionReadOnly.value = subscriptionReadOnly
         if (canManageExpenseCategories != null) _canManageExpenseCategories.value = canManageExpenseCategories
+        _permissions.value = flags.toSet()
+        _loaded.value = true
     }
 
     fun setSubscriptionReadOnly(readOnly: Boolean) {
@@ -68,6 +79,7 @@ class PermissionChecker @Inject constructor() {
 
     fun clear() {
         _permissions.value = emptySet()
+        _loaded.value = false
         _canViewBalances.value = false
         _subscriptionReadOnly.value = false
         _canManageExpenseCategories.value = false
@@ -90,4 +102,17 @@ class PermissionChecker @Inject constructor() {
 
     /** Thêm, sửa, ngừng dùng danh mục thu chi: cờ do máy chủ trả, cần cả cashbook.write. */
     fun canManageCategories(): Boolean = has(Permissions.CASHBOOK_WRITE) && _canManageExpenseCategories.value
+}
+
+/**
+ * Giữ trạng thái màn hình đồng bộ với cờ quyền (thay cho việc chụp quyền một lần lúc khởi tạo ViewModel).
+ * Sau am kill cờ quyền nạp muộn hơn ViewModel; mỗi lần cờ đổi, [apply] chạy lại với giá trị mới nhất.
+ * Chỉ áp dụng sau khi quyền đã nạp xong để không ghi đè bằng tập quyền rỗng.
+ */
+fun <S> PermissionChecker.bindTo(scope: CoroutineScope, state: MutableStateFlow<S>, apply: S.() -> S) {
+    scope.launch {
+        combine(loaded, permissions, canViewBalances, canManageExpenseCategories) { l, _, _, _ -> l }
+            .filter { it }
+            .collect { state.update { s -> s.apply() } }
+    }
 }

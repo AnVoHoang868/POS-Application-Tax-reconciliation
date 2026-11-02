@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,15 +41,15 @@ import com.pos.tax.reconciliation.ui.theme.cashflowTone
  * hai ô nhỏ Chi và Thu lệch ở hai góc. Chỉ trang trí, bỏ khỏi cây ngữ nghĩa.
  */
 @Composable
-fun EmptyArt(icon: ImageVector, kind: CashflowKind = CashflowKind.Neutral, modifier: Modifier = Modifier) {
+fun EmptyArt(icon: ImageVector, kind: CashflowKind = CashflowKind.Neutral, modifier: Modifier = Modifier, badges: Boolean = true) {
     val tone = cashflowTone(kind)
     Box(modifier.size(128.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Box(Modifier.size(128.dp).clip(CircleShape).background(tone.container.copy(alpha = 0.35f)))
         Box(Modifier.size(96.dp).clip(CircleShape).background(tone.container), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = tone.onContainer, modifier = Modifier.size(44.dp))
         }
-        CashflowIconTile(CashflowKind.Expense, Modifier.align(Alignment.TopEnd), size = 28.dp)
-        CashflowIconTile(CashflowKind.Income, Modifier.align(Alignment.BottomStart), size = 28.dp)
+        if (badges) CashflowIconTile(CashflowKind.Expense, Modifier.align(Alignment.TopEnd), size = 28.dp)
+        if (badges) CashflowIconTile(CashflowKind.Income, Modifier.align(Alignment.BottomStart), size = 28.dp)
     }
 }
 
@@ -62,10 +63,14 @@ fun ArtEmptyState(
     primary: (@Composable () -> Unit)? = null,
     secondary: (@Composable () -> Unit)? = null
 ) {
+    // Trong LazyColumn (chiều cao không giới hạn) không được fillMaxSize/verticalScroll: co theo nội dung.
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    val bounded = constraints.hasBoundedHeight
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)
+        modifier = (if (bounded) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth())
+            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
         art()
         Spacer(Modifier.height(20.dp))
@@ -88,7 +93,9 @@ fun ArtEmptyState(
         }
         if (primary != null || secondary != null) Spacer(Modifier.height(24.dp))
         primary?.invoke()
+        if (primary != null && secondary != null) Spacer(Modifier.height(8.dp))
         secondary?.invoke()
+    }
     }
 }
 

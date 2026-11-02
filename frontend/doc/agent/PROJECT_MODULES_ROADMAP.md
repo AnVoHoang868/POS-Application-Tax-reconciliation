@@ -4,7 +4,7 @@
 | Mục | Giá trị |
 |---|---|
 | Phiên bản | **2.6 — BẢN NHÁP CHỜ DUYỆT** (thay thế 1.x) |
-| Ngày cập nhật | 2026-10-29 |
+| Ngày cập nhật | 2026-10-30 |
 | Quan hệ với tài liệu khác | Quy tắc nghiệp vụ `BR-*`, quyết định `D*`, quy ước chung: [SYSTEM_SPECIFICATION.md](SYSTEM_SPECIFICATION.md). Lược đồ dữ liệu: [DATABASE_SPECIFICATION.md](DATABASE_SPECIFICATION.md) |
 | **Vai trò file này** | **Hợp đồng chi tiết của từng module**: phạm vi, quyền, dữ liệu, API (request, response chính, mã lỗi), màn hình trên điện thoại, tiêu chuẩn nghiệm thu. Danh mục mã lỗi đầy đủ nằm ở mục 5 |
 
@@ -116,7 +116,9 @@ Cập nhật 2026-10-05 sau khi đọc lại backend (phần mới sửa: sản 
 | Frontend: đăng nhập, đăng ký, kích hoạt, nhân viên, quỹ, tổng quan, điều hướng | Đã làm, dựa trên API backend cũ | Đối chiếu M1; bỏ màn kích hoạt và mời |
 | Frontend: POS | Đã viết lại theo M5 (23/10/2026): giỏ hàng, chọn sản phẩm từ bộ đệm Room, thanh toán chia khoản, hóa đơn chờ chuyển khoản (QR, hỏi lại định kỳ, xác nhận thủ công), danh sách và chi tiết hóa đơn, biên lai ảnh/PDF; chưa in nhiệt | Biên dịch và chạy thử; thêm kiểm thử giao diện |
 | Frontend: sản phẩm | Màn hình rỗng; có thực thể đệm Room theo mẫu cũ | Làm theo M2 (mục 3.2) |
-| Frontend: nhập kho, đối soát, báo cáo, thuế, bảo hành, nợ NCC, AI | Màn hình giữ chỗ | Làm mới theo từng module |
+| Frontend: nhập kho, đối soát, báo cáo, thuế, nợ NCC, AI | Màn hình giữ chỗ | Làm mới theo từng module |
+| Backend: bảo hành (M6) | Đã có module `warranty` với ba route `/warranty*` chỉ đọc (QA M6 ngày 2026-10-28 ghi 404 khi chưa làm; đang QA lại) | **Làm mới theo M6** (mục 6.6; spec đầy đủ `frontend/doc/specs/m6-spec.md`); chỉ đọc, không đổi lược đồ dữ liệu |
+| Frontend: bảo hành (M6) | Đã làm ba màn W1 tìm kiếm, W2 chi tiết, W3 quét camera; hàng "Tra cứu bảo hành" trong menu Thêm (`AppFeature.WARRANTY`, cờ `sale.create`) đứng đầu nhóm Tiện ích và Hàng hóa; không có tab thanh dưới cho Bảo hành | Làm màn theo M6; giữ đường vào ở menu Thêm (chủ dự án chốt 2026-10-30) |
 | Frontend: phần cứng và offline | `ThermalReceiptBuilder`, `HardwareBarcodeHandler`, `HardwareModule`, giỏ nháp `DraftOrder*` | **Xóa** (chỉ điện thoại, chỉ online) |
 
 **Cơ sở dữ liệu:** thay đổi lớn (khóa UUID, tiền bigint, thời gian UTC, enum, sổ cái). Cần **kế hoạch migration riêng**; xem bước B1 ở mục 3.3.
@@ -215,7 +217,7 @@ Cập nhật 2026-10-05 sau khi đọc lại backend (phần mới sửa: sản 
 * Trạng thái `TRIAL` có đầy đủ tính năng (`BR-SUB-01`); `GRACE` vẫn ghi được.
 
 ### 4.4. Phân trang và lọc
-Theo SYSTEM_SPECIFICATION 4.4: `limit` (tối đa 200) và `cursor`; phản hồi `{items, nextCursor, total?}`. Khoảng thời gian dùng `from`, `to` (ngày `YYYY-MM-DD` theo giờ Việt Nam; máy chủ quy đổi ranh giới ngày theo `Asia/Ho_Chi_Minh`, `D3`).
+Theo SYSTEM_SPECIFICATION 4.4: `limit` (tối đa 200; mặc định 50 ở `GET /pos/invoices` và M6; với M6, `limit` ngoài 1..200 → `400 VALIDATION_FAILED`, không tự cắt) và `cursor`; phản hồi `{items, nextCursor, total?}`. Khoảng thời gian dùng `from`, `to` (ngày `YYYY-MM-DD` theo giờ Việt Nam; máy chủ quy đổi ranh giới ngày theo `Asia/Ho_Chi_Minh`, `D3`).
 
 ### 4.7. Quy ước tên trường (`D18`)
 * Thân JSON (request và response) và tham số truy vấn dùng **`snake_case`**: `selling_price`, `category_id`, `updated_since`, `low_stock`, `account_type`. Id là chuỗi UUID; thời điểm ISO-8601 UTC; tiền là số nguyên; số lượng là chuỗi thập phân.
@@ -232,9 +234,9 @@ Mã hiển thị (`invoiceCode`, `receiptCode`, `returnCode`, `adjustmentCode`, 
 |---|---|
 | ADMIN | Tổng quan · Bán hàng · Kho · Sổ quỹ · Thêm |
 | MANAGER | Tổng quan · Bán hàng · Kho · Thu chi · Thêm |
-| STAFF | Bán hàng · Bảo hành · Đổi trả · Thêm |
+| STAFF | Bán hàng · Đổi trả · Thêm |
 
-Không thêm tab cho M9; nhóm "Thu chi & Sổ quỹ" nằm trong menu Thêm, hiện khi có `cashbook.write`; mục "Báo cáo sổ quỹ" và "Tài khoản & Sổ quỹ" chỉ hiện khi `can_view_balances` (ADR 11.3).
+Không thêm tab cho M9; nhóm "Thu chi & Sổ quỹ" nằm trong menu Thêm, hiện khi có `cashbook.write`; mục "Báo cáo sổ quỹ" và "Tài khoản & Sổ quỹ" chỉ hiện khi `can_view_balances` (ADR 11.3). Tra cứu bảo hành (M6) nằm trong menu Thêm cho mọi người có `sale.create`, không có tab "Bảo hành" ở thanh dưới của STAFF hay vai trò nào (chủ dự án chốt 2026-10-30).
 
 ---
 
@@ -642,7 +644,7 @@ Phụ thuộc M1, M2, M4. Backend đơn hàng hiện **không trừ kho, không 
 
 **Tiến độ (23/10/2026): backend M5 đã xong; frontend M5 và bộ đệm Room đã viết xong code, chưa biên dịch/chạy thử trên máy (cần build bằng Android Studio).** Code ở `app/modules/pos/`, migration `e7b2a5d9c4f1`, test ở `tests/pos/` (toàn bộ 101 test của backend xanh). Quyết định đã chốt khi triển khai:
 * Mã hóa đơn có tiền tố ngày (`HD-YYYYMMDD-0001`), cấp ngay khi chốt đơn.
-* STAFF chỉ xem được hóa đơn do mình tạo trong danh sách và chi tiết hóa đơn của POS (`/pos/invoices`); ADMIN, MANAGER xem tất cả. **Ngoại lệ có chủ ý:** lịch sử mua của khách (`GET /customers/{id}/invoices`, `order_count`, `total_spent` ở M4) cho **mọi vai trò đã đăng nhập** xem toàn bộ hóa đơn của khách trong cửa hàng, kể cả hóa đơn do người khác lập, để nhân viên tư vấn đúng theo lịch sử mua. *(Cập nhật 2026-10-27, quyết định của chủ dự án; kết quả QA M4-BUG-02.)*
+* STAFF chỉ xem được hóa đơn do mình tạo trong danh sách và chi tiết hóa đơn của POS (`/pos/invoices`); ADMIN, MANAGER xem tất cả. **Ngoại lệ có chủ ý:** lịch sử mua của khách (`GET /customers/{id}/invoices`, `order_count`, `total_spent` ở M4) cho **mọi vai trò đã đăng nhập** xem toàn bộ hóa đơn của khách trong cửa hàng, kể cả hóa đơn do người khác lập, để nhân viên tư vấn đúng theo lịch sử mua. *(Cập nhật 2026-10-27, quyết định của chủ dự án; kết quả QA M4-BUG-02.)* **Ngoại lệ thứ hai:** `GET /warranty/search`, `GET /warranty` và `GET /warranty/{invoice_detail_id}` của M6 cho mọi vai trò có `sale.create` (kể cả STAFF) tra cứu toàn bộ máy đã bán của cửa hàng, không lọc theo người lập hóa đơn; `/pos/invoices*` giữ nguyên quy tắc trên (chủ dự án chốt 2026-10-30).
 * Bảng `orders`, `order_items`, `payments` cũ giữ nguyên (M8, M10, M11 còn dùng); bảng mới là `invoices`, `invoice_details`, `invoice_payments`. Dọn bảng cũ sau khi các module đó chuyển xong.
 * Đơn chờ thanh toán hết hạn bằng vòng chạy nền trong app (`POS_EXPIRY_SWEEP_*`) kèm kiểm tra khi truy cập hóa đơn.
 * Móc gói dịch vụ chỉ đọc (`ENFORCE_SUBSCRIPTION_READ_ONLY`) đang tắt, bật khi làm M12.
@@ -685,7 +687,7 @@ Phụ thuộc M1, M2, M4. Backend đơn hàng hiện **không trừ kho, không 
 |---|---|---|---|
 | `GET /pos/payment-options` | `sale.create` | — | tài khoản nhận tiền: `accountId`, `name`, `accountType`, có hỗ trợ QR hay không (**không số dư**) |
 | `POST /pos/checkout` | `sale.create` | xem dưới | hóa đơn đầy đủ |
-| `GET /pos/invoices` | `sale.create` | `from`, `to` (YYYY-MM-DD, giờ Việt Nam), `status`, `customer_id`, `created_by` (chỉ MANAGER/ADMIN lọc được), `q` (mã, serial, SĐT), `limit`, `cursor` | `items`, `next_cursor`, `total`; STAFF chỉ thấy đơn của mình, MANAGER/ADMIN thấy tất cả |
+| `GET /pos/invoices` | `sale.create` | `from`, `to` (YYYY-MM-DD, giờ Việt Nam), `status`, `customer_id`, `created_by` (chỉ MANAGER/ADMIN lọc được), `q` (mã, serial, SĐT), `limit`, `cursor` | `items`, `next_cursor`, `total`; STAFF chỉ thấy đơn của mình, MANAGER/ADMIN thấy tất cả (ngoại lệ: tra cứu bảo hành M6 xem máy đã bán của cả cửa hàng, mục 6.6; chủ dự án chốt 2026-10-30) |
 | `GET /pos/invoices/{id}` | `sale.create` | — | hóa đơn, dòng, thanh toán, trạng thái (ứng dụng hỏi lại định kỳ khi đang chờ) |
 | `POST /pos/invoices/{id}/payments` | `sale.create` | `id`, `method`, `account_id`, `amount`, `tendered_amount?` | khoản thanh toán mới cho phần còn thiếu (chỉ khi `PENDING_PAYMENT`) |
 | `POST /pos/invoices/{id}/payments/{paymentId}/cancel` | `sale.create` | — | khoản `CANCELLED` |
@@ -729,7 +731,7 @@ Phản hồi (`InvoiceResponse`): `id`, `invoice_code`, `status`, `return_status
 7. **Sai sót sau khi hoàn tất:** lập phiếu đổi trả ở M8, không sửa hóa đơn.
 
 #### 8. Màn hình trên điện thoại
-Mọi vai trò: màn bán hàng (tìm/quét, giỏ hàng, chọn khách, voucher, nhập serial), màn thanh toán (chọn phương thức, chia tiền, tiền thừa, mã QR toàn màn hình khi chờ chuyển khoản, nút xác nhận thủ công nếu có quyền, đổi phương thức, hủy), màn xác nhận hoàn tất và **chia sẻ biên lai (ảnh/PDF)**, lịch sử hóa đơn. STAFF chỉ thấy hóa đơn của mình.
+Mọi vai trò: màn bán hàng (tìm/quét, giỏ hàng, chọn khách, voucher, nhập serial), màn thanh toán (chọn phương thức, chia tiền, tiền thừa, mã QR toàn màn hình khi chờ chuyển khoản, nút xác nhận thủ công nếu có quyền, đổi phương thức, hủy), màn xác nhận hoàn tất và **chia sẻ biên lai (ảnh/PDF)**, lịch sử hóa đơn. STAFF chỉ thấy hóa đơn của mình (ngoại lệ: tra cứu bảo hành M6 xem máy đã bán của cả cửa hàng, mục 6.6; chủ dự án chốt 2026-10-30).
 
 #### 9. Gói dịch vụ & hạn mức
 Mọi gói có bán hàng. Khi gói hết hạn: không tạo hóa đơn mới (`SUBSCRIPTION_READ_ONLY`), vẫn xem lịch sử.
@@ -751,7 +753,7 @@ Mọi gói có bán hàng. Khi gói hết hạn: không tạo hóa đơn mới (
 * Xác nhận chuyển khoản thủ công là **điểm rủi ro gian lận** (nhân viên xác nhận khi chưa có tiền): giảm bằng quyền riêng, nhật ký, danh sách rà soát khi có dữ liệu ngân hàng; cân nhắc hạn chế cờ này chỉ cho MANAGER/ADMIN (mặc định đã như vậy).
 * Tác vụ nền hết hạn đơn chờ cần cơ chế chạy định kỳ (bộ lập lịch của máy chủ).
 * Định dạng mã hóa đơn `invoiceCodeFormat` `[CẦN DUYỆT]`; mã cấp tăng dần khi chốt đơn, cần cơ chế cấp số an toàn khi nhiều máy cùng bán.
-* STAFF tự xem được hóa đơn của mình, MANAGER/ADMIN xem tất cả: `[CẦN DUYỆT]`.
+* STAFF tự xem được hóa đơn của mình, MANAGER/ADMIN xem tất cả: `[CẦN DUYỆT]`. Ngoại lệ đã chốt: tra cứu bảo hành (M6) cho STAFF xem toàn bộ máy đã bán của cửa hàng (chủ dự án chốt 2026-10-30).
 
 ---
 
@@ -762,35 +764,39 @@ Mọi gói có bán hàng. Khi gói hết hạn: không tạo hóa đơn mới (
 * **Không làm:** phiếu sửa chữa/nhận bảo hành, theo dõi trạng thái sửa chữa, in phiếu bảo hành bằng máy in `[HOÃN]`. M6 **chỉ đọc** dữ liệu bán hàng.
 
 #### 2. Phụ thuộc & hiện trạng
-Phụ thuộc M5. Chưa có mã (giữ chỗ).
+Phụ thuộc M5 (dòng serial, hạn bảo hành), M8 (`returned_quantity`), M4 (khách, chuẩn hóa SĐT). Spec đầy đủ: `frontend/doc/specs/m6-spec.md`. Đã có mã (2026-10-30, đang QA): backend module `warranty` (ba endpoint chỉ đọc, chỉ mục tìm kiếm tạo bằng `CONCURRENTLY`), frontend ba màn tìm kiếm, chi tiết và quét camera; hàng "Tra cứu bảo hành" nằm đầu nhóm Tiện ích và Hàng hóa ở menu Thêm.
 
 #### 3. Vai trò & cờ quyền
-Mọi vai trò có `sale.create` (đã chốt: tra cứu bảo hành cho cả STAFF). Không có thao tác ghi.
+Mọi vai trò có `sale.create` (đã chốt: tra cứu bảo hành cho cả STAFF). **STAFF tra cứu toàn bộ máy đã bán của cửa hàng**, không chỉ hóa đơn do mình lập: ngoại lệ có chủ ý so với quy tắc "STAFF chỉ xem hóa đơn của mình" của M5, chỉ áp cho ba endpoint M6 (chủ dự án chốt 2026-10-30). Không có thao tác ghi. Người không có `sale.create`: `403 PERMISSION_DENIED`; không có cờ cấp thêm riêng cho M6.
 
 #### 4. Dữ liệu
-Đọc `InvoiceDetail` (`serialNumber`, `warrantyDays`, `warrantyStartDate`, `warrantyEndDate`, `returnedQuantity`), `Invoice`, `Product`, `Customer`. Không ghi.
+Đọc `InvoiceDetail` (`serialNumber`, `warrantyDays`, `warrantyStartDate`, `warrantyEndDate`, `returnedQuantity`), `Invoice`, `Product`, `Customer`. Không ghi, không tạo bảng, không ghi `OperationHistory`. `InvoiceDetail` không có `storeId`: cách ly cửa hàng bằng cách nối `Invoice`. Response chỉ gồm các trường trong danh sách cho phép (m6-spec 6.5): **không bao giờ** trả giá nhập, giá vốn, tồn kho, thanh toán chi tiết, số dư, người lập hóa đơn (kể cả cho ADMIN); khách chỉ gồm `id`, tên, SĐT, `is_deleted` (chủ dự án chốt 2026-10-30).
 
 #### 5. Quy tắc nghiệp vụ
 `BR-PRD-09`. Quy tắc riêng:
-* **M6-R1 Trạng thái bảo hành** tính lúc truy vấn theo ngày hiện tại (giờ Việt Nam): `ACTIVE` (còn hơn 30 ngày), `EXPIRING` (còn từ 0 đến 30 ngày `[NHÁP]`), `EXPIRED` (đã quá hạn).
-* **M6-R2 Hàng đã trả** (`returnedQuantity` bằng số lượng của dòng serial) hiện trạng thái `RETURNED`, không tính vào danh sách còn bảo hành.
-* **M6-R3 Chỉ hiển thị** thiết bị của hóa đơn `COMPLETED`.
+* **M6-R1 Trạng thái bảo hành** tính lúc truy vấn (không lưu cột trạng thái) theo **ngày lịch giờ Việt Nam**: `days_remaining = ngày hết hạn − hôm nay`; `ACTIVE` (`days_remaining` > 30), `EXPIRING` (từ 0 đến 30; đúng ngày hết hạn vẫn `EXPIRING` còn 0 ngày, ngày hôm sau `EXPIRED`), `EXPIRED` (< 0). Ngưỡng 30 ngày là hằng trong mã, chưa đưa vào cấu hình cửa hàng (chủ dự án chốt 2026-10-30). Ranh giới 00:00 giờ Việt Nam, không theo 24 giờ trôi hay ngày UTC; công thức là hàm thuần nhận thời điểm hiện tại làm tham số để kiểm biên.
+* **M6-R2 Hàng đã trả** (`returned_quantity >= quantity` của dòng serial) hiện trạng thái `RETURNED`, đứng trước mọi trạng thái khác, không thuộc ba tab. Máy đã trả rồi bán lại cùng serial có hai bản ghi, mới nhất trước (chủ dự án chốt 2026-10-30). Phiếu trả đang chờ duyệt (`PENDING_APPROVAL`, M8-R5) chưa đổi trạng thái.
+* **M6-R3 Chỉ hiển thị** thiết bị của hóa đơn `COMPLETED` (dòng `NORMAL` hoặc `COMBO_CHILD` có serial); hóa đơn `PENDING_PAYMENT`, `CANCELLED` không bao giờ hiện, kể cả khi đã giữ serial.
+* **M6-R4 Không có hạn bảo hành** (`NO_WARRANTY`): dòng có serial nhưng `warranty_days = 0` hiện "Không có hạn bảo hành", `warranty_end_date` và `days_remaining` là `null`; không thuộc ba tab, vẫn tìm thấy khi tra cứu (chủ dự án chốt 2026-10-30; tên mã `NO_WARRANTY` do BA đề xuất).
+* **M6-R5 Tìm `q`:** serial không phân biệt hoa thường, khớp chính xác sau khi cắt khoảng trắng đầu cuối (không bỏ dấu, không khớp một phần); SĐT chuẩn hóa như M4 (`0912…`, `+84912…`, `84912…` là một số); mã hóa đơn khớp chính xác, không phân biệt hoa thường. Chuỗi mơ hồ: máy chủ **hợp** các khớp, mỗi dòng một lần, kèm `match_type` (`SERIAL` > `INVOICE_CODE` > `PHONE` khi một dòng khớp nhiều cách), sắp theo ngày bán mới nhất trước. `q` dài 1..100 ký tự sau khi cắt; ký tự điều khiển hoặc bidi → `400 VALIDATION_FAILED` (chủ dự án chốt 2026-10-30).
+* **M6-R6 Phạm vi và dữ liệu hiển thị:** `store_id` chỉ lấy từ token; id sai, cửa hàng khác, hóa đơn chưa `COMPLETED` và dòng không serial đều `404 NOT_FOUND` cùng nội dung. Khách bán lẻ ẩn danh → `customer = null`; khách đã xóa mềm vẫn hiện tên kèm `is_deleted = true` nhưng **che SĐT** (`phone = null`), và tìm theo SĐT không gộp máy của khách đã xóa (vẫn tìm được bằng serial hoặc mã hóa đơn) (chủ dự án chốt 2026-10-30, m6-spec DC-M6-9). Chi tiết bảo hành V1 không có liên kết sang hóa đơn hay phiếu trả; ảnh chia sẻ có tên khách, không SĐT, không giá (chủ dự án chốt 2026-10-30).
+* **M6-R7 Ngày cực đoan, phân trang, ngoại tuyến:** `from`, `to` đúng `YYYY-MM-DD` giờ Việt Nam; `0001-01-01` và `9999-12-31` hợp lệ (`200`, không `500`); sai định dạng, ngày không có thật hoặc `from > to` → `400`. `limit` mặc định 50, miền 1..200; `cursor` sai → `400`. Không đệm ngoại tuyến: mất mạng hiện lỗi và "Thử lại"; khi ngày Việt Nam đã đổi, màn tự tải lại trang đầu.
 
 #### 6. API
 
 | Phương thức, đường dẫn | Quyền | Request chính | Response chính |
 |---|---|---|---|
-| `GET /warranty/search` | `sale.create` | `q` (serial, SĐT, mã hóa đơn) | các dòng bảo hành khớp |
-| `GET /warranty` | `sale.create` | `status` (`ACTIVE`/`EXPIRING`/`EXPIRED`/`RETURNED`), `from`, `to`, `cursor` | danh sách |
-| `GET /warranty/{invoiceDetailId}` | `sale.create` | — | sản phẩm, serial, khách, ngày mua, ngày hết hạn, hóa đơn gốc |
+| `GET /warranty/search` | `sale.create` | `q` (bắt buộc, 1..100 ký tự sau khi cắt: serial, SĐT hoặc mã hóa đơn), `limit` (mặc định 50, tối đa 200), `cursor` | `items` (các dòng bảo hành khớp, mỗi dòng có `status`, `days_remaining`, `match_type` = `SERIAL`/`INVOICE_CODE`/`PHONE`), `next_cursor`, `total`; không khớp: `200` với `items = []`, không `404` |
+| `GET /warranty` | `sale.create` | `status` (`ACTIVE`/`EXPIRING`/`EXPIRED`/`RETURNED`/`NO_WARRANTY`, chữ hoa; bỏ trống → mọi trạng thái), `from`, `to` (`YYYY-MM-DD` giờ Việt Nam, lọc theo ngày bán, gồm cả ngày; đề xuất, m6-spec Q-M6-01), `limit` (mặc định 50, tối đa 200), `cursor` | `items` (không có `match_type`, ngày bán mới nhất trước), `next_cursor`, `total` |
+| `GET /warranty/{invoice_detail_id}` | `sale.create` | — | một dòng bảo hành: sản phẩm, serial, khách, ngày mua, ngày hết hạn, `status`, `days_remaining`, hóa đơn gốc (`invoice_id`, `invoice_code`); `404 NOT_FOUND` khi id sai, cửa hàng khác, hóa đơn chưa `COMPLETED` hoặc dòng không serial |
 
-**Mã lỗi riêng M6:** không có.
+**Mã lỗi riêng M6:** không có; dùng danh mục mục 5: `VALIDATION_FAILED` (400: `q` rỗng, quá 100 ký tự hoặc có ký tự cấm; `status`, `from`, `to`, `limit`, `cursor`, `invoice_detail_id` sai; `from > to`), `PERMISSION_DENIED` (403, thiếu `sale.create`), `NOT_FOUND` (404, chỉ ở chi tiết). Không bao giờ trả `SUBSCRIPTION_READ_ONLY`, `ENTITLEMENT_REQUIRED`, `QUOTA_EXCEEDED`, `DUPLICATE_REQUEST`, `STATE_CONFLICT`; đầu vào bất thường không được gây `500`.
 
 #### 7. Luồng chính & ngoại lệ
-Khách mang máy tới → nhập/quét serial → thấy ngày mua, ngày hết hạn, trạng thái → nếu hàng đã trả thì hiện `RETURNED`. Serial không có trong hệ thống → thông báo không tìm thấy.
+Khách mang máy tới → nhập/quét serial → thấy ngày mua, ngày hết hạn, trạng thái → nếu hàng đã trả thì hiện `RETURNED`. Serial không có trong hệ thống → `200` với danh sách rỗng, hiện thông báo không tìm thấy (không phải lỗi). Một chuỗi khớp nhiều máy (bán lại sau khi trả, hai sản phẩm trùng serial theo chữ thường, SĐT có nhiều máy, mã hóa đơn): hiện danh sách theo ngày bán mới nhất trước, người dùng chọn một dòng vào chi tiết. Máy không có hạn bảo hành hiện `NO_WARRANTY` ("Không có hạn bảo hành"). Chi tiết có id sai, thuộc cửa hàng khác hoặc hóa đơn chưa hoàn tất → `404`, ứng dụng hiện "Không tìm thấy thiết bị" và quay về danh sách.
 
 #### 8. Màn hình trên điện thoại
-Ô tìm kiếm (quét serial bằng camera), ba tab trạng thái (xanh, cam, xám), chi tiết thiết bị, nút chia sẻ thông tin bảo hành dạng ảnh.
+Đường vào: hàng "Tra cứu bảo hành" trong menu Thêm cho mọi người có `sale.create`, **không** có tab thanh dưới, tới màn trong ≤ 2 lần chạm (chủ dự án chốt 2026-10-30). Ô tìm kiếm ("Serial, số điện thoại hoặc mã hóa đơn", tối đa 100 ký tự, quét serial bằng camera; tìm khi bấm Tìm, không tìm theo từng phím gõ), ba tab trạng thái (xanh, cam, xám) chỉ gồm `ACTIVE` "Còn bảo hành", `EXPIRING` "Sắp hết hạn", `EXPIRED` "Hết bảo hành"; `RETURNED` và `NO_WARRANTY` hiện ở kết quả tìm kiếm và chi tiết với chip riêng. Chi tiết thiết bị (V1 không có liên kết sang hóa đơn hay phiếu trả, không có nút tiếp nhận sửa chữa), nút chia sẻ thông tin bảo hành dạng ảnh (có tên khách, không số điện thoại, không giá; chủ dự án chốt 2026-10-30). Bốn trạng thái màn hình: tải, rỗng (riêng từng tab), lỗi kèm "Thử lại" (riêng `403` không có "Thử lại"), thành công.
 
 #### 9. Gói dịch vụ & hạn mức
 Mọi gói. Đọc được cả khi `EXPIRED` (chế độ chỉ đọc).
@@ -799,10 +805,14 @@ Mọi gói. Đọc được cả khi `EXPIRED` (chế độ chỉ đọc).
 1. Máy bán ở nghiệm thu M5 (serial `SN-889922`): tìm theo serial ra đúng hóa đơn, ngày hết hạn = ngày bán + số ngày bảo hành (giờ Việt Nam).
 2. Chỉnh dữ liệu thử còn 20 ngày → `EXPIRING`; quá hạn → `EXPIRED`.
 3. Sau khi trả máy ở M8 → serial hiện `RETURNED`.
-4. Tìm theo số điện thoại khách trả về mọi thiết bị của khách đó.
+4. Tìm theo số điện thoại khách trả về mọi thiết bị của khách đó (`0912…`, `+84912…`, `84912…` cùng một kết quả).
+5. Biên theo ngày lịch giờ Việt Nam: còn 31 ngày → `ACTIVE`; còn 30, 29, 1, 0 ngày → `EXPIRING` (đúng ngày hết hạn còn 0 ngày); quá 1 ngày (−1) → `EXPIRED`; kiểm quanh 00:00 giờ Việt Nam.
+6. Tìm không phân biệt hoa thường (`sn-889922` và ` SN-889922 ` ra cùng một máy, `serial` trả về giữ chữ gốc); mã hóa đơn khớp chính xác; chuỗi vừa là serial vừa là SĐT trả cả hai kèm `match_type`.
+7. Không lộ giá nhập, giá vốn, tồn kho, thanh toán, người lập hóa đơn ở cả ba endpoint với cả ba vai trò (quét khóa JSON); STAFF thấy máy của cả cửa hàng; máy của cửa hàng khác, hóa đơn `PENDING_PAYMENT`/`CANCELLED` → `404` ở chi tiết và không hiện ở tìm kiếm.
+8. Ngày cực đoan (`0001-01-01`, `9999-12-31`) → `200`, không `500`; ngày sai định dạng, `from > to`, `limit` ngoài 1..200, `cursor` sai, `q` 101 ký tự hoặc có ký tự điều khiển → `400`.
 
 #### 11. Rủi ro, chuyển đổi, câu hỏi mở
-Ngưỡng 30 ngày `[NHÁP]`. Nếu sau này cần quy trình nhận bảo hành/sửa chữa thì là module mới.
+Ngưỡng 30 ngày đã chốt, là hằng trong mã (chủ dự án chốt 2026-10-30). Rủi ro: tìm serial không phân biệt hoa thường cần chỉ mục theo `lower(serial_number)` để không quét toàn bảng `invoice_details` (DATABASE_SPECIFICATION mục 6; mục tiêu p95 ≤ 500 ms với 10.000 dòng serial là đề xuất, m6-spec Q-M6-06); M5 vẫn phân biệt hoa thường khi bán serial nên `SN-1` và `sn-1` có thể là hai máy, M6 trả cả hai; `Customer.phone` cũ chưa chuẩn hóa có thể sót khi khớp SĐT (m6-spec Q-M6-08); trạng thái đổi theo ngày nên máy chuyển tab khi qua 00:00 giờ Việt Nam. Nếu sau này cần quy trình nhận bảo hành/sửa chữa thì là module mới.
 
 ---
 
@@ -1426,6 +1436,7 @@ Chỉ liệt kê những gì chưa chốt; các mục đã chốt (D1–D16, Q1�
 | Phiên bản | Ngày | Thay đổi |
 |---|---|---|
 | 1.x | trước 2026-10 | Bản đầu: danh sách module mức khái quát, theo hướng POS máy bán hàng |
+| 2.6 | 2026-10-30 | Áp dụng đề xuất sửa M6 (m6-spec mục 14, 15; DC-M6-1..8 chủ dự án chốt 2026-10-30): STAFF (mọi người có `sale.create`) tra cứu toàn bộ máy đã bán của cửa hàng, ghi ngoại lệ ở M5 (mục 6.5) và M6; ngưỡng `EXPIRING` 30 ngày (bỏ `[NHÁP]`); thêm `NO_WARRANTY`; tìm serial không phân biệt hoa thường; đường vào qua menu Thêm, bỏ tab Bảo hành của STAFF (mục 4.6); viết đầy đủ mục 6.6 (M6-R1..R7, bảng API `snake_case` có `limit`, `cursor`, `match_type`, mã lỗi, màn hình, nghiệm thu, rủi ro); mục 3 (hiện trạng M6); mục 4.4 (`limit` mặc định) |
 | 2.6 | 2026-10-29 | Vòng 2 đề xuất sửa M9 (m9-spec 12.2, bản 1.3): chuyển quỹ chỉ `cashbook.write` và `can_view_balances` (đảo lại vòng 1: bỏ `balance_after = null` cho STAFF), chống ghi lặp theo `id`, cận `MAX_MONEY_VND`; quản lý danh mục thu chi chỉ ADMIN/MANAGER (`can_manage_expense_categories`); M1: kiểm kiểu và ký tự, `SUBSCRIPTION_READ_ONLY` cho endpoint ghi; thêm `GET /import-receipts/payment-accounts` (M3), `GET /returns/refund-accounts` (M8) |
 | 2.6 | 2026-10-28 | Áp dụng đề xuất sửa M9 (m9-spec 12.2): chốt hủy phiếu, thời điểm phiếu, quyền STAFF/MANAGER; sửa M9-R1, R3, R4, R5, bảng API (thêm `GET /cashbook/account-options`), mã lỗi, nghiệm thu, mã `PC`/`PT`; xóa câu hỏi mở M9; sửa kèm M1 (`can_view_balances`, chuyển quỹ `balance_after = null`) và mục 4.6 |
 | **2.0** | 2026-10-02 | Viết lại hoàn toàn: khung 11 mục cho từng module M1–M13; thêm M12 (gói dịch vụ) làm sớm; thêm M13 (AI); M10 đối soát (V1 bằng nhập sao kê, phần API ngân hàng `[HOÃN]`); theo hướng chỉ điện thoại, chỉ bán khi trực tuyến, đăng nhập bằng email, ngưỡng thuế là cấu hình; đồng bộ với SYSTEM_SPECIFICATION 2.4 và DATABASE_SPECIFICATION 2.4 (37 bảng) |

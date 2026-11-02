@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.model.customer.CustomerFilter
 import com.pos.tax.reconciliation.domain.usecase.customer.GetCustomersUseCase
@@ -22,7 +23,7 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class CustomerListViewModel @Inject constructor(
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getCustomers: GetCustomersUseCase,
     private val getLoyaltyConfig: GetLoyaltyConfigUseCase
 ) : ViewModel() {
@@ -31,6 +32,10 @@ class CustomerListViewModel @Inject constructor(
         CustomerListUiState(canCreate = permissionChecker.has(Permissions.SALE_CREATE))
     )
     val uiState: StateFlow<CustomerListUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canCreate = permissionChecker.has(Permissions.SALE_CREATE)) }
+    }
 
     private val _uiEffect = Channel<CustomerListUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

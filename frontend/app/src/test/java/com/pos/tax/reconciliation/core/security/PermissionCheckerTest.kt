@@ -131,3 +131,15 @@ class PermissionCheckerTest {
         assertFalse(c.canViewBalances.value)
     }
 }
+
+class PermissionCheckerLoadedTest {
+    @org.junit.Test
+    fun `loaded false khi moi khoi dong, true sau update, false sau clear`() {
+        val c = PermissionChecker()
+        org.junit.Assert.assertFalse(c.loaded.value)
+        c.update(listOf(Permissions.SALE_CREATE))
+        org.junit.Assert.assertTrue(c.loaded.value)
+        c.clear()
+        org.junit.Assert.assertFalse(c.loaded.value)
+    }
+}

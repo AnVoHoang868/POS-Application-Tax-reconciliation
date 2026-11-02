@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.usecase.customer.DeleteCustomerUseCase
 import com.pos.tax.reconciliation.domain.usecase.customer.GetCustomerInvoicesUseCase
@@ -25,7 +26,7 @@ const val ARG_CUSTOMER_ID = "customerId"
 @HiltViewModel
 class CustomerDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getCustomer: GetCustomerUseCase,
     private val getInvoices: GetCustomerInvoicesUseCase,
     private val deleteCustomer: DeleteCustomerUseCase,
@@ -41,6 +42,10 @@ class CustomerDetailViewModel @Inject constructor(
         )
     )
     val uiState: StateFlow<CustomerDetailUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canEdit = permissionChecker.has(Permissions.SALE_CREATE), canDelete = permissionChecker.has(Permissions.CUSTOMER_MANAGE)) }
+    }
 
     private val _uiEffect = Channel<CustomerDetailUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

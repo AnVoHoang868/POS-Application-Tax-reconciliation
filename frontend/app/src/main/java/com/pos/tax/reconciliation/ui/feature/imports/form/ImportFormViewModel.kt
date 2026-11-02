@@ -9,6 +9,7 @@ import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.apiCode
 import com.pos.tax.reconciliation.core.result.displayMessage
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.bindTo
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.core.util.IsoDate
 import com.pos.tax.reconciliation.core.util.UuidV7
@@ -35,7 +36,7 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class ImportFormViewModel @Inject constructor(
-    permissionChecker: PermissionChecker,
+    private val permissionChecker: PermissionChecker,
     private val getAccounts: GetImportPaymentAccountsUseCase,
     private val createReceipt: CreateImportReceiptUseCase,
     private val getSupplier: GetSupplierUseCase,
@@ -49,6 +50,10 @@ class ImportFormViewModel @Inject constructor(
         )
     )
     val uiState: StateFlow<ImportFormUiState> = _uiState.asStateFlow()
+    // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
+    init {
+        permissionChecker.bindTo(viewModelScope, _uiState) { copy(canWrite = permissionChecker.has(Permissions.IMPORT_CREATE), canQuickAdd = permissionChecker.has(Permissions.PRODUCT_WRITE)) }
+    }
 
     private val _uiEffect = Channel<ImportFormUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()

@@ -124,6 +124,11 @@ internal fun rememberCashbookEntries(uiState: MoreMenuUiState, onEvent: (MoreMen
 internal fun rememberToolEntries(uiState: MoreMenuUiState, onEvent: (MoreMenuUiEvent) -> Unit): List<MenuEntry> {
     val permissions = uiState.permissions
     return buildList {
+        // M6: "Tra cứu bảo hành" đứng ĐẦU nhóm Tiện ích & Hàng hóa; hiện với mọi người có sale.create.
+        if (AppFeature.WARRANTY.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.Verified, stringResource(R.string.m6_more_title), stringResource(R.string.m6_more_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToWarranty) })
+        )
         if (AppFeature.PRODUCTS.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.Inventory, stringResource(R.string.product_screen_title), stringResource(R.string.more_products_desc),
                 { onEvent(MoreMenuUiEvent.OnNavigateToProducts) })
@@ -156,10 +161,6 @@ internal fun rememberToolEntries(uiState: MoreMenuUiState, onEvent: (MoreMenuUiE
         if (AppFeature.SUPPLIER_DEBTS.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.Payments, stringResource(R.string.m7_title), stringResource(R.string.m7_more_desc),
                 { onEvent(MoreMenuUiEvent.OnNavigateToSupplierDebts) })
-        )
-        if (AppFeature.WARRANTY.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.Verified, stringResource(R.string.nav_warranty), stringResource(R.string.more_warranty_desc),
-                { onEvent(MoreMenuUiEvent.OnNavigateToWarranty) })
         )
         if (AppFeature.AI_ASSISTANT.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.AutoAwesome, stringResource(R.string.ai_screen_title), stringResource(R.string.more_ai_desc),

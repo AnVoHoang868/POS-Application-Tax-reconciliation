@@ -58,6 +58,18 @@ val WarningContainer = Color(0xFFFFF4DD)
 val ErrorContainer = Color(0xFFFDE9E8)
 val InfoContainer = Color(0xFFE8F3FB)
 
+/** Chữ/biểu tượng thông tin (trạng thái "Đã trả hàng"): >= 4,5:1 trên nền sáng và nền tonal. */
+val InfoContentLight = Color(0xFF1F5F9E)
+val InfoContentDark = Color(0xFF8CC4F5)
+
+/** Chữ trạng thái "Hết bảo hành" trên nền xám nhạt (onSurfaceVariant chỉ đạt khoảng 4,4:1 trên nền đó). */
+val ExpiredContentLight = Color(0xFF4F5A6E)
+
+/** Lớp phủ màn quét camera (cố định ở cả hai giao diện vì nằm trên hình camera): scrim đen 55%, chữ trắng, nền đen. */
+val ScanOverlayScrim = Color(0x8C000000)
+val ScanOverlayContent = Color(0xFFFFFFFF)
+val ScanOverlayBackdrop = Color(0xFF000000)
+
 
 /*
  * ============================================================

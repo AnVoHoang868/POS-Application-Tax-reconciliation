@@ -82,6 +82,11 @@ import com.pos.tax.reconciliation.ui.feature.cashbook.ARG_EXPENSE_ID
 import com.pos.tax.reconciliation.ui.feature.cashbook.ARG_EXPENSE_TYPE
 import com.pos.tax.reconciliation.ui.feature.cashbook.KEY_CREATED_CATEGORY_ID
 import com.pos.tax.reconciliation.ui.feature.cashbook.KEY_POSTED_NOTICE
+import com.pos.tax.reconciliation.ui.feature.warranty.ARG_INVOICE_DETAIL_ID
+import com.pos.tax.reconciliation.ui.feature.warranty.WarrantyDetailScreen
+import com.pos.tax.reconciliation.ui.feature.warranty.WarrantyNavResults
+import com.pos.tax.reconciliation.ui.feature.warranty.WarrantyScanScreen
+import com.pos.tax.reconciliation.ui.feature.warranty.WarrantyScreen
 import com.pos.tax.reconciliation.ui.feature.cashbook.PostedNotice
 import com.pos.tax.reconciliation.ui.feature.cashbook.categories.ExpenseCategoriesScreen
 import com.pos.tax.reconciliation.ui.feature.cashbook.detail.ExpenseDetailScreen
@@ -323,6 +328,7 @@ fun AppNavGraph(
                 onNavigateToSuppliers = { navController.navigateSafely(ScreenDestination.SupplierList.route) },
                 onNavigateToImportList = { navController.navigateSafely(ScreenDestination.ImportList.route) },
                 onNavigateToReturns = { navController.navigateSafely(ScreenDestination.ReturnList.route) },
+                onNavigateToWarranty = { navController.navigateSafely(ScreenDestination.Warranty.route) },
                 onNavigateToStockCounts = { navController.navigateSafely(ScreenDestination.StockCountList.route) },
                 onNavigateToSupplierDebts = { navController.navigateSafely(ScreenDestination.SupplierDebts.route) },
                 onNavigateToExpenseForm = { type -> navController.navigateSafely(ScreenDestination.ExpenseForm.createRoute(type.code)) },
@@ -395,6 +401,54 @@ fun AppNavGraph(
                 onReturnInvoice = { id, code ->
                     navController.navigateSafely(ScreenDestination.ReturnCreate.createRoute(id, code))
                 }
+            )
+        }
+
+        // M6: tra cứu bảo hành (W1), chi tiết (W2), quét (W3). W3 và W2 trả kết quả về W1 qua savedStateHandle (đọc một lần).
+        composable(route = ScreenDestination.Warranty.route) { entry ->
+            val handle = entry.savedStateHandle
+            val scanned by handle.getStateFlow<String?>(KEY_WARRANTY_SCANNED, null).collectAsStateWithLifecycle()
+            val manual by handle.getStateFlow(KEY_WARRANTY_MANUAL, false).collectAsStateWithLifecycle()
+            val missing by handle.getStateFlow(KEY_WARRANTY_MISSING, false).collectAsStateWithLifecycle()
+            WarrantyScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onOpenDetail = { id -> navController.navigateSafely(ScreenDestination.WarrantyDetail.createRoute(id)) },
+                onOpenScanner = { navController.navigateSafely(ScreenDestination.WarrantyScan.route) },
+                results = WarrantyNavResults(scanned, manual, missing),
+                onResultsConsumed = {
+                    handle[KEY_WARRANTY_SCANNED] = null
+                    handle[KEY_WARRANTY_MANUAL] = false
+                    handle[KEY_WARRANTY_MISSING] = false
+                }
+            )
+        }
+
+        composable(
+            route = ScreenDestination.WarrantyDetail.route,
+            arguments = listOf(navArgument(ARG_INVOICE_DETAIL_ID) { type = NavType.StringType })
+        ) {
+            WarrantyDetailScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onNotFound = {
+                    // Có W1 phía dưới thì quay về kèm thông báo; mở độc lập thì ở lại màn "Không tìm thấy".
+                    val previous = navController.previousBackStackEntry
+                    if (previous?.destination?.route == ScreenDestination.Warranty.route) {
+                        previous.savedStateHandle[KEY_WARRANTY_MISSING] = true
+                        navController.popBackStackSafely()
+                    }
+                }
+            )
+        }
+
+        composable(route = ScreenDestination.WarrantyScan.route) {
+            WarrantyScanScreen(
+                onResult = { code ->
+                    val previous = navController.previousBackStackEntry
+                    if (code == null) previous?.savedStateHandle?.set(KEY_WARRANTY_MANUAL, true)
+                    else previous?.savedStateHandle?.set(KEY_WARRANTY_SCANNED, code)
+                    navController.popBackStackSafely()
+                },
+                onNavigateBack = { navController.popBackStackSafely() }
             )
         }
 
@@ -789,3 +843,7 @@ fun AppNavGraph(
         )
     }
 }
+
+private const val KEY_WARRANTY_SCANNED = "scanned_code"
+private const val KEY_WARRANTY_MANUAL = "scan_manual"
+private const val KEY_WARRANTY_MISSING = "warranty_detail_missing"
