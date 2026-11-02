@@ -29,6 +29,8 @@ async def _load_user(credentials, db: AsyncSession) -> User:
         raise AppError("AUTH_TOKEN_EXPIRED", "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại", 401)
     except (jwt.PyJWTError, ValueError, TypeError):
         raise AppError("AUTH_TOKEN_INVALID", "Token không hợp lệ", 401)
+    if payload.get("purpose"):  # token mục đích riêng (link email) không phải access token
+        raise AppError("AUTH_TOKEN_INVALID", "Token không hợp lệ", 401)
 
     user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if user is None or user.deleted_at is not None or user.token_version != token_version:

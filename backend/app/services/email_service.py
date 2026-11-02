@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import logging
+import smtplib
+from email.message import EmailMessage
+
+from app.core.config import settings
 
 logger = logging.getLogger("postax.email")
 
@@ -31,3 +36,22 @@ class EmailService:
         )
         logger.info(message)
         # Integrated with SMTP / SES / SendGrid in production
+
+    @staticmethod
+    async def send_mail(to: str, subject: str, body: str) -> None:
+        """Gửi mail text qua SMTP (STARTTLS) ở thread riêng. SMTP_HOST trống: chỉ ghi log để dev/test đọc link."""
+        if not settings.SMTP_HOST:
+            logger.info("[EMAIL TO: %s] %s\n%s", to, subject, body)
+            return
+        msg = EmailMessage()
+        msg["From"], msg["To"], msg["Subject"] = settings.SMTP_FROM, to, subject
+        msg.set_content(body)
+
+        def _send() -> None:
+            with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as smtp:
+                smtp.starttls()
+                if settings.SMTP_USER:
+                    smtp.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+                smtp.send_message(msg)
+
+        await asyncio.to_thread(_send)

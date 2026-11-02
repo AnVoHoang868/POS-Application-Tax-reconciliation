@@ -15,6 +15,15 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours for daily cashier/staff shift
 
+    # Đăng nhập bằng link qua email (magic link). SMTP_HOST trống: chỉ ghi link ra log (dev/test).
+    MAGIC_LINK_EXPIRE_MINUTES: int = 15
+    MAGIC_LINK_APP_SCHEME: str = "postax://login"  # deep link mở app Android
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = "PosTax <no-reply@pos-tax.vn>"
+
     # SePay Webhook Settings
     SEPAY_API_KEY: Optional[str] = "test_sepay_api_key"
     SEPAY_WEBHOOK_TOKEN: Optional[str] = "test_sepay_token"

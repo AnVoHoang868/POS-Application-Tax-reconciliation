@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timedelta, timezone
 
+import jwt
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +12,7 @@ from app.core.errors import AppError
 from app.core.permissions import effective_permissions
 from app.core.security import (
     create_access_token,
+    decode_access_token,
     hash_password,
     validate_password_strength,
     verify_password,
@@ -29,11 +32,17 @@ from app.modules.auth.schemas import (
     UserOut,
 )
 from app.services.audit import audit
+from app.services.email_service import EmailService
 from app.services.media import compress_avatar, delete_product_image_file, save_avatar
 from app.services.subscription import get_payload, start_trial
 
 MAX_FAILED_LOGINS = 5  # [NHÁP] M1-R3
 LOCK_MINUTES = 15
+MAGIC_PURPOSE = "magic_link"  # phân biệt token trong link email với access token thường
+MAGIC_RESEND_SECONDS = 60
+# shortcut: chống gửi dồn theo email trong bộ nhớ tiến trình (mất khi restart, không chia sẻ giữa worker);
+# chuyển sang cột users.last_email_sent_at khi làm xác thực email (M1_EMAIL_VERIFICATION_PLAN D-EV-06)
+_magic_sent_at: dict[str, datetime] = {}
 
 
 def user_out(user: User) -> UserOut:
@@ -133,6 +142,60 @@ class AuthService:
         user.failed_login_count = 0
         user.locked_until = None
         user.last_login_at = now
+        await db.commit()
+        await db.refresh(user)
+        store = await db.get(Store, user.store_id)
+        return AuthService.issue_token(user, store, await get_payload(db, user.store_id))
+
+    @staticmethod
+    async def request_magic_link(db: AsyncSession, email: str, open_url: str) -> None:
+        """Gửi link đăng nhập (không cần mật khẩu) về email.
+        Email không tồn tại hoặc tài khoản khóa: im lặng, để không lộ danh sách tài khoản."""
+        user = (await db.execute(
+            select(User).where(func.lower(User.email) == email, User.deleted_at.is_(None))
+        )).scalar_one_or_none()
+        if user is None or user.status != UserStatus.ACTIVE.value:
+            return
+        now = datetime.now(timezone.utc)
+        last = _magic_sent_at.get(email)
+        if last is not None and (now - last).total_seconds() < MAGIC_RESEND_SECONDS:
+            return  # im lặng như email không tồn tại: kẻ bắn mail không biết đã trúng tài khoản thật
+        _magic_sent_at[email] = now
+        token = create_access_token(
+            {"sub": str(user.id), "purpose": MAGIC_PURPOSE, "tv": user.token_version},
+            timedelta(minutes=settings.MAGIC_LINK_EXPIRE_MINUTES),
+        )
+        await EmailService.send_mail(
+            user.email, "Link đăng nhập PosTax",
+            f"Xin chào {user.full_name},\n\n"
+            f"Bấm vào link sau để đăng nhập PosTax (hiệu lực {settings.MAGIC_LINK_EXPIRE_MINUTES} phút, dùng một lần):\n"
+            f"{open_url}?token={token}\n\n"
+            "Nếu bạn không yêu cầu, hãy bỏ qua email này.",
+        )
+
+    @staticmethod
+    async def login_with_magic_link(db: AsyncSession, token: str) -> TokenResponse:
+        bad = AppError("AUTH_MAGIC_LINK_INVALID", "Link đăng nhập không hợp lệ hoặc đã hết hạn", 401)
+        try:
+            payload = decode_access_token(token)
+            user_id = uuid.UUID(str(payload.get("sub")))
+        except (jwt.PyJWTError, ValueError, TypeError):
+            raise bad
+        if payload.get("purpose") != MAGIC_PURPOSE:
+            raise bad
+        user = await db.get(User, user_id)
+        if user is None or user.deleted_at is not None or user.token_version != payload.get("tv"):
+            raise bad
+        # shortcut: link dùng một lần nhờ so iat với last_login_at (không thêm bảng token); mọi lần đăng nhập sau khi
+        # phát link đều vô hiệu link, cùng 1 giây thì link bị từ chối. Nâng cấp sang bảng token khi cần thu hồi từng link.
+        if user.last_login_at is not None and payload["iat"] <= int(user.last_login_at.timestamp()):
+            raise bad
+        if user.status != UserStatus.ACTIVE.value:
+            raise AppError("AUTH_ACCOUNT_LOCKED", "Tài khoản đang bị khóa. Vui lòng liên hệ quản trị viên", 403)
+
+        user.failed_login_count = 0
+        user.locked_until = None
+        user.last_login_at = datetime.now(timezone.utc)
         await db.commit()
         await db.refresh(user)
         store = await db.get(Store, user.store_id)

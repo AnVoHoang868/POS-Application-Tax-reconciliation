@@ -52,6 +52,19 @@ class LoginRequest(BaseModel):
         return v.strip().lower()
 
 
+class MagicLinkRequest(BaseModel):
+    email: str = Field(..., max_length=255, description="Email nhận link đăng nhập")
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+class MagicLinkVerifyRequest(BaseModel):
+    token: str = Field(..., min_length=1, max_length=2000, description="Token trong link email")
+
+
 class RegisterStoreRequest(BaseModel):
     store_name: Optional[str] = Field(default=None, max_length=255)
     business_type: Optional[str] = Field(default=None, max_length=100)
