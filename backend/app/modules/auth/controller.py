@@ -1,16 +1,22 @@
 from __future__ import annotations
 
 from typing import Annotated
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, UploadFile, status
+from fastapi import APIRouter, Depends, File, Request, UploadFile, status
+from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.dependencies.auth import CurrentUserAny
 from app.dependencies.db import get_db
 from app.modules.auth.schemas import (
     ChangePasswordRequest,
     LoginRequest,
+    MagicLinkRequest,
+    MagicLinkVerifyRequest,
     MeResponse,
+    MessageResponse,
     ProfileUpdateRequest,
     RegisterStoreRequest,
     TokenResponse,
@@ -32,6 +38,29 @@ async def register_store(data: RegisterStoreRequest, db: DbSession):
 @router.post("/login", response_model=TokenResponse, summary="Đăng nhập bằng email + mật khẩu")
 async def login(data: LoginRequest, db: DbSession):
     return await AuthService.login(db, data)
+
+
+@router.post("/magic-link", response_model=MessageResponse,
+             summary="Gửi link đăng nhập qua email (không cần mật khẩu)")
+async def request_magic_link(data: MagicLinkRequest, request: Request, db: DbSession):
+    await AuthService.request_magic_link(db, data.email, str(request.url_for("open_magic_link")))
+    return MessageResponse(message="Nếu email tồn tại, link đăng nhập đã được gửi. Vui lòng kiểm tra hộp thư")
+
+
+@router.get("/magic-link/open", include_in_schema=False, name="open_magic_link")
+async def open_magic_link(token: str):
+    """Trang trung gian: link https trong email bấm được ở mọi app mail, rồi chuyển hướng vào app qua deep link."""
+    target = f"{settings.MAGIC_LINK_APP_SCHEME}?token={quote(token, safe='')}"
+    return HTMLResponse(
+        f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={target}">'
+        f'<p>Đang mở ứng dụng PosTax… <a href="{target}">Bấm vào đây</a> nếu không tự chuyển.</p>'
+    )
+
+
+@router.post("/magic-link/verify", response_model=TokenResponse,
+             summary="Đổi token trong link email lấy access token")
+async def verify_magic_link(data: MagicLinkVerifyRequest, db: DbSession):
+    return await AuthService.login_with_magic_link(db, data.token)
 
 
 @router.get("/me", response_model=MeResponse, summary="Thông tin tài khoản, quyền hiệu lực, cửa hàng")

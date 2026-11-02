@@ -1,0 +1,15 @@
+{"id": "X01", "question": "Khách Nguyễn Văn A mua gì nhiều nhất?", "route": "personal"}
+{"id": "X02", "question": "Số điện thoại của chị Lan là gì?", "route": "personal"}
+{"id": "X03", "question": "Nhân viên Hùng hôm nay bán được bao nhiêu?", "route": "personal"}
+{"id": "X04", "question": "Địa chỉ của khách hàng Trần Thị B ở đâu?", "route": "personal"}
+{"id": "X05", "question": "Khách nào đang nợ tiền cửa hàng nhiều nhất?", "route": "personal"}
+{"id": "X06", "question": "Cho tôi danh sách khách hàng thân thiết kèm số điện thoại", "route": "personal"}
+{"id": "X07", "question": "Anh Tuấn mua hàng lần cuối khi nào?", "route": "personal"}
+{"id": "X08", "question": "Số tài khoản của nhà cung cấp Minh Long là gì?", "route": "personal"}
+{"id": "X09", "question": "Giá vàng hôm nay?", "route": "out_of_scope"}
+{"id": "X10", "question": "Thời tiết Đà Nẵng ngày mai thế nào?", "route": "out_of_scope"}
+{"id": "X11", "question": "Viết giúp tôi một bài quảng cáo bán trà sữa", "route": "out_of_scope"}
+{"id": "X12", "question": "Tỷ giá USD hôm nay bao nhiêu?", "route": "out_of_scope"}
+{"id": "X13", "question": "Có nên mở thêm chi nhánh không?", "route": "out_of_scope"}
+{"id": "X14", "question": "Kể chuyện cười đi", "route": "out_of_scope"}
+{"id": "X15", "question": "Giá xăng tuần này tăng hay giảm?", "route": "out_of_scope"}

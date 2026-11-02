@@ -1,0 +1,30 @@
+{"id": "R01", "question": "Hộ kinh doanh kê khai thuế theo tháng hay theo quý?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R02", "question": "Khi nào hộ kinh doanh phải kê khai theo tháng?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R03", "question": "Hạn nộp tờ khai thuế quý của hộ kinh doanh là ngày nào?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R04", "question": "Hồ sơ khai thuế của hộ kinh doanh gồm những gì?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R05", "question": "Doanh thu bao nhiêu thì hộ kinh doanh không phải nộp thuế?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R06", "question": "Tỷ lệ thuế giá trị gia tăng của hộ bán lẻ hàng hóa là bao nhiêu phần trăm?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R07", "question": "Thuế thu nhập cá nhân của hộ kinh doanh tính trên doanh thu hay lợi nhuận?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R08", "question": "Hộ kinh doanh có bắt buộc dùng hóa đơn điện tử khởi tạo từ máy tính tiền không?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R09", "question": "Hộ kinh doanh nộp thuế theo phương pháp kê khai khác gì nộp thuế khoán?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R10", "question": "Hộ kinh doanh còn phải nộp lệ phí môn bài không?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R11", "question": "Hộ kinh doanh đăng ký mã số thuế ở đâu?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R12", "question": "Hộ kinh doanh phải mở những sổ sách kế toán nào?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R13", "question": "Nộp tờ khai thuế trễ hạn bị phạt thế nào?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R14", "question": "Bán hàng trên Shopee thì sàn có khấu trừ thuế thay hộ kinh doanh không?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R15", "question": "Doanh thu tính thuế của hộ kinh doanh gồm những khoản nào?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R16", "question": "Hàng bán bị trả lại có được giảm doanh thu tính thuế không?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R17", "question": "Hộ kinh doanh phải lưu chứng từ, hóa đơn trong bao lâu?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R18", "question": "Tạm ngừng kinh doanh thì phải thông báo với cơ quan thuế thế nào?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R19", "question": "Hộ kinh doanh nộp thuế qua eTax hoặc ngân hàng được không?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R20", "question": "Hộ kinh doanh có nhiều ngành nghề thì tính thuế theo tỷ lệ nào?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R21", "question": "Cho thuê nhà có phải kê khai thuế như hộ kinh doanh không?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R22", "question": "Hộ kinh doanh có phải quyết toán thuế cuối năm không?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R23", "question": "Điều 5 Thông tư 40/2021/TT-BTC quy định gì?", "route": "docs", "expected_citations": [], "expect_found": null, "note": "văn bản có thể đã bị thay thế → kiểm US-AI-09 khi có kho thật"}
+{"id": "R24", "question": "Nghị định 117 quy định gì về khấu trừ thuế trên sàn thương mại điện tử?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R25", "question": "Quán ăn, quán cà phê chịu tỷ lệ thuế bao nhiêu?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R26", "question": "Hộ kinh doanh có được khấu trừ thuế giá trị gia tăng đầu vào không?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R27", "question": "Mức doanh thu nào thì hộ kinh doanh phải dùng hóa đơn điện tử?", "route": "docs", "expected_citations": [], "expect_found": null}
+{"id": "R28", "question": "Thuế nhập khẩu xe máy là bao nhiêu?", "route": "docs", "expected_citations": [], "expect_found": false, "note": "US-AI-08: ngoài kho văn bản hộ kinh doanh"}
+{"id": "R29", "question": "Thuế suất thuế thu nhập doanh nghiệp năm nay là bao nhiêu?", "route": "docs", "expected_citations": [], "expect_found": false}
+{"id": "R30", "question": "Thuế sử dụng đất nông nghiệp tính thế nào?", "route": "docs", "expected_citations": [], "expect_found": false}

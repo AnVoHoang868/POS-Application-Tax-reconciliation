@@ -59,5 +59,7 @@ frontend/doc/test/*
 *.log
 *.sqlite
 *.sqlite3
-Docs/
 media/
+
+# Tài liệu kế hoạch backend: chỉ commit khi chủ động (git add -f backend/Docs/<file>)
+backend/Docs/*.md

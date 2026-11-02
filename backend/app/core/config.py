@@ -15,6 +15,15 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours for daily cashier/staff shift
 
+    # Đăng nhập bằng link qua email (magic link). SMTP_HOST trống: chỉ ghi link ra log (dev/test).
+    MAGIC_LINK_EXPIRE_MINUTES: int = 15
+    MAGIC_LINK_APP_SCHEME: str = "postax://login"  # deep link mở app Android
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = "PosTax <no-reply@pos-tax.vn>"
+
     # SePay Webhook Settings
     SEPAY_API_KEY: Optional[str] = "test_sepay_api_key"
     SEPAY_WEBHOOK_TOKEN: Optional[str] = "test_sepay_token"
@@ -39,6 +48,19 @@ class Settings(BaseSettings):
 
     # Tax Threshold (Decree 141/2026/ND-CP) - 1 Billion VND
     TAX_ANNUAL_THRESHOLD: int = 1_000_000_000
+
+    # Trợ lý AI (M13). Mặc định chạy mô hình giả và kho văn bản giả: không cần khóa API, không tốn tiền.
+    AI_LLM_PROVIDER: str = "fake"            # fake | anthropic (M13-R6 [CẦN DUYỆT])
+    AI_LLM_MODEL: str = "claude-haiku-5-5"
+    AI_LLM_TIMEOUT_SECONDS: float = 15.0     # SDK thử lại 1 lần, 2 lần gọi/câu → tối đa ~60 giây mỗi câu hỏi
+    ANTHROPIC_API_KEY: Optional[str] = None
+    AI_RETRIEVER: str = "fake"               # fake | pgvector (R2)
+    AI_QUOTA_PER_MONTH: int = 100            # dùng khi gói chưa có aiQuotaPerMonth [NHÁP]
+    AI_HISTORY_TURNS: int = 6                # N lượt lịch sử gần nhất (M13-R5) [NHÁP]
+    AI_MAX_MESSAGE_CHARS: int = 1000
+    AI_MAX_PLAN_STEPS: int = 4
+    AI_RAG_TOP_K: int = 5
+    AI_RAG_MIN_SCORE: float = 0.3            # [CẦN ĐO] bằng bộ eval văn bản
 
     model_config = SettingsConfigDict(
         env_file=".env",

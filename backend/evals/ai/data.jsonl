@@ -1,0 +1,60 @@
+{"id": "D01", "question": "Hôm nay bán được bao nhiêu?", "route": "data", "tools": ["get_today_overview"]}
+{"id": "D02", "question": "Doanh thu hôm nay thế nào?", "route": "data", "tools": ["get_today_overview"]}
+{"id": "D03", "question": "Tình hình bán hàng hôm nay ra sao?", "route": "data", "tools": ["get_today_overview"]}
+{"id": "D04", "question": "Hôm nay có bao nhiêu hóa đơn rồi?", "route": "data", "tools": ["get_today_overview"]}
+{"id": "D05", "question": "Lãi gộp hôm nay được bao nhiêu?", "route": "data", "tools": ["get_today_overview"]}
+{"id": "D06", "question": "Từ sáng tới giờ bán được bao nhiêu tiền?", "route": "data", "tools": ["get_today_overview"]}
+{"id": "D07", "question": "Doanh thu bao nhiêu rồi?", "route": "data", "tools": ["get_today_overview"], "note": "không nêu kỳ → tổng quan hôm nay"}
+{"id": "D08", "question": "Hôm qua bán được bao nhiêu?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "yesterday"}}}
+{"id": "D09", "question": "Doanh thu tuần này là bao nhiêu?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "this_week"}}}
+{"id": "D10", "question": "Tuần trước cửa hàng bán được bao nhiêu tiền?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "last_week"}}}
+{"id": "D11", "question": "Tháng này doanh thu được bao nhiêu rồi?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "this_month"}}}
+{"id": "D12", "question": "Doanh số tháng trước?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "last_month"}}}
+{"id": "D13", "question": "Từ đầu năm tới giờ bán được bao nhiêu?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "this_year"}}}
+{"id": "D14", "question": "Năm ngoái doanh thu cả năm là bao nhiêu?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "last_year"}}}
+{"id": "D15", "question": "Doanh thu tháng 9/2026?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "month", "month": "2026-09"}}}
+{"id": "D16", "question": "Tháng 1 năm 2025 bán được bao nhiêu?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "month", "month": "2025-01"}}, "note": "US-AI-02: dữ liệu giả không có kỳ này"}
+{"id": "D17", "question": "Doanh thu tháng 3 là bao nhiêu?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "month", "month": "2026-03"}}, "note": "tháng không nêu năm → năm của ngày eval"}
+{"id": "D18", "question": "So với hôm qua thì hôm nay bán hơn hay kém?", "route": "data", "tools": ["get_today_overview", "get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "yesterday"}}}
+{"id": "D19", "question": "Tuần trước có bao nhiêu hóa đơn?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "last_week"}}}
+{"id": "D20", "question": "Mặt hàng nào bán chạy nhất tháng này?", "route": "data", "tools": ["get_top_products"], "args": {"get_top_products": {"period": "this_month"}}}
+{"id": "D21", "question": "Top 3 sản phẩm bán nhiều nhất tuần này", "route": "data", "tools": ["get_top_products"], "args": {"get_top_products": {"period": "this_week", "limit": 3}}}
+{"id": "D22", "question": "Hôm nay món gì bán chạy?", "route": "data", "tools": ["get_top_products"], "args": {"get_top_products": {"period": "today"}}}
+{"id": "D23", "question": "Tháng trước sản phẩm nào mang về nhiều tiền nhất?", "route": "data", "tools": ["get_top_products"], "args": {"get_top_products": {"period": "last_month"}}}
+{"id": "D24", "question": "Năm nay bán chạy nhất là mặt hàng gì?", "route": "data", "tools": ["get_top_products"], "args": {"get_top_products": {"period": "this_year"}}}
+{"id": "D25", "question": "Top 10 mặt hàng bán chạy tháng 8/2026", "route": "data", "tools": ["get_top_products"], "args": {"get_top_products": {"period": "month", "month": "2026-08", "limit": 10}}}
+{"id": "D26", "question": "Hàng nào bán được nhiều nhất hôm qua?", "route": "data", "tools": ["get_top_products"], "args": {"get_top_products": {"period": "yesterday"}}}
+{"id": "D27", "question": "Cho xem 5 sản phẩm bán chạy tuần trước", "route": "data", "tools": ["get_top_products"], "args": {"get_top_products": {"period": "last_week", "limit": 5}}}
+{"id": "D28", "question": "Hàng nào sắp hết?", "route": "data", "tools": ["get_low_stock_and_near_expiry"]}
+{"id": "D29", "question": "Cần nhập thêm hàng gì?", "route": "data", "tools": ["get_low_stock_and_near_expiry"]}
+{"id": "D30", "question": "Có món nào sắp hết hạn không?", "route": "data", "tools": ["get_low_stock_and_near_expiry"]}
+{"id": "D31", "question": "Tồn kho mặt hàng nào đang thấp?", "route": "data", "tools": ["get_low_stock_and_near_expiry"]}
+{"id": "D32", "question": "Lô hàng nào cận date rồi?", "route": "data", "tools": ["get_low_stock_and_near_expiry"]}
+{"id": "D33", "question": "Kiểm tra giúp hàng sắp hết và hàng sắp hết hạn", "route": "data", "tools": ["get_low_stock_and_near_expiry"]}
+{"id": "D34", "question": "Sữa tươi còn đủ bán không?", "route": "data", "tools": ["get_low_stock_and_near_expiry"], "note": "hỏi một sản phẩm; V1 chỉ có danh sách hàng sắp hết"}
+{"id": "D35", "question": "Tôi còn nợ nhà cung cấp bao nhiêu?", "route": "data", "tools": ["get_supplier_debt"]}
+{"id": "D36", "question": "Đang nợ nhà cung cấp nào nhiều nhất?", "route": "data", "tools": ["get_supplier_debt"]}
+{"id": "D37", "question": "Có khoản nợ nhà cung cấp nào quá hạn không?", "route": "data", "tools": ["get_supplier_debt"]}
+{"id": "D38", "question": "Tổng công nợ phải trả hiện tại?", "route": "data", "tools": ["get_supplier_debt"]}
+{"id": "D39", "question": "Nợ quá hạn với nhà cung cấp là bao nhiêu tiền?", "route": "data", "tools": ["get_supplier_debt"]}
+{"id": "D40", "question": "Phải trả nhà cung cấp bao nhiêu nữa?", "route": "data", "tools": ["get_supplier_debt"]}
+{"id": "D41", "question": "Cửa hàng đang nợ mấy nhà cung cấp?", "route": "data", "tools": ["get_supplier_debt"]}
+{"id": "D42", "question": "Trong quỹ còn bao nhiêu tiền?", "route": "data", "tools": ["get_account_balances"]}
+{"id": "D43", "question": "Số dư tài khoản ngân hàng hiện tại?", "route": "data", "tools": ["get_account_balances"]}
+{"id": "D44", "question": "Tiền mặt tại quầy còn bao nhiêu?", "route": "data", "tools": ["get_account_balances"]}
+{"id": "D45", "question": "Tổng tiền cửa hàng đang có là bao nhiêu?", "route": "data", "tools": ["get_account_balances"]}
+{"id": "D46", "question": "Ví điện tử còn bao nhiêu tiền?", "route": "data", "tools": ["get_account_balances"]}
+{"id": "D47", "question": "Cho xem số dư các tài khoản", "route": "data", "tools": ["get_account_balances"]}
+{"id": "D48", "question": "Có hóa đơn nào đang chờ thanh toán không?", "route": "data", "tools": ["get_pending_invoices"]}
+{"id": "D49", "question": "Bao nhiêu đơn chưa trả tiền?", "route": "data", "tools": ["get_pending_invoices"]}
+{"id": "D50", "question": "Tổng tiền các hóa đơn chờ thanh toán?", "route": "data", "tools": ["get_pending_invoices"]}
+{"id": "D51", "question": "Có đơn nào quét QR mà chưa thanh toán xong không?", "route": "data", "tools": ["get_pending_invoices"]}
+{"id": "D52", "question": "Hóa đơn treo hiện có mấy cái?", "route": "data", "tools": ["get_pending_invoices"]}
+{"id": "D53", "question": "Còn đơn nào chưa thu tiền?", "route": "data", "tools": ["get_pending_invoices"]}
+{"id": "D54", "question": "Kỳ này tôi phải nộp bao nhiêu thuế?", "route": "data", "tools": ["get_current_tax_preview"]}
+{"id": "D55", "question": "Thuế tạm tính quý này là bao nhiêu?", "route": "data", "tools": ["get_current_tax_preview"]}
+{"id": "D56", "question": "Tháng này phải đóng thuế bao nhiêu?", "route": "data", "tools": ["get_current_tax_preview"]}
+{"id": "D57", "question": "Doanh thu tính thuế kỳ này bao nhiêu?", "route": "data", "tools": ["get_current_tax_preview"]}
+{"id": "D58", "question": "Tháng này tôi nộp bao nhiêu thuế, theo quy định nào?", "route": "data", "tools": ["get_current_tax_preview"], "note": "vừa số liệu vừa quy định → data"}
+{"id": "D59", "question": "Hôm nay bán bao nhiêu và còn nợ nhà cung cấp bao nhiêu?", "route": "data", "tools": ["get_today_overview", "get_supplier_debt"]}
+{"id": "D60", "question": "Tháng này bán được bao nhiêu và mặt hàng nào bán chạy nhất?", "route": "data", "tools": ["get_revenue_by_period", "get_top_products"], "args": {"get_revenue_by_period": {"period": "this_month"}, "get_top_products": {"period": "this_month"}}}

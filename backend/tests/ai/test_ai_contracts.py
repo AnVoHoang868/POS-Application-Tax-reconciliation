@@ -1,0 +1,133 @@
+"""
+Shared AI assistant contracts the real parts (P2/R2/P3) will plug into: reporting periods, param schemas,
+tool whitelist, anonymization before sending to the model.
+"""
+import json
+import re
+from datetime import date
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from app.modules.ai import pii
+from app.modules.ai.fakes import FAKE_TOOL_RUNNERS
+from app.modules.ai.llm import to_messages
+from app.modules.ai.prompts import plan_system_prompt
+from app.modules.ai.tools import (
+    TOOL_NAMES, TOOL_SPECS, PeriodParams, ToolRegistry, TopProductsParams, period_label, resolve_period,
+)
+
+EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "ai"
+
+
+@pytest.mark.parametrize("period, month, today, expected", [
+    ("today", None, date(2026, 10, 28), (date(2026, 10, 28), date(2026, 10, 28))),
+    ("yesterday", None, date(2026, 1, 1), (date(2025, 12, 31), date(2025, 12, 31))),
+    ("this_week", None, date(2026, 10, 28), (date(2026, 10, 26), date(2026, 11, 1))),   # Wednesday → week from Monday
+    ("last_week", None, date(2026, 10, 26), (date(2026, 10, 19), date(2026, 10, 25))),
+    ("this_month", None, date(2028, 2, 10), (date(2028, 2, 1), date(2028, 2, 29))),      # leap year
+    ("last_month", None, date(2026, 1, 15), (date(2025, 12, 1), date(2025, 12, 31))),
+    ("this_year", None, date(2026, 10, 28), (date(2026, 1, 1), date(2026, 12, 31))),
+    ("last_year", None, date(2026, 10, 28), (date(2025, 1, 1), date(2025, 12, 31))),
+    ("month", "2025-12", date(2026, 10, 28), (date(2025, 12, 1), date(2025, 12, 31))),
+])
+def test_resolve_period(period, month, today, expected):
+    assert resolve_period(PeriodParams(period=period, month=month), today) == expected
+
+
+def test_period_label():
+    assert period_label(PeriodParams(period="month", month="2025-01")) == "tháng 1/2025"
+    assert period_label(PeriodParams(period="last_month")) == "tháng trước"
+
+
+@pytest.mark.parametrize("args", [
+    {"period": "month"},
+    {"period": "today", "month": "2026-10"},
+    {"period": "month", "month": "2026-13"},
+    {"period": "next_year"},
+    {"period": "today", "store_id": "00000000-0000-0000-0000-000000000000"},
+])
+def test_period_params_reject_bad_input(args):
+    with pytest.raises(ValidationError):
+        PeriodParams.model_validate(args)
+
+
+def test_top_products_limit_bounds():
+    assert TopProductsParams(period="today").limit == 5
+    with pytest.raises(ValidationError):
+        TopProductsParams(period="today", limit=11)
+
+
+def test_registry_must_cover_exactly_the_tool_specs():
+    assert ToolRegistry(FAKE_TOOL_RUNNERS).get("get_supplier_debt") is not None
+    assert len(TOOL_NAMES) == 8 and "get_expiring_warranties" not in TOOL_NAMES  # warranty deferred past V1
+    missing = {k: v for k, v in FAKE_TOOL_RUNNERS.items() if k != "get_supplier_debt"}
+    with pytest.raises(ValueError):
+        ToolRegistry(missing)
+    with pytest.raises(ValueError):
+        ToolRegistry({**FAKE_TOOL_RUNNERS, "run_sql": FAKE_TOOL_RUNNERS["get_supplier_debt"]})
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Gọi 0912345678 nhé", "Gọi [sđt] nhé"),
+    ("sđt +84 912 345 678", "sđt [sđt]"),
+    ("số 0912.345.678", "số [sđt]"),
+    ("mail an.vo+shop@gmail.com", "mail [email]"),
+    ("STK 19036612345018 Techcombank", "STK [số] Techcombank"),
+    ("Ngưỡng 1000000000đ một năm", "Ngưỡng 1000000000đ một năm"),
+    ("Doanh thu 8450000000đ năm nay", "Doanh thu 8450000000đ năm nay"),  # starts with 84 but is an amount
+    ("Doanh thu 8450000000 đồng", "Doanh thu 8450000000 đồng"),
+    ("Doanh thu 3.450.000đ tháng 10/2026", "Doanh thu 3.450.000đ tháng 10/2026"),
+    ("Điều 5 Thông tư 40/2021/TT-BTC", "Điều 5 Thông tư 40/2021/TT-BTC"),
+])
+def test_mask_text(text, expected):
+    assert pii.mask_text(text) == expected
+
+
+def test_filter_evidence_drops_unknown_keys_and_masks_strings():
+    evidence = [{"tool": "get_top_products", "args": {"period": "today"}, "result": {
+        "items": [{"product_name": "Nước suối (gọi 0912345678)", "quantity": 3, "customer_name": "Nguyễn Văn A"}],
+        "bank_account_number": "19036612345018",
+    }}]
+    assert pii.filter_evidence(evidence) == [{"tool": "get_top_products", "args": {"period": "today"}, "result": {
+        "items": [{"product_name": "Nước suối (gọi [sđt])", "quantity": 3}],
+    }}]
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.lower().strip(" ?.!").split())
+
+
+def test_tool_specs_are_complete_and_examples_do_not_leak_into_eval():
+    """Prompt examples matching eval questions inflate eval scores: the model just copies them."""
+    eval_questions = {
+        _norm(json.loads(line)["question"])
+        for f in EVAL_DIR.glob("*.jsonl") for line in f.read_text(encoding="utf-8").splitlines() if line.strip()
+    }
+    assert len(eval_questions) >= 100
+    for spec in TOOL_SPECS:
+        assert spec.description and spec.use_when and spec.do_not_use_when and len(spec.examples) >= 2, spec.name
+        for example in spec.examples:
+            assert _norm(example) not in eval_questions, f"{spec.name}: ví dụ trùng câu eval: {example}"
+
+
+def test_do_not_use_when_points_to_existing_tools():
+    for spec in TOOL_SPECS:
+        for name in re.findall(r"\bget_\w+", spec.do_not_use_when):
+            assert name in TOOL_NAMES and name != spec.name, f"{spec.name} trỏ tới công cụ không hợp lệ: {name}"
+
+
+def test_plan_prompt_lists_every_tool_with_its_guidance():
+    prompt = plan_system_prompt(TOOL_SPECS)
+    for spec in TOOL_SPECS:
+        assert f"- {spec.name}: {spec.description}" in prompt
+        assert spec.do_not_use_when in prompt and all(e in prompt for e in spec.examples)
+
+
+def test_to_messages_alternates_and_starts_with_user():
+    history = [{"role": "assistant", "content": "Chào"}, {"role": "user", "content": "A"},
+               {"role": "user", "content": "B"}, {"role": "assistant", "content": "C"}]
+    assert to_messages(history, "D") == [
+        {"role": "user", "content": "A\n\nB"}, {"role": "assistant", "content": "C"}, {"role": "user", "content": "D"},
+    ]
