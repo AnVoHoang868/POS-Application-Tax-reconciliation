@@ -1,9 +1,9 @@
-"""Client LLM của trợ lý AI. Node trong graph chỉ gọi `plan()` và `answer()` của `LLMClient`;
-đổi nhà cung cấp (M13-R6) là đổi `AI_LLM_PROVIDER`, graph không đổi.
+"""LLM client of the AI assistant. Graph nodes only call `plan()` and `answer()` of `LLMClient`;
+switching provider (M13-R6) means changing `AI_LLM_PROVIDER`, the graph stays the same.
 
-- `fakes.FakeLLM`: mặc định, định tuyến bằng luật, không cần khóa API (dev, test, chạy thử toàn luồng).
-- `AnthropicLLM`: Claude qua Anthropic SDK. Mọi lỗi của SDK (mạng, quá thời gian, 429, 5xx, thiếu khóa)
-  thành `LLMUnavailable` → service trả 503 `AI_UNAVAILABLE` và không trừ lượt.
+- `fakes.FakeLLM`: default, rule-based routing, no API key needed (dev, tests, end-to-end trial runs).
+- `AnthropicLLM`: Claude via the Anthropic SDK. Every SDK error (network, timeout, 429, 5xx, missing key)
+  becomes `LLMUnavailable` → service returns 503 `AI_UNAVAILABLE` and does not charge quota.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ logger = logging.getLogger("app.ai")
 
 
 class LLMUnavailable(Exception):
-    """Nhà cung cấp mô hình lỗi hoặc trả kết quả không dùng được."""
+    """The model provider failed or returned an unusable result."""
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,7 @@ class LLMClient(Protocol):
     model: str
 
     async def plan(self, *, question: str, history: list[dict[str, str]], today: date) -> tuple[Any, LLMUsage]:
-        """Kế hoạch thô dạng dict {route, steps[{tool, args}], search_query}; node `plan` tự kiểm tra."""
+        """Raw plan as a dict {route, steps[{tool, args}], search_query}; the `plan` node validates it."""
         ...
 
     async def answer(self, *, question: str, history: list[dict[str, str]], route: str,
@@ -45,8 +45,8 @@ class LLMClient(Protocol):
         ...
 
 
-# Lược đồ đầu ra của bước plan (structured outputs). Mọi trường bắt buộc nhưng cho phép null,
-# `args` gộp tham số của mọi công cụ; `planning.parse_plan` bỏ null rồi kiểm theo từng công cụ.
+# Output schema of the plan step (structured outputs). All fields required but nullable;
+# `args` merges every tool's params; `planning.parse_plan` drops nulls, then validates per tool.
 class PlanArgs(BaseModel):
     period: Optional[Period]
     month: Optional[str]
@@ -65,7 +65,7 @@ class PlanOutput(BaseModel):
 
 
 def to_messages(history: list[dict[str, str]], user_text: str) -> list[dict[str, str]]:
-    """Lịch sử + câu hỏi mới thành chuỗi luân phiên user/assistant, bắt đầu bằng user."""
+    """History + new question as alternating user/assistant turns, starting with user."""
     out: list[dict[str, str]] = []
     for turn in [*history, {"role": "user", "content": user_text}]:
         if not out and turn["role"] != "user":
@@ -78,15 +78,15 @@ def to_messages(history: list[dict[str, str]], user_text: str) -> list[dict[str,
 
 
 class AnthropicLLM:
-    MAX_TOKENS = 4096  # gồm cả thinking; effort thấp nên thực tế dùng ít
+    MAX_TOKENS = 4096  # includes thinking; low effort keeps actual use small
 
     def __init__(self, *, model: str, api_key: Optional[str], timeout: float, specs: tuple[ToolSpec, ...]):
-        import anthropic  # chỉ cần khi bật nhà cung cấp này
+        import anthropic  # only needed when this provider is enabled
 
         self._errors = anthropic.AnthropicError
         self._client = anthropic.AsyncAnthropic(api_key=api_key, timeout=timeout, max_retries=1)
         self.model = model
-        # Prompt hệ thống cố định → đánh dấu cache; quá ngắn so với ngưỡng tối thiểu thì API tự bỏ qua
+        # Fixed system prompt → mark for caching; the API ignores it if below the minimum length
         self._plan_system = [{"type": "text", "text": prompts.plan_system_prompt(specs),
                               "cache_control": {"type": "ephemeral"}}]
         self._answer_system = [{"type": "text", "text": prompts.ANSWER_SYSTEM,
@@ -109,7 +109,7 @@ class AnthropicLLM:
             )
         except self._errors as exc:
             raise LLMUnavailable(f"plan: {type(exc).__name__}") from exc
-        except ValueError as exc:  # JSON bị cắt hoặc sai lược đồ
+        except ValueError as exc:  # truncated JSON or schema mismatch
             raise LLMUnavailable("plan: đầu ra không đúng lược đồ") from exc
         usage = self._usage("plan", response)
         if response.stop_reason == "refusal":

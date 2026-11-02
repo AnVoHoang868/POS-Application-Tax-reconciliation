@@ -1,11 +1,11 @@
-"""Công cụ số liệu của trợ lý AI (M13-R1): danh sách cho phép, lược đồ tham số cố định, chỉ đọc (BR-AI-02).
+"""AI assistant data tools (M13-R1): allowlisted, fixed parameter schemas, read-only (BR-AI-02).
 
-`store_id`/`user_id` không bao giờ là tham số công cụ: công cụ đọc chúng từ `ToolContext`, dựng từ JWT
-(trusted slot). Lược đồ tham số đặt `extra="forbid"`, nên kế hoạch nào cố truyền thêm trường sẽ bị loại.
+`store_id`/`user_id` are never tool params: tools read them from `ToolContext`, built from the JWT
+(trusted slot). Param schemas set `extra="forbid"`, so any plan that passes extra fields is rejected.
 
-P1: mọi công cụ chạy trên dữ liệu giả (`fakes.FAKE_TOOL_RUNNERS`). P2 viết bản thật cho từng tên trong
-`TOOL_SPECS` rồi đưa vào `ToolRegistry`; tên, lược đồ tham số và node graph giữ nguyên.
-Công cụ bảo hành (`get_expiring_warranties`) hoãn sau V1 (chưa có module sở hữu dữ liệu bảo hành).
+P1: every tool runs on fake data (`fakes.FAKE_TOOL_RUNNERS`). P2 writes the real one for each name in
+`TOOL_SPECS` and registers it in `ToolRegistry`; names, param schemas and graph nodes stay the same.
+The warranty tool (`get_expiring_warranties`) is deferred past V1 (no module owns warranty data yet).
 """
 from __future__ import annotations
 
@@ -24,14 +24,14 @@ Period = Literal[
 
 
 # ==========================================
-# LƯỢC ĐỒ THAM SỐ
+# PARAMETER SCHEMAS
 # ==========================================
 class NoParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
 class PeriodParams(BaseModel):
-    """Kỳ là mã cố định để LLM không phải tự tính ngày; `month` (YYYY-MM) chỉ đi cùng `period = month`."""
+    """Periods are fixed codes so the LLM never computes dates; `month` (YYYY-MM) only goes with `period = month`."""
     model_config = ConfigDict(extra="forbid")
 
     period: Period
@@ -49,69 +49,120 @@ class TopProductsParams(PeriodParams):
 
 
 # ==========================================
-# NGỮ CẢNH VÀ KẾT QUẢ
+# CONTEXT AND RESULTS
 # ==========================================
 @dataclass(frozen=True)
 class ToolContext:
-    """Dữ liệu tin cậy cho công cụ: lấy từ token và máy chủ, không bao giờ từ câu hỏi hay từ LLM."""
+    """Trusted data for tools: taken from the token and server, never from the question or the LLM."""
     store_id: uuid.UUID
     user_id: uuid.UUID
     today: date
     db: Optional[AsyncSession] = None
 
 
-ToolResult = Optional[dict[str, Any]]  # None hoặc {} = không có dữ liệu → node answer trả câu cố định
+ToolResult = Optional[dict[str, Any]]  # None or {} = no data → the answer node returns the fixed sentence
 ToolRunner = Callable[[ToolContext, BaseModel], Awaitable[ToolResult]]
 
 
 @dataclass(frozen=True)
 class ToolSpec:
-    """Hợp đồng của một công cụ. `description` và `use_when` đi vào prompt của node `plan` [NHÁP: tuần 2 hoàn thiện]."""
+    """Contract of one tool; every descriptive field goes into the `plan` node prompt (kinden's SKILL.md format).
+
+    `do_not_use_when` points to the right tool or route for easily confused questions. `examples` are sample
+    questions that must not match any eval question (`evals/ai/*.jsonl`), or eval scores get inflated.
+    """
     name: str
     description: str
     use_when: str
+    do_not_use_when: str
+    examples: tuple[str, ...]
     params: type[BaseModel]
 
 
 TOOL_SPECS: tuple[ToolSpec, ...] = (
-    ToolSpec("get_today_overview",
-             "Tổng quan bán hàng hôm nay: doanh thu, số hóa đơn, lợi nhuận gộp.",
-             "Hỏi hôm nay bán được bao nhiêu, tình hình hôm nay; câu hỏi doanh thu không nêu kỳ.",
-             NoParams),
-    ToolSpec("get_revenue_by_period",
-             "Doanh thu và số hóa đơn của một kỳ.",
-             "Hỏi doanh thu, doanh số của hôm qua, tuần, tháng, năm hoặc một tháng cụ thể.",
-             PeriodParams),
-    ToolSpec("get_top_products",
-             "Sản phẩm bán chạy nhất trong kỳ: tên, số lượng, doanh thu.",
-             "Hỏi mặt hàng bán chạy, bán nhiều nhất, bán được nhiều tiền nhất.",
-             TopProductsParams),
-    ToolSpec("get_low_stock_and_near_expiry",
-             "Hàng sắp hết (tồn dưới mức tối thiểu) và lô hàng sắp hết hạn dùng.",
-             "Hỏi hàng sắp hết, cần nhập thêm, tồn kho thấp, hàng cận hạn.",
-             NoParams),
-    ToolSpec("get_supplier_debt",
-             "Tổng nợ nhà cung cấp, nợ quá hạn và các nhà cung cấp nợ nhiều nhất.",
-             "Hỏi còn nợ nhà cung cấp bao nhiêu, nợ ai, nợ quá hạn.",
-             NoParams),
-    ToolSpec("get_account_balances",
-             "Số dư từng tài khoản tiền của cửa hàng (tiền mặt, ngân hàng, ví).",
-             "Hỏi còn bao nhiêu tiền, số dư quỹ, số dư tài khoản.",
-             NoParams),
-    ToolSpec("get_pending_invoices",
-             "Hóa đơn đang chờ thanh toán: số lượng và tổng tiền.",
-             "Hỏi hóa đơn chưa thanh toán, đơn đang chờ trả tiền.",
-             NoParams),
-    ToolSpec("get_current_tax_preview",
-             "Bản xem trước thuế của kỳ hiện tại: doanh thu tính thuế và số thuế tạm tính theo nhóm ngành.",
-             "Hỏi kỳ này phải nộp bao nhiêu thuế, thuế tạm tính của cửa hàng.",
-             NoParams),
+    ToolSpec(
+        "get_today_overview",
+        "Tổng quan bán hàng hôm nay: doanh thu, số hóa đơn, lợi nhuận gộp.",
+        "Hỏi hôm nay bán được bao nhiêu, có bao nhiêu đơn, lời bao nhiêu; hỏi doanh thu mà không nêu kỳ.",
+        "Hỏi một kỳ khác hôm nay (hôm qua, tuần, tháng, năm) → get_revenue_by_period. "
+        "Hỏi tiền đang có trong két hay tài khoản → get_account_balances.",
+        ("Nay bán được nhiêu rồi?", "Từ sáng tới giờ có mấy đơn?", "Hôm nay lời được bao nhiêu?"),
+        NoParams,
+    ),
+    ToolSpec(
+        "get_revenue_by_period",
+        "Doanh thu và số hóa đơn của một kỳ: hôm qua, tuần, tháng, năm hoặc một tháng cụ thể.",
+        "Hỏi doanh thu, doanh số, số đơn của một kỳ không phải hôm nay. So sánh hai kỳ thì gọi một lần cho mỗi kỳ "
+        "(hôm nay so với kỳ khác: get_today_overview cho hôm nay).",
+        "Hỏi mặt hàng nào bán chạy → get_top_products. Hỏi thuế phải nộp → get_current_tax_preview.",
+        ("Tuần rồi bán được bao nhiêu?", "Doanh số tháng 3 năm nay thế nào?",
+         "Tháng này so với tháng trước bán hơn hay kém?"),
+        PeriodParams,
+    ),
+    ToolSpec(
+        "get_top_products",
+        "Các mặt hàng bán chạy nhất trong kỳ: tên, số lượng bán, doanh thu từng món.",
+        "Hỏi món nào bán chạy, bán nhiều nhất, đem lại nhiều tiền nhất; muốn xem top N mặt hàng.",
+        "Hỏi tổng doanh thu, không theo từng món → get_revenue_by_period. "
+        "Hỏi hàng sắp hết, cần nhập thêm → get_low_stock_and_near_expiry. "
+        "Hỏi một khách cụ thể mua gì → route personal.",
+        ("Tuần này món nào bán đắt nhất?", "Cho xem 3 món bán chạy tháng trước",
+         "Năm nay hàng nào đem lại nhiều doanh thu nhất?"),
+        TopProductsParams,
+    ),
+    ToolSpec(
+        "get_low_stock_and_near_expiry",
+        "Hàng tồn dưới mức tối thiểu và lô hàng sắp hết hạn sử dụng.",
+        "Hỏi hàng sắp hết, cần nhập thêm gì, tồn kho thấp, hàng cận date hoặc gần hết hạn.",
+        "Hỏi mặt hàng bán chạy → get_top_products. Hỏi tiền còn nợ nơi nhập hàng → get_supplier_debt.",
+        ("Có món nào sắp cạn hàng không?", "Mai cần nhập thêm những gì?", "Hàng nào gần hết hạn sử dụng?"),
+        NoParams,
+    ),
+    ToolSpec(
+        "get_supplier_debt",
+        "Số tiền cửa hàng còn nợ nhà cung cấp: tổng nợ, nợ quá hạn, các nhà cung cấp đang nợ nhiều nhất.",
+        "Hỏi cửa hàng còn nợ nhà cung cấp, đại lý, mối lấy hàng bao nhiêu; khoản nợ nào quá hạn; nợ ai nhiều nhất.",
+        "Hỏi hóa đơn khách chưa thanh toán cho cửa hàng → get_pending_invoices. "
+        "Hỏi tiền cửa hàng đang có → get_account_balances.",
+        ("Tôi đang nợ đại lý bao nhiêu tiền?", "Có khoản nợ nhà cung cấp nào trễ hạn chưa?",
+         "Đang nợ mối nào nhiều nhất?"),
+        NoParams,
+    ),
+    ToolSpec(
+        "get_account_balances",
+        "Số dư hiện tại của từng tài khoản tiền (tiền mặt, ngân hàng, ví điện tử) và tổng số dư.",
+        "Hỏi cửa hàng đang có bao nhiêu tiền, tiền mặt trong két, số dư ngân hàng hoặc ví.",
+        "Hỏi bán được bao nhiêu (doanh thu) → get_today_overview hoặc get_revenue_by_period. "
+        "Hỏi số tài khoản ngân hàng của một người → route personal.",
+        ("Trong két còn bao nhiêu tiền mặt?", "Tài khoản ngân hàng của tiệm đang có bao nhiêu?",
+         "Tổng tiền cửa hàng đang giữ là bao nhiêu?"),
+        NoParams,
+    ),
+    ToolSpec(
+        "get_pending_invoices",
+        "Hóa đơn đang chờ khách thanh toán: số lượng, tổng tiền, hóa đơn chờ lâu nhất (phút).",
+        "Hỏi còn hóa đơn nào chưa thu tiền, đơn đang chờ chuyển khoản, đơn treo chưa thanh toán.",
+        "Hỏi cửa hàng nợ nhà cung cấp → get_supplier_debt. Hỏi một khách cụ thể chưa trả tiền → route personal.",
+        ("Có đơn nào khách chưa chuyển khoản không?", "Đang treo bao nhiêu hóa đơn chưa thu tiền?",
+         "Hóa đơn chờ thanh toán lâu nhất là bao lâu rồi?"),
+        NoParams,
+    ),
+    ToolSpec(
+        "get_current_tax_preview",
+        "Số thuế tạm tính của kỳ kê khai hiện tại của cửa hàng: doanh thu tính thuế, thuế theo từng nhóm ngành.",
+        "Hỏi kỳ này cửa hàng phải nộp bao nhiêu thuế, thuế tạm tính, doanh thu dùng để tính thuế của cửa hàng.",
+        "Hỏi quy định chung không gắn với số liệu cửa hàng (thuế suất, ngưỡng doanh thu, hạn nộp, cách kê khai, "
+        "hồ sơ) → route docs.",
+        ("Quý này tiệm tôi đóng thuế khoảng bao nhiêu?", "Thuế tạm tính kỳ này của cửa hàng là bao nhiêu?",
+         "Tiệm mình đang tạm tính thuế theo nhóm ngành nào?"),
+        NoParams,
+    ),
 )
 TOOL_NAMES: tuple[str, ...] = tuple(s.name for s in TOOL_SPECS)
 
 
 class ToolRegistry:
-    """Whitelist công cụ: chỉ tên trong `TOOL_SPECS`, mỗi tên đúng một hàm chạy."""
+    """Tool whitelist: only names in `TOOL_SPECS`, each name with exactly one runner."""
 
     def __init__(self, runners: Mapping[str, ToolRunner]):
         missing = set(TOOL_NAMES) - set(runners)
@@ -132,7 +183,7 @@ class ToolRegistry:
 
 
 # ==========================================
-# KỲ BÁO CÁO
+# REPORTING PERIODS
 # ==========================================
 PERIOD_LABELS = {
     "today": "hôm nay", "yesterday": "hôm qua", "this_week": "tuần này", "last_week": "tuần trước",
@@ -154,7 +205,7 @@ def _month_bounds(year: int, month: int) -> tuple[date, date]:
 
 
 def resolve_period(params: PeriodParams, today: date) -> tuple[date, date]:
-    """Khoảng ngày [từ, đến] (giờ Việt Nam, gồm cả hai đầu) của kỳ; tuần bắt đầu từ thứ Hai."""
+    """Date range [from, to] (Vietnam time, inclusive) of the period; weeks start on Monday."""
     p = params.period
     if p == "today":
         return today, today

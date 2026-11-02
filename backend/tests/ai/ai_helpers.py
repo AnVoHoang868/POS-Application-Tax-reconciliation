@@ -1,5 +1,5 @@
 
-"""Đồ nghề test cho trợ lý AI: mô hình theo kịch bản và công cụ ghi lại lời gọi."""
+"""Test helpers for the AI assistant: a scripted model and tools that record their calls."""
 from __future__ import annotations
 
 import uuid
@@ -15,7 +15,7 @@ TODAY = date(2026, 10, 28)
 
 
 class ScriptedLLM:
-    """Trả kế hoạch/câu trả lời định sẵn và ghi lại mọi thứ được gửi cho mô hình (để kiểm PII)."""
+    """Returns a preset plan/answer and records everything sent to the model (for PII checks)."""
     model = "scripted"
 
     def __init__(self, plan: Optional[dict] = None, answer: str = "OK", fail_on: Optional[str] = None):
@@ -39,7 +39,7 @@ class ScriptedLLM:
 
 
 class SpyTools:
-    """Bọc công cụ giả, ghi lại ngữ cảnh tin cậy (store_id) và tham số của từng lời gọi."""
+    """Wraps the fake tools, recording the trusted context (store_id) and params of each call."""
 
     def __init__(self, overrides: Optional[dict] = None):
         self.calls: list[dict[str, Any]] = []

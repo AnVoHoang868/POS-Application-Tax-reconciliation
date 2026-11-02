@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     # Trợ lý AI (M13). Mặc định chạy mô hình giả và kho văn bản giả: không cần khóa API, không tốn tiền.
     AI_LLM_PROVIDER: str = "fake"            # fake | anthropic (M13-R6 [CẦN DUYỆT])
     AI_LLM_MODEL: str = "claude-haiku-5-5"
-    AI_LLM_TIMEOUT_SECONDS: float = 30.0
+    AI_LLM_TIMEOUT_SECONDS: float = 15.0     # SDK thử lại 1 lần, 2 lần gọi/câu → tối đa ~60 giây mỗi câu hỏi
     ANTHROPIC_API_KEY: Optional[str] = None
     AI_RETRIEVER: str = "fake"               # fake | pgvector (R2)
     AI_QUOTA_PER_MONTH: int = 100            # dùng khi gói chưa có aiQuotaPerMonth [NHÁP]

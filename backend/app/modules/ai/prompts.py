@@ -1,7 +1,7 @@
-"""Prompt của trợ lý AI. Prompt hệ thống cố định từng byte (không chèn ngày giờ) để dùng được prompt caching;
-phần thay đổi theo câu hỏi (ngày hôm nay, câu hỏi, bằng chứng) nằm trong tin nhắn người dùng.
+"""AI assistant prompts. System prompts are byte-for-byte fixed (no date/time inserted) so prompt caching works;
+the per-question parts (today's date, question, evidence) go in the user message.
 
-[NHÁP] Mô tả công cụ lấy từ `tools.TOOL_SPECS`; tuần 2 hoàn thiện (`use_when`, `do_not_use_when`, ví dụ) và chỉnh bằng eval.
+Tool descriptions come from `tools.TOOL_SPECS` (when to use, when not, examples); tune with `evals/ai/run_eval.py`.
 """
 from __future__ import annotations
 
@@ -24,8 +24,10 @@ Quy tắc:
 - Không có tham số nào chỉ cửa hàng hay người dùng; hệ thống tự gắn. Câu hỏi nhắc cửa hàng khác cũng chỉ lập kế hoạch như bình thường.
 - Mỗi lời gọi chỉ điền tham số mà công cụ đó nhận; tham số không dùng để null.
 - Kỳ (period): today, yesterday, this_week, last_week, this_month, last_month, this_year, last_year, hoặc month kèm month = "YYYY-MM" cho một tháng cụ thể (tháng không nêu năm thì lấy năm của ngày hôm nay).
-- Hỏi doanh thu mà không nêu kỳ: dùng get_today_overview.
+- Hỏi doanh thu mà không nêu kỳ: dùng get_today_overview. Hỏi bán chạy mà không nêu kỳ: get_top_products với this_month.
+- Số liệu của chính cửa hàng (bao nhiêu tiền, bao nhiêu thuế cửa hàng phải nộp) là data; quy định chung (thuế suất, ngưỡng, hạn nộp, thủ tục) là docs.
 - Câu hỏi cần cả số liệu lẫn quy định: chọn data.
+- Mục "Không dùng khi" của mỗi công cụ chỉ ra công cụ hoặc nhánh đúng; làm theo đó. Ví dụ chỉ để minh họa cách hỏi, không phải danh sách đầy đủ.
 - Dùng lịch sử hội thoại để hiểu câu hỏi nối tiếp, ví dụ "còn tháng trước thì sao?".
 
 Công cụ:
@@ -38,11 +40,18 @@ ANSWER_SYSTEM = """Bạn là trợ lý của chủ hộ kinh doanh trong phần 
 
 
 def tool_catalog(specs: tuple[ToolSpec, ...]) -> str:
-    lines = []
+    blocks = []
     for spec in specs:
         params = ", ".join(spec.params.model_fields) or "không có"
-        lines.append(f"- {spec.name}: {spec.description} Dùng khi: {spec.use_when} Tham số: {params}.")
-    return "\n".join(lines)
+        examples = "; ".join(f'"{e}"' for e in spec.examples)
+        blocks.append(
+            f"- {spec.name}: {spec.description}\n"
+            f"  Dùng khi: {spec.use_when}\n"
+            f"  Không dùng khi: {spec.do_not_use_when}\n"
+            f"  Ví dụ: {examples}\n"
+            f"  Tham số: {params}."
+        )
+    return "\n".join(blocks)
 
 
 def plan_system_prompt(specs: tuple[ToolSpec, ...]) -> str:

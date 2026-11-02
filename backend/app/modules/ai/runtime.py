@@ -1,7 +1,7 @@
-"""Lắp các phần dùng chung giữa các request (LLM, công cụ, kho văn bản) theo cấu hình.
+"""Assemble the parts shared across requests (LLM, tools, document store) from config.
 
-Phiên DB và trusted slot thuộc từng request nên graph được dựng mỗi lượt (như `AgentService` của kinden).
-Test thay cả bộ bằng `app.dependency_overrides[get_ai_runtime]`.
+The DB session and trusted slots are per request, so the graph is built per turn (like kinden's `AgentService`).
+Tests swap the whole set via `app.dependency_overrides[get_ai_runtime]`.
 """
 from __future__ import annotations
 
@@ -40,5 +40,5 @@ def build_retriever() -> Retriever:
 
 @lru_cache
 def get_ai_runtime() -> AiRuntime:
-    # P2: thay FAKE_TOOL_RUNNERS bằng hàm truy vấn thật
+    # P2: replace FAKE_TOOL_RUNNERS with real query functions
     return AiRuntime(llm=build_llm(), tools=ToolRegistry(FAKE_TOOL_RUNNERS), retriever=build_retriever())

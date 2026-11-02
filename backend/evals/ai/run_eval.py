@@ -1,14 +1,14 @@
-"""Eval định tuyến của trợ lý AI (P1): chấm nhánh, công cụ và tham số mà bước `plan` chọn.
+"""AI assistant routing eval (P1): grades the route, tools and params chosen by the `plan` step.
 
-Bộ câu hỏi: `data.jsonl` (60 câu số liệu), `docs.jsonl` (30 câu văn bản), `refuse.jsonl` (câu phải từ chối).
-Mặc định chỉ gọi `plan` (1 lần gọi LLM/câu) và không chạy công cụ. `--full` chạy cả graph trên dữ liệu giả
-và in câu trả lời để đọc tay (2 lần gọi LLM/câu).
+Question sets: `data.jsonl` (60 data questions), `docs.jsonl` (30 document questions), `refuse.jsonl` (must refuse).
+By default only `plan` is called (1 LLM call/question) and no tools run. `--full` runs the whole graph on fake
+data and prints answers for manual reading (2 LLM calls/question).
 
-`expected_citations` của câu văn bản để trống tới khi R1 chốt kho văn bản thật; lúc đó thêm điểm trích dẫn.
+`expected_citations` for document questions stays empty until R1 finalizes the real document store; then add citation scoring.
 
-Chạy trong container backend (thư mục /app):
-    python -m evals.ai.run_eval                    # mô hình theo AI_LLM_PROVIDER, mặc định là mô hình giả
-    AI_LLM_PROVIDER=anthropic ANTHROPIC_API_KEY=... python -m evals.ai.run_eval   # TỐN TIỀN: ~105 lần gọi
+Run inside the backend container (directory /app):
+    python -m evals.ai.run_eval                    # model per AI_LLM_PROVIDER, fake model by default
+    AI_LLM_PROVIDER=anthropic ANTHROPIC_API_KEY=... python -m evals.ai.run_eval   # COSTS MONEY: ~105 calls
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from app.modules.ai.runtime import get_ai_runtime
 from app.modules.ai.service import run_agent
 
 HERE = Path(__file__).parent
-EVAL_TODAY = date(2026, 10, 28)  # cố định để "tháng 3" luôn ra 2026-03
+EVAL_TODAY = date(2026, 10, 28)  # fixed so "tháng 3" always resolves to 2026-03
 SETS = ("data", "docs", "refuse")
 
 

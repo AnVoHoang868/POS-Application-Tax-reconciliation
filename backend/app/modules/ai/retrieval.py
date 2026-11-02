@@ -1,7 +1,7 @@
-"""Truy hồi văn bản thuế hộ kinh doanh cho nhánh `retrieve` (M13_AGENTIC_AI_PLAN mục 3.3).
+"""Retrieval of household-business tax documents for the `retrieve` route (M13_AGENTIC_AI_PLAN section 3.3).
 
-P1: `fakes.FakeRetriever` (vài đoạn giả trong bộ nhớ). R2 viết bản thật cùng giao diện `Retriever`:
-tìm vector (pgvector) và từ khóa (full-text) song song, gộp RRF, lọc văn bản hết hiệu lực ngay trong SQL.
+P1: `fakes.FakeRetriever` (a few fake in-memory chunks). R2 writes the real one behind the same `Retriever`
+interface: vector (pgvector) and keyword (full-text) search in parallel, RRF fusion, expired documents filtered in SQL.
 """
 from __future__ import annotations
 
@@ -12,12 +12,12 @@ from typing import Any, Optional, Protocol
 
 @dataclass(frozen=True)
 class Chunk:
-    """Một đoạn văn bản (một Điều hoặc Khoản) kèm nguồn để trích dẫn; `score` càng cao càng liên quan."""
+    """One document chunk (an Article or Clause) with its source for citing; higher `score` = more relevant."""
     chunk_id: str
-    doc_number: str           # số hiệu, ví dụ 40/2021/TT-BTC
+    doc_number: str           # document number, e.g. 40/2021/TT-BTC
     doc_title: str
     article: str              # "Điều 5"
-    clause: Optional[str]     # "Khoản 2" hoặc None nếu cả Điều
+    clause: Optional[str]     # "Khoản 2", or None for a whole Article
     effective_from: date
     text: str
     score: float
@@ -34,5 +34,5 @@ class Chunk:
 
 class Retriever(Protocol):
     async def search(self, query: str, *, top_k: int, today: date) -> list[Chunk]:
-        """Tối đa `top_k` đoạn còn hiệu lực tại `today`, xếp theo `score` giảm dần."""
+        """At most `top_k` chunks in force on `today`, sorted by `score` descending."""
         ...

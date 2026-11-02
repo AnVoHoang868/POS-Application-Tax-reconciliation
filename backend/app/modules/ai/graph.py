@@ -1,11 +1,11 @@
-"""Graph trợ lý AI V1: plan → execute | retrieve → answer | refuse (M13_AGENTIC_AI_PLAN mục 3.1).
+"""AI assistant graph V1: plan → execute | retrieve → answer | refuse (M13_AGENTIC_AI_PLAN section 3.1).
 
-Node không gọi nhau: mỗi node trả phần state thay đổi kèm `outcome`, cạnh có điều kiện đọc `outcome`
-để rẽ nhánh; toàn bộ đường đi nằm trong `build_graph`. Đồ nghề (LLM, công cụ, kho văn bản, phiên DB)
-tiêm bằng `functools.partial` qua `GraphDependencies`. V1 không dùng checkpointer/interrupt: app tự gửi
-lịch sử (M13-R5); hai thứ này quay lại ở V3 (thao tác ghi có xác nhận).
+Nodes never call each other: each node returns its state changes plus `outcome`, and conditional edges
+read `outcome` to branch; the whole path lives in `build_graph`. Dependencies (LLM, tools, document store,
+DB session) are injected with `functools.partial` via `GraphDependencies`. V1 uses no checkpointer/interrupt:
+the app sends the history (M13-R5); both come back in V3 (confirmed write actions).
 
-Mỗi câu hỏi gọi LLM tối đa 2 lần: `plan` và `answer`. `refuse` và câu "không có dữ liệu" do code trả.
+Each question calls the LLM at most twice: `plan` and `answer`. `refuse` and the "no data" sentence come from code.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from app.modules.ai.tools import ToolContext, ToolRegistry
 
 logger = logging.getLogger("app.ai")
 
-NO_DATA = "Không tìm thấy dữ liệu trong hệ thống"  # BR-AI-01, M13-R2: câu cố định, do code trả
+NO_DATA = "Không tìm thấy dữ liệu trong hệ thống"  # BR-AI-01, M13-R2: fixed sentence, returned by code
 DOCS_DISCLAIMER = "Thông tin trích từ văn bản, không thay cho tư vấn thuế."
 SEARCH_TOOL = "search_tax_documents"
 REFUSALS = {
@@ -44,10 +44,10 @@ _CITE_RE = re.compile(r"\[(\d+)\]")
 
 
 # ==========================================
-# STATE: "tờ phiếu" đi qua mọi node
+# STATE: the "ticket" passed through every node
 # ==========================================
 class AgentState(TypedDict, total=False):
-    # Vào: câu hỏi đã che PII, lịch sử N lượt, trusted slot từ JWT (không bao giờ từ câu hỏi hay LLM)
+    # Input: PII-masked question, last N turns of history, trusted slots from the JWT (never from the question or LLM)
     question: str
     history: list[dict[str, str]]
     store_id: uuid.UUID
@@ -59,11 +59,11 @@ class AgentState(TypedDict, total=False):
     # execute / retrieve
     evidence: list[dict[str, Any]]
     tools_used: list[str]
-    tool_calls: list[dict[str, Any]]   # BR-AI-03: service ghi vào OperationHistory
+    tool_calls: list[dict[str, Any]]   # BR-AI-03: service writes these to OperationHistory
     # answer / refuse
     answer: str
     citations: list[dict[str, Any]]
-    llm_usage: Annotated[list[LLMUsage], operator.add]  # reducer: các node cộng dồn
+    llm_usage: Annotated[list[LLMUsage], operator.add]  # reducer: nodes accumulate
     outcome: str
 
 
@@ -82,7 +82,7 @@ class GraphDependencies:
 # NODES
 # ==========================================
 async def plan(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any]:
-    """LLM lần 1: chọn nhánh + lập kế hoạch. Kế hoạch sai lược đồ/whitelist thì không chạy, chuyển sang refuse."""
+    """LLM call 1: pick a route + plan. A plan violating the schema/whitelist is not run; go to refuse."""
     raw, usage = await deps.llm.plan(question=state["question"], history=state.get("history", []),
                                      today=state["today"])
     try:
@@ -95,7 +95,7 @@ async def plan(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any]:
 
 
 async def execute(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any]:
-    """Chạy các lời gọi đã kiểm; `store_id` của công cụ lấy từ state tin cậy."""
+    """Run the validated calls; the tools' `store_id` comes from trusted state."""
     ctx = ToolContext(store_id=state["store_id"], user_id=state["user_id"], today=state["today"], db=deps.db)
     evidence, calls, used = [], [], []
     for call in state["plan"].calls:
@@ -105,11 +105,13 @@ async def execute(state: AgentState, *, deps: GraphDependencies) -> dict[str, An
             used.append(call.tool)
         if result:
             evidence.append({"tool": call.tool, "args": call.args(), "result": result})
+    if deps.db is not None:
+        await deps.db.rollback()  # tools are read-only: end the transaction so the DB connection is not held while waiting for the LLM in answer
     return {"evidence": evidence, "tools_used": used, "tool_calls": calls, "outcome": "answer"}
 
 
 async def retrieve(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any]:
-    """Tìm đoạn văn bản; điểm cao nhất dưới ngưỡng thì coi như không tìm thấy (US-AI-08)."""
+    """Search document chunks; a top score below the threshold counts as not found (US-AI-08)."""
     query = state["plan"].search_query or state["question"]
     chunks = await deps.retriever.search(query, top_k=deps.rag_top_k, today=state["today"])
     if not chunks or chunks[0].score < deps.rag_min_score:
@@ -118,14 +120,14 @@ async def retrieve(state: AgentState, *, deps: GraphDependencies) -> dict[str, A
         {"n": n, "source": c.source, **c.citation(), "effective_from": c.effective_from.isoformat(), "text": c.text}
         for n, c in enumerate(chunks, start=1)
     ]
-    # Không ghi câu tìm kiếm vào nhật ký: máy chủ không lưu nội dung chat (M13-R5)
+    # Do not log the search query: the server does not store chat content (M13-R5)
     call = {"tool": SEARCH_TOOL, "args": {"top_k": deps.rag_top_k}, "found": bool(chunks),
             "sources": [c.source for c in chunks]}
     return {"evidence": evidence, "tools_used": [SEARCH_TOOL], "tool_calls": [call], "outcome": "answer"}
 
 
 async def answer(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any]:
-    """Bằng chứng rỗng → câu cố định, không gọi LLM. Nhánh văn bản: mọi trích dẫn [n] phải thuộc các đoạn đã đưa vào."""
+    """Empty evidence → fixed sentence, no LLM call. Docs route: every [n] citation must refer to a supplied chunk."""
     evidence = state.get("evidence") or []
     if not evidence:
         return {"answer": NO_DATA, "citations": [], "outcome": "done"}
@@ -151,7 +153,7 @@ def refuse(state: AgentState) -> dict[str, Any]:
 
 
 # ==========================================
-# GRAPH: toàn bộ đường đi nằm ở đây
+# GRAPH: the whole path lives here
 # ==========================================
 def build_graph(deps: GraphDependencies):
     g = StateGraph(AgentState)
@@ -162,7 +164,7 @@ def build_graph(deps: GraphDependencies):
     g.add_node("refuse", refuse)
 
     g.add_edge(START, "plan")
-    # Mặc định an toàn: thiếu outcome thì từ chối, không đoán
+    # Safe default: missing outcome means refuse, never guess
     g.add_conditional_edges("plan", lambda s: s.get("outcome", "refuse"),
                             {"execute": "execute", "retrieve": "retrieve", "refuse": "refuse"})
     g.add_conditional_edges("execute", lambda s: s.get("outcome", "answer"), {"answer": "answer"})

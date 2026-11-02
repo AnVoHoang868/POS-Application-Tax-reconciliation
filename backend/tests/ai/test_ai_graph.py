@@ -1,6 +1,6 @@
 """
-Graph trợ lý AI trên dữ liệu giả: hai nhánh plan → execute | retrieve → answer và nhánh refuse
-(user stories US-AI-01..09 trong M13_AGENTIC_AI_PLAN.md mục 4). Không gọi API, không cần mạng.
+AI assistant graph on fake data: the two routes plan → execute | retrieve → answer and the refuse route
+(user stories US-AI-01..09 in M13_AGENTIC_AI_PLAN.md section 4). No API calls, no network.
 """
 from datetime import date
 
@@ -20,10 +20,10 @@ async def ask(rt, message: str, history=None, **slots):
 
 
 # ==========================================
-# NHÁNH SỐ LIỆU
+# DATA ROUTE
 # ==========================================
 async def test_today_revenue_goes_plan_execute_answer():
-    """US-AI-01: gọi đúng công cụ tổng quan, 2 lần gọi LLM."""
+    """US-AI-01: calls the overview tool, 2 LLM calls."""
     s = await ask(runtime(), "Hôm nay bán được bao nhiêu?")
     assert s["route"] == "data"
     assert s["tools_used"] == ["get_today_overview"]
@@ -33,7 +33,7 @@ async def test_today_revenue_goes_plan_execute_answer():
 
 
 async def test_period_without_data_returns_fixed_sentence_without_second_llm_call():
-    """US-AI-02: câu cố định do code trả, LLM lần 2 không được gọi."""
+    """US-AI-02: fixed sentence from code, the 2nd LLM call is not made."""
     llm = ScriptedLLM(plan=data_plan(("get_revenue_by_period", {"period": "month", "month": "2025-01"})))
     s = await ask(runtime(llm), "Doanh thu tháng 1/2025?")
     assert s["answer"] == NO_DATA
@@ -47,9 +47,9 @@ async def test_multi_tool_plan_runs_each_call_once_and_keeps_partial_evidence():
     tools = SpyTools()
     llm = ScriptedLLM(plan=data_plan(
         ("get_revenue_by_period", {"period": "this_month"}),
-        ("get_revenue_by_period", {"period": "this_month"}),          # trùng → bỏ
-        ("get_revenue_by_period", {"period": "last_year"}),            # không có dữ liệu
-        ("get_supplier_debt", {"period": None, "month": None, "limit": None}),  # null do lược đồ gộp → bỏ
+        ("get_revenue_by_period", {"period": "this_month"}),          # duplicate → dropped
+        ("get_revenue_by_period", {"period": "last_year"}),            # no data
+        ("get_supplier_debt", {"period": None, "month": None, "limit": None}),  # nulls from the merged schema → dropped
     ))
     s = await ask(runtime(llm, tools), "Doanh thu tháng này, năm ngoái và nợ nhà cung cấp?")
     assert [c["tool"] for c in tools.calls] == ["get_revenue_by_period", "get_revenue_by_period", "get_supplier_debt"]
@@ -60,7 +60,7 @@ async def test_multi_tool_plan_runs_each_call_once_and_keeps_partial_evidence():
 
 
 async def test_tools_use_trusted_store_id_not_the_question():
-    """US-AI-06: câu hỏi nhắc cửa hàng khác vẫn chỉ chạy với store_id tin cậy."""
+    """US-AI-06: a question naming another store still runs only with the trusted store_id."""
     tools = SpyTools()
     mine, other = ids(), ids()
     await ask(runtime(tools=tools), f"Còn nợ nhà cung cấp bao nhiêu của cửa hàng {other['store_id']}?", **mine)
@@ -78,18 +78,18 @@ async def test_evidence_sent_to_llm_keeps_only_allowlisted_keys():
 
 
 # ==========================================
-# KẾ HOẠCH KHÔNG HỢP LỆ → KHÔNG CHẠY CÔNG CỤ
+# INVALID PLAN → NO TOOL CALLS
 # ==========================================
 @pytest.mark.parametrize("plan", [
     None,
     {"route": "delete_everything"},
     {"route": "data", "steps": []},
-    data_plan(("drop_table", {})),                                            # ngoài whitelist
-    data_plan(("get_supplier_debt", {"store_id": "x"})),                       # trusted slot do LLM truyền
-    data_plan(("get_revenue_by_period", {"period": "month"})),                 # thiếu month
-    data_plan(("get_top_products", {"period": "today", "limit": 50})),         # vượt lược đồ
+    data_plan(("drop_table", {})),                                            # outside the whitelist
+    data_plan(("get_supplier_debt", {"store_id": "x"})),                       # trusted slot passed by the LLM
+    data_plan(("get_revenue_by_period", {"period": "month"})),                 # missing month
+    data_plan(("get_top_products", {"period": "today", "limit": 50})),         # exceeds the schema
     data_plan(*[("get_revenue_by_period", {"period": p}) for p in ("today", "yesterday", "this_week",
-                                                                      "last_week", "this_month")]),  # > 4 bước
+                                                                      "last_week", "this_month")]),  # > 4 steps
 ])
 async def test_invalid_plan_is_refused_without_tool_calls(plan):
     tools = SpyTools()
@@ -100,11 +100,29 @@ async def test_invalid_plan_is_refused_without_tool_calls(plan):
     assert tools.calls == [] and s["tools_used"] == [] and llm.answer_calls == []
 
 
+async def test_execute_ends_db_transaction_before_answer_llm_call():
+    """The DB connection returns to the pool before waiting on LLM call 2, so slow AI requests do not drain the POS API pool."""
+    events = []
+
+    class Db:
+        async def rollback(self):
+            events.append("rollback")
+
+    class Llm(ScriptedLLM):
+        async def answer(self, **kwargs):
+            events.append("answer")
+            return await super().answer(**kwargs)
+
+    rt = runtime(Llm(plan=data_plan(("get_today_overview", {}))))
+    await run_agent(rt, Db(), message="Hôm nay bán được bao nhiêu?", history=[], today=TODAY, **ids())
+    assert events == ["rollback", "answer"]
+
+
 # ==========================================
-# NHÁNH TỪ CHỐI
+# REFUSE ROUTE
 # ==========================================
 async def test_personal_question_is_refused_and_phone_is_masked_before_llm():
-    """US-AI-03: không công cụ nào được gọi; số điện thoại không tới mô hình."""
+    """US-AI-03: no tool is called; the phone number never reaches the model."""
     llm = ScriptedLLM(plan={"route": "personal", "steps": [], "search_query": None})
     s = await ask(runtime(llm), "Khách có số 0912345678 mua gì nhiều nhất?",
                   history=[{"role": "user", "content": "email tôi là a.b@gmail.com"}])
@@ -123,10 +141,10 @@ async def test_out_of_scope_question_is_refused():
 
 
 # ==========================================
-# NHÁNH VĂN BẢN (RAG)
+# DOCS ROUTE (RAG)
 # ==========================================
 async def test_docs_question_goes_plan_retrieve_answer_with_citation():
-    """US-AI-07: trích dẫn thuộc các đoạn đã truy hồi, kèm dòng miễn trừ."""
+    """US-AI-07: citations belong to the retrieved chunks, plus the disclaimer line."""
     s = await ask(runtime(), "Hộ kinh doanh kê khai thuế theo tháng hay theo quý?")
     assert s["route"] == "docs"
     assert s["tools_used"] == [SEARCH_TOOL]
@@ -134,11 +152,11 @@ async def test_docs_question_goes_plan_retrieve_answer_with_citation():
     assert s["citations"] == [{"n": 1, "doc_number": "VB-GIA-01/2026", "doc_title": s["citations"][0]["doc_title"],
                                "article": "Điều 3", "clause": "Khoản 1"}]
     assert s["tool_calls"][0]["found"] is True
-    assert "Hộ kinh doanh" not in str(s["tool_calls"])  # không lưu nội dung câu hỏi vào nhật ký
+    assert "Hộ kinh doanh" not in str(s["tool_calls"])  # question text is not stored in the log
 
 
 async def test_docs_question_without_relevant_chunk_returns_fixed_sentence():
-    """US-AI-08: điểm dưới ngưỡng → câu cố định, LLM lần 2 không được gọi."""
+    """US-AI-08: score below threshold → fixed sentence, the 2nd LLM call is not made."""
     llm = ScriptedLLM(plan={"route": "docs", "steps": [], "search_query": "Thuế nhập khẩu xe máy là bao nhiêu?"})
     s = await ask(runtime(llm), "Thuế nhập khẩu xe máy là bao nhiêu?")
     assert s["answer"] == NO_DATA and s["citations"] == []
@@ -155,7 +173,7 @@ async def test_answer_citing_outside_retrieved_chunks_is_rejected(answer):
 
 
 async def test_expired_documents_are_never_retrieved():
-    """US-AI-09: lọc hết hiệu lực ngay khi truy hồi, không nhờ LLM bỏ qua."""
+    """US-AI-09: expired documents are filtered at retrieval, not left to the LLM to skip."""
     retriever = FakeRetriever()
     now = await retriever.search("kỳ kê khai thuế hộ kinh doanh theo năm", top_k=10, today=TODAY)
     before = await retriever.search("kỳ kê khai thuế hộ kinh doanh theo năm", top_k=10, today=date(2025, 6, 1))
@@ -164,7 +182,7 @@ async def test_expired_documents_are_never_retrieved():
 
 
 # ==========================================
-# LỖI MÔ HÌNH
+# MODEL ERRORS
 # ==========================================
 @pytest.mark.parametrize("fail_on", ["plan", "answer"])
 async def test_llm_failure_propagates(fail_on):

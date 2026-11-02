@@ -16,8 +16,8 @@ class ChatTurn(BaseModel):
 
 class ChatRequest(BaseModel):
     """
-    `history`: các lượt gần nhất do app giữ, cũ trước mới sau (M13-R5). Máy chủ chỉ dùng
-    `AI_HISTORY_TURNS` lượt cuối và không lưu nội dung chat.
+    `history`: the most recent turns kept by the app, oldest first (M13-R5). The server only uses
+    the last `AI_HISTORY_TURNS` turns and does not store chat content.
     """
     model_config = ConfigDict(extra="forbid")
 

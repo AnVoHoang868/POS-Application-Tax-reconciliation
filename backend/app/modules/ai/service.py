@@ -1,7 +1,7 @@
-"""Trợ lý AI (M13): kiểm hạn mức, chạy graph, ghi `UsageCounter` và nhật ký công cụ (BR-AI-03, BR-AI-05).
+"""AI assistant (M13): checks the quota, runs the graph, records `UsageCounter` and the tool log (BR-AI-03, BR-AI-05).
 
-Lượt được giữ chỗ (tăng bộ đếm có điều kiện, commit ngay) trước khi chạy graph, nên hai request đồng thời
-không vượt hạn mức được. Mô hình lỗi hoặc lỗi hệ thống thì trả lại lượt (M13 nghiệm thu số 4).
+A query is reserved (conditional counter increment, committed immediately) before the graph runs, so two
+concurrent requests cannot exceed the quota. On a model or system error the query is given back (M13 acceptance #4).
 """
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def period_key(now: datetime) -> str:
 
 async def run_agent(runtime: AiRuntime, db: Optional[AsyncSession], *, store_id: uuid.UUID, user_id: uuid.UUID,
                     message: str, history: list[dict[str, str]], today: date) -> AgentState:
-    """Một lượt hỏi đáp qua graph. Câu hỏi và lịch sử được che PII trước khi vào graph (BR-AI-04)."""
+    """One question/answer turn through the graph. The question and history are PII-masked before entering the graph (BR-AI-04)."""
     deps = GraphDependencies(
         llm=runtime.llm, tools=runtime.tools, retriever=runtime.retriever, db=db,
         max_plan_steps=settings.AI_MAX_PLAN_STEPS, rag_top_k=settings.AI_RAG_TOP_K,
@@ -63,11 +63,11 @@ async def run_agent(runtime: AiRuntime, db: Optional[AsyncSession], *, store_id:
 
 class AiService:
     # ==========================================
-    # HẠN MỨC
+    # QUOTA
     # ==========================================
     @staticmethod
     async def quota_limit(db: AsyncSession, store_id: uuid.UUID) -> int:
-        """`aiQuotaPerMonth` của gói (M12); gói chưa có thì dùng `AI_QUOTA_PER_MONTH`."""
+        """The plan's `aiQuotaPerMonth` (M12); falls back to `AI_QUOTA_PER_MONTH` when the plan doesn't set it."""
         limit = (await get_entitlements(db, store_id)).get(QUOTA_KEY)
         return int(limit) if limit is not None else settings.AI_QUOTA_PER_MONTH
 
@@ -83,7 +83,8 @@ class AiService:
 
     @staticmethod
     async def _reserve(db: AsyncSession, store_id: uuid.UUID, period: str, limit: int) -> Optional[int]:
-        """Tăng bộ đếm nếu còn lượt, trả số đã dùng sau khi tăng; hết lượt → None. Một câu lệnh nên không bị đua."""
+        """Increments the counter if quota remains and returns the used count after it; no quota left → None.
+        A single statement, so there is no race."""
         if limit <= 0:
             return None
         stmt = pg_insert(UsageCounter).values(store_id=store_id, metric=METRIC_AI_QUERY, period_key=period, value=1)
@@ -110,7 +111,7 @@ class AiService:
                              limit=await AiService.quota_limit(db, current_user.store_id))
 
     # ==========================================
-    # HỎI ĐÁP
+    # CHAT
     # ==========================================
     @staticmethod
     async def chat(db: AsyncSession, current_user: User, payload: ChatRequest, runtime: AiRuntime) -> ChatResponse:
@@ -121,9 +122,9 @@ class AiService:
         if len(message) > settings.AI_MAX_MESSAGE_CHARS:
             raise AppError("AI_MESSAGE_TOO_LONG", "Câu hỏi quá dài", 400,
                            {"max_chars": settings.AI_MAX_MESSAGE_CHARS})
-        # Gói hết hạn: AI là tính năng giá trị gia tăng nên không dùng được (roadmap 6.13 mục 9)
+        # Expired plan: AI is a value-added feature, so it is blocked (roadmap 6.13 section 9)
         await ensure_writable(db, store_id)
-        # [M12] Gói không có tính năng AI_ASSISTANT → ENTITLEMENT_REQUIRED (chưa có Plan/PlanFeature)
+        # [M12] Plan without the AI_ASSISTANT feature → ENTITLEMENT_REQUIRED (Plan/PlanFeature not built yet)
 
         now = now_vn()
         period = period_key(now)
@@ -152,6 +153,10 @@ class AiService:
             summary = {k: v for k, v in call.items() if k != "tool"}
             audit(db, store_id=store_id, user_id=user_id, module="AI", action="TOOL_CALL",
                   entity=call["tool"], summary=json.dumps(summary, ensure_ascii=False, sort_keys=True))
+        # An LLM plan that fails validation is a model error, not an invalid question → give the query back (D-M13-01)
+        if state.get("route") == "unsupported":
+            await AiService._release(db, store_id, period)
+            used -= 1
         await db.commit()
 
         usage = state.get("llm_usage", [])

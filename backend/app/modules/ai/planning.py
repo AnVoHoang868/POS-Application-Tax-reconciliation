@@ -1,7 +1,7 @@
-"""ExecutionPlan: kế hoạch LLM sinh ở node `plan`, được code kiểm tra trước khi chạy (kinden `planning/execution_plan.py`).
+"""ExecutionPlan: the plan the LLM produces in the `plan` node, validated by code before running (kinden `planning/execution_plan.py`).
 
-Đầu ra của LLM là dữ liệu không tin cậy. `parse_plan` chỉ nhận nhánh đã biết, công cụ trong whitelist,
-tối đa `max_steps` lời gọi, tham số đúng lược đồ cố định của từng công cụ. Sai bất kỳ điểm nào → `PlanInvalid`.
+LLM output is untrusted data. `parse_plan` only accepts known routes, whitelisted tools, at most
+`max_steps` calls, and params matching each tool's fixed schema. Any violation → `PlanInvalid`.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ class PlanInvalid(ValueError):
 @dataclass(frozen=True)
 class PlannedCall:
     tool: str
-    params: BaseModel  # đã kiểm theo lược đồ của công cụ
+    params: BaseModel  # validated against the tool's schema
 
     def args(self) -> dict[str, Any]:
         return self.params.model_dump(exclude_none=True)
@@ -54,20 +54,20 @@ def parse_plan(raw: Any, tools: ToolRegistry, max_steps: int) -> ExecutionPlan:
             args = step.get("args") or {}
             if not isinstance(args, dict):
                 raise PlanInvalid("args phải là object")
-            # Lược đồ đầu ra của LLM gộp mọi tham số (null nếu không dùng); bỏ null rồi kiểm theo công cụ
+            # The LLM output schema merges all params (null if unused); drop nulls, then validate per tool
             args = {k: v for k, v in args.items() if v is not None}
             try:
                 params = spec.params.model_validate(args)
             except ValidationError as exc:
                 raise PlanInvalid(f"tham số sai cho {spec.name}") from exc
             call = PlannedCall(spec.name, params)
-            if call not in calls:  # bỏ lời gọi trùng
+            if call not in calls:  # drop duplicate calls
                 calls.append(call)
         return ExecutionPlan("data", tuple(calls))
 
     if route == "docs":
         query = raw.get("search_query")
         query = query.strip() if isinstance(query, str) else ""
-        return ExecutionPlan("docs", search_query=query or None)  # None → tìm bằng chính câu hỏi
+        return ExecutionPlan("docs", search_query=query or None)  # None → search with the question itself
 
     return ExecutionPlan(route)

@@ -1,12 +1,12 @@
-"""Phần giả của khung P1: công cụ số liệu giả, kho văn bản giả, mô hình giả. Mọi thứ giả nằm ở file này.
+"""Fake parts of the P1 skeleton: fake data tools, fake document store, fake model. Everything fake lives here.
 
-Graph, service và API đã là bản thật; chỉ cần thay từng phần ở đây:
-- P2: `FAKE_TOOL_RUNNERS` → hàm truy vấn thật (M11/M2/M7/M1/M5), cùng tên và lược đồ trong `tools.TOOL_SPECS`.
-- R2: `FakeRetriever` → retriever pgvector + full-text + RRF (`AI_RETRIEVER=pgvector`).
-- P3: `FakeLLM` → mô hình thật (`AI_LLM_PROVIDER=anthropic`). `FakeLLM` vẫn giữ cho test chạy không cần mạng.
+Graph, service and API are already real; only the parts here need replacing:
+- P2: `FAKE_TOOL_RUNNERS` → real query functions (M11/M2/M7/M1/M5), same names and schemas as `tools.TOOL_SPECS`.
+- R2: `FakeRetriever` → pgvector + full-text + RRF retriever (`AI_RETRIEVER=pgvector`).
+- P3: `FakeLLM` → real model (`AI_LLM_PROVIDER=anthropic`). `FakeLLM` stays so tests run offline.
 
-Số liệu giả cố định, giống nhau cho mọi cửa hàng. Văn bản giả mang số hiệu `VB-GIA-...` và nội dung
-giữ chỗ, không phải quy định thật: kho văn bản thật do bước R1 thu thập và xác minh.
+Fake figures are fixed and identical for every store. Fake documents carry numbers `VB-GIA-...` and
+placeholder text, not real rules: the real document store is collected and verified in step R1.
 """
 from __future__ import annotations
 
@@ -23,9 +23,9 @@ from app.modules.ai.tools import (
 )
 
 # ==========================================
-# CÔNG CỤ SỐ LIỆU GIẢ
+# FAKE DATA TOOLS
 # ==========================================
-# Kỳ → (doanh thu VNĐ, số hóa đơn). Năm ngoái và các tháng cụ thể không có → "Không tìm thấy dữ liệu trong hệ thống"
+# Period → (revenue in VND, invoice count). Last year and specific months are missing → "Không tìm thấy dữ liệu trong hệ thống"
 FAKE_REVENUE: dict[str, tuple[int, int]] = {
     "today": (3_450_000, 12), "yesterday": (2_980_000, 10), "this_week": (15_700_000, 58),
     "last_week": (17_250_000, 63), "this_month": (68_200_000, 241), "last_month": (61_500_000, 220),
@@ -114,12 +114,12 @@ FAKE_TOOL_RUNNERS = {
 
 
 # ==========================================
-# KHO VĂN BẢN GIẢ
+# FAKE DOCUMENT STORE
 # ==========================================
 _FAKE_DOC = ("VB-GIA-01/2026", "Văn bản giả lập về thuế hộ kinh doanh (dữ liệu giả, thay ở R1)", date(2026, 1, 1), None)
 _EXPIRED_DOC = ("VB-GIA-02/2020", "Văn bản giả lập đã hết hiệu lực (dữ liệu giả)", date(2020, 1, 1), date(2025, 12, 31))
 
-# (văn bản, Điều, Khoản, nội dung). Nội dung giữ chỗ: đủ từ khóa để thử định tuyến và trích dẫn, không phải quy định thật.
+# (document, Article, Clause, text). Placeholder text: enough keywords to test routing and citations, not real rules.
 FAKE_CHUNKS: list[tuple[tuple, str, Optional[str], str]] = [
     (_FAKE_DOC, "Điều 1", None,
      "[Dữ liệu giả] Phạm vi điều chỉnh: quản lý thuế đối với hộ kinh doanh, cá nhân kinh doanh."),
@@ -144,7 +144,7 @@ _STOPWORDS = frozenset("là có không thì của và cho theo với được ba
 
 
 def _terms(text: str) -> set[tuple[str, ...]]:
-    """Cặp từ liền nhau: tiếng Việt ghép từ nhiều tiếng, so từng tiếng lẻ thì "thu nhập" khớp nhầm "nhập khẩu"."""
+    """Adjacent word pairs: Vietnamese words span several syllables, so single syllables would match "thu nhập" with "nhập khẩu"."""
     words = [w for w in _WORD_RE.findall(text.lower()) if w not in _STOPWORDS and not w.isdigit()]
     if len(words) == 1:
         return {(words[0],)}
@@ -152,7 +152,7 @@ def _terms(text: str) -> set[tuple[str, ...]]:
 
 
 class FakeRetriever:
-    """Chấm điểm bằng tỉ lệ cặp từ của câu hỏi có trong đoạn; lọc văn bản hết hiệu lực trước khi xếp hạng (US-AI-09)."""
+    """Score = share of the question's word pairs found in the chunk; expired documents are filtered before ranking (US-AI-09)."""
 
     async def search(self, query: str, *, top_k: int, today: date) -> list[Chunk]:
         q = _terms(query)
@@ -171,16 +171,16 @@ class FakeRetriever:
 
 
 # ==========================================
-# MÔ HÌNH GIẢ
+# FAKE MODEL
 # ==========================================
-# Như lab tuần 1: luật từ khóa cho kết quả cố định. Biết trước là sai với nhiều câu; mô hình thật thay ở P3.
+# Like the week-1 lab: keyword rules give fixed results. Known to be wrong for many questions; replaced by a real model in P3.
 PERSONAL_HINTS = ("khách ", "nhân viên", "số điện thoại", "sđt", "[sđt]", "địa chỉ", "[email]")
 PERIOD_HINTS = (
     ("hôm qua", "yesterday"), ("hôm nay", "today"), ("tuần trước", "last_week"), ("tuần này", "this_week"),
     ("tháng trước", "last_month"), ("tháng này", "this_month"), ("năm ngoái", "last_year"), ("năm nay", "this_year"),
 )
 MONTH_RE = re.compile(r"tháng\s*(\d{1,2})\s*[/-]\s*(\d{4})")
-TOOL_HINTS = (  # (cụm từ, công cụ); thứ tự quan trọng
+TOOL_HINTS = (  # (phrases, tool); order matters
     (("bán chạy", "bán nhiều nhất", "mặt hàng nào bán"), "get_top_products"),
     (("sắp hết", "tồn kho", "cần nhập", "hết hạn", "cận hạn", "cận date"), "get_low_stock_and_near_expiry"),
     (("nợ nhà cung cấp", "nợ ncc", "công nợ", "còn nợ"), "get_supplier_debt"),
