@@ -44,7 +44,8 @@ class AuthRepositoryImplTest {
     private val checker = PermissionChecker()
     private val catalog = mockk<CatalogRepository>(relaxed = true)
     private val warranty = mockk<com.pos.tax.reconciliation.data.local.memory.WarrantyLocalData>(relaxed = true)
-    private val repo = AuthRepositoryImpl(api, tokens, checker, catalog, warranty)
+    private val statementFiles = mockk<com.pos.tax.reconciliation.domain.repository.StatementFileRepository>(relaxed = true)
+    private val repo = AuthRepositoryImpl(api, tokens, checker, catalog, warranty, statementFiles)
 
     private fun <T> ok(data: T) = Response.success(ApiEnvelope(success = true, data = data))
 
@@ -161,6 +162,8 @@ class AuthRepositoryImplTest {
         coVerify(exactly = 1) { catalog.clear() }
         // M6: bỏ kho dữ liệu khách/serial và ảnh chia sẻ khi đăng xuất (cả khi phiên bị thu hồi qua endSession).
         coVerify(exactly = 1) { warranty.clear() }
+        // M10: xóa bản sao tạm tệp sao kê và tệp chờ nhận khi đăng xuất.
+        coVerify(exactly = 1) { statementFiles.clearAll() }
         assertTrue(checker.permissions.value.isEmpty())
     }
 

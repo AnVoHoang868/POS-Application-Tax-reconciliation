@@ -122,6 +122,40 @@ sealed class ScreenDestination(val route: String) {
     data object WarrantyScan : ScreenDestination("warranty_scan")
     data object SupplierDebts : ScreenDestination("supplier_debts")
     data object Reconciliation : ScreenDestination("reconciliation")
+
+    // M10: nhập sao kê (đồ thị con dùng chung một ViewModel). Tệp nhận từ ứng dụng khác đi qua ViewModel, không nằm trong route.
+    data object ReconImportGraph : ScreenDestination("recon_import_graph")
+    /** Bước 1; `accountId` (không bắt buộc) chọn sẵn tài khoản khi mở từ thẻ "Lần nhập gần nhất" (mã nội bộ, không phải số tài khoản). */
+    data object ReconImport : ScreenDestination("recon_import?accountId={accountId}") {
+        fun createRoute(accountId: String?): String =
+            if (accountId == null) "recon_import" else "recon_import?accountId=${android.net.Uri.encode(accountId)}"
+    }
+    /** Bước 2 (chọn cột): chỉ vào khi máy chủ trả IMPORT_MAPPING_REQUIRED hoặc khi bấm "Chọn lại cột" (m10-design 1.4). */
+    data object ReconImportMapping : ScreenDestination("recon_import_mapping")
+    data object ReconImportPreview : ScreenDestination("recon_import_preview")
+    data object ReconImportResult : ScreenDestination("recon_import_result")
+
+    // M10-S3: danh sách "Cần xử lý" (bộ lọc ban đầu từ thẻ tổng quan) và chi tiết một giao dịch. Route chỉ chứa mã nội bộ và
+    // bộ lọc, không có tên đối tác hay số tiền.
+    data object ReconTodo : ScreenDestination("recon_todo?result={result}&status={status}&from={from}&to={to}") {
+        fun createRoute(result: String? = null, status: String? = null, from: String? = null, to: String? = null): String {
+            val params = buildList {
+                if (result != null) add("result=${android.net.Uri.encode(result)}")
+                if (status != null) add("status=${android.net.Uri.encode(status)}")
+                if (from != null) add("from=${android.net.Uri.encode(from)}")
+                if (to != null) add("to=${android.net.Uri.encode(to)}")
+            }
+            return if (params.isEmpty()) "recon_todo" else "recon_todo?${params.joinToString("&")}"
+        }
+    }
+    data object ReconDetail : ScreenDestination("recon_todo/{reconciliationId}") {
+        fun createRoute(reconciliationId: String) = "recon_todo/${android.net.Uri.encode(reconciliationId)}"
+    }
+    /** M10-S4 "Chưa thấy tiền về" (chỉ đọc). Route không có đối số. */
+    data object ReconUnverified : ScreenDestination("recon_unverified")
+
+    /** M10-S5 nhập tay một giao dịch. Route không có đối số: id giao dịch sinh trong ViewModel, không nằm trong route. */
+    data object ReconManual : ScreenDestination("recon_manual")
     data object Reports : ScreenDestination("reports")
     data object Tax : ScreenDestination("tax")
     data object AiChat : ScreenDestination("ai_chat")

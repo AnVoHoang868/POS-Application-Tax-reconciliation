@@ -37,6 +37,13 @@ def _is_name_violation(exc: IntegrityError) -> bool:
 
 class CategoryService:
     @staticmethod
+    async def get_in_store(db: AsyncSession, store_id: uuid.UUID, category_id: uuid.UUID) -> Optional[ExpenseCategory]:
+        """Danh mục của cửa hàng (không khóa), cho module khác kiểm loại trước khi lập phiếu (M10). None = không có
+        hoặc thuộc cửa hàng khác."""
+        return (await db.execute(select(ExpenseCategory).where(
+            ExpenseCategory.id == category_id, ExpenseCategory.store_id == store_id))).scalar_one_or_none()
+
+    @staticmethod
     async def list(db: AsyncSession, user: User, *, type_: Optional[ExpenseType],
                    status: Optional[ExpenseCategoryStatus], limit: int, cursor: Optional[str]) -> CategoryPage:
         conds = [ExpenseCategory.store_id == user.store_id]

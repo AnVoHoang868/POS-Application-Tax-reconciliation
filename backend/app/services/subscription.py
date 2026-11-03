@@ -18,6 +18,23 @@ from app.db.models.subscription import StoreSubscription
 
 TRIAL_DAYS = 14  # [NHÁP]
 
+BANK_RECONCILIATION = "BANK_RECONCILIATION"   # đối soát ngân hàng bằng nhập sao kê (M10)
+
+# Tính năng theo gói, ĐÚNG ma trận SYSTEM_SPECIFICATION 3.4 (`[NHÁP]`): TRIAL, STANDARD, PRO có; BASIC không có.
+# SS dặn "gói và giá do bảng cấu hình quyết định, không viết cứng": bảng gói chưa tồn tại (M12), nên đây là dữ liệu
+# thay thế tạm; M12 thay thân `plan_features` bằng bảng, nơi gọi (`ensure_feature`) giữ nguyên.
+_PLAN_FEATURES: dict[str, frozenset[str]] = {
+    "TRIAL": frozenset({BANK_RECONCILIATION}),
+    "BASIC": frozenset(),
+    "STANDARD": frozenset({BANK_RECONCILIATION}),
+    "PRO": frozenset({BANK_RECONCILIATION}),
+}
+
+
+def plan_features(plan_code: str) -> frozenset[str]:
+    """Tính năng của một gói. Gói lạ (không có trong bảng) = không có tính năng nào (từ chối khi không rõ)."""
+    return _PLAN_FEATURES.get(plan_code, frozenset())
+
 
 def start_trial(db: AsyncSession, store_id: uuid.UUID) -> StoreSubscription:
     now = datetime.now(timezone.utc)
@@ -69,3 +86,17 @@ async def ensure_writable(db: AsyncSession, store_id: uuid.UUID) -> None:
     payload = await get_payload(db, store_id)
     if payload is not None and payload["read_only"]:
         raise AppError("SUBSCRIPTION_READ_ONLY", "Gói dịch vụ đã hết hạn, cửa hàng chỉ được xem dữ liệu.", 403)
+
+
+async def ensure_feature(db: AsyncSession, store_id: uuid.UUID, feature: str) -> None:
+    """403 ENTITLEMENT_REQUIRED khi gói của cửa hàng không có tính năng (SS 3.4, BR-SUB-04, M10 mục 11).
+
+    Quyết định theo `plan_code`, KHÔNG theo trạng thái: thuê bao hết hạn vẫn giữ tính năng của gói (các API đọc vẫn
+    xem được; chặn ghi là việc của `ensure_writable`). Cửa hàng không có dòng thuê bao (không xảy ra: BR-SUB-01) bị
+    từ chối. Chỉ đọc, không khóa."""
+    plan_code = (await db.execute(
+        select(StoreSubscription.plan_code).where(StoreSubscription.store_id == store_id)
+    )).scalar_one_or_none()
+    if plan_code is None or feature not in plan_features(plan_code):
+        raise AppError("ENTITLEMENT_REQUIRED", "Gói dịch vụ hiện tại không có tính năng này.", 403,
+                       {"feature": feature})

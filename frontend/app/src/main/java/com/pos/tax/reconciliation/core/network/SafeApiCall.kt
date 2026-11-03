@@ -19,6 +19,11 @@ suspend fun <T : Any> safeApiCall(call: suspend () -> Response<ApiEnvelope<T>>):
     }
 }
 
+/** Endpoint có thể trả `data = null` khi thành công (ví dụ GET cấu hình chưa lưu): null là kết quả hợp lệ. */
+suspend fun <T : Any> safeApiCallOptional(call: suspend () -> Response<ApiEnvelope<T>>): AppResult<T?> {
+    return execute(call) { env -> if (env.success) AppResult.Success(env.data, env.message) else null }
+}
+
 /** Dùng cho endpoint thành công không có dữ liệu (xóa, đổi mật khẩu...). */
 suspend fun safeApiCallUnit(call: suspend () -> Response<ApiEnvelope<Any>>): AppResult<Unit> {
     return execute(call) { env ->

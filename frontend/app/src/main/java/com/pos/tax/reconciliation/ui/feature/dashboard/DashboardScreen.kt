@@ -84,6 +84,10 @@ fun DashboardScreen(
     onNavigateToExpenseList: () -> Unit = {},
     onNavigateToCashbookReport: () -> Unit = {},
     onNavigateToExpenseCategories: () -> Unit = {},
+    onNavigateToReconImport: (accountId: String?) -> Unit = {},
+    onNavigateToReconTodo: (com.pos.tax.reconciliation.ui.feature.reconciliation.overview.TodoLaunch) -> Unit = {},
+    onNavigateToReconUnverified: () -> Unit = {},
+    onNavigateToReconManual: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onEvent(DashboardUiEvent.OnResume) }
@@ -126,6 +130,10 @@ fun DashboardScreen(
         onNavigateToExpenseList = onNavigateToExpenseList,
         onNavigateToCashbookReport = onNavigateToCashbookReport,
         onNavigateToExpenseCategories = onNavigateToExpenseCategories,
+        onNavigateToReconImport = onNavigateToReconImport,
+        onNavigateToReconTodo = onNavigateToReconTodo,
+        onNavigateToReconUnverified = onNavigateToReconUnverified,
+        onNavigateToReconManual = onNavigateToReconManual,
         snackbarHostState = snackbarHostState
     )
 }
@@ -154,6 +162,10 @@ private fun DashboardContent(
     onNavigateToExpenseList: () -> Unit = {},
     onNavigateToCashbookReport: () -> Unit = {},
     onNavigateToExpenseCategories: () -> Unit = {},
+    onNavigateToReconImport: (accountId: String?) -> Unit = {},
+    onNavigateToReconTodo: (com.pos.tax.reconciliation.ui.feature.reconciliation.overview.TodoLaunch) -> Unit = {},
+    onNavigateToReconUnverified: () -> Unit = {},
+    onNavigateToReconManual: () -> Unit = {},
     snackbarHostState: SnackbarHostState
 ) {
     val online by rememberIsOnline()
@@ -213,7 +225,14 @@ private fun DashboardContent(
                     onNavigateToImports = onNavigateToImportList
                 )
                 ScreenDestination.Pos.route -> PosLandingScreen(onOpenSale = onNavigateToPosSale)
-                ScreenDestination.Reconciliation.route -> ReconciliationScreen()
+                ScreenDestination.Reconciliation.route -> ReconciliationScreen(
+                    onOpenImport = onNavigateToReconImport,
+                    onOpenTodo = onNavigateToReconTodo,
+                    onOpenUnverified = onNavigateToReconUnverified,
+                    onOpenManual = onNavigateToReconManual,
+                    onOpenAccounts = onNavigateToAccounts,
+                    onGoHome = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Overview.route)) }
+                )
                 ScreenDestination.Reports.route -> ReportsScreen()
                 ScreenDestination.MoreMenu.route -> MoreMenuScreen(
                     onNavigateToStaff = onNavigateToStaff,

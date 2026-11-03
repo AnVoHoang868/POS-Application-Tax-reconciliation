@@ -3,6 +3,8 @@ package com.pos.tax.reconciliation.core.di
 import android.content.Context
 import com.pos.tax.reconciliation.BuildConfig
 import com.pos.tax.reconciliation.core.network.AuthInterceptor
+import com.pos.tax.reconciliation.core.network.ReadTimeoutInterceptor
+import com.pos.tax.reconciliation.core.network.SensitiveAwareLoggingInterceptor
 import com.pos.tax.reconciliation.core.network.SessionEventBus
 import com.pos.tax.reconciliation.data.local.datastore.TokenManager
 import com.pos.tax.reconciliation.data.remote.api.AuthApiService
@@ -50,7 +52,9 @@ object NetworkModule {
 
         return OkHttpClient.Builder()
             .addInterceptor(authInterceptor)
-            .addInterceptor(loggingInterceptor)
+            // Chỉ lời gọi mang thẻ LongReadTimeout (tải và ghi sao kê M10) chờ 60 giây; còn lại giữ 15 giây.
+            .addInterceptor(ReadTimeoutInterceptor())
+            .addInterceptor(SensitiveAwareLoggingInterceptor(loggingInterceptor))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
@@ -161,5 +165,11 @@ object NetworkModule {
     @Singleton
     fun provideCashbookApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.CashbookApiService {
         return retrofit.create(com.pos.tax.reconciliation.data.remote.api.CashbookApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideReconciliationApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.ReconciliationApiService {
+        return retrofit.create(com.pos.tax.reconciliation.data.remote.api.ReconciliationApiService::class.java)
     }
 }

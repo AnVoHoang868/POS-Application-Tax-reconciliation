@@ -1,6 +1,7 @@
 """Error model and exception handlers (ROADMAP section 5, SYSTEM_SPECIFICATION 4.3)."""
 from __future__ import annotations
 
+import logging
 from typing import Any, Optional
 
 from fastapi import FastAPI, Request
@@ -10,6 +11,16 @@ from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 PG_UNIQUE_VIOLATION = "23505"
+logger = logging.getLogger("app.core.errors")
+
+
+def sqlstate_of(exc: BaseException) -> Optional[str]:
+    """SQLSTATE of a database error (wrapped or not), else None. Never the message."""
+    for candidate in (getattr(exc, "orig", None), exc, getattr(exc, "__cause__", None)):
+        state = getattr(candidate, "sqlstate", None) or getattr(candidate, "pgcode", None)
+        if isinstance(state, str):
+            return state
+    return None
 
 
 class AppError(Exception):
@@ -95,6 +106,10 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception):
+        # Only the error class and the SQLSTATE: str(exc) of a database error carries the server's DETAIL line with
+        # column values (R3-05). The traceback uvicorn prints after this handler is scrubbed by log_redact.
+        logger.error("unhandled error type=%s sqlstate=%s request_id=%s", type(exc).__name__, sqlstate_of(exc),
+                     request_id_of(request))
         return JSONResponse(
             error_body(request, "INTERNAL_ERROR", "Lỗi hệ thống, vui lòng thử lại sau"),
             status_code=500,

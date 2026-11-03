@@ -55,13 +55,7 @@
     <string name="supplier_debt_title">Sổ Nợ Nhà Cung Cấp</string>
     <string name="supplier_debt_remain_label">Còn nợ: %s đ</string>
 
-    <!-- Màn hình Đối soát Ngân hàng -->
-    <string name="recon_screen_title">Đối Soát Doanh Thu Ngân Hàng</string>
-    <string name="recon_badge_matched">ĐÃ KHỚP</string>
-    <string name="recon_badge_discrepancy">LỆCH TIỀN</string>
-    <string name="recon_badge_unreconciled">CHƯA KHỚP ĐƠN</string>
-    <string name="recon_btn_resolve">Xử lý lệch</string>
-    <string name="recon_dialog_resolve_title">Giải trình chênh lệch</string>
+    <!-- Màn hình Đối soát Ngân hàng: chuỗi của M10 nằm ở strings_m10.xml (chuỗi cũ theo tổng tiền đơn đã xóa) -->
 
     <!-- Trợ lý AI -->
     <string name="ai_screen_title">Trợ Lý Thông Minh Hộ Kinh Doanh</string>

@@ -9,10 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.db.models.store import Store
 from app.db.models.user import User
-from app.dependencies.auth import CurrentUser, require_permission
+from app.dependencies.auth import CurrentUser, permissions_of, require_permission
 from app.dependencies.db import get_db
 from app.core.security import validate_email_format, validate_vietnam_phone
 from app.modules.auth.schemas import StoreOut
+from app.services import store_settings
 from app.services.audit import audit
 
 router = APIRouter(prefix="/store", tags=["Store"])
@@ -31,7 +32,7 @@ SETTING_RULES: dict[str, tuple[type | tuple, Optional[int]]] = {
     "invoice_code_format": ((str,), None),
     "receipt": ((dict,), None),
     "manual_confirm_review_hours": ((int,), 1),
-    "bank_import_mapping": ((dict,), None),
+    # `bank_import_mapping` thuộc M10: chỉ PUT /reconciliation/import-mapping được ghi (ADR-M10-0001 D-02)
 }
 DEFAULT_SETTINGS = {
     "pending_payment_timeout_minutes": 15,
@@ -72,6 +73,13 @@ class StoreUpdate(BaseModel):
         return validate_email_format(v)
 
 
+def _visible_settings(user: User, settings: dict) -> dict:
+    """`bank_import_mapping` is M10 data (SPEC M10 section 8: ADMIN only): hidden from people without `reconciliation.manage`."""
+    if "reconciliation.manage" in permissions_of(user):
+        return settings
+    return {k: v for k, v in settings.items() if k != "bank_import_mapping"}
+
+
 async def _store(db: AsyncSession, user: User) -> Store:
     store = await db.get(Store, user.store_id)
     if store is None:
@@ -100,7 +108,7 @@ async def update_store(data: StoreUpdate, user: Manager, db: DbSession):
 @router.get("/settings", summary="Cấu hình cửa hàng")
 async def get_settings(user: CurrentUser, db: DbSession):
     store = await _store(db, user)
-    return {**DEFAULT_SETTINGS, **(store.settings or {})}
+    return _visible_settings(user, {**DEFAULT_SETTINGS, **(store.settings or {})})
 
 
 @router.put("/settings", summary="Cập nhật khóa cấu hình (kiểm giá trị)")
@@ -119,8 +127,8 @@ async def put_settings(body: dict[str, Any], user: Manager, db: DbSession):
     if fields:
         raise AppError("VALIDATION_FAILED", "Cấu hình không hợp lệ", 400, {"fields": fields})
     store = await _store(db, user)
-    store.settings = {**(store.settings or {}), **body}
+    settings = await store_settings.merge(db, store.id, body)   # one atomic UPDATE: no lost update with M10 mapping
     audit(db, store_id=store.id, user_id=user.id, module="STORE", action="UPDATE",
           entity="Store.settings", entity_id=store.id, summary=f"Cập nhật cấu hình: {', '.join(body)}")
     await db.commit()
-    return {**DEFAULT_SETTINGS, **store.settings}
+    return _visible_settings(user, {**DEFAULT_SETTINGS, **settings})

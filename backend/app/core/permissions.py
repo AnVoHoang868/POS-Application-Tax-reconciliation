@@ -23,7 +23,7 @@ ROLE_DEFAULTS: dict[str, set[str]] = {
     "STAFF": _STAFF,
 }
 # Flags that can never be delegated away from / to anyone but ADMIN.
-ADMIN_ONLY = {"user.manage", "account.manage"}
+ADMIN_ONLY = {"user.manage", "account.manage", "reconciliation.manage"}
 
 
 def effective_permissions(role: str, overrides: dict | None) -> set[str]:

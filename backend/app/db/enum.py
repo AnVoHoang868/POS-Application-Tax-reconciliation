@@ -112,6 +112,7 @@ class PaymentStatus(StrEnum):
 class ConfirmationSource(StrEnum):
     INSTANT = "INSTANT"  # tiền mặt / thẻ / ví: xác nhận ngay tại quầy
     MANUAL = "MANUAL"  # xác nhận thủ công khoản chuyển khoản (BR-POS-08)
+    BANK_MATCH = "BANK_MATCH"  # đối soát sao kê ngân hàng (M10); cột varchar(20), không đổi lược đồ
 
 
 class ProductBusinessStatus(StrEnum):
@@ -154,3 +155,47 @@ class ExpenseStatus(StrEnum):
 class ExpenseCategoryStatus(StrEnum):
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"
+
+
+class BankTxnType(StrEnum):
+    CREDIT = "CREDIT"  # M10: tiền vào
+    DEBIT = "DEBIT"  # M10: tiền ra
+
+
+class BankDataSource(StrEnum):
+    STATEMENT_IMPORT = "STATEMENT_IMPORT"  # M10: nhập sao kê
+    MANUAL = "MANUAL"  # M10: nhập tay (WEBHOOK thêm khi làm BR-REC-07)
+
+
+class ReconciliationResult(StrEnum):
+    MATCHED = "MATCHED"
+    UNDERPAID = "UNDERPAID"
+    OVERPAID = "OVERPAID"
+    UNMATCHED = "UNMATCHED"
+    DUPLICATE = "DUPLICATE"
+    MANUAL_CONFIRMED = "MANUAL_CONFIRMED"
+
+
+class DiscrepancyReason(StrEnum):
+    NO_CODE = "NO_CODE"
+    AMBIGUOUS_CODE = "AMBIGUOUS_CODE"
+    MULTIPLE_CODES = "MULTIPLE_CODES"
+    EXPIRED_PAYMENT = "EXPIRED_PAYMENT"
+    NOT_PENDING = "NOT_PENDING"
+    ACCOUNT_MISMATCH = "ACCOUNT_MISMATCH"
+    ALREADY_SETTLED = "ALREADY_SETTLED"
+
+
+class ReconciliationProcessingStatus(StrEnum):
+    UNHANDLED = "UNHANDLED"
+    RESOLVED = "RESOLVED"
+    IGNORED = "IGNORED"
+
+
+class ResolutionAction(StrEnum):
+    # P-09 (hoãn): OVERPAID V1 chỉ dùng REFUND_CUSTOMER và RECORD_OTHER_INCOME
+    MATCH_TO_PAYMENT = "MATCH_TO_PAYMENT"
+    REFUND_CUSTOMER = "REFUND_CUSTOMER"
+    RECORD_OTHER_INCOME = "RECORD_OTHER_INCOME"
+    COLLECT_REMAINDER = "COLLECT_REMAINDER"
+    IGNORE = "IGNORE"

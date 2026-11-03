@@ -1,6 +1,6 @@
 # PosTax - Backend API & Tax Compliance Engine
 
-Hệ thống Backend POS bán hàng di động tích hợp thanh toán VietQR động, đối soát dòng tiền tự động qua Webhook Ngân hàng (SePay), kế toán 2 sổ (Gross Tax Ledger & Net Settlement Ledger) và tự động hóa kê khai thuế **Mẫu 01/CNKD** theo Thông tư 40/2021/TT-BTC & Nghị định 141/2026/NĐ-CP (ngưỡng 1 tỷ VNĐ/năm).
+Hệ thống Backend POS bán hàng di động tích hợp thanh toán VietQR động, đối soát dòng tiền bằng nhập sao kê ngân hàng (Excel/CSV), kế toán 2 sổ (Gross Tax Ledger & Net Settlement Ledger) và tự động hóa kê khai thuế **Mẫu 01/CNKD** theo Thông tư 40/2021/TT-BTC & Nghị định 141/2026/NĐ-CP (ngưỡng 1 tỷ VNĐ/năm).
 
 ---
 
@@ -18,14 +18,13 @@ PosTax-monorepo/
     ├── entrypoint.sh                 # Tự động chạy Alembic upgrade head khi start
     ├── app/
     │   ├── controllers/              # Các controller cấp hệ thống (Health check, Root)
-    │   ├── core/                     # Cấu hình lõi (Settings, Security, Verify webhook)
+    │   ├── core/                     # Cấu hình lõi (Settings, Security)
     │   ├── db/                       # Cơ sở dữ liệu & ORM Models
     │   ├── dependencies/             # FastAPI Dependencies (get_db AsyncSession)
     │   ├── modules/                  # Các module nghiệp vụ cốt lõi
     │   │   ├── products/             # Danh mục sản phẩm & nhóm thuế
     │   │   ├── orders/               # Đơn hàng POS & VietQR động
-    │   │   ├── webhooks/             # Webhook ngân hàng SePay
-    │   │   ├── reconciliation/       # Động cơ đối soát & xử lý tiền treo
+    │   │   ├── reconciliation/       # Đối soát ngân hàng bằng nhập sao kê Excel/CSV (M10)
     │   │   └── tax_compliance/       # Kế toán 2 sổ, kiểm tra ngưỡng 1 tỷ, Mẫu 01/CNKD & XML
     │   ├── services/                 # Shared Services (VietQR, XML Exporter)
     │   └── server.py                 # Khởi tạo FastAPI app

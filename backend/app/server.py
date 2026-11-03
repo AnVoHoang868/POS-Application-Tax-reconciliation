@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
+from app.core import log_redact
 from app.core.errors import register_exception_handlers, success_body
 from app.core.ids import new_uuid7
 from app.db.session import engine, AsyncSessionLocal
@@ -20,8 +21,6 @@ from app.controllers.health import router as health_router
 from app.modules.auth import auth_router
 from app.modules.products import products_router, categories_router, sync_router
 from app.modules.orders import orders_router
-from app.modules.webhooks import webhooks_router
-from app.modules.reconciliation import reconciliation_router
 from app.modules.tax_compliance import tax_router
 from app.modules.accounts import accounts_router
 from app.modules.users.controller import router as users_router
@@ -36,6 +35,8 @@ from app.modules.returns import returns_router
 from app.modules.stock_adjustments import stock_adjustments_router
 from app.modules.expenses import cashbook_router, categories_router as expense_categories_router, expenses_router
 from app.modules.warranty import warranty_router
+from app.modules.reconciliation import bank_transactions_router, reconciliation_router
+from app.modules.reconciliation.upload_limit import ImportUploadLimitMiddleware
 from app.modules.pos.expiry import run_expiry_loop
 
 
@@ -62,14 +63,19 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.PROJECT_NAME,
-        description="Backend POS Di động, Đối soát dòng tiền ngân hàng SePay và Tự động hóa Kê khai Thuế 01/CNKD (Thông tư 40/2021/TT-BTC, Thông tư 50/2026/TT-BTC & Nghị định 141/2026/NĐ-CP)",
+        description="Backend POS Di động, Đối soát ngân hàng bằng nhập sao kê và Tự động hóa Kê khai Thuế 01/CNKD (Thông tư 40/2021/TT-BTC, Thông tư 50/2026/TT-BTC & Nghị định 141/2026/NĐ-CP)",
         version="1.0.0",
         lifespan=lifespan,
     )
 
     register_exception_handlers(app)
+    log_redact.install()   # q of GET /bank-transactions never reaches the access log (spec 7.4)
 
     api_prefix = settings.API_V1_STR
+
+    # M10-2: cap the statement upload body before multipart parsing. Added BEFORE the envelope middleware so it is
+    # the inner one: its 413 still gets the request id and the standard error envelope.
+    app.add_middleware(ImportUploadLimitMiddleware, path=f"{api_prefix}/reconciliation/imports")
 
     @app.middleware("http")
     async def envelope_middleware(request: Request, call_next):
@@ -118,8 +124,6 @@ def create_app() -> FastAPI:
     app.include_router(categories_router, prefix=settings.API_V1_STR)
     app.include_router(sync_router, prefix=settings.API_V1_STR)
     app.include_router(orders_router, prefix=settings.API_V1_STR)
-    app.include_router(webhooks_router, prefix=settings.API_V1_STR)
-    app.include_router(reconciliation_router, prefix=settings.API_V1_STR)
     app.include_router(tax_router, prefix=settings.API_V1_STR)
     app.include_router(accounts_router, prefix=settings.API_V1_STR)
     app.include_router(users_router, prefix=settings.API_V1_STR)
@@ -136,6 +140,8 @@ def create_app() -> FastAPI:
     app.include_router(expenses_router, prefix=settings.API_V1_STR)
     app.include_router(cashbook_router, prefix=settings.API_V1_STR)
     app.include_router(warranty_router, prefix=settings.API_V1_STR)
+    app.include_router(reconciliation_router, prefix=settings.API_V1_STR)
+    app.include_router(bank_transactions_router, prefix=settings.API_V1_STR)
 
     return app
 

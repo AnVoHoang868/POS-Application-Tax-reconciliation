@@ -52,6 +52,26 @@ class AccountService:
             Account.id == account_id, Account.store_id == store_id))) is not None
 
     @staticmethod
+    async def names(db: AsyncSession, store_id: uuid.UUID, account_ids) -> dict[uuid.UUID, str]:
+        """Tên các tài khoản của cửa hàng (không số dư), cho danh sách của module khác (M10). Không khóa."""
+        wanted = list(set(account_ids))
+        if not wanted:
+            return {}
+        rows = (await db.execute(select(Account.id, Account.name).where(
+            Account.store_id == store_id, Account.id.in_(wanted)))).all()
+        return {row[0]: row[1] for row in rows}
+
+    @staticmethod
+    async def bank_balances(db: AsyncSession, store_id: uuid.UUID) -> list[tuple[uuid.UUID, str, str, int]]:
+        """(id, name, status, current_balance) của mọi tài khoản BANK của cửa hàng (ADR-M10-0001 3.2).
+        Số dư là dữ liệu nhạy cảm: chỉ gọi cho người có quyền xem (M10: ADMIN). Không khóa."""
+        rows = (await db.execute(
+            select(Account.id, Account.name, Account.status, Account.current_balance)
+            .where(Account.store_id == store_id, Account.account_type == AccountType.BANK.value)
+            .order_by(Account.name, Account.id))).all()
+        return [(r[0], r[1], r[2], r[3]) for r in rows]
+
+    @staticmethod
     async def _get(db: AsyncSession, user: User, account_id: uuid.UUID) -> Account:
         acc = (await db.execute(
             select(Account).where(Account.id == account_id, Account.store_id == user.store_id)

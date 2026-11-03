@@ -168,7 +168,7 @@ async def test_permission_catalog_is_admin_only_and_matches_defaults(client: Asy
     res = await client.get("/api/v1/users/permission-catalog", headers=o["headers"])
     assert res.status_code == 200
     d = res.json()
-    assert "sale.create" in d["flags"] and set(d["admin_only"]) == {"user.manage", "account.manage"}
+    assert "sale.create" in d["flags"] and set(d["admin_only"]) == {"user.manage", "account.manage", "reconciliation.manage"}
     assert "product.write" in d["role_defaults"]["MANAGER"]
     assert "product.write" not in d["role_defaults"]["STAFF"]
     ready = await ready_staff(client, o["headers"], "STAFF", "cat")

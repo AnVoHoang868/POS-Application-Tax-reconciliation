@@ -32,7 +32,8 @@ class AuthRepositoryImpl @Inject constructor(
     private val tokenManager: TokenManager,
     private val permissionChecker: PermissionChecker,
     private val catalogRepository: com.pos.tax.reconciliation.domain.repository.CatalogRepository,
-    private val warrantyLocalData: com.pos.tax.reconciliation.data.local.memory.WarrantyLocalData
+    private val warrantyLocalData: com.pos.tax.reconciliation.data.local.memory.WarrantyLocalData,
+    private val statementFiles: com.pos.tax.reconciliation.domain.repository.StatementFileRepository
 ) : AuthRepository {
 
     override suspend fun login(params: LoginParams): AppResult<UserSession> {
@@ -108,6 +109,8 @@ class AuthRepositoryImpl @Inject constructor(
         catalogRepository.clear()
         // M6: bỏ dữ liệu khách/serial trong bộ nhớ và ảnh chia sẻ (dùng cả khi phiên bị thu hồi qua endSession).
         warrantyLocalData.clear()
+        // M10: xóa bản sao tạm của tệp sao kê (chứa dữ liệu cá nhân của bên thứ ba) và tệp đang chờ nhận từ ứng dụng khác.
+        statementFiles.clearAll()
     }
 
     /** Lưu phiên và cờ quyền sau khi máy chủ cấp token (đăng nhập, đăng ký, đổi mật khẩu). */
