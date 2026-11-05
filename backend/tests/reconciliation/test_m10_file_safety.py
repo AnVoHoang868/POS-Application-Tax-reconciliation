@@ -281,6 +281,10 @@ def _moved_sheet(path: str, xml: bytes) -> bytes:
     entries = _entries(to_xlsx(mb_grid()))
     del entries["xl/worksheets/sheet1.xml"]
     entries[path] = xml
+    # round E: the sheet is found only through the workbook relationship, so point it at the new place
+    rels = entries["xl/_rels/workbook.xml.rels"].decode().replace(
+        'Target="/xl/worksheets/sheet1.xml"', f'Target="/{path}"')
+    entries["xl/_rels/workbook.xml.rels"] = rels.encode()
     return _zip(entries)
 
 

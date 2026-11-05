@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import time
 import tracemalloc
 import zipfile
@@ -76,8 +77,9 @@ def _strings_elsewhere(name: str, xml: bytes) -> dict[str, bytes]:
     """A sharedStrings part at an odd name known only through a [Content_Types].xml Override."""
     entries = _entries(to_xlsx(mb_grid()))
     entries[name] = xml
-    ct = entries["[Content_Types].xml"].decode().replace(
-        "</Types>", f'<Override PartName="/{name}" ContentType="{SST_CT}" /></Types>')
+    ct = entries["[Content_Types].xml"].decode()
+    ct = re.sub(r'<Override PartName="/xl/sharedStrings.xml"[^>]*/>', "", ct)      # the odd one is the only one
+    ct = ct.replace("</Types>", f'<Override PartName="/{name}" ContentType="{SST_CT}" /></Types>')
     entries["[Content_Types].xml"] = ct.encode()
     return entries
 
@@ -102,14 +104,18 @@ class TestPartsFoundByReferenceNotByExtension:
         entries = _sheet_elsewhere(name, _noisy_sheet(2, 1000).encode(), target)
         assert _reason(_zip(entries)) == "ROW_CELLS"
 
-    def test_unnormalised_target_resolves_like_openpyxl(self):
+    def test_unnormalised_target_is_refused_not_resolved(self):
+        """Round E: an odd target ('.' segment) is not simulated, the whole file is refused."""
         entries = _sheet_elsewhere("xl/data/s3.dat", _noisy_sheet(2, 1000).encode(), "./x/../../xl/data/s3.dat")
-        assert reader._resolve_target("xl/_rels/workbook.xml.rels", "./x/../../xl/data/s3.dat") == "xl/data/s3.dat"
-        assert _reason(_zip(entries)) == "ROW_CELLS"
+        assert _reason(_zip(entries)) == "PACKAGE_INVALID"
+        assert reader._resolve_internal("xl/_rels/workbook.xml.rels", "../xl/data/s3.dat") == "xl/data/s3.dat"
 
-    def test_sheet_declared_by_override_only_is_vetted_too(self):
+    def test_sheet_declared_by_override_only_is_not_read(self):
+        """Only the workbook relationship names the sheet; an Override-only part is never given to openpyxl."""
         entries = _sheet_elsewhere("xl/zzz/s.bin", _noisy_sheet(2, 1000).encode(), keep_override=True)
-        assert _reason(_zip(entries)) == "ROW_CELLS"
+        entries["xl/_rels/workbook.xml.rels"] = entries["xl/_rels/workbook.xml.rels"].replace(
+            b"/xl/zzz/s.bin", b"/xl/zzz/missing.bin")
+        assert _reason(_zip(entries)) == "NOT_XLSX"
 
     def test_shared_strings_at_dat_declared_by_override(self, monkeypatch):
         monkeypatch.setattr(reader, "MAX_SHARED_STRINGS_BYTES", 100)
@@ -135,12 +141,12 @@ class TestPartsFoundByReferenceNotByExtension:
         assert _reason(_zip(_strings_elsewhere("xl/data/ss.dat", payload))) == reason
         assert _reason(_zip(_sheet_elsewhere("xl/worksheets/s.bin", payload))) == reason
 
-    def test_workbook_relationship_to_a_binary_looking_type_is_not_excused(self):
-        """openpyxl follows a workbook r:id whatever the declared type, so an 'image' label buys nothing."""
+    def test_workbook_relationship_to_a_binary_looking_type_is_not_a_sheet(self):
+        """An 'image' label buys nothing: such a relationship is not a worksheet, so there is no sheet to read."""
         entries = _sheet_elsewhere("xl/worksheets/s.bin", _noisy_sheet(2, 1000).encode())
         rels = entries["xl/_rels/workbook.xml.rels"].decode().replace(f"{REL_TYPE}/worksheet", f"{REL_TYPE}/image")
         entries["xl/_rels/workbook.xml.rels"] = rels.encode()
-        assert _reason(_zip(entries)) == "ROW_CELLS"
+        assert _reason(_zip(entries)) == "NOT_XLSX"
 
     def test_big_rels_element_cap_and_size_cap(self, monkeypatch):
         relationships = "".join(
@@ -169,7 +175,8 @@ class TestPartsFoundByReferenceNotByExtension:
 
     def test_rels_not_next_to_a_known_part_is_still_vetted(self):
         entries = _entries(to_xlsx(mb_grid()))
-        entries["zz/_rels/odd.rels"] = b"<Relationships>" + b"<Relationship Id='a' Target='b'/>" * 30 + b"</Relationships>"
+        rel = "".join(f"<Relationship Id='a{i}' Type='t' Target='b{i}'/>" for i in range(30))
+        entries["zz/_rels/odd.rels"] = f"<Relationships>{rel}</Relationships>".encode()
         reader._vet_zip(_zip(entries))                     # fine
         entries["zz/_rels/odd.rels"] = b"\xff\xfe<\x00R\x00"
         assert _reason(_zip(entries)) == "XML_ENCODING"
@@ -288,8 +295,10 @@ class TestEncodingProofCount:
 
     def test_every_part_not_only_sheets(self):
         entries = _entries(to_xlsx(mb_grid()))
-        entries["docProps/core.xml"] = '<?xml version="1.0" encoding="UTF-16"?><a/>'.encode("utf-16")
-        assert _reason(_zip(entries)) == "XML_ENCODING"
+        for name in ("xl/styles.xml", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "[Content_Types].xml"):
+            bad = dict(entries)
+            bad[name] = '<?xml version="1.0" encoding="UTF-16"?><a/>'.encode("utf-16")
+            assert _reason(_zip(bad)) == "XML_ENCODING", name
 
     def test_entity_bomb_is_blocked(self):
         bomb = (b'<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;&lol;">'
@@ -349,7 +358,7 @@ class TestOtherPartCaps:
     def test_other_part_over_2_mb_reports_xml_part_size_with_its_own_max(self, monkeypatch):
         monkeypatch.setattr(reader, "MAX_COMPRESSION_RATIO", 10 ** 9)
         entries = _entries(to_xlsx(mb_grid()))
-        entries["xl/zz/big.xml"] = b"<a>" + b"<b/>" * 600_000 + b"</a>"        # 2.4 MB
+        entries["xl/styles.xml"] = b"<a>" + b"<b/>" * 600_000 + b"</a>"        # 2.4 MB, a part openpyxl would parse
         with pytest.raises(AppError) as exc:
             analyze(_zip(entries), FAKE_ACCOUNT_MB)
         assert exc.value.code == "IMPORT_FILE_TOO_LARGE" and exc.value.status_code == 413
@@ -364,7 +373,7 @@ class TestOtherPartCaps:
     def test_elements_nested_in_cells_are_counted_for_other_parts(self, monkeypatch):
         monkeypatch.setattr(reader, "MAX_OTHER_XML_ELEMENTS", 100)
         entries = _entries(to_xlsx(mb_grid()))
-        entries["xl/zz/x.xml"] = b"<row><c>" + b"<a/>" * 150 + b"</c></row>"
+        entries["xl/styles.xml"] = b"<row><c>" + b"<a/>" * 150 + b"</c></row>"
         with pytest.raises(AppError) as exc:
             reader._vet_zip(_zip(entries))
         assert exc.value.details == {"reason": "XML_ELEMENTS", "max_elements": 100}
