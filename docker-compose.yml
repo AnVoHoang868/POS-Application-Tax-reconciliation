@@ -2,7 +2,8 @@ name: postax
 
 services:
   postgres:
-    image: postgres:16-alpine
+    build: ./docker/postgres          # postgres:16-alpine + pgvector
+    image: postax-postgres:16-pgvector
     container_name: postax-local-postgres
     restart: always
     environment:
