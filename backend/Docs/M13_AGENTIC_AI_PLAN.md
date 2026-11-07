@@ -329,7 +329,7 @@ Tình huống 6 cho thấy hai điều quan trọng cho POSTAX:
 | LLM trả lời vượt ra ngoài đoạn trích, hoặc ghi nguồn sai | Prompt chỉ cho dùng đoạn trích; code kiểm tra mọi trích dẫn thuộc top-5; eval chấm cả nội dung lẫn nguồn |
 | Chủ hộ hiểu câu trả lời là tư vấn thuế cá nhân | Câu trả lời nhánh văn bản luôn kèm dòng "Thông tin trích từ văn bản, không thay cho tư vấn thuế" |
 | Tìm kiếm từ khóa tiếng Việt kém (Postgres không có từ điển tiếng Việt) | Full-text cấu hình `simple` + `unaccent`; vector bù phần nghĩa; đo bằng eval R2 |
-| Đổi image `postgres:16-alpine` sang `pgvector/pgvector:pg16` (bản Debian) trên volume cũ có thể lệch collation | Dev: tạo lại DB (người dùng tự chạy lệnh xóa) hoặc dump/restore; kiểm tra trước khi áp lên môi trường thật |
+| ~~Đổi image sang `pgvector/pgvector:pg16` (Debian) lệch collation~~ | Đã tránh (D-M13-04): build pgvector vào chính `postgres:16-alpine`, giữ nguyên volume |
 | Container embedding nặng (~2 GB) và chậm khi chạy CPU | Chỉ chậm lúc nạp văn bản (một lần); mỗi câu hỏi chỉ embed 1 câu |
 | Spec chưa cho phép RAG | Đề xuất M13-R7 (mục 1) cho nhóm duyệt trước R1 |
 
@@ -406,6 +406,7 @@ Còn mở: `ENTITLEMENT_REQUIRED` chờ M12 (Plan/PlanFeature); nhận diện h�
 | **D-M13-01** | Trừ lượt khi câu hỏi được trả lời, kể cả câu "Không tìm thấy dữ liệu" và câu từ chối `personal`/`out_of_scope`. **Không trừ** khi kế hoạch của LLM sai lược đồ (`unsupported`). `[NHÁP]` | M13-R4 trừ lượt cho "câu hỏi hợp lệ". Kế hoạch sai là lỗi mô hình, giống quy tắc "lỗi mô hình không trừ lượt". Câu từ chối vẫn tốn 1 lần gọi LLM; nếu không trừ lượt, người dùng có thể hỏi linh tinh không giới hạn |
 | **D-M13-02** | Node `execute` `rollback` giao dịch đọc ngay sau khi chạy công cụ; `AI_LLM_TIMEOUT_SECONDS` = 15 (SDK thử lại 1 lần → tối đa ~60 giây/câu) | Không giữ kết nối DB trong lúc chờ LLM, để request AI chậm không làm cạn pool kết nối của API POS. App Android đặt timeout HTTP ≥ 60 giây |
 | **D-M13-03** | Bộ che SĐT bỏ qua số đứng trước `đ`/`đồng`/`vnđ` | Số tiền bắt đầu bằng 84 (ví dụ 8450000000đ) từng bị che thành `[sđt]` |
+| **D-M13-04** (03/11/2026) | Postgres dùng image tự build `docker/postgres/Dockerfile`: `postgres:16-alpine` + pgvector 0.8.7 biên dịch từ mã nguồn, thay vì `pgvector/pgvector:pg16`. Migration `a8d4c2e6f0b3` tạo extension `vector` và bảng `ai_documents`, `ai_chunks` (`embedding vector(1024)`, cột `search_tsv` sinh tự động từ `to_tsvector('simple', text)`). Chưa có index HNSW/GIN và chưa dùng `unaccent` | Image Debian dùng glibc, sắp xếp `en_US.utf8` khác musl: mọi index chữ trên volume cũ phải dump/restore ở từng máy. Build trên Alpine giữ nguyên dữ liệu, `make up` tự build lại. Vài nghìn đoạn thì quét tuần tự đủ nhanh và không mất recall |
 
 ### Lịch trình 5 tuần, làm Agentic trước (chốt 30/10/2026)
 
