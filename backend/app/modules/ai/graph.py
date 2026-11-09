@@ -114,7 +114,7 @@ async def retrieve(state: AgentState, *, deps: GraphDependencies) -> dict[str, A
     """Search document chunks; a top score below the threshold counts as not found (US-AI-08)."""
     query = state["plan"].search_query or state["question"]
     chunks = await deps.retriever.search(query, top_k=deps.rag_top_k, today=state["today"])
-    if not chunks or chunks[0].score < deps.rag_min_score:
+    if not chunks or max(c.score for c in chunks) < deps.rag_min_score:  # order is RRF, score is cosine
         chunks = []
     evidence = [
         {"n": n, "source": c.source, **c.citation(), "effective_from": c.effective_from.isoformat(), "text": c.text}

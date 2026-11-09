@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.modules.ai.data_tools import DATA_TOOL_RUNNERS
 from app.modules.ai.fakes import FakeLLM, FakeRetriever
 from app.modules.ai.llm import AnthropicLLM, LLMClient
-from app.modules.ai.retrieval import Retriever
+from app.modules.ai.retrieval import PgVectorRetriever, Retriever
 from app.modules.ai.tools import TOOL_SPECS, ToolRegistry
 
 
@@ -36,7 +36,9 @@ def build_llm() -> LLMClient:
 def build_retriever() -> Retriever:
     if settings.AI_RETRIEVER.lower() == "fake":
         return FakeRetriever()
-    raise ValueError(f"AI_RETRIEVER không hỗ trợ: {settings.AI_RETRIEVER} (bản pgvector làm ở R2)")
+    if settings.AI_RETRIEVER.lower() == "pgvector":
+        return PgVectorRetriever()
+    raise ValueError(f"AI_RETRIEVER không hỗ trợ: {settings.AI_RETRIEVER}")
 
 
 @lru_cache

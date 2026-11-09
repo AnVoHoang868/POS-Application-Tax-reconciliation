@@ -55,12 +55,16 @@ class Settings(BaseSettings):
     AI_LLM_TIMEOUT_SECONDS: float = 15.0     # SDK thử lại 1 lần, 2 lần gọi/câu → tối đa ~60 giây mỗi câu hỏi
     ANTHROPIC_API_KEY: Optional[str] = None
     AI_RETRIEVER: str = "fake"               # fake | pgvector (R2)
+    AI_EMBEDDING_URL: str = "http://localhost:8081"  # postax-embedding service; http://embedding:80 inside Docker
+    AI_EMBEDDING_TIMEOUT_SECONDS: float = 30.0
     AI_QUOTA_PER_MONTH: int = 100            # dùng khi gói chưa có aiQuotaPerMonth [NHÁP]
     AI_HISTORY_TURNS: int = 6                # N lượt lịch sử gần nhất (M13-R5) [NHÁP]
     AI_MAX_MESSAGE_CHARS: int = 1000
     AI_MAX_PLAN_STEPS: int = 4
     AI_RAG_TOP_K: int = 5
-    AI_RAG_MIN_SCORE: float = 0.3            # [CẦN ĐO] bằng bộ eval văn bản
+    # Measured 2026-11-08 (eval_retrieval): best cosine of answerable questions 0.42–0.7, off-topic ones up to 0.49.
+    # The ranges overlap, so the threshold only drops clearly unrelated questions; the plan node refuses off-topic ones.
+    AI_RAG_MIN_SCORE: float = 0.3
 
     model_config = SettingsConfigDict(
         env_file=".env",

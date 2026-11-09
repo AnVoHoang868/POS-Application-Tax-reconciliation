@@ -22,6 +22,23 @@ services:
     networks:
       - postax-net
 
+  embedding:
+    # M13 RAG: turns questions into vectors with the same model and revision as the stored chunks.
+    # CPU build (~6 GB RAM); `docker compose stop embedding` frees it when not testing the AI.
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
+    container_name: postax-embedding
+    restart: unless-stopped
+    user: "1000:1000"  # model files in the host cache stay owned by the host user, not root
+    command: >-
+      --model-id AITeamVN/Vietnamese_Embedding --revision dea33aa1ab339f38d66ae0a40e6c40e0a9249568
+      --max-batch-tokens 2048 --auto-truncate
+    volumes:
+      - ${HOME}/.cache/huggingface/hub:/data
+    ports:
+      - "${EMBEDDING_PORT:-8081}:80"
+    networks:
+      - postax-net
+
   backend:
     build:
       context: ./backend
@@ -33,6 +50,8 @@ services:
       ENVIRONMENT: development
       SEPAY_API_KEY: test_sepay_api_key
       SEPAY_WEBHOOK_TOKEN: test_sepay_token
+      AI_RETRIEVER: pgvector
+      AI_EMBEDDING_URL: http://embedding:80
     volumes:
       - ./backend:/app
     ports:
