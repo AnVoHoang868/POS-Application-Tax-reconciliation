@@ -432,3 +432,16 @@ Không làm (giải thích trong báo cáo): checkpointer/interrupt (V3), MCP, �
 | Test: đủ trường, ví dụ **không trùng câu eval** (tránh thổi phồng điểm), tên công cụ trong `do_not_use_when` tồn tại, prompt chứa đủ hướng dẫn | `tests/ai/test_ai_contracts.py` | 68/68 test AI đạt |
 
 Eval với mô hình giả không đổi (44/60, 22/30, 13/15) vì mô hình giả định tuyến bằng từ khóa, không đọc prompt. **Hiệu quả thật của module 1 chỉ đo được ở module 2** (eval với `AI_LLM_PROVIDER=anthropic`), việc này cần `ANTHROPIC_API_KEY`, hiện chưa có trên máy dev.
+
+### Module 3 + R1/R2 — Công cụ thật và kho văn bản thật (08/11/2026)
+
+| Phần | File | Kết quả |
+|---|---|---|
+| 7 công cụ số liệu đọc DB thật (lọc theo `store_id` trong token); doanh thu = hóa đơn POS hoàn tất trừ phiếu trả hàng hoàn tất | `app/modules/ai/data_tools.py` | Test hai cửa hàng khớp từng con số, không lộ dữ liệu chéo. `get_current_tax_preview` trả "không có dữ liệu" tới khi có M11 (module `tax_compliance` cũ không lọc theo cửa hàng) |
+| Dữ liệu demo qua API thật | `evals/ai/seed_demo_store.py` | Cửa hàng `aidemo@example.com`: 6 mặt hàng, 2 NCC nợ, 7 hóa đơn (hôm nay, hôm qua, tháng trước), 1 trả hàng, 1 hóa đơn chờ |
+| Dịch vụ embedding `postax-embedding` | `docker-compose.yml` | TEI `cpu-1.8`, model `AITeamVN/Vietnamese_Embedding` ghim revision `dea33aa`; vector trùng bản lab (cosine 1,0000). Tốn ~6 GB RAM, ~0,1 s/câu hỏi; dùng lại cache HF của máy, chạy bằng user 1000 |
+| Nạp kho | `app/modules/ai/ingest.py` | 21 văn bản, 1031 đoạn, 16 phút trên CPU; nạp lại upsert theo (văn bản, thứ tự), xóa đoạn thừa |
+| Retriever lai | `app/modules/ai/retrieval.py` | Vector top 20 + full-text top 20 (`simple`, OR các từ), RRF k=60, lọc hiệu lực trong SQL; thứ tự theo RRF, `score` = cosine; graph so ngưỡng với điểm cao nhất. Dịch vụ embedding lỗi → 503, không trừ lượt |
+| Eval truy hồi | `evals/ai/eval_retrieval.py`, nhãn trong `docs.jsonl` | 25/30 câu có Điều mong đợi. **hit@5 = 20/25**, hit@10 = 21/25. Trượt: R02, R22 (68 Điều 10), R15, R19, R26 |
+
+Còn mở: OCR 7 văn bản quét (TT 89, TT 90, VBHN 24, VBHN 27, NQ 43, NQ 204, NĐ 174/2016 — xem bản Word); `unaccent` cho câu gõ không dấu; bảng liên kết văn bản sửa đổi (141 sửa 68); ngưỡng `AI_RAG_MIN_SCORE` không tách được câu ngoài phạm vi (0,49) khỏi câu trả lời được (≥ 0,42), nên dựa vào node `plan` để từ chối.
