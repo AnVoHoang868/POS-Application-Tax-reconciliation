@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from app.core.config import settings
-from app.modules.ai.fakes import FAKE_TOOL_RUNNERS, FakeLLM, FakeRetriever
+from app.modules.ai.data_tools import DATA_TOOL_RUNNERS
+from app.modules.ai.fakes import FakeLLM, FakeRetriever
 from app.modules.ai.llm import AnthropicLLM, LLMClient
 from app.modules.ai.retrieval import Retriever
 from app.modules.ai.tools import TOOL_SPECS, ToolRegistry
@@ -40,5 +41,4 @@ def build_retriever() -> Retriever:
 
 @lru_cache
 def get_ai_runtime() -> AiRuntime:
-    # P2: replace FAKE_TOOL_RUNNERS with real query functions
-    return AiRuntime(llm=build_llm(), tools=ToolRegistry(FAKE_TOOL_RUNNERS), retriever=build_retriever())
+    return AiRuntime(llm=build_llm(), tools=ToolRegistry(DATA_TOOL_RUNNERS), retriever=build_retriever())
