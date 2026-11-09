@@ -1,0 +1,2 @@
+# Seed generator only (tools/seedgen). Never install in the production image.
+time-machine==2.16.0
