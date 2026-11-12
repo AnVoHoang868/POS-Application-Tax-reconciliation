@@ -445,3 +445,16 @@ Eval với mô hình giả không đổi (44/60, 22/30, 13/15) vì mô hình gi�
 | Eval truy hồi | `evals/ai/eval_retrieval.py`, nhãn trong `docs.jsonl` | 25/30 câu có Điều mong đợi. **hit@5 = 20/25**, hit@10 = 21/25. Trượt: R02, R22 (68 Điều 10), R15, R19, R26 |
 
 Còn mở: OCR 7 văn bản quét (TT 89, TT 90, VBHN 24, VBHN 27, NQ 43, NQ 204, NĐ 174/2016 — xem bản Word); `unaccent` cho câu gõ không dấu; bảng liên kết văn bản sửa đổi (141 sửa 68); ngưỡng `AI_RAG_MIN_SCORE` không tách được câu ngoài phạm vi (0,49) khỏi câu trả lời được (≥ 0,42), nên dựa vào node `plan` để từ chối.
+
+### Tích hợp LLM thật: Gemini (09/11/2026)
+
+| Phần | File | Kết quả |
+|---|---|---|
+| `GeminiLLM` cùng giao diện `plan()`/`answer()` với `AnthropicLLM`: structured output (JSON theo `PlanOutput`), `temperature=0`, thử lại 1 lần; mọi lỗi SDK/mạng/429/nội dung bị chặn ở `answer` → `LLMUnavailable` (503, không trừ lượt); câu hỏi bị chặn ở `plan` → `out_of_scope` | `app/modules/ai/llm.py` | 7 test với client giả, không gọi mạng; 79/79 test AI đạt |
+| Cấu hình: `AI_LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `AI_GEMINI_MODEL=gemini-3.5-flash-lite` (ghim tên thật thay alias `gemini-flash-lite-latest` để eval so sánh được) | `config.py`, `runtime.py`, `requirements.txt` (`google-genai==2.34.0`) | Backend đang chạy bằng Gemini + retriever pgvector |
+| Thử đầu-cuối qua API thật, cửa hàng demo | — | 5/5 câu trả về 200, ~2–2,6 giây/câu. Câu nối tiếp "còn hôm qua thì sao?" hiểu đúng nhờ lịch sử (mô hình giả không làm được) |
+
+**Phát hiện khi thử (09/11):**
+- **Sai nghiêm trọng ở nhánh văn bản:** hỏi "doanh thu dưới 1 tỷ có phải nộp thuế không?" → trả lời ngưỡng **500 triệu**, trích Điều 4 NĐ 68/2026. NĐ 141/2026 đã sửa thành **1 tỷ**. Đúng rủi ro văn bản sửa đổi đã nêu từ 30/10; cần bảng liên kết văn bản sửa đổi (141 sửa 68) trước khi demo.
+- Câu chào hỏi ("xin chào") bị từ chối như câu ngoài phạm vi; chưa có nhánh trò chuyện.
+- Câu trả lời số liệu có ký hiệu `[1]` dù không phải trích dẫn văn bản; cần chỉnh prompt `answer`.

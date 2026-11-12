@@ -11,7 +11,7 @@ from functools import lru_cache
 from app.core.config import settings
 from app.modules.ai.data_tools import DATA_TOOL_RUNNERS
 from app.modules.ai.fakes import FakeLLM, FakeRetriever
-from app.modules.ai.llm import AnthropicLLM, LLMClient
+from app.modules.ai.llm import AnthropicLLM, GeminiLLM, LLMClient
 from app.modules.ai.retrieval import PgVectorRetriever, Retriever
 from app.modules.ai.tools import TOOL_SPECS, ToolRegistry
 
@@ -30,6 +30,9 @@ def build_llm() -> LLMClient:
     if provider == "anthropic":
         return AnthropicLLM(model=settings.AI_LLM_MODEL, api_key=settings.ANTHROPIC_API_KEY,
                             timeout=settings.AI_LLM_TIMEOUT_SECONDS, specs=TOOL_SPECS)
+    if provider == "gemini":
+        return GeminiLLM(model=settings.AI_GEMINI_MODEL, api_key=settings.GEMINI_API_KEY,
+                         timeout=settings.AI_LLM_TIMEOUT_SECONDS, specs=TOOL_SPECS)
     raise ValueError(f"AI_LLM_PROVIDER không hỗ trợ: {settings.AI_LLM_PROVIDER}")
 
 
