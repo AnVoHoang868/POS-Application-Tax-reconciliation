@@ -40,6 +40,7 @@ class Chunk:
     effective_from: date
     text: str
     score: float
+    amended_by: Optional[str] = None  # amending provision already applied to `text` (amendments.py)
 
     @property
     def source(self) -> str:
@@ -48,7 +49,7 @@ class Chunk:
 
     def citation(self) -> dict[str, Any]:
         return {"doc_number": self.doc_number, "doc_title": self.doc_title,
-                "article": self.article, "clause": self.clause}
+                "article": self.article, "clause": self.clause, "amended_by": self.amended_by}
 
 
 class Retriever(Protocol):
@@ -116,11 +117,11 @@ class PgVectorRetriever:
                 return []
             rows = (await db.execute(
                 select(AiChunk.id, AiDocument.doc_number, AiDocument.title, AiChunk.article, AiChunk.clause,
-                       AiDocument.effective_from, AiChunk.text, 1 - distance)
+                       AiDocument.effective_from, AiChunk.text, 1 - distance, AiChunk.amended_by)
                 .join(AiDocument, AiChunk.document_id == AiDocument.id)
                 .where(AiChunk.id.in_(best)))).all()
 
         by_id = {row[0]: row for row in rows}
-        return [Chunk(str(cid), number, title, article, clause, eff, text, round(float(cosine), 4))
+        return [Chunk(str(cid), number, title, article, clause, eff, text, round(float(cosine), 4), amended_by)
                 for cid in best
-                for _, number, title, article, clause, eff, text, cosine in [by_id[cid]]]
+                for _, number, title, article, clause, eff, text, cosine, amended_by in [by_id[cid]]]

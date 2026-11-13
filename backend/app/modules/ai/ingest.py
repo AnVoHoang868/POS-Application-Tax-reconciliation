@@ -4,6 +4,7 @@ Input: the JSONL written by AgenticResearch/research/week4/parse_chunk.py (one c
 doc_title, article, clause, ordinal, effective_from, effective_to, text). Each chunk is embedded by the embedding
 service, then upserted on (document, ordinal): rerunning updates rows instead of duplicating them, and chunks past
 the document's new last ordinal are deleted. Committed per document, so a crash keeps the finished ones.
+Amendments in `amendments.AMENDMENTS` are applied first, so an amended document must be ingested with its amender.
 
 Run from backend/ with the embedding service up:
     python -m app.modules.ai.ingest /path/to/chunks.jsonl
@@ -22,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.config import settings
 from app.core.ids import new_uuid7
 from app.db.models.ai_document import AiChunk, AiDocument
+from app.modules.ai.amendments import apply_amendments
 from app.modules.ai.retrieval import Embedder, embed_texts, passage_text
 
 BATCH = 8  # chunks per embedding request; the service splits long batches itself
@@ -29,6 +31,7 @@ BATCH = 8  # chunks per embedding request; the service splits long batches itsel
 
 async def ingest(db: AsyncSession, rows: list[dict], embed: Embedder = embed_texts) -> tuple[int, int]:
     """Upsert every document and chunk in `rows`; returns (documents, chunks)."""
+    rows = apply_amendments(rows)  # before embedding, so vectors and keywords match the amended wording
     documents: dict[str, list[dict]] = {}
     for row in rows:
         documents.setdefault(row["doc_number"], []).append(row)
@@ -47,7 +50,8 @@ async def ingest(db: AsyncSession, rows: list[dict], embed: Embedder = embed_tex
             vectors += await embed(texts[i:i + BATCH])
 
         for row, vector in zip(items, vectors, strict=True):
-            chunk = {"article": row["article"], "clause": row["clause"], "text": row["text"], "embedding": vector}
+            chunk = {"article": row["article"], "clause": row["clause"], "text": row["text"], "embedding": vector,
+                     "amended_by": row.get("amended_by")}
             await db.execute(pg_insert(AiChunk).values(id=new_uuid7(), document_id=doc_id, ordinal=row["ordinal"], **chunk)
                              .on_conflict_do_update(constraint="uq_ai_chunks_document_ordinal", set_=chunk))
         await db.execute(delete(AiChunk).where(AiChunk.document_id == doc_id,

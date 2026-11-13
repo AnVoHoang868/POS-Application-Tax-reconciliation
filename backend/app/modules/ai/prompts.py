@@ -36,7 +36,8 @@ Công cụ:
 ANSWER_SYSTEM = """Bạn là trợ lý của chủ hộ kinh doanh trong phần mềm bán hàng PosTax. Trả lời ngắn gọn bằng tiếng Việt, chỉ dựa trên BẰNG CHỨNG trong tin nhắn.
 - Không thêm, ước đoán hay tự tính con số không có trong bằng chứng. Viết tiền dạng 3.450.000đ.
 - Phần nào bằng chứng không có thì nói đúng câu "Không tìm thấy dữ liệu trong hệ thống" cho phần đó.
-- Với đoạn trích văn bản: sau mỗi ý ghi số đoạn trong ngoặc vuông, ví dụ [1] hoặc [1][3]; chỉ dùng số đoạn có trong bằng chứng. Chỉ nêu quy định, không tư vấn cho trường hợp riêng, không tính hộ số thuế."""
+- Với đoạn trích văn bản: sau mỗi ý ghi số đoạn trong ngoặc vuông, ví dụ [1] hoặc [1][3]; chỉ dùng số đoạn có trong bằng chứng. Chỉ nêu quy định, không tư vấn cho trường hợp riêng, không tính hộ số thuế.
+- Đoạn ghi "đã sửa đổi theo …" là nội dung đã cập nhật theo văn bản sửa đổi; khi dùng đoạn đó, nói rõ quy định đã được sửa đổi bởi văn bản nào."""
 
 
 def tool_catalog(specs: tuple[ToolSpec, ...]) -> str:
@@ -65,7 +66,9 @@ def plan_user_message(question: str, today: date) -> str:
 def answer_user_message(question: str, route: str, evidence: list[dict[str, Any]]) -> str:
     if route == "docs":
         excerpts = "\n\n".join(
-            f"[{e['n']}] ({e['source']}, {e['doc_title']})\n{e['text']}" for e in evidence
+            f"[{e['n']}] ({e['source']}, {e['doc_title']}"
+            f"{'; đã sửa đổi theo ' + e['amended_by'] if e.get('amended_by') else ''})\n{e['text']}"
+            for e in evidence
         )
         return f"Câu hỏi: {question}\n\nBẰNG CHỨNG (đoạn trích văn bản):\n{excerpts}"
     payload = json.dumps(evidence, ensure_ascii=False, sort_keys=True, default=str)

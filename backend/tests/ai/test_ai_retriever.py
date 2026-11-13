@@ -48,7 +48,8 @@ async def test_ingest_upserts_and_retriever_fuses_and_filters_expired():
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with sessions() as db:
-            rows = [row(current, 1, "Điều 1. Ngưỡng ALPHA cho hộ kinh doanh", "2026-01-01"),
+            rows = [row(current, 1, "Điều 1. Ngưỡng ALPHA cho hộ kinh doanh", "2026-01-01")
+                    | {"amended_by": "Khoản 1, Điều 1, TEST-AMENDER"},
                     row(current, 2, f"Điều 2. Hồ sơ {marker} khai thuế", "2026-01-01"),
                     row(current, 3, "Điều 3. Sẽ bị xóa khi nạp lại", "2026-01-01"),
                     row(expired, 1, "Điều 1. Ngưỡng ALPHA theo quy định cũ", "2020-01-01", "2025-01-01")]
@@ -65,6 +66,7 @@ async def test_ingest_upserts_and_retriever_fuses_and_filters_expired():
         chunks = await PgVectorRetriever(sessions, embed_query).search(marker, top_k=5, today=date(2026, 11, 8))
         mine = [c for c in chunks if c.doc_number.startswith(f"TEST-{tag}")]
         assert chunks[0].doc_number == current and chunks[0].article == "Điều 1" and chunks[0].score == 1.0
+        assert chunks[0].amended_by == "Khoản 1, Điều 1, TEST-AMENDER"   # provenance survives ingest and search
         assert any(c.article == "Điều 2" for c in mine)            # keyword-only hit survives fusion
         assert all(c.doc_number != expired for c in chunks)         # expired law never comes back
         assert next(c for c in mine if c.article == "Điều 2").score == 0.0  # score is cosine, not RRF

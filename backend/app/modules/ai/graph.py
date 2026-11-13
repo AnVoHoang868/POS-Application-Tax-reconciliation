@@ -141,7 +141,8 @@ async def answer(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any
     if not cited or not cited <= set(range(1, len(evidence) + 1)):
         logger.info("ai.answer rejected: citations %s outside 1..%d", sorted(cited), len(evidence))
         return {"answer": NO_DATA, "citations": [], "llm_usage": [usage], "outcome": "done"}
-    citations = [{"n": n, **{k: evidence[n - 1][k] for k in ("doc_number", "doc_title", "article", "clause")}}
+    citations = [{"n": n, **{k: evidence[n - 1][k]
+                             for k in ("doc_number", "doc_title", "article", "clause", "amended_by")}}
                  for n in sorted(cited)]
     return {"answer": f"{text}\n\n{DOCS_DISCLAIMER}", "citations": citations, "llm_usage": [usage],
             "outcome": "done"}

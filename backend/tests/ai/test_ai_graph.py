@@ -2,6 +2,7 @@
 AI assistant graph on fake data: the two routes plan → execute | retrieve → answer and the refuse route
 (user stories US-AI-01..09 in M13_AGENTIC_AI_PLAN.md section 4). No API calls, no network.
 """
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -9,6 +10,8 @@ import pytest
 from app.modules.ai.fakes import FakeRetriever
 from app.modules.ai.graph import DOCS_DISCLAIMER, NO_DATA, REFUSALS, SEARCH_TOOL
 from app.modules.ai.llm import LLMUnavailable
+from app.modules.ai.prompts import answer_user_message
+from app.modules.ai.retrieval import Chunk
 from app.modules.ai.service import run_agent
 
 from tests.ai.ai_helpers import TODAY, ScriptedLLM, SpyTools, data_plan, ids, runtime
@@ -150,9 +153,26 @@ async def test_docs_question_goes_plan_retrieve_answer_with_citation():
     assert s["tools_used"] == [SEARCH_TOOL]
     assert s["answer"].endswith(DOCS_DISCLAIMER)
     assert s["citations"] == [{"n": 1, "doc_number": "VB-GIA-01/2026", "doc_title": s["citations"][0]["doc_title"],
-                               "article": "Điều 3", "clause": "Khoản 1"}]
+                               "article": "Điều 3", "clause": "Khoản 1", "amended_by": None}]
     assert s["tool_calls"][0]["found"] is True
     assert "Hộ kinh doanh" not in str(s["tool_calls"])  # question text is not stored in the log
+
+
+async def test_amended_excerpt_is_flagged_to_the_llm_and_in_the_citation():
+    """Amended law (NĐ 141 raised NĐ 68's threshold): the LLM is told the excerpt is amended, the citation names by what."""
+    amender = "Khoản 1, Điều 1, 141/2026/NĐ-CP"
+
+    class AmendedRetriever:
+        async def search(self, query, *, top_k, today):
+            return [Chunk("c1", "68/2026/NĐ-CP", "Nghị định 68", "Điều 4", None, date(2026, 3, 5),
+                          "Doanh thu năm từ 01 tỷ đồng trở xuống không phải nộp thuế.", 0.8, amender)]
+
+    llm = ScriptedLLM(plan={"route": "docs", "steps": [], "search_query": "ngưỡng doanh thu"},
+                      answer="Doanh thu năm từ 01 tỷ đồng trở xuống không phải nộp thuế [1].")
+    s = await ask(replace(runtime(llm), retriever=AmendedRetriever()), "Doanh thu dưới 1 tỷ có phải nộp thuế không?")
+    assert s["citations"][0]["amended_by"] == amender
+    sent = llm.answer_calls[0]
+    assert f"đã sửa đổi theo {amender}" in answer_user_message(sent["question"], sent["route"], sent["evidence"])
 
 
 async def test_docs_question_without_relevant_chunk_returns_fixed_sentence():

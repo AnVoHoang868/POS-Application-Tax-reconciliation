@@ -50,6 +50,8 @@ class AiChunk(Base):
     article: Mapped[str] = mapped_column(String(30), nullable=False)     # "Điều 5" or "Phụ lục"
     clause: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)   # "Khoản 2", null = whole Article
     text: Mapped[str] = mapped_column(Text, nullable=False)
+    # Amending provision(s) already applied to `text`, e.g. "Khoản 1, Điều 1, 141/2026/NĐ-CP" (modules/ai/amendments.py)
+    amended_by: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM), nullable=False)
     # Keyword side of hybrid search. shortcut: 'simple' config without unaccent, so queries typed without
     # diacritics miss; add an immutable unaccent wrapper if the R2 eval shows users do that.

@@ -458,3 +458,21 @@ Còn mở: OCR 7 văn bản quét (TT 89, TT 90, VBHN 24, VBHN 27, NQ 43, NQ 204
 - **Sai nghiêm trọng ở nhánh văn bản:** hỏi "doanh thu dưới 1 tỷ có phải nộp thuế không?" → trả lời ngưỡng **500 triệu**, trích Điều 4 NĐ 68/2026. NĐ 141/2026 đã sửa thành **1 tỷ**. Đúng rủi ro văn bản sửa đổi đã nêu từ 30/10; cần bảng liên kết văn bản sửa đổi (141 sửa 68) trước khi demo.
 - Câu chào hỏi ("xin chào") bị từ chối như câu ngoài phạm vi; chưa có nhánh trò chuyện.
 - Câu trả lời số liệu có ký hiệu `[1]` dù không phải trích dẫn văn bản; cần chỉnh prompt `answer`.
+
+### Sửa lỗi văn bản sửa đổi: ngưỡng 500 triệu → 01 tỷ (12/11/2026)
+
+| Mã | Quyết định | Lý do |
+|---|---|---|
+| **D-M13-05** | Áp dụng văn bản sửa đổi **vào chính đoạn văn bản khi nạp kho** (như văn bản hợp nhất), thay vì đưa kèm văn bản sửa đổi để LLM tự áp. Đoạn đã sửa mang `amended_by`, hiện trong bằng chứng gửi LLM và trong `citations`. Văn bản sửa đổi (NĐ 141) vẫn ở trong kho, giữ nguyên. Khi có VBHN 25/2026 thì nạp bản hợp nhất và bỏ mục tương ứng trong danh sách sửa đổi | Model nhỏ (flash-lite) không đáng tin khi tự thay cụm từ; tìm từ khóa "1 tỷ" cũng không khớp văn bản gốc. Sửa trên văn bản thì retriever, LLM và trích dẫn đều thấy luật hiện hành |
+
+| Phần | File | Kết quả |
+|---|---|---|
+| Danh sách sửa đổi + `apply_amendments`: thay cụm từ (khớp qua ngắt dòng PDF, chỉ trong khoản được nêu) và thay cả khoản (lấy đoạn trong ngoặc kép của văn bản sửa đổi). Không áp được thì báo lỗi, không nạp lặng lẽ bản cũ | `app/modules/ai/amendments.py`, `ingest.py` | NĐ 141 Điều 1: khoản 1 (cụm từ "500 triệu đồng" → "01 tỷ đồng" tại 10 vị trí), khoản 2 (viết lại khoản 5 Điều 8) |
+| Cột `ai_chunks.amended_by` | migration `b9d1f3a5c7e2` | Đã chạy trên DB dev |
+| Nạp lại NĐ 68 + NĐ 141 | — | 30 đoạn, 24 giây; 10 đoạn NĐ 68 được sửa, **0 đoạn còn "500 triệu đồng"**; kho vẫn 1031 đoạn |
+| API: `citations[].amended_by` (tuỳ chọn); prompt `answer` ghi "đã sửa đổi theo …" | `schemas.py`, `prompts.py`, `graph.py`, `retrieval.py`, `pii.py` | 85/85 test AI đạt (thêm 6) |
+| Eval truy hồi thêm R31, R32 (câu ngưỡng) | `evals/ai/docs.jsonl` | **hit@5 = 21/27** (trước 20/25), hit@10 = 23/27. R31 đạt; R32 trượt top 5 (ra Điều 8, Điều 10 thay vì Điều 3) nhưng mọi đoạn NĐ 68 lấy ra đều đã là 01 tỷ |
+
+Thử đầu-cuối qua API với Gemini: câu "doanh thu dưới 1 tỷ có phải nộp thuế không?" giờ trả "từ 01 tỷ đồng trở xuống không phải nộp thuế TNCN" và nói rõ đã sửa đổi theo NĐ 141. Câu hóa đơn điện tử trả "trên 01 tỷ đồng".
+
+Còn mở: R32 (xếp hạng Điều 3 cho câu hỏi GTGT); khi LLM trả "Không tìm thấy dữ liệu" mà vẫn ghi [n] thì API vẫn trả danh sách trích dẫn, nên bỏ trích dẫn trong trường hợp này; rà các cặp sửa đổi khác trong kho (hiện chỉ có NĐ 141 → NĐ 68).
