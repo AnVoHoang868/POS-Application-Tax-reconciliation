@@ -1,4 +1,4 @@
-"""AI assistant graph V1: plan → execute | retrieve → answer | refuse (M13_AGENTIC_AI_PLAN section 3.1).
+"""AI assistant graph V1: plan → execute | retrieve → answer | refuse | casual (M13_AGENTIC_AI_PLAN section 3.1).
 
 Nodes never call each other: each node returns its state changes plus `outcome`, and conditional edges
 read `outcome` to branch; the whole path lives in `build_graph`. Dependencies (LLM, tools, document store,
@@ -40,6 +40,14 @@ REFUSALS = {
     "unsupported": ("Mình chưa hiểu rõ câu hỏi. Bạn có thể hỏi cụ thể hơn, ví dụ \"Doanh thu tháng này bao nhiêu?\" "
                     "hoặc \"Hộ kinh doanh kê khai thuế theo kỳ nào?\""),
 }
+# Greetings, thanks, "what can you do": fixed text from code, so the assistant never claims a feature it lacks
+HELP_REPLY = ("Chào bạn! Mình là trợ lý AI của PosTax và có thể giúp bạn:\n"
+              "- Số liệu cửa hàng: doanh thu theo ngày, tuần, tháng; mặt hàng bán chạy; hàng sắp hết hoặc cận hạn; "
+              "nợ nhà cung cấp; số dư tiền mặt và tài khoản; hóa đơn đang chờ thanh toán.\n"
+              "- Quy định thuế hộ kinh doanh: ngưỡng doanh thu, kỳ kê khai, hạn nộp, hóa đơn điện tử, "
+              "có trích dẫn văn bản.\n"
+              "Bạn cứ hỏi tự nhiên, ví dụ \"Tuần này bán được bao nhiêu?\" hoặc "
+              "\"Doanh thu bao nhiêu thì phải dùng hóa đơn điện tử?\"")
 _CITE_RE = re.compile(r"\[(\d+)\]")
 
 
@@ -54,7 +62,7 @@ class AgentState(TypedDict, total=False):
     user_id: uuid.UUID
     today: date
     # plan
-    route: str                    # data | docs | personal | out_of_scope | unsupported
+    route: str                    # data | docs | casual | personal | out_of_scope | unsupported
     plan: ExecutionPlan
     # execute / retrieve
     evidence: list[dict[str, Any]]
@@ -90,7 +98,7 @@ async def plan(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any]:
     except PlanInvalid as exc:
         logger.info("ai.plan rejected: %s", exc)
         return {"route": "unsupported", "outcome": "refuse", "llm_usage": [usage]}
-    outcome = {"data": "execute", "docs": "retrieve"}.get(execution_plan.route, "refuse")
+    outcome = {"data": "execute", "docs": "retrieve", "casual": "casual"}.get(execution_plan.route, "refuse")
     return {"route": execution_plan.route, "plan": execution_plan, "outcome": outcome, "llm_usage": [usage]}
 
 
@@ -148,6 +156,10 @@ async def answer(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any
             "outcome": "done"}
 
 
+def casual(state: AgentState) -> dict[str, Any]:
+    return {"answer": HELP_REPLY, "citations": [], "tools_used": [], "tool_calls": [], "outcome": "done"}
+
+
 def refuse(state: AgentState) -> dict[str, Any]:
     return {"answer": REFUSALS.get(state.get("route", ""), REFUSALS["unsupported"]),
             "citations": [], "tools_used": [], "tool_calls": [], "outcome": "done"}
@@ -163,13 +175,15 @@ def build_graph(deps: GraphDependencies):
     g.add_node("retrieve", partial(retrieve, deps=deps))
     g.add_node("answer", partial(answer, deps=deps))
     g.add_node("refuse", refuse)
+    g.add_node("casual", casual)
 
     g.add_edge(START, "plan")
     # Safe default: missing outcome means refuse, never guess
     g.add_conditional_edges("plan", lambda s: s.get("outcome", "refuse"),
-                            {"execute": "execute", "retrieve": "retrieve", "refuse": "refuse"})
+                            {"execute": "execute", "retrieve": "retrieve", "refuse": "refuse", "casual": "casual"})
     g.add_conditional_edges("execute", lambda s: s.get("outcome", "answer"), {"answer": "answer"})
     g.add_conditional_edges("retrieve", lambda s: s.get("outcome", "answer"), {"answer": "answer"})
     g.add_edge("answer", END)
     g.add_edge("refuse", END)
+    g.add_edge("casual", END)
     return g.compile()

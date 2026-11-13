@@ -8,7 +8,7 @@ from datetime import date
 import pytest
 
 from app.modules.ai.fakes import FakeRetriever
-from app.modules.ai.graph import DOCS_DISCLAIMER, NO_DATA, REFUSALS, SEARCH_TOOL
+from app.modules.ai.graph import DOCS_DISCLAIMER, HELP_REPLY, NO_DATA, REFUSALS, SEARCH_TOOL
 from app.modules.ai.llm import LLMUnavailable
 from app.modules.ai.prompts import answer_user_message
 from app.modules.ai.retrieval import Chunk
@@ -134,6 +134,16 @@ async def test_personal_question_is_refused_and_phone_is_masked_before_llm():
     sent = llm.plan_calls[0]
     assert "0912345678" not in sent["question"] and "[sđt]" in sent["question"]
     assert sent["history"] == [{"role": "user", "content": "email tôi là [email]"}]
+
+
+async def test_greeting_or_capability_question_gets_help_text_without_answer_call():
+    """casual route: fixed help text from code, so no second LLM call and no claimed feature the agent lacks."""
+    llm = ScriptedLLM(plan={"route": "casual", "steps": [], "search_query": None})
+    s = await ask(runtime(llm), "Bạn có thể giúp tôi những chủ đề gì?")
+    assert s["route"] == "casual" and s["answer"] == HELP_REPLY
+    assert s["tools_used"] == [] and s["citations"] == [] and llm.answer_calls == []
+    # the offline fake model routes it the same way
+    assert (await ask(runtime(), "Xin chào, bạn giúp được gì?"))["answer"] == HELP_REPLY
 
 
 async def test_out_of_scope_question_is_refused():

@@ -60,7 +60,7 @@ class PlanStep(BaseModel):
 
 
 class PlanOutput(BaseModel):
-    route: Literal["data", "docs", "personal", "out_of_scope"]
+    route: Literal["data", "docs", "casual", "personal", "out_of_scope"]
     steps: list[PlanStep]
     search_query: Optional[str]
 

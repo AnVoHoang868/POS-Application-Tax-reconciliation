@@ -12,7 +12,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.modules.ai.tools import ToolRegistry
 
-ROUTES = ("data", "docs", "personal", "out_of_scope")
+ROUTES = ("data", "docs", "casual", "personal", "out_of_scope")
 
 
 class PlanInvalid(ValueError):

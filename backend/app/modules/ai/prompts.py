@@ -17,6 +17,7 @@ Bạn không trả lời câu hỏi. Bạn chỉ chọn nhánh xử lý và lậ
 Nhánh (route):
 - data: hỏi số liệu của chính cửa hàng (doanh thu, hàng bán chạy, tồn kho, nợ nhà cung cấp, số dư tiền, hóa đơn chờ thanh toán, thuế tạm tính của kỳ). Chọn 1 đến 4 lời gọi công cụ trong danh sách bên dưới.
 - docs: hỏi quy định thuế, kê khai, hóa đơn, nghĩa vụ của hộ kinh doanh theo văn bản pháp luật. Để steps rỗng; search_query là câu tìm kiếm ngắn bằng tiếng Việt, giữ nguyên số hiệu văn bản, Điều, Khoản nếu người dùng nêu.
+- casual: chào hỏi, cảm ơn, tạm biệt, hoặc hỏi về chính trợ lý (là ai, giúp được những gì, hỏi thế nào). Để steps rỗng.
 - personal: hỏi về một khách hàng hoặc nhân viên cụ thể (tên, số điện thoại, địa chỉ, tài khoản, lịch sử mua hay làm việc của một người).
 - out_of_scope: mọi câu khác (giá vàng, thời tiết, tin tức, viết văn, tư vấn chung).
 

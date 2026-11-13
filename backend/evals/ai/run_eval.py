@@ -1,6 +1,7 @@
 """AI assistant routing eval (P1): grades the route, tools and params chosen by the `plan` step.
 
-Question sets: `data.jsonl` (60 data questions), `docs.jsonl` (30 document questions), `refuse.jsonl` (must refuse).
+Question sets: `data.jsonl` (60 data questions), `docs.jsonl` (32 document questions), `refuse.jsonl` (must refuse),
+`casual.jsonl` (greetings and "what can you do", answered with the fixed help text).
 By default only `plan` is called (1 LLM call/question) and no tools run. `--full` runs the whole graph on fake
 data and prints answers for manual reading (2 LLM calls/question).
 
@@ -27,7 +28,7 @@ from app.modules.ai.service import run_agent
 
 HERE = Path(__file__).parent
 EVAL_TODAY = date(2026, 10, 28)  # fixed so "tháng 3" always resolves to 2026-03
-SETS = ("data", "docs", "refuse")
+SETS = ("data", "docs", "refuse", "casual")
 
 
 def load(name: str) -> list[dict]:

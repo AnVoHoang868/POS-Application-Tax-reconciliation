@@ -476,3 +476,13 @@ Còn mở: OCR 7 văn bản quét (TT 89, TT 90, VBHN 24, VBHN 27, NQ 43, NQ 204
 Thử đầu-cuối qua API với Gemini: câu "doanh thu dưới 1 tỷ có phải nộp thuế không?" giờ trả "từ 01 tỷ đồng trở xuống không phải nộp thuế TNCN" và nói rõ đã sửa đổi theo NĐ 141. Câu hóa đơn điện tử trả "trên 01 tỷ đồng".
 
 Còn mở: R32 (xếp hạng Điều 3 cho câu hỏi GTGT); khi LLM trả "Không tìm thấy dữ liệu" mà vẫn ghi [n] thì API vẫn trả danh sách trích dẫn, nên bỏ trích dẫn trong trường hợp này; rà các cặp sửa đổi khác trong kho (hiện chỉ có NĐ 141 → NĐ 68).
+
+### Nhánh `casual`: chào hỏi và "trợ lý giúp được gì" (12/11/2026)
+
+| Mã | Quyết định | Lý do |
+|---|---|---|
+| **D-M13-06** | Thêm nhánh thứ năm `casual` (chào, cảm ơn, tạm biệt, hỏi trợ lý là ai / giúp được gì). Trả **câu hướng dẫn cố định do code viết** (`HELP_REPLY`), không gọi LLM lần 2. Vẫn trừ 1 lượt như câu từ chối (D-M13-01) `[NHÁP]` | Trước đây các câu này rơi vào `out_of_scope` và bị từ chối. Câu cố định không bao giờ hứa tính năng không có; nhánh giống node `casual` của kinden nhưng không sinh câu trả lời bằng LLM |
+
+Kết quả: eval mới `evals/ai/casual.jsonl` (6 câu): Gemini đúng nhánh **6/6**, mô hình giả 4/6; 86/86 test AI đạt. Thử qua API: "Bạn có thể giúp tôi những chủ đề gì?", "what topics can you help me with?", "xin chào" đều nhận câu hướng dẫn; "Giá vàng hôm nay?" vẫn bị từ chối.
+
+Lưu ý: chạy cả bộ eval (113 câu) liên tục với Gemini miễn phí không in kết quả, nhiều khả năng bị giới hạn số lượt/phút; cần giãn nhịp gọi trước khi chạy module 2.

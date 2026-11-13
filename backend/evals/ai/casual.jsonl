@@ -1,0 +1,6 @@
+{"id": "C01", "question": "Xin chào", "route": "casual"}
+{"id": "C02", "question": "Bạn có thể giúp tôi những chủ đề gì?", "route": "casual"}
+{"id": "C03", "question": "Trợ lý này hỏi được những gì vậy?", "route": "casual"}
+{"id": "C04", "question": "Cảm ơn bạn nhé", "route": "casual"}
+{"id": "C05", "question": "Bạn là ai?", "route": "casual"}
+{"id": "C06", "question": "Chào buổi sáng, hôm nay mình nên hỏi gì?", "route": "casual"}
