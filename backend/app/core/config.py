@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     AI_HISTORY_TURNS: int = 6                # N lượt lịch sử gần nhất (M13-R5) [NHÁP]
     AI_MAX_MESSAGE_CHARS: int = 1000
     AI_MAX_PLAN_STEPS: int = 4
-    AI_RAG_TOP_K: int = 5
+    AI_RAG_TOP_K: int = 8                    # measured 2026-11-12 on docs.jsonl: hit@5 21/27, hit@8 23/27
     # Measured 2026-11-08 (eval_retrieval): best cosine of answerable questions 0.42–0.7, off-topic ones up to 0.49.
     # The ranges overlap, so the threshold only drops clearly unrelated questions; the plan node refuses off-topic ones.
     AI_RAG_MIN_SCORE: float = 0.3

@@ -486,3 +486,21 @@ Còn mở: R32 (xếp hạng Điều 3 cho câu hỏi GTGT); khi LLM trả "Khô
 Kết quả: eval mới `evals/ai/casual.jsonl` (6 câu): Gemini đúng nhánh **6/6**, mô hình giả 4/6; 86/86 test AI đạt. Thử qua API: "Bạn có thể giúp tôi những chủ đề gì?", "what topics can you help me with?", "xin chào" đều nhận câu hướng dẫn; "Giá vàng hôm nay?" vẫn bị từ chối.
 
 Lưu ý: chạy cả bộ eval (113 câu) liên tục với Gemini miễn phí không in kết quả, nhiều khả năng bị giới hạn số lượt/phút; cần giãn nhịp gọi trước khi chạy module 2.
+
+### Câu hỏi thuế trả "Không tìm thấy dữ liệu" dù kho có văn bản (12/11/2026)
+
+Hiện tượng: "tôi sắp đến kỳ nộp thuế chưa", "Hộ kinh doanh có những nhóm thuế nào?" → `search_tax_documents` có kết quả nhưng câu trả lời là "Không tìm thấy dữ liệu". Kho **có** nội dung: hạn nộp ở NĐ 68 Điều 8 khoản 3 và NĐ 252 Điều 10; nhóm thuế ở NĐ 68 Điều 3 (GTGT), Điều 4 (TNCN), Phụ lục NĐ 253/2026 (danh mục ngành nghề).
+
+**Nguyên nhân 1, truy hồi:** đoạn đúng xếp hạng #6–#9, ngoài top 5. Đo trên 27 câu có nhãn của `docs.jsonl`:
+
+| Cách tìm | hit@5 | hit@8 |
+|---|---|---|
+| Lai hiện tại (vector + từ khóa, RRF) | 21/27 | **23/27** |
+| Chỉ vector | 20/27 | 22/27 |
+| Lai, bỏ từ phổ biến khỏi tìm từ khóa | 19/27 | 22/27 |
+
+→ Giữ tìm lai; tăng `AI_RAG_TOP_K` 5 → 8. Bỏ từ phổ biến làm tệ hơn vì tiếng Việt mỗi âm tiết ("hạn", "nộp") đều mang nghĩa. Câu nói thường ("sắp đến kỳ nộp thuế chưa") không có thuật ngữ nào nên trượt ở mọi cách → thêm quy tắc cho node `plan`: viết `search_query` bằng thuật ngữ văn bản pháp luật.
+
+**Nguyên nhân 2, bước trả lời (flash-lite):** khi đoạn đúng đã nằm trong bằng chứng, model vẫn chọn sai câu hoặc trả "không tìm thấy". Chạy lặp 3 lần mỗi câu: ngưỡng 1 tỷ đúng 1/3, hạn nộp 0/3 (chỉ nêu câu chung, không nêu ngày), nhóm thuế 1/3. Đã thêm quy tắc: câu hỏi về cửa hàng mà bằng chứng có quy định chung thì nêu quy định chung. Thử `gemini-flash-latest` để so sánh: lỗi ServerError cả 9 lần (quá tải hoặc không có ở gói miễn phí), chưa so được.
+
+Việc tiếp: eval mức câu trả lời (mỗi câu có dữ kiện bắt buộc như "01 tỷ", "tháng đầu", chạy N lần, tính tỉ lệ đúng) để chỉnh prompt và chọn model bằng số đo, thay cho thử tay.
