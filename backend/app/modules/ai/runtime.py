@@ -9,9 +9,10 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from app.core.config import settings
-from app.modules.ai.fakes import FAKE_TOOL_RUNNERS, FakeLLM, FakeRetriever
-from app.modules.ai.llm import AnthropicLLM, LLMClient
-from app.modules.ai.retrieval import Retriever
+from app.modules.ai.data_tools import DATA_TOOL_RUNNERS
+from app.modules.ai.fakes import FakeLLM, FakeRetriever
+from app.modules.ai.llm import AnthropicLLM, GeminiLLM, LLMClient
+from app.modules.ai.retrieval import PgVectorRetriever, Retriever
 from app.modules.ai.tools import TOOL_SPECS, ToolRegistry
 
 
@@ -29,16 +30,20 @@ def build_llm() -> LLMClient:
     if provider == "anthropic":
         return AnthropicLLM(model=settings.AI_LLM_MODEL, api_key=settings.ANTHROPIC_API_KEY,
                             timeout=settings.AI_LLM_TIMEOUT_SECONDS, specs=TOOL_SPECS)
+    if provider == "gemini":
+        return GeminiLLM(model=settings.AI_GEMINI_MODEL, api_key=settings.GEMINI_API_KEY,
+                         timeout=settings.AI_LLM_TIMEOUT_SECONDS, specs=TOOL_SPECS)
     raise ValueError(f"AI_LLM_PROVIDER không hỗ trợ: {settings.AI_LLM_PROVIDER}")
 
 
 def build_retriever() -> Retriever:
     if settings.AI_RETRIEVER.lower() == "fake":
         return FakeRetriever()
-    raise ValueError(f"AI_RETRIEVER không hỗ trợ: {settings.AI_RETRIEVER} (bản pgvector làm ở R2)")
+    if settings.AI_RETRIEVER.lower() == "pgvector":
+        return PgVectorRetriever()
+    raise ValueError(f"AI_RETRIEVER không hỗ trợ: {settings.AI_RETRIEVER}")
 
 
 @lru_cache
 def get_ai_runtime() -> AiRuntime:
-    # P2: replace FAKE_TOOL_RUNNERS with real query functions
-    return AiRuntime(llm=build_llm(), tools=ToolRegistry(FAKE_TOOL_RUNNERS), retriever=build_retriever())
+    return AiRuntime(llm=build_llm(), tools=ToolRegistry(DATA_TOOL_RUNNERS), retriever=build_retriever())

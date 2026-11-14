@@ -175,6 +175,8 @@ class FakeRetriever:
 # ==========================================
 # Like the week-1 lab: keyword rules give fixed results. Known to be wrong for many questions; replaced by a real model in P3.
 PERSONAL_HINTS = ("khách ", "nhân viên", "số điện thoại", "sđt", "[sđt]", "địa chỉ", "[email]")
+CASUAL_HINTS = ("xin chào", "chào bạn", "hello", "cảm ơn", "cám ơn", "tạm biệt", "bạn là ai",
+                "giúp được gì", "làm được gì", "hỏi được gì", "giúp gì", "chủ đề")
 PERIOD_HINTS = (
     ("hôm qua", "yesterday"), ("hôm nay", "today"), ("tuần trước", "last_week"), ("tuần này", "this_week"),
     ("tháng trước", "last_month"), ("tháng này", "this_month"), ("năm ngoái", "last_year"), ("năm nay", "this_year"),
@@ -248,6 +250,8 @@ class FakeLLM:
             return {"route": "data", "steps": [{"tool": tool, "args": args}], "search_query": None}, usage
         if any(h in q for h in DOC_HINTS):
             return {"route": "docs", "steps": [], "search_query": question}, usage
+        if any(h in q for h in CASUAL_HINTS):
+            return {"route": "casual", "steps": [], "search_query": None}, usage
         return {"route": "out_of_scope", "steps": [], "search_query": None}, usage
 
     async def answer(self, *, question, history, route, evidence):

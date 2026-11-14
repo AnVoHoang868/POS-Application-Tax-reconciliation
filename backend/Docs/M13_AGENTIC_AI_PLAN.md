@@ -329,7 +329,7 @@ Tình huống 6 cho thấy hai điều quan trọng cho POSTAX:
 | LLM trả lời vượt ra ngoài đoạn trích, hoặc ghi nguồn sai | Prompt chỉ cho dùng đoạn trích; code kiểm tra mọi trích dẫn thuộc top-5; eval chấm cả nội dung lẫn nguồn |
 | Chủ hộ hiểu câu trả lời là tư vấn thuế cá nhân | Câu trả lời nhánh văn bản luôn kèm dòng "Thông tin trích từ văn bản, không thay cho tư vấn thuế" |
 | Tìm kiếm từ khóa tiếng Việt kém (Postgres không có từ điển tiếng Việt) | Full-text cấu hình `simple` + `unaccent`; vector bù phần nghĩa; đo bằng eval R2 |
-| Đổi image `postgres:16-alpine` sang `pgvector/pgvector:pg16` (bản Debian) trên volume cũ có thể lệch collation | Dev: tạo lại DB (người dùng tự chạy lệnh xóa) hoặc dump/restore; kiểm tra trước khi áp lên môi trường thật |
+| ~~Đổi image sang `pgvector/pgvector:pg16` (Debian) lệch collation~~ | Đã tránh (D-M13-04): build pgvector vào chính `postgres:16-alpine`, giữ nguyên volume |
 | Container embedding nặng (~2 GB) và chậm khi chạy CPU | Chỉ chậm lúc nạp văn bản (một lần); mỗi câu hỏi chỉ embed 1 câu |
 | Spec chưa cho phép RAG | Đề xuất M13-R7 (mục 1) cho nhóm duyệt trước R1 |
 
@@ -406,6 +406,7 @@ Còn mở: `ENTITLEMENT_REQUIRED` chờ M12 (Plan/PlanFeature); nhận diện h�
 | **D-M13-01** | Trừ lượt khi câu hỏi được trả lời, kể cả câu "Không tìm thấy dữ liệu" và câu từ chối `personal`/`out_of_scope`. **Không trừ** khi kế hoạch của LLM sai lược đồ (`unsupported`). `[NHÁP]` | M13-R4 trừ lượt cho "câu hỏi hợp lệ". Kế hoạch sai là lỗi mô hình, giống quy tắc "lỗi mô hình không trừ lượt". Câu từ chối vẫn tốn 1 lần gọi LLM; nếu không trừ lượt, người dùng có thể hỏi linh tinh không giới hạn |
 | **D-M13-02** | Node `execute` `rollback` giao dịch đọc ngay sau khi chạy công cụ; `AI_LLM_TIMEOUT_SECONDS` = 15 (SDK thử lại 1 lần → tối đa ~60 giây/câu) | Không giữ kết nối DB trong lúc chờ LLM, để request AI chậm không làm cạn pool kết nối của API POS. App Android đặt timeout HTTP ≥ 60 giây |
 | **D-M13-03** | Bộ che SĐT bỏ qua số đứng trước `đ`/`đồng`/`vnđ` | Số tiền bắt đầu bằng 84 (ví dụ 8450000000đ) từng bị che thành `[sđt]` |
+| **D-M13-04** (03/11/2026) | Postgres dùng image tự build `docker/postgres/Dockerfile`: `postgres:16-alpine` + pgvector 0.8.7 biên dịch từ mã nguồn, thay vì `pgvector/pgvector:pg16`. Migration `a8d4c2e6f0b3` tạo extension `vector` và bảng `ai_documents`, `ai_chunks` (`embedding vector(1024)`, cột `search_tsv` sinh tự động từ `to_tsvector('simple', text)`). Chưa có index HNSW/GIN và chưa dùng `unaccent` | Image Debian dùng glibc, sắp xếp `en_US.utf8` khác musl: mọi index chữ trên volume cũ phải dump/restore ở từng máy. Build trên Alpine giữ nguyên dữ liệu, `make up` tự build lại. Vài nghìn đoạn thì quét tuần tự đủ nhanh và không mất recall |
 
 ### Lịch trình 5 tuần, làm Agentic trước (chốt 30/10/2026)
 
@@ -431,3 +432,75 @@ Không làm (giải thích trong báo cáo): checkpointer/interrupt (V3), MCP, �
 | Test: đủ trường, ví dụ **không trùng câu eval** (tránh thổi phồng điểm), tên công cụ trong `do_not_use_when` tồn tại, prompt chứa đủ hướng dẫn | `tests/ai/test_ai_contracts.py` | 68/68 test AI đạt |
 
 Eval với mô hình giả không đổi (44/60, 22/30, 13/15) vì mô hình giả định tuyến bằng từ khóa, không đọc prompt. **Hiệu quả thật của module 1 chỉ đo được ở module 2** (eval với `AI_LLM_PROVIDER=anthropic`), việc này cần `ANTHROPIC_API_KEY`, hiện chưa có trên máy dev.
+
+### Module 3 + R1/R2 — Công cụ thật và kho văn bản thật (08/11/2026)
+
+| Phần | File | Kết quả |
+|---|---|---|
+| 7 công cụ số liệu đọc DB thật (lọc theo `store_id` trong token); doanh thu = hóa đơn POS hoàn tất trừ phiếu trả hàng hoàn tất | `app/modules/ai/data_tools.py` | Test hai cửa hàng khớp từng con số, không lộ dữ liệu chéo. `get_current_tax_preview` trả "không có dữ liệu" tới khi có M11 (module `tax_compliance` cũ không lọc theo cửa hàng) |
+| Dữ liệu demo qua API thật | `evals/ai/seed_demo_store.py` | Cửa hàng `aidemo@example.com`: 6 mặt hàng, 2 NCC nợ, 7 hóa đơn (hôm nay, hôm qua, tháng trước), 1 trả hàng, 1 hóa đơn chờ |
+| Dịch vụ embedding `postax-embedding` | `docker-compose.yml` | TEI `cpu-1.8`, model `AITeamVN/Vietnamese_Embedding` ghim revision `dea33aa`; vector trùng bản lab (cosine 1,0000). Tốn ~6 GB RAM, ~0,1 s/câu hỏi; dùng lại cache HF của máy, chạy bằng user 1000 |
+| Nạp kho | `app/modules/ai/ingest.py` | 21 văn bản, 1031 đoạn, 16 phút trên CPU; nạp lại upsert theo (văn bản, thứ tự), xóa đoạn thừa |
+| Retriever lai | `app/modules/ai/retrieval.py` | Vector top 20 + full-text top 20 (`simple`, OR các từ), RRF k=60, lọc hiệu lực trong SQL; thứ tự theo RRF, `score` = cosine; graph so ngưỡng với điểm cao nhất. Dịch vụ embedding lỗi → 503, không trừ lượt |
+| Eval truy hồi | `evals/ai/eval_retrieval.py`, nhãn trong `docs.jsonl` | 25/30 câu có Điều mong đợi. **hit@5 = 20/25**, hit@10 = 21/25. Trượt: R02, R22 (68 Điều 10), R15, R19, R26 |
+
+Còn mở: OCR 7 văn bản quét (TT 89, TT 90, VBHN 24, VBHN 27, NQ 43, NQ 204, NĐ 174/2016 — xem bản Word); `unaccent` cho câu gõ không dấu; bảng liên kết văn bản sửa đổi (141 sửa 68); ngưỡng `AI_RAG_MIN_SCORE` không tách được câu ngoài phạm vi (0,49) khỏi câu trả lời được (≥ 0,42), nên dựa vào node `plan` để từ chối.
+
+### Tích hợp LLM thật: Gemini (09/11/2026)
+
+| Phần | File | Kết quả |
+|---|---|---|
+| `GeminiLLM` cùng giao diện `plan()`/`answer()` với `AnthropicLLM`: structured output (JSON theo `PlanOutput`), `temperature=0`, thử lại 1 lần; mọi lỗi SDK/mạng/429/nội dung bị chặn ở `answer` → `LLMUnavailable` (503, không trừ lượt); câu hỏi bị chặn ở `plan` → `out_of_scope` | `app/modules/ai/llm.py` | 7 test với client giả, không gọi mạng; 79/79 test AI đạt |
+| Cấu hình: `AI_LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `AI_GEMINI_MODEL=gemini-3.5-flash-lite` (ghim tên thật thay alias `gemini-flash-lite-latest` để eval so sánh được) | `config.py`, `runtime.py`, `requirements.txt` (`google-genai==2.34.0`) | Backend đang chạy bằng Gemini + retriever pgvector |
+| Thử đầu-cuối qua API thật, cửa hàng demo | — | 5/5 câu trả về 200, ~2–2,6 giây/câu. Câu nối tiếp "còn hôm qua thì sao?" hiểu đúng nhờ lịch sử (mô hình giả không làm được) |
+
+**Phát hiện khi thử (09/11):**
+- **Sai nghiêm trọng ở nhánh văn bản:** hỏi "doanh thu dưới 1 tỷ có phải nộp thuế không?" → trả lời ngưỡng **500 triệu**, trích Điều 4 NĐ 68/2026. NĐ 141/2026 đã sửa thành **1 tỷ**. Đúng rủi ro văn bản sửa đổi đã nêu từ 30/10; cần bảng liên kết văn bản sửa đổi (141 sửa 68) trước khi demo.
+- Câu chào hỏi ("xin chào") bị từ chối như câu ngoài phạm vi; chưa có nhánh trò chuyện.
+- Câu trả lời số liệu có ký hiệu `[1]` dù không phải trích dẫn văn bản; cần chỉnh prompt `answer`.
+
+### Sửa lỗi văn bản sửa đổi: ngưỡng 500 triệu → 01 tỷ (12/11/2026)
+
+| Mã | Quyết định | Lý do |
+|---|---|---|
+| **D-M13-05** | Áp dụng văn bản sửa đổi **vào chính đoạn văn bản khi nạp kho** (như văn bản hợp nhất), thay vì đưa kèm văn bản sửa đổi để LLM tự áp. Đoạn đã sửa mang `amended_by`, hiện trong bằng chứng gửi LLM và trong `citations`. Văn bản sửa đổi (NĐ 141) vẫn ở trong kho, giữ nguyên. Khi có VBHN 25/2026 thì nạp bản hợp nhất và bỏ mục tương ứng trong danh sách sửa đổi | Model nhỏ (flash-lite) không đáng tin khi tự thay cụm từ; tìm từ khóa "1 tỷ" cũng không khớp văn bản gốc. Sửa trên văn bản thì retriever, LLM và trích dẫn đều thấy luật hiện hành |
+
+| Phần | File | Kết quả |
+|---|---|---|
+| Danh sách sửa đổi + `apply_amendments`: thay cụm từ (khớp qua ngắt dòng PDF, chỉ trong khoản được nêu) và thay cả khoản (lấy đoạn trong ngoặc kép của văn bản sửa đổi). Không áp được thì báo lỗi, không nạp lặng lẽ bản cũ | `app/modules/ai/amendments.py`, `ingest.py` | NĐ 141 Điều 1: khoản 1 (cụm từ "500 triệu đồng" → "01 tỷ đồng" tại 10 vị trí), khoản 2 (viết lại khoản 5 Điều 8) |
+| Cột `ai_chunks.amended_by` | migration `b9d1f3a5c7e2` | Đã chạy trên DB dev |
+| Nạp lại NĐ 68 + NĐ 141 | — | 30 đoạn, 24 giây; 10 đoạn NĐ 68 được sửa, **0 đoạn còn "500 triệu đồng"**; kho vẫn 1031 đoạn |
+| API: `citations[].amended_by` (tuỳ chọn); prompt `answer` ghi "đã sửa đổi theo …" | `schemas.py`, `prompts.py`, `graph.py`, `retrieval.py`, `pii.py` | 85/85 test AI đạt (thêm 6) |
+| Eval truy hồi thêm R31, R32 (câu ngưỡng) | `evals/ai/docs.jsonl` | **hit@5 = 21/27** (trước 20/25), hit@10 = 23/27. R31 đạt; R32 trượt top 5 (ra Điều 8, Điều 10 thay vì Điều 3) nhưng mọi đoạn NĐ 68 lấy ra đều đã là 01 tỷ |
+
+Thử đầu-cuối qua API với Gemini: câu "doanh thu dưới 1 tỷ có phải nộp thuế không?" giờ trả "từ 01 tỷ đồng trở xuống không phải nộp thuế TNCN" và nói rõ đã sửa đổi theo NĐ 141. Câu hóa đơn điện tử trả "trên 01 tỷ đồng".
+
+Còn mở: R32 (xếp hạng Điều 3 cho câu hỏi GTGT); khi LLM trả "Không tìm thấy dữ liệu" mà vẫn ghi [n] thì API vẫn trả danh sách trích dẫn, nên bỏ trích dẫn trong trường hợp này; rà các cặp sửa đổi khác trong kho (hiện chỉ có NĐ 141 → NĐ 68).
+
+### Nhánh `casual`: chào hỏi và "trợ lý giúp được gì" (12/11/2026)
+
+| Mã | Quyết định | Lý do |
+|---|---|---|
+| **D-M13-06** | Thêm nhánh thứ năm `casual` (chào, cảm ơn, tạm biệt, hỏi trợ lý là ai / giúp được gì). Trả **câu hướng dẫn cố định do code viết** (`HELP_REPLY`), không gọi LLM lần 2. Vẫn trừ 1 lượt như câu từ chối (D-M13-01) `[NHÁP]` | Trước đây các câu này rơi vào `out_of_scope` và bị từ chối. Câu cố định không bao giờ hứa tính năng không có; nhánh giống node `casual` của kinden nhưng không sinh câu trả lời bằng LLM |
+
+Kết quả: eval mới `evals/ai/casual.jsonl` (6 câu): Gemini đúng nhánh **6/6**, mô hình giả 4/6; 86/86 test AI đạt. Thử qua API: "Bạn có thể giúp tôi những chủ đề gì?", "what topics can you help me with?", "xin chào" đều nhận câu hướng dẫn; "Giá vàng hôm nay?" vẫn bị từ chối.
+
+Lưu ý: chạy cả bộ eval (113 câu) liên tục với Gemini miễn phí không in kết quả, nhiều khả năng bị giới hạn số lượt/phút; cần giãn nhịp gọi trước khi chạy module 2.
+
+### Câu hỏi thuế trả "Không tìm thấy dữ liệu" dù kho có văn bản (12/11/2026)
+
+Hiện tượng: "tôi sắp đến kỳ nộp thuế chưa", "Hộ kinh doanh có những nhóm thuế nào?" → `search_tax_documents` có kết quả nhưng câu trả lời là "Không tìm thấy dữ liệu". Kho **có** nội dung: hạn nộp ở NĐ 68 Điều 8 khoản 3 và NĐ 252 Điều 10; nhóm thuế ở NĐ 68 Điều 3 (GTGT), Điều 4 (TNCN), Phụ lục NĐ 253/2026 (danh mục ngành nghề).
+
+**Nguyên nhân 1, truy hồi:** đoạn đúng xếp hạng #6–#9, ngoài top 5. Đo trên 27 câu có nhãn của `docs.jsonl`:
+
+| Cách tìm | hit@5 | hit@8 |
+|---|---|---|
+| Lai hiện tại (vector + từ khóa, RRF) | 21/27 | **23/27** |
+| Chỉ vector | 20/27 | 22/27 |
+| Lai, bỏ từ phổ biến khỏi tìm từ khóa | 19/27 | 22/27 |
+
+→ Giữ tìm lai; tăng `AI_RAG_TOP_K` 5 → 8. Bỏ từ phổ biến làm tệ hơn vì tiếng Việt mỗi âm tiết ("hạn", "nộp") đều mang nghĩa. Câu nói thường ("sắp đến kỳ nộp thuế chưa") không có thuật ngữ nào nên trượt ở mọi cách → thêm quy tắc cho node `plan`: viết `search_query` bằng thuật ngữ văn bản pháp luật.
+
+**Nguyên nhân 2, bước trả lời (flash-lite):** khi đoạn đúng đã nằm trong bằng chứng, model vẫn chọn sai câu hoặc trả "không tìm thấy". Chạy lặp 3 lần mỗi câu: ngưỡng 1 tỷ đúng 1/3, hạn nộp 0/3 (chỉ nêu câu chung, không nêu ngày), nhóm thuế 1/3. Đã thêm quy tắc: câu hỏi về cửa hàng mà bằng chứng có quy định chung thì nêu quy định chung. Thử `gemini-flash-latest` để so sánh: lỗi ServerError cả 9 lần (quá tải hoặc không có ở gói miễn phí), chưa so được.
+
+Việc tiếp: eval mức câu trả lời (mỗi câu có dữ kiện bắt buộc như "01 tỷ", "tháng đầu", chạy N lần, tính tỉ lệ đúng) để chỉnh prompt và chọn model bằng số đo, thay cho thử tay.

@@ -40,6 +40,8 @@ class Citation(BaseModel):
     doc_title: str
     article: str
     clause: Optional[str] = None
+    amended_by: Optional[str] = Field(None, description="Điều/khoản sửa đổi đã áp dụng vào đoạn này, "
+                                                        "ví dụ \"Khoản 1, Điều 1, 141/2026/NĐ-CP\"")
 
 
 class ChatResponse(BaseModel):

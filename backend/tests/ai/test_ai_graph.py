@@ -2,13 +2,16 @@
 AI assistant graph on fake data: the two routes plan → execute | retrieve → answer and the refuse route
 (user stories US-AI-01..09 in M13_AGENTIC_AI_PLAN.md section 4). No API calls, no network.
 """
+from dataclasses import replace
 from datetime import date
 
 import pytest
 
 from app.modules.ai.fakes import FakeRetriever
-from app.modules.ai.graph import DOCS_DISCLAIMER, NO_DATA, REFUSALS, SEARCH_TOOL
+from app.modules.ai.graph import DOCS_DISCLAIMER, HELP_REPLY, NO_DATA, REFUSALS, SEARCH_TOOL
 from app.modules.ai.llm import LLMUnavailable
+from app.modules.ai.prompts import answer_user_message
+from app.modules.ai.retrieval import Chunk
 from app.modules.ai.service import run_agent
 
 from tests.ai.ai_helpers import TODAY, ScriptedLLM, SpyTools, data_plan, ids, runtime
@@ -133,6 +136,16 @@ async def test_personal_question_is_refused_and_phone_is_masked_before_llm():
     assert sent["history"] == [{"role": "user", "content": "email tôi là [email]"}]
 
 
+async def test_greeting_or_capability_question_gets_help_text_without_answer_call():
+    """casual route: fixed help text from code, so no second LLM call and no claimed feature the agent lacks."""
+    llm = ScriptedLLM(plan={"route": "casual", "steps": [], "search_query": None})
+    s = await ask(runtime(llm), "Bạn có thể giúp tôi những chủ đề gì?")
+    assert s["route"] == "casual" and s["answer"] == HELP_REPLY
+    assert s["tools_used"] == [] and s["citations"] == [] and llm.answer_calls == []
+    # the offline fake model routes it the same way
+    assert (await ask(runtime(), "Xin chào, bạn giúp được gì?"))["answer"] == HELP_REPLY
+
+
 async def test_out_of_scope_question_is_refused():
     """US-AI-04."""
     s = await ask(runtime(), "Giá vàng hôm nay?")
@@ -150,9 +163,26 @@ async def test_docs_question_goes_plan_retrieve_answer_with_citation():
     assert s["tools_used"] == [SEARCH_TOOL]
     assert s["answer"].endswith(DOCS_DISCLAIMER)
     assert s["citations"] == [{"n": 1, "doc_number": "VB-GIA-01/2026", "doc_title": s["citations"][0]["doc_title"],
-                               "article": "Điều 3", "clause": "Khoản 1"}]
+                               "article": "Điều 3", "clause": "Khoản 1", "amended_by": None}]
     assert s["tool_calls"][0]["found"] is True
     assert "Hộ kinh doanh" not in str(s["tool_calls"])  # question text is not stored in the log
+
+
+async def test_amended_excerpt_is_flagged_to_the_llm_and_in_the_citation():
+    """Amended law (NĐ 141 raised NĐ 68's threshold): the LLM is told the excerpt is amended, the citation names by what."""
+    amender = "Khoản 1, Điều 1, 141/2026/NĐ-CP"
+
+    class AmendedRetriever:
+        async def search(self, query, *, top_k, today):
+            return [Chunk("c1", "68/2026/NĐ-CP", "Nghị định 68", "Điều 4", None, date(2026, 3, 5),
+                          "Doanh thu năm từ 01 tỷ đồng trở xuống không phải nộp thuế.", 0.8, amender)]
+
+    llm = ScriptedLLM(plan={"route": "docs", "steps": [], "search_query": "ngưỡng doanh thu"},
+                      answer="Doanh thu năm từ 01 tỷ đồng trở xuống không phải nộp thuế [1].")
+    s = await ask(replace(runtime(llm), retriever=AmendedRetriever()), "Doanh thu dưới 1 tỷ có phải nộp thuế không?")
+    assert s["citations"][0]["amended_by"] == amender
+    sent = llm.answer_calls[0]
+    assert f"đã sửa đổi theo {amender}" in answer_user_message(sent["question"], sent["route"], sent["evidence"])
 
 
 async def test_docs_question_without_relevant_chunk_returns_fixed_sentence():

@@ -63,3 +63,6 @@ media/
 
 # Tài liệu kế hoạch backend: chỉ commit khi chủ động (git add -f backend/Docs/<file>)
 backend/Docs/*.md
+
+# Đầu ra của bộ sinh dữ liệu mẫu (manifest, log)
+backend/tools/seedgen/out/

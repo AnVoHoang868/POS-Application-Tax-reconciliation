@@ -34,7 +34,7 @@ ALLOWED_KEYS = frozenset({
     "count", "total_amount", "oldest_minutes",
     "taxable_revenue", "estimated_tax", "lines", "category", "rate_percent", "tax", "is_draft",
     # document excerpts (public documents)
-    "doc_number", "doc_title", "article", "clause", "effective_from", "text",
+    "doc_number", "doc_title", "article", "clause", "effective_from", "text", "amended_by",
 })
 
 
