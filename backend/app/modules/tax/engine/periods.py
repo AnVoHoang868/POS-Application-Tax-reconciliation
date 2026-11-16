@@ -1,0 +1,51 @@
+"""Ranh giới quý/năm giờ Việt Nam và hạn nộp (spec 3.3, R9, ADR 3.3)."""
+
+import calendar
+from datetime import UTC, date, datetime, time, timedelta, timezone
+
+from app.modules.tax.engine.codes import PeriodType
+
+VN_TZ = timezone(timedelta(hours=7))
+QUARTERS_PER_YEAR = 4
+MONTHS_PER_QUARTER = 3
+_NOTICE_DUE = (1, 31)
+_SETTLEMENT_DUE = (3, 31)
+
+
+def check_quarter(quarter: int) -> None:
+    if not 1 <= quarter <= QUARTERS_PER_YEAR:
+        raise ValueError(f"quarter ngoài 1..4: {quarter}")
+
+
+def quarter_of(day: date) -> int:
+    return (day.month - 1) // MONTHS_PER_QUARTER + 1
+
+
+def quarter_first_day(year: int, quarter: int) -> date:
+    check_quarter(quarter)
+    return date(year, (quarter - 1) * MONTHS_PER_QUARTER + 1, 1)
+
+
+def quarter_last_day(year: int, quarter: int) -> date:
+    check_quarter(quarter)
+    month = quarter * MONTHS_PER_QUARTER
+    return date(year, month, calendar.monthrange(year, month)[1])
+
+
+def quarter_range_utc(year: int, quarter: int) -> tuple[datetime, datetime]:
+    """Khoảng [bắt đầu, kết thúc) của quý theo giờ VN, đổi sang UTC."""
+    start = datetime.combine(quarter_first_day(year, quarter), time.min, VN_TZ)
+    end = datetime.combine(quarter_last_day(year, quarter) + timedelta(days=1), time.min, VN_TZ)
+    return start.astimezone(UTC), end.astimezone(UTC)
+
+
+def due_date(year: int, period_type: PeriodType | str, period_no: int) -> date:
+    """Hạn nộp: quý = cuối tháng đầu quý sau; thông báo 31/01; quyết toán 31/03 năm sau."""
+    kind = PeriodType(period_type)
+    if kind is PeriodType.ANNUAL_NOTICE:
+        return date(year + 1, *_NOTICE_DUE)
+    if kind is PeriodType.ANNUAL_SETTLEMENT:
+        return date(year + 1, *_SETTLEMENT_DUE)
+    next_quarter_start = quarter_last_day(year, period_no) + timedelta(days=1)
+    last_day = calendar.monthrange(next_quarter_start.year, next_quarter_start.month)[1]
+    return next_quarter_start.replace(day=last_day)

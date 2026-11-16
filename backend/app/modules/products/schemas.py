@@ -8,12 +8,22 @@ from uuid import UUID
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.modules.tax_compliance.schemas import TaxCategoryResponse
+from app.db.enum import VatReductionStatus
 
 ProductType = Literal["GOODS", "SERVICE", "COMBO"]
 BusinessStatus = Literal["ON_SALE", "STOP_SELLING"]
 Money = Annotated[int, Field(ge=0, le=999_999_999_999)]
 SellingPrice = Annotated[int, Field(gt=0, le=999_999_999_999)]
+
+
+class TaxCategoryResponse(BaseModel):
+    id: str
+    name: str
+    vat_rate: Decimal
+    pit_rate: Decimal
+    rule_version: str
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ==========================================
@@ -106,6 +116,7 @@ class ProductUpdate(BaseModel):
     track_expiry: Optional[bool] = None
     category_id: Optional[uuid.UUID] = None
     business_status: Optional[BusinessStatus] = None
+    vat_reduction_status: Optional[VatReductionStatus] = None  # M11: đánh dấu giảm VAT 20% (ND174)
 
     @model_validator(mode="before")
     @classmethod
@@ -163,6 +174,7 @@ class ProductView(BaseModel):
     track_expiry: bool = False
     category_id: Optional[uuid.UUID] = None
     business_status: str = "ON_SALE"
+    vat_reduction_status: VatReductionStatus = VatReductionStatus.UNREVIEWED
     images: List[ProductImageOut] = []
     components: List[ComboComponentOut] = []
     is_deleted: bool = False

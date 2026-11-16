@@ -154,3 +154,28 @@ class ExpenseStatus(StrEnum):
 class ExpenseCategoryStatus(StrEnum):
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"
+
+
+class DocumentType(StrEnum):
+    """M11: chứng từ của phiếu chi. NONE = chưa có chứng từ, không được trừ thuế."""
+    HOA_DON = "HOA_DON"
+    BANG_KE = "BANG_KE"
+    NONE = "NONE"
+
+
+class PitExpenseGroup(StrEnum):
+    """M11: nhóm chi phí [10a]..[10e] của mẫu 02/CNKD-TNCN-QTT. DD là "Đ" mã hóa ASCII."""
+    A = "A"
+    B = "B"
+    C = "C"
+    D = "D"
+    DD = "DD"
+    E = "E"
+    NONE = "NONE"
+
+
+class VatReductionStatus(StrEnum):
+    """M11: đánh dấu sản phẩm cho giảm VAT 20% (ND174)."""
+    ELIGIBLE = "ELIGIBLE"
+    EXCLUDED = "EXCLUDED"
+    UNREVIEWED = "UNREVIEWED"

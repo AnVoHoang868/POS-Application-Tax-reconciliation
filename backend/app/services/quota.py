@@ -3,6 +3,9 @@
 The subscription core (M12) is not built yet, so `get_entitlements` returns no limits and every
 check passes. M12 replaces the body of `get_entitlements` with the store's active plan; callers
 (`enforce_limit`) stay as they are.
+
+TODO(M12): replace `plan_features` in `app/services/entitlements.py` in the same change (same plan lookup, fail-closed:
+no plan found means no features there).
 """
 from __future__ import annotations
 

@@ -22,7 +22,7 @@ from app.modules.products import products_router, categories_router, sync_router
 from app.modules.orders import orders_router
 from app.modules.webhooks import webhooks_router
 from app.modules.reconciliation import reconciliation_router
-from app.modules.tax_compliance import tax_router
+from app.modules.tax import tax_router
 from app.modules.accounts import accounts_router
 from app.modules.users.controller import router as users_router
 from app.modules.store import store_router
@@ -63,7 +63,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.PROJECT_NAME,
-        description="Backend POS Di động, Đối soát dòng tiền ngân hàng SePay và Tự động hóa Kê khai Thuế 01/CNKD (Thông tư 40/2021/TT-BTC, Thông tư 50/2026/TT-BTC & Nghị định 141/2026/NĐ-CP)",
+        description="Backend POS Di động, Đối soát dòng tiền ngân hàng SePay và Tự động hóa Kê khai Thuế 01/CNKD (bộ luật thuế hộ kinh doanh HKD_2026_V1)",
         version="1.0.0",
         lifespan=lifespan,
     )

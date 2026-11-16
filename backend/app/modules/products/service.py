@@ -158,6 +158,21 @@ def _same_request(existing: Product, p: ProductCreate, created_purchase_price: i
 AUTO_SKU_MAX_ATTEMPTS = 10
 
 
+def _apply_tracked_changes(product: Product, data: Dict[str, Any]) -> List[dict]:
+    """Áp các trường có nhật ký (giá bán, giá nhập, cờ giảm VAT M11) và trả danh sách thay đổi để ghi audit."""
+    changes: List[dict] = []
+    for field in ("selling_price", "purchase_price"):
+        if data.get(field) is not None and data[field] != getattr(product, field):
+            changes.append({"field": field, "before": getattr(product, field), "after": data[field]})
+            setattr(product, field, data[field])
+    new_status = data.get("vat_reduction_status")
+    if new_status is not None and new_status != product.vat_reduction_status:
+        changes.append({"field": "vat_reduction_status", "before": product.vat_reduction_status,
+                        "after": str(new_status)})
+        product.vat_reduction_status = str(new_status)
+    return changes
+
+
 class ProductService:
     # ------------------------------------------------------------------ queries
     @staticmethod
@@ -379,7 +394,6 @@ class ProductService:
             raise _not_found()
 
         data = payload.model_dump(exclude_unset=True)
-        changes: list[dict] = []
 
         if data.get("sku") is not None:
             new_sku = data["sku"].strip()
@@ -448,11 +462,7 @@ class ProductService:
         ProductService._check_type_rules(product.product_type, product.track_warranty, product.track_expiry)
 
         # M2-R5: price changes are logged (before / after). purchase_price never touches average_cost.
-        for field in ("selling_price", "purchase_price"):
-            if data.get(field) is not None and data[field] != getattr(product, field):
-                changes.append({"field": field, "before": getattr(product, field), "after": data[field]})
-                setattr(product, field, data[field])
-        for ch in changes:
+        for ch in _apply_tracked_changes(product, data):
             audit(db, store_id=store_id, user_id=current_user.id, module="PRODUCT", action="UPDATE",
                   entity="Product", entity_id=product.id, summary=json.dumps(ch))
 

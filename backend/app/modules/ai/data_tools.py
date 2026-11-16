@@ -167,7 +167,7 @@ async def _pending_invoices(ctx: ToolContext, params: BaseModel) -> ToolResult:
 
 
 async def _current_tax_preview(ctx: ToolContext, params: BaseModel) -> ToolResult:
-    # shortcut: no store-scoped tax calculation exists yet (tax_compliance reads all stores' orders), returns
+    # shortcut: no store-scoped tax calculation exists yet (the legacy tax_compliance module that read all stores' orders was removed), returns
     # "no data"; wire to the M11 tax declaration service when it lands
     return None
 

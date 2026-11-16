@@ -25,7 +25,9 @@ from app.db.models.return_order import ReturnOrder, ReturnOrderDetail
 from app.db.models.payment import Payment
 from app.db.models.bank import BankTransaction
 from app.db.models.ledger import Reconciliation, SettlementLedger, ReconciliationException
-from app.db.models.tax import TaxCategory, TaxDeclaration
+from app.db.models.tax import (
+    TaxCategory, TaxDeclaration, TaxRuleSet, TaxIndustryRate, TaxRuleParameter, TaxReductionProgram,
+)
 from app.db.models.audit import AuditLog
 from app.db.models.ai_document import AiDocument, AiChunk
 
@@ -70,5 +72,9 @@ __all__ = [
     "ReconciliationException",
     "TaxCategory",
     "TaxDeclaration",
+    "TaxRuleSet",
+    "TaxIndustryRate",
+    "TaxRuleParameter",
+    "TaxReductionProgram",
     "AuditLog",
 ]

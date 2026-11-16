@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.core.ids import new_uuid7
 from app.core.limits import MAX_MONEY_VND
-from app.db.enum import InvoiceLineType, InvoiceStatus, StockMovementType
+from app.db.enum import InvoiceLineType, InvoiceStatus, StockMovementType, VatReductionStatus
 from app.db.models.customer import Customer
 from app.db.models.invoice import Invoice, InvoiceDetail
 from app.db.models.product import InventoryBatch, Product
@@ -235,6 +235,7 @@ class CheckoutService:
                     price_override_reason=override_reason, cost_price=product.average_cost,
                     discount_amount=piece_discount, amount=piece_amount, tax_category_code=tax.id,
                     vat_rate_snapshot=tax.vat_rate, pit_rate_snapshot=tax.pit_rate, serial_number=serial,
+                    vat_reduction_eligible=product.vat_reduction_status == VatReductionStatus.ELIGIBLE,  # M11: chụp lúc bán
                     warranty_days=product.warranty_days if product.track_warranty else 0,
                 ))
 

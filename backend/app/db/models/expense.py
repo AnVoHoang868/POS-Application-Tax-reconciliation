@@ -64,6 +64,10 @@ class Expense(Base):
         CheckConstraint(
             "(status = 'VOIDED') = (voided_at IS NOT NULL AND voided_by IS NOT NULL AND void_reason IS NOT NULL)",
             name="ck_expenses_void_fields"),
+        # M11 (ADR-M11-0001 3.5): chứng từ để tính chi phí được trừ; bản ghi cũ là NONE (không được trừ)
+        CheckConstraint("document_type IN ('HOA_DON','BANG_KE','NONE')", name="ck_expenses_document_type"),
+        CheckConstraint("document_type <> 'HOA_DON' OR document_ref IS NOT NULL", name="ck_expenses_document_ref"),
+        CheckConstraint("pit_expense_group IN ('A','B','C','D','DD','E','NONE')", name="ck_expenses_pit_expense_group"),
         Index("ix_expenses_store_time", "store_id", text("expense_time DESC"), text("id DESC")),
     )
 
@@ -84,6 +88,10 @@ class Expense(Base):
     voided_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     void_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    document_type: Mapped[str] = mapped_column(String(10), nullable=False, default="NONE", server_default=text("'NONE'"))
+    document_ref: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    pit_expense_group: Mapped[str] = mapped_column(
+        String(4), nullable=False, default="NONE", server_default=text("'NONE'"))  # A,B,C,D,DD (Đ),E,NONE
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(),
         default=lambda: datetime.now(timezone.utc), nullable=False,
