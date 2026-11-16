@@ -76,8 +76,11 @@ def test_case_c_with_real_rule_set_is_blocked_as_unsupported_industry():
     result = compute(profile(), hkd_rules(), inputs(buckets, through=1))
 
     assert result.blocked
-    assert result.quarters[0].computed is False
-    assert result.quarters[0].vat_cum is None and result.quarters[0].pit_cum is None
+    q = result.quarters[0]                      # ngưỡng và khoản trừ tính trên toàn bộ 1,8 tỷ; thuế chỉ phần DISTRIBUTION
+    assert q.computed is True and q.partial is True and q.revenue_cum == 1800 * TR
+    assert q.vat_cum == 12_000_000 and q.pit_cum == 4_000_000     # trừ 1 tỷ: SERVICE 600tr trước, DISTRIBUTION 400tr
+    service_line = next(line for line in q.lines if line.industry_code == SERVICE)
+    assert service_line.vat_cum is None and service_line.pit_cum is None and service_line.revenue_cum == 600 * TR
     (warning,) = [w for w in result.warnings if w.code == WarningCode.UNSUPPORTED_INDUSTRY]
     assert warning.params["industry_code"] == SERVICE
 

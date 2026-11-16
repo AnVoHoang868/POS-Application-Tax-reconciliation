@@ -20,7 +20,8 @@ from tests.m3_helpers import create_account
 from tests.pos.pos_helpers import API, item, make_combo, pay
 from tests.returns.return_helpers import RET, add_manager, make_voucher, set_settings
 from tests.tax.source_helpers import (
-    Y, make_category, make_product, return_at, revenue_of, rules_in, sell, sell_at, shop_with_cash, spend, vn,
+    Y, add_einvoice, make_category, make_product, return_at, revenue_of, rules_in, sell, sell_at, shop_with_cash,
+    spend, vn,
     void_expense,
 )
 
@@ -480,6 +481,7 @@ async def test_m11_s3_checkout_snapshot_not_rewritten_and_combo_parent_false(cli
     assert f3[("COMBO_CHILD", a["id"])] is True and f3[("COMBO_CHILD", b["id"])] is False
     # collector tách bucket theo cờ (hóa đơn 1 trong Q4)
     await db_execute("UPDATE invoices SET completed_at=:t WHERE id=:i", t=vn(11, 11), i=inv1["id"])
+    await add_einvoice(shop, inv1)
     for other in (inv2, inv3):   # đưa hóa đơn còn lại ra ngoài năm để cô lập inv1
         await db_execute("UPDATE invoices SET completed_at=:t WHERE id=:i", t=vn(5, 5, year=Y - 1), i=other["id"])
     buckets = await _rev(db_session, shop)

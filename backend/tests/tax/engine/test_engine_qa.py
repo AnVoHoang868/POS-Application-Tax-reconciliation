@@ -418,7 +418,7 @@ def test_qa_unsupported_industry_blocks_with_real_ruleset():
     res = compute(profile(), hkd_rules(), inputs(quarterly(2 * TY, industry="SERVICE_NO_MATERIAL"), 1))
     assert res.blocked
     assert WarningCode.UNSUPPORTED_INDUSTRY in warning_codes(res)
-    assert res.quarters[0].vat_cum is None
+    assert res.quarters[0].vat_cum == 0 and res.quarters[0].pit_cum == 0
 
 
 def test_qa_vat_rate_unverified_blocks():

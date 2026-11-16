@@ -23,7 +23,7 @@ from app.modules.tax.engine.types import (
 )
 from app.modules.tax.engine.warnings import collect_warnings
 
-ENGINE_VERSION = "m11-engine/1"
+ENGINE_VERSION = "m11-engine/2"
 DECIMAL_PRECISION = 40
 
 

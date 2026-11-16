@@ -21,6 +21,7 @@ from app.core.config import settings
 from app.db.session import Base
 from app.modules.tax.api.presenters import to_rule_set_view
 from app.modules.tax.rules.repository import find_active_rule_set
+from tests.tax.migration_helpers import to_pre_s4_state
 from tests.tax.rule_expectations import EXPECTED_REFS, RULE_SET_ID, refs_of_view
 
 BACKEND = Path(__file__).resolve().parents[2]
@@ -95,6 +96,7 @@ async def _build_pre_s2_database(url) -> dict:
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
             await conn.run_sync(Base.metadata.create_all)
             expected = await conn.run_sync(_signature)
+            await to_pre_s4_state(conn)  # tax_declarations mới (FK tới tax_rule_sets) phải biến mất trước khi xóa bảng luật
             for table in reversed(RULE_TABLES):
                 await conn.execute(text(f"DROP TABLE {table}"))
             await conn.execute(text("ALTER TABLE tax_categories DROP COLUMN industry_code"))

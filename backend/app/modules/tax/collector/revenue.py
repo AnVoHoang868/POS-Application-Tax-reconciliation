@@ -5,9 +5,10 @@ Doanh thu ròng của quý = Σ `invoice_details.amount` (dòng NORMAL, COMBO_CH
 vào kỳ trả, không sửa kỳ bán (chế độ RETURN_DATE). Ngành lấy từ `tax_categories.industry_code` của dòng; dòng thuộc
 ngành khác DISTRIBUTION vẫn được thu thập để engine cảnh báo và chặn.
 
-`is_vat_reduced_20` hiện lấy từ bản chụp `invoice_details.vat_reduction_eligible`. Điều kiện hóa đơn điện tử đã
-ISSUED có ghi chú giảm (ADR 6) chưa kiểm vì bảng `invoice_einvoices` thuộc migration 3 (S4); khi có bảng này chỉ
-cần thêm LEFT JOIN và điều kiện vào cờ ở cả hai truy vấn. Engine chỉ áp giảm khi hồ sơ bật `vat_reduction_enabled`.
+`is_vat_reduced_20` chỉ true khi dòng bán có `vat_reduction_eligible` VÀ hóa đơn gốc có bản ghi hóa đơn điện tử
+`ORIGINAL` ở trạng thái ISSUED với `vat_reduction_noted` (ADR 6, LEFT JOIN `invoice_einvoices`): chưa có hóa đơn
+điện tử, PENDING, FAILED hay không ghi chú giảm đều ra false. Dòng trả lấy theo cờ của hóa đơn gốc. Engine còn chỉ
+áp giảm khi hồ sơ bật `vat_reduction_enabled`.
 """
 from __future__ import annotations
 
@@ -16,9 +17,11 @@ from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.enum import EinvoiceKind, EinvoiceStatus
+from app.db.models.einvoice import InvoiceEinvoice
 from app.db.models.invoice import Invoice, InvoiceDetail
 from app.db.models.return_order import ReturnOrder, ReturnOrderDetail
 from app.db.models.tax import TaxCategory
@@ -32,14 +35,29 @@ def _as_totals(rows) -> dict[_Key, Decimal]:
     return {(code, int(quarter), bool(flag)): Decimal(total) for code, quarter, flag, total in rows}
 
 
+def _original_einvoice_join(invoice_id: ColumnElement[uuid.UUID], store_id: uuid.UUID) -> ColumnElement[bool]:
+    return and_(InvoiceEinvoice.invoice_id == invoice_id, InvoiceEinvoice.store_id == store_id,
+                InvoiceEinvoice.kind == EinvoiceKind.ORIGINAL.value)
+
+
+def _reduced_flag() -> ColumnElement[bool]:
+    """Dòng đủ điều kiện giảm VÀ hóa đơn điện tử gốc đã ISSUED có ghi chú giảm; NULL (chưa có hóa đơn) thành false."""
+    return and_(
+        InvoiceDetail.vat_reduction_eligible,
+        InvoiceEinvoice.status == EinvoiceStatus.ISSUED.value,
+        InvoiceEinvoice.vat_reduction_noted,
+    ).is_(True)
+
+
 async def _sales_by_key(db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime) -> dict[_Key, Decimal]:
     quarter = vn_quarter(Invoice.completed_at)
-    flag = InvoiceDetail.vat_reduction_eligible
+    flag = _reduced_flag()
     stmt = (
         select(TaxCategory.industry_code, quarter, flag, func.sum(InvoiceDetail.amount))
         .select_from(Invoice)
         .join(InvoiceDetail, InvoiceDetail.invoice_id == Invoice.id)
         .join(TaxCategory, TaxCategory.id == InvoiceDetail.tax_category_code)
+        .outerjoin(InvoiceEinvoice, _original_einvoice_join(Invoice.id, store_id))
         .where(*sale_line_filters(store_id, start, end))
         .group_by(TaxCategory.industry_code, quarter, flag)
     )
@@ -50,13 +68,14 @@ async def _returns_by_key(
     db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime,
 ) -> dict[_Key, Decimal]:
     quarter = vn_quarter(ReturnOrder.return_time)
-    flag = InvoiceDetail.vat_reduction_eligible
+    flag = _reduced_flag()
     stmt = (
         select(TaxCategory.industry_code, quarter, flag, func.sum(ReturnOrderDetail.amount))
         .select_from(ReturnOrder)
         .join(ReturnOrderDetail, ReturnOrderDetail.return_order_id == ReturnOrder.id)
         .join(InvoiceDetail, InvoiceDetail.id == ReturnOrderDetail.invoice_detail_id)
         .join(TaxCategory, TaxCategory.id == InvoiceDetail.tax_category_code)
+        .outerjoin(InvoiceEinvoice, _original_einvoice_join(ReturnOrder.invoice_id, store_id))
         .where(*return_line_filters(store_id, start, end))
         .group_by(TaxCategory.industry_code, quarter, flag)
     )

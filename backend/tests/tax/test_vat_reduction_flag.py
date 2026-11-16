@@ -9,7 +9,7 @@ from app.modules.tax.collector import collect_revenue_buckets, count_snapshot_mi
 from tests.helpers import db_execute
 from tests.pos.pos_helpers import item, make_combo, pay, sell
 from tests.tax.source_helpers import (
-    Y, make_product, revenue_of, rules_in, sell_at, shop_with_cash, vn,
+    Y, add_einvoice, make_product, revenue_of, rules_in, sell_at, shop_with_cash, vn,
 )
 
 PRODUCTS = "/api/v1/products"
@@ -89,7 +89,8 @@ async def test_collector_splits_buckets_by_vat_reduction_flag(client, db_session
     eligible = await make_product(client, shop["admin"], price=100_000, stock="9")
     plain = await make_product(client, shop["admin"], price=40_000, stock="9")
     await _set_status(client, shop, eligible, "ELIGIBLE")
-    await sell_at(client, shop, eligible, vn(11, 11), quantity="2")
+    reduced_invoice = await sell_at(client, shop, eligible, vn(11, 11), quantity="2")
+    await add_einvoice(shop, reduced_invoice)          # chỉ khi hóa đơn điện tử ISSUED có ghi chú thì mới thành bucket giảm
     await sell_at(client, shop, plain, vn(11, 12))
     await sell_at(client, shop, plain, vn(2, 12))
 

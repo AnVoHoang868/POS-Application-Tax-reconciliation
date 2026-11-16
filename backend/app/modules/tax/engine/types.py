@@ -85,17 +85,18 @@ class TaxWarning:
 @dataclass(frozen=True, slots=True)
 class IndustryLineOut:
     """Dòng hiển thị theo (ngành, cờ giảm VAT). Số TNCN của cả ngành nằm ở dòng đầu
-    của ngành (cờ False trước), các dòng còn lại là 0. Số thuế là 0 khi quý không tính được."""
+    của ngành (cờ False trước), các dòng còn lại là 0. Số thuế là 0 khi quý không tính được và None với
+    dòng ngành lạ (chưa hỗ trợ hoặc thiếu thuế suất GTGT)."""
 
     industry_code: str
     is_vat_reduced_20: bool
     revenue_cum: int
     revenue_period: int
-    vat_cum: int
-    vat_period: int
-    pit_taxable_revenue: int
-    pit_cum: int
-    pit_period: int
+    vat_cum: int | None
+    vat_period: int | None
+    pit_taxable_revenue: int | None
+    pit_cum: int | None
+    pit_period: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +116,7 @@ class QuarterOut:
     provisional_after_reduction_cum: int | None
     provisional_after_reduction_period: int | None
     lines: tuple[IndustryLineOut, ...]
+    partial: bool = False  # có doanh thu ngành chưa có số thuế (ngành lạ): số thuế chỉ gồm ngành hỗ trợ
 
 
 @dataclass(frozen=True, slots=True)

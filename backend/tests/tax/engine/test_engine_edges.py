@@ -212,7 +212,8 @@ def test_industry_with_unverified_vat_rate_is_blocked_with_both_warnings():
     result = compute(profile(), hkd_rules(), inputs(quarterly(2 * TY, industry=LEASING), through=1))
     codes = warning_codes(result)
     assert WarningCode.VAT_RATE_UNVERIFIED in codes and WarningCode.UNSUPPORTED_INDUSTRY in codes
-    assert result.quarters[0].computed is False
+    assert result.quarters[0].computed is True and result.quarters[0].partial is True
+    assert result.quarters[0].vat_cum == 0 and result.blocked
 
 
 def test_zero_revenue_in_unsupported_industry_does_not_block():
@@ -339,3 +340,39 @@ def test_allocation_breaks_ties_by_industry_code_and_ignores_negative_revenue():
     rates = {"B": D("0.01"), "A": D("0.01"), "C": D("0.05")}
     revenue = {"A": D(100), "B": D(100), "C": D(-50)}
     assert allocate_deduction(revenue, rates, D(150)) == {"C": D(0), "A": D(100), "B": D(50)}
+
+
+# --- ngành lạ không chặn cả quý; OVER_PCT_MAX phát một lần (engine m11-engine/2) ------------------
+
+
+def test_unsupported_industry_counts_toward_thresholds_but_adds_no_tax():
+    only_unsupported = compute(profile(), hkd_rules(), inputs(quarterly(2 * TY, industry=SERVICE), through=1))
+    mixed = compute(profile(), hkd_rules(), inputs(quarterly(500 * TR) + quarterly(600 * TR, industry=SERVICE),
+                                                   through=1))
+
+    q = only_unsupported.quarters[0]
+    assert (q.computed, q.partial, q.vat_cum, q.pit_cum) == (True, True, 0, 0) and only_unsupported.blocked
+    assert mixed.quarters[0].revenue_cum == 1100 * TR                   # 1,1 tỷ trên TỔNG vượt ngưỡng 1 tỷ
+    assert mixed.quarters[0].vat_cum == 5_000_000                       # nhưng VAT chỉ trên 500tr DISTRIBUTION
+    assert WarningCode.EXEMPT_THRESHOLD_EXCEEDED in warning_codes(mixed)
+
+
+def test_unsupported_industry_with_profit_rate_provisional_uses_supported_revenue_only():
+    result = compute(profile(method="PROFIT_BASED", mode="PROFIT_RATE_ON_REVENUE"), hkd_rules(),
+                     inputs(quarterly(1200 * TR) + quarterly(600 * TR, industry=SERVICE), through=1))
+
+    assert result.quarters[0].provisional_cum == 180_000_000            # 15% x 1,2 tỷ DISTRIBUTION
+
+
+def test_clean_quarter_is_not_partial():
+    result = compute(profile(), hkd_rules(), inputs(quarterly(2 * TY), through=1))
+
+    assert result.quarters[0].partial is False and not result.blocked
+
+
+def test_over_pct_max_is_emitted_once_for_consecutive_quarters_above_three_billion():
+    result = compute(profile(), hkd_rules(), inputs(quarterly(3100 * TR, 200 * TR, 0), through=3))
+
+    over = [w for w in result.warnings if w.code == WarningCode.OVER_PCT_MAX]
+    assert [w.quarter for w in over] == [1] and result.blocked
+    assert [q.computed for q in result.quarters] == [False, False, False]

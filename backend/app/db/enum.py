@@ -179,3 +179,31 @@ class VatReductionStatus(StrEnum):
     ELIGIBLE = "ELIGIBLE"
     EXCLUDED = "EXCLUDED"
     UNREVIEWED = "UNREVIEWED"
+
+
+class EinvoiceKind(StrEnum):
+    """M11: loại hóa đơn điện tử. Mỗi hóa đơn bán có tối đa một bản ORIGINAL."""
+    ORIGINAL = "ORIGINAL"
+    ADJUSTMENT = "ADJUSTMENT"
+    REPLACEMENT = "REPLACEMENT"
+
+
+class EinvoiceStatus(StrEnum):
+    PENDING = "PENDING"
+    ISSUED = "ISSUED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+
+
+class DeclarationStatus(StrEnum):
+    """M11: vòng đời tờ khai. FINALIZED và SUBMITTED khóa số liệu của kỳ."""
+    DRAFT = "DRAFT"
+    FINALIZED = "FINALIZED"
+    SUBMITTED = "SUBMITTED"
+
+
+class EinvoiceRegistrationStatus(StrEnum):
+    """M11: kết quả đăng ký hóa đơn điện tử của cửa hàng; ACCEPTED có `registered_at`."""
+    NONE = "NONE"
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"

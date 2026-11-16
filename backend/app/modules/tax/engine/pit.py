@@ -6,6 +6,7 @@ from decimal import Decimal
 from app.modules.tax.engine.allocation import allocate_deduction
 from app.modules.tax.engine.codes import ParamCode, ProvisionalMode, ReductionCode
 from app.modules.tax.engine.decimals import ONE, ZERO
+from app.modules.tax.engine.industries import is_computable
 from app.modules.tax.engine.rounding import round_half_up
 from app.modules.tax.engine.types import ProfileIn, RuleSetIn
 
@@ -23,7 +24,8 @@ def taxable_revenue_by_industry(
 
 
 def pit_exact_percent(taxable_by_industry: Mapping[str, Decimal], rules: RuleSetIn) -> Decimal:
-    return sum((rules.rates[code].pit_rate * rev for code, rev in taxable_by_industry.items()), ZERO)
+    return sum((rules.rates[code].pit_rate * rev for code, rev in taxable_by_industry.items()
+                if is_computable(rules.rates[code])), ZERO)
 
 
 def provisional_exact(
@@ -34,9 +36,10 @@ def provisional_exact(
         return None
     if total <= rules.params[ParamCode.EXEMPT_THRESHOLD]:
         return ZERO
+    taxable = {code: rev for code, rev in by_industry.items() if is_computable(rules.rates[code])}
     if mode == ProvisionalMode.PROFIT_RATE_ON_REVENUE:
-        return rules.params[ParamCode.PROFIT_PIT_RATE] * total
-    return sum((rules.rates[code].pit_rate * rev for code, rev in by_industry.items()), ZERO)
+        return rules.params[ParamCode.PROFIT_PIT_RATE] * sum(taxable.values(), ZERO)
+    return sum((rules.rates[code].pit_rate * rev for code, rev in taxable.items()), ZERO)
 
 
 def reduction_applies(profile: ProfileIn, rules: RuleSetIn, total: Decimal) -> bool:

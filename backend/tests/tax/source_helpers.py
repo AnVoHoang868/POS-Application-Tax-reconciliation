@@ -52,6 +52,24 @@ async def return_at(client, shop: dict, invoice: dict, when: datetime, *, quanti
     return ret
 
 
+async def add_einvoice(shop: dict, invoice: dict, *, status: str = "ISSUED", noted: bool = True,
+                       kind: str = "ORIGINAL", original_id: Optional[str] = None,
+                       return_order_id: Optional[str] = None, amount: Optional[int] = None) -> str:
+    """Hóa đơn điện tử của `invoice` (chưa có worker ở S4 nên dựng bằng INSERT, như dời `completed_at`).
+    `ADJUSTMENT` cần `original_id` và `return_order_id`; `REPLACEMENT` chỉ cần `original_id`."""
+    einvoice_id = str(uuid.uuid4())
+    issued = status == "ISSUED"
+    await db_execute(
+        "INSERT INTO invoice_einvoices (id, store_id, invoice_id, kind, return_order_id, original_id, status, "
+        "amount_total, vat_reduction_noted, issued_at, provider_ref, tax_authority_code) "
+        "VALUES (:id, :s, :i, :k, :ro, :orig, :st, :amt, :n, :at, :ref, :code)",
+        id=einvoice_id, s=shop["store_id"], i=invoice["id"], k=kind, ro=return_order_id, orig=original_id, st=status,
+        amt=int(invoice["payment_amount"]) if amount is None else amount, n=noted,
+        at=datetime.now(timezone.utc) if issued else None, ref=f"REF-{einvoice_id}" if issued else None,
+        code=f"CQT-{einvoice_id[:8]}" if issued else None)
+    return einvoice_id
+
+
 async def make_category(client, shop: dict, *, deductible: bool = True, type_: str = "EXPENSE") -> dict:
     res = await client.post("/api/v1/expense-categories", headers=shop["admin"], json={
         "name": f"Danh mục {uuid.uuid4().hex[:8]}", "type": type_, "is_tax_deductible": deductible})
@@ -91,6 +109,7 @@ def revenue_of(buckets, *, quarter: Optional[int] = None, industry: Optional[str
 
 
 __all__ = [
-    "Y", "NONCASH_MIN", "vn", "shop_with_cash", "sell_at", "return_at", "make_category", "spend", "void_expense",
+    "Y", "NONCASH_MIN", "vn", "shop_with_cash", "sell_at", "return_at", "add_einvoice", "make_category", "spend",
+    "void_expense",
     "rules_in", "revenue_of", "make_product", "item", "pay", "sell",
 ]

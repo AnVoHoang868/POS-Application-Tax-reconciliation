@@ -8,6 +8,11 @@
   - `codes.py` chuyển về `engine/`; test engine ở `tests/tax/engine/`.
   - Phân quyền theo cờ; `ensure_feature` fail-closed.
   - `RULE_SET_ID` cố định; S2 chỉ có `GET /rule-sets/current`; việc xóa module cũ chờ chủ dự án.
+- Bản sửa 3 (2026-11-16, theo triển khai S4):
+  - Mục 3.2: quy tắc chọn phương pháp mới (ép `FORCED_OVER_3B`, khóa chỉ cho `CHOSEN`, mâu thuẫn với năm Y+1 → `TAX_METHOD_LOCKED`, cảnh báo `METHOD_CONFLICT`); doanh thu năm trước lấy số lớn hơn giữa dữ liệu và số nhập tay; `PUT` hồ sơ thay toàn bộ.
+  - Mục 8: thứ tự khóa `tax_profiles` → `expenses`.
+  - Engine bản 2: ngành không hỗ trợ chỉ bị loại khỏi phần thuế (`excluded_industries`); `OVER_PCT_MAX` phát một lần.
+  - Khóa kỳ M9 làm ở S5; thêm checklist phát hành; ghi ca QA về hạn đăng ký.
 - Bản sửa 2 (2026-11-16, theo triển khai S3):
   - Lỗi chứng từ trả 400; `POST /expenses` có trường chứng từ thì cần `tax.manage`; `PUT` chứng từ không đổi là no-op.
   - `require_feature` đặt sau bước kiểm quyền.
@@ -79,7 +84,7 @@ backend/app/
       rounding.py             # round_half_up(Decimal) -> int (bản sao logic ledger.round_vnd)
       allocation.py           # phân bổ khoản trừ 1 tỷ (tham lam theo pit_rate giảm dần)
       vat.py  pit.py  settlement.py  warnings.py
-      compute.py              # compute(); ENGINE_VERSION = "m11-engine/1"
+      compute.py              # compute(); ENGINE_VERSION tăng mỗi khi đổi cách tính (bản sửa 3: "m11-engine/2")
     collector/
       revenue.py              # doanh thu theo bộ ba, bán và trả
       costs.py                # giá vốn [10a]
@@ -252,9 +257,12 @@ Bộ luật `HKD_2026_V1` có `id` cố định (hằng `RULE_SET_ID` trong `rul
 Index: chỉ dùng `uq_tax_profiles_store_year`. Các cột của spec **không** lưu: `tax_code` (đã có `stores.tax_code`), `is_new_business` (suy từ `business_start_date`), `einvoice_status`, `einvoice_deadline`, `einvoice_registered_at` (theo D-09, tính khi đọc; sự kiện đăng ký lưu ở `einvoice_provider_configs`).
 
 Quy tắc service khi lưu:
-- Năm Y có hồ sơ năm Y−1 với `PROFIT_BASED` và `method_locked_until_year ≥ Y`: bắt buộc `PROFIT_BASED`; gửi `REVENUE_PERCENT` → `422 TAX_METHOD_LOCKED`.
-- Chọn `PROFIT_BASED` lần đầu: `method_locked_until_year = Y + 1`.
-- Doanh thu năm Y−1 (tính từ dữ liệu; nếu chưa có dữ liệu thì lấy `prior_year_revenue`) > `PCT_METHOD_MAX` và năm Y−1 theo `REVENUE_PERCENT`: tự đặt `PROFIT_BASED`, `method_source = FORCED_OVER_3B`. Vì doanh thu > 3 tỷ nằm ngoài phạm vi, tờ khai năm Y sẽ bị chặn.
+- **Doanh thu năm trước** = `max(doanh thu năm Y−1 tính từ dữ liệu hệ thống, prior_year_revenue nhập tay)` khi có cả hai; có một trong hai thì dùng số đó. Quy tắc này thay quy tắc cũ "dữ liệu hệ thống thắng".
+- **Ép theo lợi nhuận:** doanh thu năm trước > `PCT_METHOD_MAX` thì năm Y luôn là `PROFIT_BASED`, và `method_locked_until_year = max(Y, khóa hiện có)`. `method_source = FORCED_OVER_3B`, trừ một trường hợp: hồ sơ đã là `CHOSEN` `PROFIT_BASED` và khóa của nó phủ năm Y thì giữ `CHOSEN`. Vì doanh thu > 3 tỷ nằm ngoài phạm vi, tờ khai năm Y sẽ bị chặn.
+- **Khóa 2 năm** chỉ áp cho `method_source = CHOSEN`. Chọn `PROFIT_BASED` lần đầu đặt `method_locked_until_year = Y + 1`. Năm Y có hồ sơ năm Y−1 là `CHOSEN` `PROFIT_BASED` với `method_locked_until_year ≥ Y`: bắt buộc `PROFIT_BASED`, gửi `REVENUE_PERCENT` → `422 TAX_METHOD_LOCKED`. Hồ sơ `FORCED_OVER_3B` không bị khóa: nếu dữ liệu năm trước được sửa xuống ≤ 3 tỷ thì gỡ được.
+- `PUT` `PROFIT_BASED` cho năm Y mà hồ sơ năm Y+1 đã lưu đang theo `REVENUE_PERCENT` (khóa mới sẽ phủ Y+1) → `422 TAX_METHOD_LOCKED`.
+- `GET` hồ sơ và `GET /tax/summary` phát cảnh báo `METHOD_CONFLICT` (WARNING) khi phương pháp của hồ sơ đã lưu khác phương pháp bắt buộc tính lại tại thời điểm đọc (ví dụ dữ liệu năm trước vừa thay đổi).
+- `PUT` là **thay toàn bộ**: trường vắng trong thân request được đưa về mặc định. Android phải gửi đủ mọi trường.
 - `GET` năm chưa có hồ sơ: trả bản mặc định với `exists = false`, không ghi. Tạo tờ khai khi chưa có hồ sơ → `422 TAX_PROFILE_REQUIRED`.
 
 **`tax_opening_inventory_items`**
@@ -505,7 +513,9 @@ class IndustryLineOut:
 @dataclass(frozen=True, slots=True)
 class QuarterOut:
     quarter: int
-    computed: bool                           # False khi R(q) > PCT_METHOD_MAX hoặc có BLOCKING; khi đó số thuế = None
+    computed: bool                           # False chỉ khi quý thuộc đoạn vượt PCT_METHOD_MAX (bước 7); khi đó số thuế = None
+    excluded_industries: tuple[str, ...]     # ngành không hỗ trợ có doanh thu đến quý này (bước 8); rỗng nếu không có
+    # partial = bool(excluded_industries): thuế của quý chỉ gồm các ngành được hỗ trợ
     revenue_cum: int; revenue_period: int
     vat_cum: int | None; vat_period: int | None
     pit_cum: int | None; pit_period: int | None                         # trước giảm 30% (REVENUE_PERCENT)
@@ -552,6 +562,10 @@ Ký hiệu: `T = params['EXEMPT_THRESHOLD']`, `M = params['PCT_METHOD_MAX']`; `R
    Nếu `R(4) ≤ T`: `l13 = l13a = 0`; `l15` chưa nhập thì coi là 0 (không BLOCKING); `l20 = l15` (toàn bộ số đã tạm nộp thành nộp thừa); kèm `SETTLEMENT_NOT_REQUIRED` (INFO) (spec 3.6.3).
    `l11 < 0` (lỗ): `l13 = 0`. `cogs` âm: tính bình thường, kèm `NEGATIVE_NET_COGS` (INFO).
 7. Quý đầu tiên có `R(q) > M` và **mọi quý sau nó trong cùng năm**: `computed = False`, số thuế `None`, `OVER_PCT_MAX` (BLOCKING, chỉ phát ở quý vượt). Áp dụng cả khi trả hàng làm lũy kế quý sau rơi lại dưới `M`. Lúc này `blocked = True`.
+8. Ngành không hỗ trợ (`supported_v1 = false`, hoặc `vat_rate` NULL) **không** làm cả quý thành `computed = False`. Cách tính:
+   - Ngưỡng `T`, `M`, khoản trừ 1 tỷ (bước 3) và điều kiện giảm 30% đều tính trên **toàn bộ** doanh thu `R(q)`, gồm cả ngành không hỗ trợ.
+   - Số thuế (VAT, PIT, tạm nộp) chỉ cộng các bucket thuộc ngành được hỗ trợ. Phần khoản trừ phân bổ cho ngành không hỗ trợ vẫn bị "dùng hết" theo thứ tự tham lam, không chuyển sang ngành khác.
+   - Ngành bị loại ghi vào `QuarterOut.excluded_industries`, kèm cảnh báo `UNSUPPORTED_INDUSTRY` / `VAT_RATE_UNVERIFIED` (BLOCKING), nên `blocked = True` và finalize vẫn trả `422 TAX_OUT_OF_SCOPE`. Preview và tổng quan vẫn hiện số một phần.
 
 ### 5.3. Làm tròn
 
@@ -564,11 +578,12 @@ Ký hiệu: `T = params['EXEMPT_THRESHOLD']`, `M = params['PCT_METHOD_MAX']`; `R
 | `NEAR_EXEMPT_THRESHOLD` | WARNING | `R(q) ≥ WARN_RATIO × T` và `R(q) ≤ T`, chỉ ở quý đầu tiên thỏa; không phát nữa khi đã có quý vượt `T` trước đó |
 | `EXEMPT_THRESHOLD_EXCEEDED` | WARNING | quý đầu tiên có `R(q) > T` (`params.quarter`); không lặp lại ở các quý sau |
 | `NEAR_PCT_MAX` | WARNING | `R(q) ≥ WARN_RATIO × M` và `R(q) ≤ M`, chỉ ở quý đầu tiên thỏa; không phát nữa khi đã vượt `M` |
-| `OVER_PCT_MAX` | BLOCKING | quý đầu tiên có `R(q) > M` (các quý sau đều `computed = False`, bước 7); kèm `method_forced_next_year=true` nếu đang `REVENUE_PERCENT` |
+| `OVER_PCT_MAX` | BLOCKING | phát **một lần duy nhất**, ở quý đầu tiên có `R(q) > M` (các quý sau đều `computed = False` nhưng không phát lại, bước 7); kèm `method_forced_next_year=true` nếu đang `REVENUE_PERCENT` |
 | `NEGATIVE_QUARTER_VAT` / `NEGATIVE_QUARTER_PIT` / `NEGATIVE_QUARTER_PROVISIONAL` | WARNING | số quý < 0 (không tự đưa về 0) |
 | `NEGATIVE_NET_REVENUE` | WARNING | doanh thu ròng của quý < 0 (trả hàng nhiều hơn bán) |
 | `NEGATIVE_NET_COGS` | INFO | quyết toán có `cogs` < 0 |
-| `UNSUPPORTED_INDUSTRY` | BLOCKING | có bucket mà ngành `supported_v1 = false` (`params.industry_code`, `params.revenue`) |
+| `UNSUPPORTED_INDUSTRY` | BLOCKING | có bucket mà ngành `supported_v1 = false` (`params.industry_code`, `params.revenue`); quý vẫn `computed`, thuế chỉ của ngành hỗ trợ (bước 8) |
+| `METHOD_CONFLICT` | WARNING | service: phương pháp của hồ sơ đã lưu khác phương pháp bắt buộc (mục 3.2) |
 | `VAT_RATE_UNVERIFIED` | BLOCKING | có bucket mà ngành có `vat_rate` NULL |
 | `VAT_REDUCTION_NOT_APPLIED` | INFO | xem 5.2 bước 1 |
 | `PROVISIONAL_IS_SUGGESTION` | INFO | `PROFIT_BASED` và `provisional_mode ≠ NONE` |
@@ -576,7 +591,7 @@ Ký hiệu: `T = params['EXEMPT_THRESHOLD']`, `M = params['PCT_METHOD_MAX']`; `R
 | `SETTLEMENT_NOT_REQUIRED` | INFO | 5.2 bước 6 |
 | `PROFILE_MISSING` | WARNING | service: tổng quan đang dùng hồ sơ mặc định |
 | `PRIOR_YEAR_REVENUE_MISSING` | WARNING | service: chưa có dữ liệu năm trước và `prior_year_revenue` trống |
-| `EINVOICE_REGISTRATION_REQUIRED` / `EINVOICE_REGISTRATION_OVERDUE` | WARNING / CRITICAL | service `obligations` (D-09) |
+| `EINVOICE_REGISTRATION_REQUIRED` / `EINVOICE_REGISTRATION_OVERDUE` | WARNING / CRITICAL | service `obligations` (D-09). Quá hạn khi ngày hôm nay (giờ VN) > hạn; đúng ngày hạn thì chưa quá hạn (QA đã kiểm cả hai ca) |
 | `EINVOICE_MISSING` | CRITICAL | service: có hóa đơn `COMPLETED` từ ngày bắt buộc mà chưa có bản gốc `ISSUED` (`params.count`) |
 | `SNAPSHOT_RATE_MISMATCH` | WARNING | service: `collector.snapshot_check` đếm được dòng lệch |
 | `EXPENSES_EXCLUDED` | INFO | service: số khoản chi bị loại, chia theo lý do |
@@ -610,7 +625,7 @@ Có hay không giảm 30% đều cho số 0. Service: `ANNUAL_NOTICE` áp dụng
 | VAT cum Q1 | 42 000 000 (= 12 000 000 + 30 000 000) |
 | Khoản trừ | SERVICE 600 000 000 trước, DISTRIBUTION 400 000 000 |
 | PIT cum Q1 | 4 000 000 (= 800 000 000 × 0,5%) |
-| Với bộ luật thật `HKD_2026_V1` | `blocked = true`, `UNSUPPORTED_INDUSTRY` (industry_code = SERVICE_NO_MATERIAL) |
+| Với bộ luật thật `HKD_2026_V1` (engine bản 2, bước 8) | `blocked = true`, `UNSUPPORTED_INDUSTRY` (industry_code = SERVICE_NO_MATERIAL); Q1 `computed = true`, `excluded_industries = (SERVICE_NO_MATERIAL,)`; VAT = 12 000 000 (chỉ DISTRIBUTION); khoản trừ vẫn vào SERVICE trước nên PIT = 800 000 000 × 0,5% = 4 000 000 |
 
 **Ca D** (`PROFIT_BASED`, `INDUSTRY_RATE_ON_REVENUE`). Bucket DISTRIBUTION: Q1 900 000 000, Q2 700 000 000, Q3 800 000 000, Q4 600 000 000. Quyết toán: `cogs = 2 000 000 000`, `expense_groups = {D: 400 000 000}` (tổng chi được trừ 2,4 tỷ).
 | Quý | R(q) | VAT cum / quý | Tạm nộp cum / quý | Tạm nộp sau giảm cum / quý (suy ra, cách b) | Cảnh báo |
@@ -717,7 +732,7 @@ GROUP BY 1, 2, 3
 | `GET /tax/summary?year=` | view | — | R lũy kế đến hiện tại, tỷ lệ so `T` và `M`, ước tính VAT/TNCN lũy kế và quý hiện tại, `einvoice_status`, `einvoice_deadline`, cảnh báo |
 | `GET /tax/rule-sets/current?date=` | view | — | Bộ luật kèm `source_ref`, `verification` (spec 10.3) |
 | `GET /tax/profiles/{year}` | view | — | Hồ sơ (hoặc mặc định với `exists=false`) kèm `einvoice_status` tính toán |
-| `PUT /tax/profiles/{year}` | manage | ✓ | Thêm mới hoặc cập nhật; kiểm khóa phương pháp; ghi audit |
+| `PUT /tax/profiles/{year}` | manage | ✓ | **Thay toàn bộ** (trường vắng về mặc định; Android gửi đủ trường); thêm mới hoặc cập nhật; kiểm khóa phương pháp (3.2); ghi audit |
 | `POST /tax/declarations/preview` | view | — | Thân `{tax_year, period_type, period_no, manual_inputs?}` → `TaxResult` + `inputs_hash`, không lưu |
 | `POST /tax/declarations` | manage | ✓ | Cùng thân: tạo DRAFT (201) hoặc tính lại DRAFT đang có (200) |
 | `GET /tax/declarations?tax_year=&period_type=&status=&limit=&cursor=` | view | — | Danh sách, keyset theo (`tax_year`, `period_type`, `period_no`, `amendment_no`) |
@@ -728,7 +743,7 @@ GROUP BY 1, 2, 3
 | `GET /tax/declarations/{id}/export?format=xlsx` | view | — | Bảng đối chiếu; bản DRAFT có chữ "NHÁP" (BR-TAX-05) |
 | `GET /tax/books/{code}?from=&to=&format=json\|xlsx` | view | — | `code ∈ S1A, S2A, S2B, S2C, S2D, S2E, BK_STK, BK_HTK`; kỳ ≤ 366 ngày |
 | `GET`, `PUT /tax/opening-inventory/{as_of_date}` | view / manage | PUT ✓ | 01/BK-HTK |
-| `PUT /tax/expenses/{expense_id}/document` | manage | ✓ | `{document_type, document_ref, pit_expense_group}` → `ExpenseService.set_tax_document`. Gửi giá trị giống hệt hiện tại thì không làm gì: trả 200, không ghi audit |
+| `PUT /tax/expenses/{expense_id}/document` | manage | ✓ | `{document_type, document_ref, pit_expense_group}` → `ExpenseService.set_tax_document`. Gửi giá trị giống hệt hiện tại thì không làm gì: trả 200, không ghi audit; bước này chạy trước bước kiểm kỳ đã chốt (mục 8) |
 | `GET /tax/einvoices?status=&kind=&limit=&cursor=` | view | — | Danh sách kèm `attempt`, `next_attempt_at`, `needs_adjustment` |
 | `GET /tax/einvoices/missing?from=&to=` | view | — | Hóa đơn `COMPLETED` chưa có bản gốc ISSUED kể từ ngày bắt buộc |
 | `POST /tax/einvoices/{invoice_id}/retry` | manage | ✓ | Mục 9.4 |
@@ -782,13 +797,14 @@ M9 `POST /expenses` nhận thêm 3 trường không bắt buộc (mặc định 
 | Tạo/tính lại DRAFT, amend | Một giao dịch REPEATABLE READ | `SELECT tax_profiles … FOR UPDATE` (khóa ở mức cửa hàng-năm; mọi thao tác ghi tờ khai của năm phải lấy khóa này **trước**), sau đó collector đọc. Hai người bấm cùng lúc thì một người chờ; `uq_tax_declarations_one_draft` là chốt cuối |
 | Finalize | Một giao dịch | Khóa hồ sơ, rồi `SELECT tax_declarations … FOR UPDATE`; tính lại, so hash, cập nhật, ghi audit |
 | Submitted | Một giao dịch | `FOR UPDATE` dòng tờ khai |
-| Cập nhật chứng từ chi phí | Một giao dịch trong `ExpenseService` | `FOR UPDATE` dòng `expenses`; chỉ đổi 3 cột, không đổi tiền và sổ cái |
+| Cập nhật chứng từ chi phí | Một giao dịch, **một hàm service** | Nếu giá trị không đổi thì trả 200 ngay (no-op, không audit), trước bước kiểm kỳ (khớp 7.3). Ngược lại: `SELECT tax_profiles … FOR SHARE` (cửa hàng, năm của `expense_time`), rồi `FOR UPDATE` dòng `expenses`, kiểm kỳ chứa phiếu chưa chốt, ghi 3 cột. Kiểm và ghi nằm trong cùng giao dịch. Không đổi tiền và sổ cái |
+| Khóa kỳ cho M9 (tạo phiếu lùi ngày vào kỳ đã chốt, hủy phiếu thuộc kỳ đã chốt) | Trong giao dịch của M9 | Cùng mẫu: `FOR SHARE tax_profiles` → khóa phiếu → kiểm kỳ → ghi. Làm ở **S5**, cùng API chốt |
 | Bán hàng M5, trả hàng M8 | **Không đổi** (thêm 1 cột chụp ở dòng hóa đơn) | Không có khóa mới |
 | Quét tạo hóa đơn điện tử | Mỗi cửa hàng một giao dịch ngắn | `INSERT … ON CONFLICT DO NOTHING` theo unique từng phần; không khóa `invoices`. FK lấy `FOR KEY SHARE` trên dòng hóa đơn, khóa này tương thích với `FOR NO KEY UPDATE` của POS nên không chặn bán |
 | Gửi outbox | Giao dịch 1: lấy việc (`FOR UPDATE SKIP LOCKED`, đặt `SENDING`, `locked_until`), commit. Gọi HTTP **ngoài** giao dịch. Giao dịch 2: ghi kết quả | `SKIP LOCKED` nên chạy nhiều bản server vẫn an toàn |
 | Gửi lại | Một giao dịch | `FOR UPDATE` dòng `invoice_einvoices` và dòng outbox đang chạy |
 
-Thứ tự khóa chung: `tax_profiles` → `tax_declarations`; `invoice_einvoices` → `einvoice_outbox`. Không có luồng nào khóa ngược thứ tự này.
+Thứ tự khóa chung: `tax_profiles` → `tax_declarations`; `tax_profiles` → `expenses`; `invoice_einvoices` → `einvoice_outbox`. Finalize (S5) lấy `FOR UPDATE tax_profiles`; sửa chứng từ và các thao tác M9 động tới kỳ lấy `FOR SHARE tax_profiles`. Nhờ vậy không thể chốt kỳ xen giữa lúc kiểm kỳ và lúc ghi phiếu. Không có luồng nào khóa ngược thứ tự này.
 
 ---
 
@@ -894,7 +910,7 @@ S1 và S6 không phụ thuộc phần nào khác, giao song song được (hai d
 | S2b | (Khi chủ dự án đồng ý) dọn module cũ theo 4.4: xóa `tax_compliance`, `xml_exporter`; chuyển `TaxCategoryResponse`; sửa test route cũ | Bộ test xanh; các đường cũ vẫn 404 |
 | S3 | Migration `n8d0f2b4c6e8`; `expenses.tax_document` (M9 nhận 3 trường + `ExpenseService.set_tax_document`); `PUT /tax/expenses/{id}/document`; M2 `PATCH` sản phẩm `vat_reduction_status`; M5 chụp `vat_reduction_eligible` ở checkout; **`collector/*`** (doanh thu chế độ `RETURN_DATE`, giá vốn, chi phí kèm `duplicate_document_refs`, digest, `snapshot_check`) | Phiếu chi cũ có `document_type = NONE`; tạo phiếu `OTHER_INCOME` kèm nhóm → 400 `VALIDATION_FAILED`; `POST /expenses` có trường chứng từ mà thiếu `tax.manage` → 403 (kể cả khi là request gửi lại); `PUT` chứng từ với giá trị không đổi → 200, không audit; test collector theo spec 10.2.1–10.2.5; `HOA_DON` thiếu `document_ref` → 400; request gửi lại theo định dạng cũ vẫn trả 200 (hash không đổi); hóa đơn bán sản phẩm `ELIGIBLE` có dòng `vat_reduction_eligible = true`; bộ test M2, M5, M9 xanh |
 | S4 | Migration 3 (gồm đổi tên bảng cũ); model; thêm `LEFT JOIN invoice_einvoices` vào biểu thức `is_vat_reduced_20` ở `collector/revenue.py` (bán và trả, mục 6); nối collector (S3) vào `service/inputs.py`; `service/profile.py`, `obligations.py`, `summary.py`; API hồ sơ và tổng quan; cảnh báo `DUPLICATE_DOCUMENT_REF`, `SNAPSHOT_RATE_MISMATCH` | **Bắt buộc:** test `is_vat_reduced_20` chỉ `true` khi dòng `vat_reduction_eligible` **và** hóa đơn có bản gốc `ISSUED` với `vat_reduction_noted = true`. Dòng đủ điều kiện nhưng chưa có hóa đơn điện tử, hoặc hóa đơn `PENDING`/`FAILED`, hoặc `vat_reduction_noted = false` đều ra `false`; dòng trả theo cờ của hóa đơn gốc. Tổng quan đúng với dữ liệu của các test collector S3 (biên múi giờ, `COMBO_PARENT`, cách ly cửa hàng, chi phí bị loại, trả hàng trừ vào quý trả); `UNSUPPORTED_INDUSTRY` khi có dòng `SERVICES_CONSTRUCTION`; 10.2.6: khóa phương pháp 2 năm, `FORCED_OVER_3B` |
-| S5 | `service/declarations.py` + API tờ khai (preview, draft, finalize, amend, submitted), audit, mã lỗi 7.5 | 10.2.7: finalize xong thêm hóa đơn mới thì số đã chốt không đổi, chi tiết báo `source_changed = true`; amend tạo `amendment_no = 1` với `supersedes_id`; hai request tạo DRAFT đồng thời chỉ ra một DRAFT; finalize với hash cũ → 409 `TAX_DRAFT_STALE`; 10.2.8: không có `tax.manage` → 403; `ENFORCE_SUBSCRIPTION_READ_ONLY` + `EXPIRED`: preview 200, tạo DRAFT 403; ca vàng B và D chạy đầu-cuối trên CSDL docker (dữ liệu sinh bằng API) ra đúng số |
+| S5 | `service/declarations.py` + API tờ khai (preview, draft, finalize, amend, submitted), audit, mã lỗi 7.5; **khóa kỳ cho M9** (M3: tạo phiếu lùi ngày và hủy phiếu thuộc kỳ đã chốt bị chặn; cùng mẫu khóa ở mục 8) | Tạo phiếu lùi ngày hoặc hủy phiếu thuộc kỳ đã FINALIZED bị chặn; finalize chạy đồng thời với sửa chứng từ không tạo trạng thái lệch; 10.2.7: finalize xong thêm hóa đơn mới thì số đã chốt không đổi, chi tiết báo `source_changed = true`; amend tạo `amendment_no = 1` với `supersedes_id`; hai request tạo DRAFT đồng thời chỉ ra một DRAFT; finalize với hash cũ → 409 `TAX_DRAFT_STALE`; 10.2.8: không có `tax.manage` → 403; `ENFORCE_SUBSCRIPTION_READ_ONLY` + `EXPIRED`: preview 200, tạo DRAFT 403; ca vàng B và D chạy đầu-cuối trên CSDL docker (dữ liệu sinh bằng API) ra đúng số |
 | S6 | `einvoice-mock/` + docker-compose | Test của mock: 8A.4 (thiếu nội dung → 422, chưa đăng ký → 422, điều chỉnh vượt giá trị gốc → 422), idempotency (cùng khóa → cùng số hóa đơn; khóa trùng, nội dung khác → 409), `error_rate=100%` → 5xx, `END_OF_DAY` + close-day |
 | S7 | `einvoice/*` backend: provider, scanner, worker, retry, registration, list, missing, reconciliation; bật worker trong lifespan | 8A.7.1: provider lỗi 100% → POS bán vẫn 201, chứng từ `PENDING`; tắt lỗi → `ISSUED`, mock chỉ có 1 hóa đơn; 8A.7.2: trả hàng → `ADJUSTMENT` âm `ISSUED`; 8A.7.3: `tax_system_down` rồi phục hồi → hàng đợi tự xả, không trùng, không mất; 8A.7.4: đối chiếu báo lệch khi cố ý thiếu một hóa đơn; 8A.7.5: chưa đăng ký → không tạo bản ghi, có trong `missing`. Có thêm 1 test tích hợp đánh dấu `einvoice_mock`, chạy với container thật |
 | S8 | `books/*`, export xlsx (thêm `openpyxl` vào requirements), `opening-inventory` | Cấu trúc cột của từng sổ có test; tổng S1a/S2a khớp `revenue_total` của tờ khai cùng kỳ; file DRAFT có "NHÁP"; đối chiếu tay 2 quý mẫu với cửa hàng demo (spec 10.3) |
@@ -1012,4 +1028,5 @@ Tài liệu cũ lỗi thời theo spec (BA sửa, ADR không sửa): RM 6.11 (`T
 - **Lợi ích:** engine thuần nên 4 ca vàng chạy không cần CSDL, tái lập được từ `inputs_hash`. Bán hàng tách hẳn khỏi hóa đơn điện tử, mock hỏng không ảnh hưởng quầy. Tham số luật đổi được mà không sửa mã.
 - **Chi phí:** 3 migration, 10 bảng mới, 6 cột mới; một container mới; độ trễ phát hành hóa đơn điện tử khoảng một chu kỳ worker; thêm `openpyxl`.
 - **Module bị ảnh hưởng:** M5 (một trường chụp ở `checkout`), M9 (3 trường, `set_tax_document`, hash), M2 (`vat_reduction_status`), M1 (cờ `tax.view`), M13 (công cụ thuế), `app/server.py` (router, worker), `tests/conftest.py` (seed luật), test route cũ.
-- **Việc tiếp:** BA cập nhật spec theo 12.2, RM 6.11, SS 3.1/BR-TAX, DB spec; chủ dự án trả lời Q-A…Q-G; designer làm màn hình theo spec 9 sau S5.
+- **Việc tiếp:** BA cập nhật spec theo 12.2, RM 6.11, SS 3.1/BR-TAX, DB spec; chủ dự án trả lời các câu còn mở ở mục 11; designer làm màn hình theo spec 9 sau S5.
+- **Checklist phát hành:** chỉ bật `ENFORCE_SUBSCRIPTION_READ_ONLY` khi M12 đã có gói thật (trước đó mọi cửa hàng là TRIAL); đặt `EINVOICE_MOCK_API_KEY` riêng cho từng môi trường; Android gửi đủ trường khi `PUT /tax/profiles/{year}`; tên bảng tồn đầu kỳ cuối cùng là `tax_opening_inventory_items`.

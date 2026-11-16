@@ -53,16 +53,17 @@ def _cumulative_taxes(profile: ProfileIn, rules: RuleSetIn, state: QuarterState)
 
 
 def _can_compute(rules: RuleSetIn, state: QuarterState, in_scope: bool) -> bool:
-    return (
-        in_scope
-        and not exceeds_pct_max(rules, state)
-        and not unsupported_industries(state.buckets, rules)
-        and not unverified_vat_industries(state.buckets, rules)
-    )
+    """Ngành lạ không chặn cả quý: ngưỡng và khoản trừ xét trên toàn bộ doanh thu, số thuế chỉ cộng ngành hỗ trợ."""
+    return in_scope and not exceeds_pct_max(rules, state)
+
+
+def _is_partial(rules: RuleSetIn, state: QuarterState) -> bool:
+    return bool(unsupported_industries(state.buckets, rules) or unverified_vat_industries(state.buckets, rules))
 
 
 def _quarter_out(
-    state: QuarterState, previous: QuarterOut | None, cum: _Cumulative, lines: tuple[IndustryLineOut, ...]
+    state: QuarterState, previous: QuarterOut | None, cum: _Cumulative, lines: tuple[IndustryLineOut, ...],
+    partial: bool,
 ) -> QuarterOut:
     revenue_cum = round_half_up(state.total)
     return QuarterOut(
@@ -83,6 +84,7 @@ def _quarter_out(
             cum.provisional_after, previous, "provisional_after_reduction_cum"
         ),
         lines=lines,
+        partial=partial,
     )
 
 
@@ -97,4 +99,4 @@ def compute_quarter(
     computed = _can_compute(rules, state, in_scope)
     cum = _cumulative_taxes(profile, rules, state) if computed else _NOT_COMPUTED
     lines = build_lines(state, profile, rules, () if previous is None else previous.lines, computed)
-    return _quarter_out(state, previous, cum, lines)
+    return _quarter_out(state, previous, cum, lines, computed and _is_partial(rules, state))

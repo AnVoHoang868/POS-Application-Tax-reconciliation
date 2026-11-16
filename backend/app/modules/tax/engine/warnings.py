@@ -46,8 +46,7 @@ def _threshold_warnings(
             )
         if near_pct_max and first_time(WarningCode.NEAR_PCT_MAX):
             found.append(TaxWarning(WarningCode.NEAR_PCT_MAX, Severity.WARNING, quarter))
-        if total > pct_max:
-            seen.add(WarningCode.OVER_PCT_MAX)
+        if total > pct_max and first_time(WarningCode.OVER_PCT_MAX):
             forced = profile.pit_method == PitMethod.REVENUE_PERCENT
             params = {"method_forced_next_year": str(forced).lower()}
             found.append(TaxWarning(WarningCode.OVER_PCT_MAX, Severity.BLOCKING, quarter, params))

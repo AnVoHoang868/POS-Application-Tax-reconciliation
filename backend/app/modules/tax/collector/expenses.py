@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from datetime import datetime
 from decimal import Decimal
 from typing import NamedTuple, Optional
 
@@ -99,3 +100,23 @@ async def collect_expense_groups(
         else:
             excluded.append(ExcludedExpense(row.id, Decimal(row.amount), reason))
     return ExpenseCollection(groups=groups, excluded=tuple(excluded), duplicate_document_refs=find_duplicate_refs(counted))
+
+
+
+class ExpenseDocument(NamedTuple):
+    """Thời điểm chi và chứng từ thuế hiện tại của một phiếu."""
+
+    expense_time: datetime
+    document_type: str
+    document_ref: Optional[str]
+    pit_expense_group: str
+
+
+async def get_expense_document(
+    db: AsyncSession, store_id: uuid.UUID, expense_id: uuid.UUID,
+) -> Optional[ExpenseDocument]:
+    """Chứng từ hiện tại của phiếu thuộc cửa hàng; None khi không có (hoặc thuộc cửa hàng khác)."""
+    row = (await db.execute(
+        select(Expense.expense_time, Expense.document_type, Expense.document_ref, Expense.pit_expense_group)
+        .where(Expense.id == expense_id, Expense.store_id == store_id))).one_or_none()
+    return None if row is None else ExpenseDocument(*row)

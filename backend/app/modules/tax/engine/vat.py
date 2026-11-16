@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from app.modules.tax.engine.codes import ReductionCode
 from app.modules.tax.engine.decimals import ONE, ZERO
+from app.modules.tax.engine.industries import is_computable
 from app.modules.tax.engine.periods import quarter_first_day, quarter_last_day
 from app.modules.tax.engine.types import ProfileIn, RevenueBucket, RuleSetIn
 
@@ -41,4 +42,6 @@ def bucket_vat_exact(bucket: RevenueBucket, profile: ProfileIn, rules: RuleSetIn
 
 
 def vat_exact(buckets: Iterable[RevenueBucket], profile: ProfileIn, rules: RuleSetIn) -> Decimal:
-    return sum((bucket_vat_exact(b, profile, rules) for b in buckets), ZERO)
+    """Chỉ cộng bucket của ngành có số thuế (`is_computable`); ngành lạ không có VAT trong v1."""
+    return sum((bucket_vat_exact(b, profile, rules) for b in buckets if is_computable(rules.rates[b.industry_code])),
+               ZERO)

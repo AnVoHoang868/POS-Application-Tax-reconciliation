@@ -26,8 +26,10 @@ from app.db.models.payment import Payment
 from app.db.models.bank import BankTransaction
 from app.db.models.ledger import Reconciliation, SettlementLedger, ReconciliationException
 from app.db.models.tax import (
-    TaxCategory, TaxDeclaration, TaxRuleSet, TaxIndustryRate, TaxRuleParameter, TaxReductionProgram,
+    TaxCategory, TaxDeclaration, TaxDeclarationLine, TaxOpeningInventoryItem, TaxProfile, TaxRuleSet,
+    TaxIndustryRate, TaxRuleParameter, TaxReductionProgram,
 )
+from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
 from app.db.models.audit import AuditLog
 from app.db.models.ai_document import AiDocument, AiChunk
 
@@ -72,6 +74,12 @@ __all__ = [
     "ReconciliationException",
     "TaxCategory",
     "TaxDeclaration",
+    "TaxDeclarationLine",
+    "TaxOpeningInventoryItem",
+    "TaxProfile",
+    "EinvoiceOutbox",
+    "EinvoiceProviderConfig",
+    "InvoiceEinvoice",
     "TaxRuleSet",
     "TaxIndustryRate",
     "TaxRuleParameter",

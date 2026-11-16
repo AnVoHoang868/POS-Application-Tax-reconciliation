@@ -60,3 +60,12 @@ class SettlementCollection:
     settlement: SettlementIn
     excluded_expenses: tuple[ExcludedExpense, ...]
     duplicate_document_refs: tuple[DuplicateDocumentRef, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ProductRef:
+    """Sản phẩm kèm ngành của nhóm thuế ghi trên dòng hóa đơn đã bán (để biết hàng nào cần đổi nhóm)."""
+
+    product_id: uuid.UUID
+    name: str
+    industry_code: str
