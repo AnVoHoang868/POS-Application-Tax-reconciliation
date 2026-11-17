@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
-from typing import Any
+from typing import Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.tax.collector import collect_expense_groups, count_snapshot_mismatches
+from app.modules.tax.collector.types import SettlementCollection
 from app.modules.tax.engine.types import Severity, TaxWarning
 from app.modules.tax.rules.codes import ServiceParamCode
 from app.modules.tax.service.codes import EinvoiceObligation, ServiceWarningCode
@@ -46,19 +47,36 @@ def einvoice_warnings(obligation: Obligation) -> list[TaxWarning]:
     return [_warning(code, severity, deadline=obligation.deadline.isoformat())]
 
 
-async def source_warnings(db: AsyncSession, store_id: uuid.UUID, ctx: TaxContext) -> list[TaxWarning]:
-    """Snapshot thuế suất lệch bảng luật, khoản chi bị loại, số chứng từ trùng (đều chỉ để báo, không đổi số thuế)."""
+async def source_warnings(
+    db: AsyncSession, store_id: uuid.UUID, ctx: TaxContext, *, with_expenses: bool = True,
+    collected: Optional[SettlementCollection] = None,
+) -> list[TaxWarning]:
+    """Snapshot rate mismatch, excluded expenses, duplicate document numbers (reported only, never change the tax).
+
+    Expense warnings are skipped with `with_expenses=False` (quarter and notice declarations do not use expenses) and
+    reuse `collected` when the caller already collected the expenses, so they are read once."""
     found: list[TaxWarning] = []
     mismatched = await count_snapshot_mismatches(db, store_id, ctx.tax_year, ctx.through_quarter, ctx.rules)
     if mismatched:
         found.append(_warning(ServiceWarningCode.SNAPSHOT_RATE_MISMATCH, Severity.WARNING, count=str(mismatched)))
-    expenses = await collect_expense_groups(
-        db, store_id, ctx.tax_year, ctx.rules.params[ServiceParamCode.NONCASH_PAYMENT_MIN])
-    if expenses.excluded:
-        by_reason = Counter(item.reason.value for item in expenses.excluded)
-        found.append(_warning(ServiceWarningCode.EXPENSES_EXCLUDED, Severity.INFO, count=str(len(expenses.excluded)),
+    if not with_expenses:
+        return found
+    if collected is not None:
+        excluded, duplicates = collected.excluded_expenses, collected.duplicate_document_refs
+    else:
+        expenses = await collect_expense_groups(
+            db, store_id, ctx.tax_year, ctx.rules.params[ServiceParamCode.NONCASH_PAYMENT_MIN])
+        excluded, duplicates = expenses.excluded, expenses.duplicate_document_refs
+    return found + _expense_warnings(excluded, duplicates)
+
+
+def _expense_warnings(excluded, duplicates) -> list[TaxWarning]:
+    found: list[TaxWarning] = []
+    if excluded:
+        by_reason = Counter(item.reason.value for item in excluded)
+        found.append(_warning(ServiceWarningCode.EXPENSES_EXCLUDED, Severity.INFO, count=str(len(excluded)),
                               **{reason: str(count) for reason, count in sorted(by_reason.items())}))
-    for ref in expenses.duplicate_document_refs:
+    for ref in duplicates:
         found.append(_warning(
             ServiceWarningCode.DUPLICATE_DOCUMENT_REF, Severity.WARNING, document_type=ref.document_type,
             document_ref=ref.document_ref, count=str(len(ref.expense_ids)), total_amount=str(int(ref.total_amount))))

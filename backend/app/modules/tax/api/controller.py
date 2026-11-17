@@ -5,14 +5,24 @@ import uuid
 from datetime import date
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Header, Query
+from fastapi import APIRouter, Header, Query, Response, status
 
 from app.core.db_snapshot import begin_snapshot
 from app.core.errors import AppError
+from app.core.pagination import MAX_LIMIT
 from app.modules.expenses.schemas import ExpenseDetail, ExpenseTaxDocumentRequest
 from app.modules.tax.api.deps import DbSession, TaxManager, TaxViewer, WritableStore
 from app.modules.tax.api.presenters import to_rule_set_view
-from app.modules.tax.api.schemas import ProfileOut, ProfileUpdateRequest, RuleSetOut, SummaryOut
+from app.db.enum import DeclarationStatus
+from app.modules.tax.api.schemas import (
+    DeclarationOut, DeclarationPage, DeclarationRequest, FinalizeRequest, ProfileOut, ProfileUpdateRequest,
+    RuleSetOut, SubmittedRequest, SummaryOut,
+)
+from app.modules.tax.engine.codes import PeriodType
+from app.modules.tax.service.declaration_queries import get_declaration, list_declarations, preview
+from app.modules.tax.service.declarations import (
+    Submission, WriteContext, amend, finalize, mark_submitted, save_draft,
+)
 from app.modules.tax.rules.repository import find_active_rule_set
 from app.modules.tax.service.document import update_expense_document
 from app.modules.tax.service.profile import ProfileChange, get_profile, put_profile
@@ -68,3 +78,81 @@ async def put_expense_document(
     db: DbSession, device_id: DeviceId = None,
 ):
     return await update_expense_document(db, user, expense_id, data, device_id)
+
+
+# ---------------------------------------------------------------------------
+# S5: declarations. Reads run in begin_snapshot; every write is one service transaction, then a snapshot read.
+# ---------------------------------------------------------------------------
+async def _read_declaration(db, store_id: uuid.UUID, declaration_id: uuid.UUID) -> dict:
+    await begin_snapshot(db)
+    return await get_declaration(db, store_id, declaration_id, _today())
+
+
+@router.post("/declarations/preview", response_model=DeclarationOut, summary="Tính nháp tờ khai (không lưu)")
+async def preview_declaration(data: DeclarationRequest, user: TaxViewer, db: DbSession):
+    spec, store_id = data.to_spec(), user.store_id
+    await begin_snapshot(db)
+    return await preview(db, store_id, spec, _today())
+
+
+@router.post("/declarations", response_model=DeclarationOut, status_code=status.HTTP_201_CREATED,
+             summary="Tạo bản nháp tờ khai (201) hoặc tính lại bản nháp đang có (200)")
+async def create_declaration(
+    data: DeclarationRequest, response: Response, user: TaxManager, _writable: WritableStore, db: DbSession,
+    device_id: DeviceId = None,
+):
+    spec, store_id = data.to_spec(), user.store_id
+    declaration_id, created = await save_draft(db, WriteContext(user, utcnow(), device_id), spec)
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return await _read_declaration(db, store_id, declaration_id)
+
+
+@router.get("/declarations", response_model=DeclarationPage, summary="Danh sách tờ khai")
+async def list_tax_declarations(
+    user: TaxViewer, db: DbSession, tax_year: Optional[int] = Query(None), period_type: Optional[PeriodType] = None,
+    status_: Optional[DeclarationStatus] = Query(None, alias="status"),
+    limit: int = Query(50, ge=1, le=MAX_LIMIT), cursor: Optional[str] = None,
+):
+    store_id = user.store_id
+    await begin_snapshot(db)
+    return await list_declarations(db, store_id, tax_year=tax_year, period_type=period_type, status=status_,
+                                   limit=limit, cursor=cursor)
+
+
+@router.get("/declarations/{declaration_id}", response_model=DeclarationOut, summary="Chi tiết tờ khai")
+async def get_tax_declaration(declaration_id: uuid.UUID, user: TaxViewer, db: DbSession):
+    return await _read_declaration(db, user.store_id, declaration_id)
+
+
+@router.post("/declarations/{declaration_id}/finalize", response_model=DeclarationOut, summary="Chốt tờ khai")
+async def finalize_declaration(
+    declaration_id: uuid.UUID, data: FinalizeRequest, user: TaxManager, _writable: WritableStore, db: DbSession,
+    device_id: DeviceId = None,
+):
+    store_id = user.store_id
+    await finalize(db, WriteContext(user, utcnow(), device_id), declaration_id, data.inputs_hash)
+    return await _read_declaration(db, store_id, declaration_id)
+
+
+@router.post("/declarations/{declaration_id}/amend", response_model=DeclarationOut,
+             status_code=status.HTTP_201_CREATED, summary="Lập tờ khai bổ sung (bản nháp amendment_no + 1)")
+async def amend_declaration(
+    declaration_id: uuid.UUID, user: TaxManager, _writable: WritableStore, db: DbSession,
+    device_id: DeviceId = None,
+):
+    store_id = user.store_id
+    new_id = await amend(db, WriteContext(user, utcnow(), device_id), declaration_id)
+    return await _read_declaration(db, store_id, new_id)
+
+
+@router.post("/declarations/{declaration_id}/submitted", response_model=DeclarationOut,
+             summary="Ghi nhận đã nộp tờ khai trên cổng thuế")
+async def submit_declaration(
+    declaration_id: uuid.UUID, data: SubmittedRequest, user: TaxManager, _writable: WritableStore, db: DbSession,
+    device_id: DeviceId = None,
+):
+    store_id = user.store_id
+    await mark_submitted(db, WriteContext(user, utcnow(), device_id), declaration_id,
+                         Submission(data.submitted_at, data.submission_ref))
+    return await _read_declaration(db, store_id, declaration_id)

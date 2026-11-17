@@ -52,6 +52,10 @@ services:
       SEPAY_WEBHOOK_TOKEN: test_sepay_token
       AI_RETRIEVER: pgvector
       AI_EMBEDDING_URL: http://embedding:80
+      # M11 hóa đơn điện tử: backend KHÔNG depends_on mock; mock sập thì hóa đơn chờ trong outbox.
+      EINVOICE_PROVIDER: ${EINVOICE_PROVIDER:-MOCK}
+      EINVOICE_MOCK_BASE_URL: http://einvoice-mock:8000
+      EINVOICE_MOCK_API_KEY: ${EINVOICE_MOCK_API_KEY:-dev-einvoice-mock-key}
     volumes:
       - ./backend:/app
     ports:
@@ -63,10 +67,27 @@ services:
     networks:
       - postax-net
 
+  einvoice-mock:
+    # M11: nhà cung cấp hóa đơn điện tử giả lập (MÔ PHỎNG). SQLite riêng trên volume riêng.
+    build: ./einvoice-mock
+    container_name: postax-einvoice-mock
+    restart: unless-stopped
+    environment:
+      MOCK_API_KEY: ${EINVOICE_MOCK_API_KEY:-dev-einvoice-mock-key}
+      MOCK_DB_PATH: /data/mock.db
+      MOCK_ALLOW_DEV_KEY: "1"  # dev only: lets the mock accept the documented dev key (prod keeps "0")
+    volumes:
+      - einvoice_mock_data:/data
+    ports:
+      - "${EINVOICE_MOCK_PORT:-8090}:8000"
+    networks:
+      - postax-net
+
 volumes:
   postax_postgres_data:
     name: postax_postgres_data
     external: true
+  einvoice_mock_data:
 
 networks:
   postax-net:

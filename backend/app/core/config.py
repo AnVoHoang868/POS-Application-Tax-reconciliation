@@ -46,6 +46,17 @@ class Settings(BaseSettings):
     POS_EXPIRY_SWEEP_SECONDS: int = 60
     ENFORCE_SUBSCRIPTION_READ_ONLY: bool = False
 
+    # M11 e-invoice (ADR-M11-0001 9.1): NONE = no provider, no worker, registration answers 503.
+    # Mock key: when empty only non-production environments run (falls back to the einvoice-mock dev key).
+    EINVOICE_PROVIDER: str = "NONE"          # NONE | MOCK
+    EINVOICE_MOCK_BASE_URL: str = "http://localhost:8090"  # http://einvoice-mock:8000 in Docker
+    EINVOICE_MOCK_API_KEY: Optional[str] = None
+    EINVOICE_WORKER_ENABLED: bool = True
+    EINVOICE_WORKER_SECONDS: int = 15
+    EINVOICE_BATCH_SIZE: int = 50
+    EINVOICE_CONNECT_TIMEOUT_SECONDS: float = 3.0
+    EINVOICE_READ_TIMEOUT_SECONDS: float = 10.0
+
     # Tax Threshold (Decree 141/2026/ND-CP) - 1 Billion VND
     TAX_ANNUAL_THRESHOLD: int = 1_000_000_000
 

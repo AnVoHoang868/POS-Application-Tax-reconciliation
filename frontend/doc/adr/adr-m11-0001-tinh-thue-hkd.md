@@ -696,7 +696,7 @@ GROUP BY 1, 2, 3
 
 **Chi phí được trừ**: `expenses e JOIN expense_categories c ON c.id = e.category_id JOIN accounts a ON a.id = e.account_id` với `e.store_id = :s`, `c.type = 'EXPENSE'`, `e.expense_time` trong năm. Khoản đủ điều kiện khi đồng thời: `e.status = 'ACTIVE'`, `e.is_tax_deductible`, `e.document_type <> 'NONE'`, `e.pit_expense_group <> 'NONE'`, và (`e.amount < NONCASH_PAYMENT_MIN` hoặc `a.account_type IN ('BANK','E_WALLET')`). Trả tổng theo nhóm, cộng danh sách khoản bị loại với lý do đầu tiên gặp theo thứ tự `VOIDED`, `NOT_DEDUCTIBLE_CATEGORY`, `NO_DOCUMENT`, `NO_GROUP`, `CASH_OVER_LIMIT`.
 
-**Digest** cho `inputs_hash`: mỗi nguồn một chuỗi `encode(sha256(convert_to(string_agg(<khóa>, ',' ORDER BY <khóa>), 'UTF8')), 'hex')`. Khóa hóa đơn là `i.id`. Khóa phiếu trả là `r.id`. Khóa chi phí là `e.id || ':' || e.status || ':' || e.document_type || ':' || e.pit_expense_group`. Khóa hóa đơn điện tử là `ie.id || ':' || ie.status || ':' || ie.vat_reduction_noted`, chỉ lấy dòng `ORIGINAL`. Khi đó `inputs_hash = sha256(JSON chuẩn hóa {rule_set_code, engine_version, profile, manual_inputs, through_quarter, các digest, các bucket})`, trong đó JSON có khóa sắp xếp và `Decimal` ghi thành chuỗi.
+**Digest** cho `inputs_hash`: mỗi nguồn một chuỗi `encode(sha256(convert_to(string_agg(<khóa>, ',' ORDER BY <khóa>), 'UTF8')), 'hex')`. Khóa hóa đơn là `i.id`. Khóa phiếu trả là `r.id`. Khóa chi phí là `e.id || ':' || e.status || ':' || e.document_type || ':' || e.pit_expense_group`. Khóa hóa đơn điện tử là `ie.id || ':' || (ie.status = 'ISSUED')`, chỉ lấy dòng `ORIGINAL` có `vat_reduction_noted = true` (vòng sửa S5/S6: collector chỉ cấp giảm VAT 20% khi hóa đơn `ISSUED` và có ghi chú, nên hóa đơn không ghi chú chuyển `PENDING` → `FAILED` → `ISSUED` không được làm đổi `inputs_hash`). Khi đó `inputs_hash = sha256(JSON chuẩn hóa {rule_set_code, engine_version, profile, manual_inputs, through_quarter, các digest, các bucket})`, trong đó JSON có khóa sắp xếp và `Decimal` ghi thành chuỗi.
 
 **Trùng số chứng từ**: collector trả thêm `duplicate_document_refs`, là các nhóm phiếu chi được trừ có cùng (`document_type`, `document_ref`). Đây chỉ là cảnh báo: không chặn, không đổi số được trừ. Service (S4, S5) chuyển thành cảnh báo `DUPLICATE_DOCUMENT_REF`.
 
@@ -746,9 +746,10 @@ GROUP BY 1, 2, 3
 | `PUT /tax/expenses/{expense_id}/document` | manage | ✓ | `{document_type, document_ref, pit_expense_group}` → `ExpenseService.set_tax_document`. Gửi giá trị giống hệt hiện tại thì không làm gì: trả 200, không ghi audit; bước này chạy trước bước kiểm kỳ đã chốt (mục 8) |
 | `GET /tax/einvoices?status=&kind=&limit=&cursor=` | view | — | Danh sách kèm `attempt`, `next_attempt_at`, `needs_adjustment` |
 | `GET /tax/einvoices/missing?from=&to=` | view | — | Hóa đơn `COMPLETED` chưa có bản gốc ISSUED kể từ ngày bắt buộc |
-| `POST /tax/einvoices/{invoice_id}/retry` | manage | ✓ | Mục 9.4 |
-| `POST /tax/einvoices/registration` | manage | ✓ | Gọi mock `/v1/registrations` đồng bộ (timeout 10 s) |
-| `GET /tax/einvoices/reconciliation?tax_year=&quarter=` | view | — | Doanh thu POS so với tổng ISSUED ở mock, liệt kê phần lệch (spec 8 quy tắc 5) |
+| `GET /tax/einvoices/{einvoice_id}` | view | — | Chi tiết một hóa đơn điện tử kèm lịch sử outbox (thêm ở S6; id là `invoice_einvoices.id`, không phải id hóa đơn bán; cửa hàng khác → 404) |
+| `POST /tax/einvoices/{einvoice_id}/retry` | manage | ✓ | Mục 9.4. Đường dẫn giữ **`{einvoice_id}`** (id của `invoice_einvoices`), không phải id hóa đơn bán: một hóa đơn bán có thể có nhiều chứng từ (gốc, điều chỉnh), nên chỉ id chứng từ chỉ đúng một dòng (quyết định vòng sửa S5/S6) |
+| `POST /tax/einvoices/registration` | manage | ✓ | Gọi mock `/v1/registrations` đồng bộ (timeout 10 s). Kiểm MST trước khi gọi (mục 9.7): trống → 422 `TAX_CODE_REQUIRED`, sai định dạng → 400 `VALIDATION_FAILED`, đã có cửa hàng khác đăng ký → 409 `TAX_CODE_TAKEN` |
+| `GET /tax/einvoices/reconciliation?tax_year=&quarter=` | view | — | Doanh thu POS so với tổng ISSUED ở mock, liệt kê phần lệch (spec 8 quy tắc 5). Hỏi mock bằng MST đã đăng ký (không dùng `stores.tax_code`); cửa hàng chưa đăng ký không có chứng từ ở mock. Gọi mock TRƯỚC khi mở snapshot (không giữ giao dịch qua HTTP). Danh sách mock cắt ở 5000 hoặc phần lệch cắt ở 500 thì `truncated = true`; mock bị cắt thì `einvoice_total` và `difference` là `null` (không khẳng định tổng). Tối đa 6 lần gọi mock mỗi cửa hàng mỗi phút (429 `RATE_LIMITED`) |
 
 M9 `POST /expenses` nhận thêm 3 trường không bắt buộc (mặc định `NONE`/null). Request có **bất kỳ** trường chứng từ nào khác mặc định thì người gọi cần thêm cờ `tax.manage` (ngoài `cashbook.write`); thiếu cờ → `403 PERMISSION_DENIED`. Bước kiểm này chạy **trước** bước phát lại idempotency. Audit `CREATE` của phiếu ghi kèm 3 trường. `compute_request_hash` phải bỏ qua trường vắng hoặc mặc định, để request gửi lại cùng nội dung cũ sau khi triển khai vẫn ra đúng hash cũ (không bị `409 DUPLICATE_REQUEST` giả). M2 `PATCH /products/{id}` nhận thêm `vat_reduction_status` (quyền `product.write`). Công cụ đặt hàng loạt theo nhóm hàng chưa làm (Q-C).
 
@@ -777,11 +778,13 @@ M9 `POST /expenses` nhận thêm 3 trường không bắt buộc (mặc định 
 | `TAX_DECLARATION_NOT_FINALIZED` | 409 | Ghi nhận đã nộp cho bản chưa chốt |
 | `TAX_DRAFT_EXISTS` | 409 | Kỳ đã có bản nháp |
 | `TAX_DRAFT_STALE` | 409 | Số liệu nguồn đổi so với bản người dùng đã xem |
-| `TAX_NOT_LATEST_AMENDMENT` | 409 | Khai bổ sung không từ bản mới nhất |
+| `TAX_NOT_LATEST_AMENDMENT` | 409 | Khai bổ sung, hoặc ghi nhận đã nộp, không ở bản mới nhất của kỳ |
 | `TAX_RULE_SET_NOT_FOUND` | 404 | `GET /tax/rule-sets/current`: không có bộ luật nào hiệu lực tại ngày hỏi |
 | `TAX_RULE_SET_AMBIGUOUS` | 500 | Có từ 2 bộ luật `ACTIVE` chồng nhau (danh sách bản khớp chỉ ghi log) |
 | `TAX_RULE_SET_MISSING` | 500 | Service nội bộ không tìm được bộ luật cho kỳ (lỗi cấu hình) |
 | `TAX_CODE_REQUIRED` | 422 | Đăng ký hóa đơn điện tử khi `stores.tax_code` trống |
+| `TAX_CODE_TAKEN` | 409 | Mã số thuế đã được cửa hàng khác đăng ký hóa đơn điện tử (chỉ mục unique từng phần trên `registered_tax_code`) |
+| `TAX_CODE_LOCKED` | 409 | `PATCH /store` đổi hoặc xóa `tax_code` của cửa hàng đã đăng ký hóa đơn điện tử (`ACCEPTED`) |
 | `EINVOICE_NOT_REGISTERED` | 422 | Gửi lại khi cửa hàng chưa đăng ký |
 | `EINVOICE_RETRY_NOT_ALLOWED` | 409 | Hóa đơn đã ISSUED hoặc CANCELLED |
 | `EINVOICE_PROVIDER_UNAVAILABLE` | 503 | Đăng ký đồng bộ mà mock không phản hồi |
@@ -794,9 +797,9 @@ M9 `POST /expenses` nhận thêm 3 trường không bắt buộc (mặc định 
 |---|---|---|
 | `GET` tổng quan, preview, danh sách, xuất, sổ | `begin_snapshot` (REPEATABLE READ READ ONLY, `app/core/db_snapshot.py`), như M9 | Không |
 | `PUT` hồ sơ | Một giao dịch | `INSERT … ON CONFLICT (store_id, tax_year) DO NOTHING`, rồi `SELECT … FOR UPDATE` dòng hồ sơ. Đọc hồ sơ năm Y−1 (không khóa) |
-| Tạo/tính lại DRAFT, amend | Một giao dịch REPEATABLE READ | `SELECT tax_profiles … FOR UPDATE` (khóa ở mức cửa hàng-năm; mọi thao tác ghi tờ khai của năm phải lấy khóa này **trước**), sau đó collector đọc. Hai người bấm cùng lúc thì một người chờ; `uq_tax_declarations_one_draft` là chốt cuối |
-| Finalize | Một giao dịch | Khóa hồ sơ, rồi `SELECT tax_declarations … FOR UPDATE`; tính lại, so hash, cập nhật, ghi audit |
-| Submitted | Một giao dịch | `FOR UPDATE` dòng tờ khai |
+| Tạo/tính lại DRAFT, amend | Một giao dịch **READ COMMITTED** (mọi thao tác ghi tờ khai đều chạy READ COMMITTED, như Finalize; chỉ các `GET` dùng snapshot REPEATABLE READ) | `SELECT tax_profiles … FOR UPDATE` (khóa ở mức cửa hàng-năm; mọi thao tác ghi tờ khai của năm phải lấy khóa này **trước**), sau đó collector đọc. Hai người bấm cùng lúc thì một người chờ; `uq_tax_declarations_one_draft` là chốt cuối |
+| Finalize | Một giao dịch **READ COMMITTED** (mặc định, có chủ ý) | Khóa hồ sơ, rồi `SELECT tax_declarations … FOR UPDATE`; tính lại, so hash, cập nhật, ghi audit. Lý do READ COMMITTED (không REPEATABLE READ): sau khi chờ khóa hồ sơ, finalize phải thấy chứng từ nguồn đã commit trong lúc chờ để so hash với dữ liệu mới nhất; REPEATABLE READ giữ ảnh chụp từ câu lệnh đầu và sẽ so với dữ liệu cũ. Các chứng từ nguồn đổi sau khi so hash nhưng trước commit đã bị chặn ở đường M9 (`FOR SHARE tax_profiles`), còn bán hàng POS không có khóa này nên phần chênh nhỏ đó được chấp nhận và hiện ở `source_changed` khi đọc lại (quyết định vòng sửa S5/S6) |
+| Submitted | Một giao dịch | `FOR UPDATE` dòng tờ khai; sau khi giữ khóa kiểm `submitted_at >= finalized_at` (400) và bản này là bản mới nhất của kỳ (409 `TAX_NOT_LATEST_AMENDMENT`). Khai bổ sung chỉ tạo được từ bản mới nhất dưới khóa của chính dòng đó, nên không có bản mới nào xuất hiện xen vào |
 | Cập nhật chứng từ chi phí | Một giao dịch, **một hàm service** | Nếu giá trị không đổi thì trả 200 ngay (no-op, không audit), trước bước kiểm kỳ (khớp 7.3). Ngược lại: `SELECT tax_profiles … FOR SHARE` (cửa hàng, năm của `expense_time`), rồi `FOR UPDATE` dòng `expenses`, kiểm kỳ chứa phiếu chưa chốt, ghi 3 cột. Kiểm và ghi nằm trong cùng giao dịch. Không đổi tiền và sổ cái |
 | Khóa kỳ cho M9 (tạo phiếu lùi ngày vào kỳ đã chốt, hủy phiếu thuộc kỳ đã chốt) | Trong giao dịch của M9 | Cùng mẫu: `FOR SHARE tax_profiles` → khóa phiếu → kiểm kỳ → ghi. Làm ở **S5**, cùng API chốt |
 | Bán hàng M5, trả hàng M8 | **Không đổi** (thêm 1 cột chụp ở dòng hóa đơn) | Không có khóa mới |
@@ -832,7 +835,7 @@ class EinvoiceProvider(Protocol):
     async def list_issued(self, store_tax_code: str, start: datetime, end: datetime) -> list[dict]: ...
 ```
 
-`HttpEinvoiceProvider` dùng `httpx.AsyncClient` (đã có trong requirements), timeout kết nối 3 s, đọc 10 s, header `X-Api-Key`. Ánh xạ: 2xx → `ProviderOk`; 4xx trừ 408 và 429 → `ProviderRejected`; 408, 429, 5xx, lỗi mạng, timeout → `ProviderTransient`.
+`HttpEinvoiceProvider` dùng `httpx.AsyncClient` (đã có trong requirements), timeout kết nối 3 s, đọc 10 s, header `X-Api-Key`. Ánh xạ: 2xx → `ProviderOk`; 4xx trừ 408 và 429 → `ProviderRejected`; 408, 429, 5xx, lỗi mạng, timeout → `ProviderTransient`. **401 và 403 cũng là `ProviderTransient`** (quyết định vòng sửa S5/S6): khóa API sai là lỗi cấu hình, không được làm cả hàng đợi thành `DEAD`; sửa khóa thì hàng đợi tự chạy lại. Thân 2xx không đọc được (JSON hỏng, thiếu hoặc quá dài trường, `provider_ref` không khớp `^[A-Za-z0-9-]{1,100}$`) cũng là `ProviderTransient`; `provider_ref` được `quote` khi ghép đường dẫn. `list_issued` nhận thêm `limit` (mặc định 5000) và `aclose()` đóng client httpx khi tắt server; `lifespan` luôn dựng provider khi `EINVOICE_PROVIDER != NONE` (cấu hình sai thì server không khởi động, BR-SEC-04), còn worker chạy theo `EINVOICE_WORKER_ENABLED`.
 
 Cấu hình (`core/config.py`): `EINVOICE_PROVIDER` (`NONE` | `MOCK`, mặc định `NONE`), `EINVOICE_MOCK_BASE_URL`, `EINVOICE_MOCK_API_KEY`, `EINVOICE_WORKER_ENABLED` (mặc định true), `EINVOICE_WORKER_SECONDS` (15), `EINVOICE_BATCH_SIZE` (50). Theo BR-SEC-04: khi `ENVIRONMENT = production` và `EINVOICE_PROVIDER = MOCK` mà thiếu khóa thì ứng dụng không khởi động. Test backend dùng `InMemoryEinvoiceProvider` (lỗi, trễ, trùng đều điều khiển được), không cần container mock.
 
@@ -841,14 +844,14 @@ Cấu hình (`core/config.py`): `EINVOICE_PROVIDER` (`NONE` | `MOCK`, mặc đ�
 - Chỉ xét cửa hàng có `einvoice_provider_configs.registration_status = 'ACCEPTED'`. Cửa hàng phải đăng ký nhưng chưa đăng ký (`REQUIRED_PENDING_REGISTRATION`) **không** được tạo bản ghi; các hóa đơn này hiện ở `/tax/einvoices/missing` (spec 8 quy tắc 2: chỉ báo cáo, không tự lập bù; xem Q-G).
 - Bản gốc: hóa đơn `COMPLETED` có `completed_at ≥ registered_at` mà chưa có dòng `ORIGINAL` → tạo `invoice_einvoices(kind=ORIGINAL, status=PENDING, amount_total = payment_amount, vat_reduction_noted)` và `einvoice_outbox(operation=ISSUE, payload, next_attempt_at = now)`.
 - `vat_reduction_noted = true` khi đồng thời: `tax_profiles.vat_reduction_enabled` của năm, `completed_at` (ngày VN) nằm trong hiệu lực `VAT_REDUCTION_20`, và có ít nhất một dòng `vat_reduction_eligible`. Khi đó payload mang dòng ghi chú theo ND174 Điều 1.3.b.
-- Điều chỉnh: phiếu trả `COMPLETED` của hóa đơn đã có dòng `ORIGINAL` mà chưa có dòng `ADJUSTMENT` → tạo `ADJUSTMENT` (`amount_total = −total_refund_amount`, `original_id`) cùng outbox `ADJUST`. Worker hoãn thao tác `ADJUST` (đặt lại `next_attempt_at`, không tăng `attempt`) cho tới khi bản gốc `ISSUED`.
+- Điều chỉnh: phiếu trả `COMPLETED` của hóa đơn đã có dòng `ORIGINAL` mà chưa có dòng `ADJUSTMENT` → tạo `ADJUSTMENT` (`amount_total = −Σ return_order_details.amount` của các dòng `NORMAL`/`COMBO_CHILD`, luôn bằng tổng các dòng của payload, khớp spec 16 điểm 12; không dùng `total_refund_amount`; phiếu có tổng 0 đồng bị bỏ qua vì mock từ chối điều chỉnh không âm, `original_id`) cùng outbox `ADJUST`. Worker hoãn thao tác `ADJUST` (đặt lại `next_attempt_at`, không tăng `attempt`) cho tới khi bản gốc `ISSUED`.
 - Mỗi lượt quét tối đa `EINVOICE_BATCH_SIZE` chứng từ mỗi cửa hàng.
 
 ### 9.3. Worker
 
 `run_einvoice_loop(session_factory, provider, interval)` khởi động trong `lifespan` (giống `run_expiry_loop`) khi `EINVOICE_PROVIDER != NONE` và `EINVOICE_WORKER_ENABLED`. Một lượt gồm 3 bước, bước nào lỗi cũng không làm hỏng các bước còn lại:
 1. `scan_once` (9.2).
-2. `drain_outbox_once`: lấy tối đa `EINVOICE_BATCH_SIZE` dòng `state IN ('PENDING','SENDING') AND next_attempt_at ≤ now AND (locked_until IS NULL OR locked_until < now)`, `FOR UPDATE SKIP LOCKED`, đặt `SENDING`, `locked_until = now + 120 s`, `attempt += 1`. Gọi provider với `idempotency_key = outbox.id`. Kết quả:
+2. `drain_outbox_once`: lấy tối đa `EINVOICE_BATCH_SIZE` dòng `state IN ('PENDING','SENDING') AND next_attempt_at ≤ now AND (locked_until IS NULL OR locked_until < now)`, `FOR UPDATE SKIP LOCKED`, đặt `SENDING`, `locked_until = now + 120 s`, `attempt += 1`. Mỗi cửa hàng tối đa 20 dòng mỗi lô, xếp xen kẽ từng cửa hàng (hàng đợi lớn của một cửa hàng không làm đói cửa hàng khác). `locked_until` của dòng thứ n trong lô là `now + 120 s + n × 15 s` vì các dòng gửi tuần tự; kết quả được ghi bằng thời điểm thực lúc nhận trả lời. Dòng `ADJUST`/`REPLACE` chờ bản gốc ghi lý do vào `last_error` (chờ phát hành, hoặc bản gốc `FAILED` cần gửi lại bản gốc trước). Gọi provider với `idempotency_key = outbox.id`. Kết quả:
    - `ProviderOk(ISSUED)`: chứng từ `ISSUED`; outbox `DONE`. Với `ADJUST`/`REPLACE`, bản gốc giữ `ISSUED` (riêng `REPLACE` làm bản gốc thành `CANCELLED`).
    - `ProviderOk(RECEIVED)`: chứng từ giữ `PENDING`, lưu `provider_ref`; outbox `DONE`. Trạng thái cuối do bước 3 lấy về.
    - `ProviderRejected`: chứng từ `FAILED`, ghi `error_code`, `error_message`, `first_failed_at` (nếu đang trống); outbox `DEAD`.
@@ -857,15 +860,29 @@ Cấu hình (`core/config.py`): `EINVOICE_PROVIDER` (`NONE` | `MOCK`, mặc đ�
 
 Test gọi trực tiếp từng hàm `*_once` với `now` truyền vào; không chạy vòng lặp.
 
-### 9.4. Gửi lại (`POST /tax/einvoices/{invoice_id}/retry`)
+### 9.4. Gửi lại (`POST /tax/einvoices/{einvoice_id}/retry`)
 
-- `PENDING` có outbox đang chạy: đặt `next_attempt_at = now` (200).
+- `PENDING` có outbox đang chạy: đặt `next_attempt_at = now` (200, `action = DUE_NOW`), tối đa 6 lần mỗi giờ cho mỗi chứng từ để không vô hiệu hóa backoff; quá giới hạn thì `action = NONE`. Audit `EINVOICE_RETRY` chỉ ghi khi `action` khác `NONE`.
 - `FAILED`: dựng lại payload từ dữ liệu hiện tại, tạo outbox **mới** (khóa idempotency mới, vì lần trước bị từ chối nên chưa phát hành gì), chứng từ về `PENDING`.
 - `ISSUED`/`CANCELLED` → `409 EINVOICE_RETRY_NOT_ALLOWED`. Cửa hàng chưa đăng ký → `422 EINVOICE_NOT_REGISTERED`.
 
 ### 9.5. Ranh giới với bán hàng
 
 POS hoàn tất hóa đơn đúng như hiện nay (`lifecycle.complete_invoice`). Không có bước nào trong giao dịch bán gọi M11 hay HTTP, nên mock sập hoặc lỗi không thể làm hỏng hay chậm việc bán (spec 8 quy tắc 1, Q10). Hóa đơn `invoices` không bị sửa (I-14): mọi trạng thái hóa đơn điện tử nằm ở `invoice_einvoices`. Độ trễ từ lúc `COMPLETED` đến lúc gửi đi tối đa khoảng một chu kỳ worker. Điều này chấp nhận được vì hóa đơn từ máy tính tiền được phép gửi dữ liệu cuối ngày (ND254 Điều 15.3).
+
+### 9.7. Danh tính hóa đơn điện tử theo MST đã đăng ký (vòng sửa bảo mật S5/S6)
+
+`stores.tax_code` do quản trị cửa hàng tự khai, nên không được quyết định hóa đơn điện tử là của ai. Quy tắc:
+- Khi mock tiếp nhận (`ACCEPTED`), lưu `einvoice_provider_configs.registered_tax_code` (đã chuẩn hóa, cắt khoảng trắng). Payload `ISSUE`/`ADJUST`, đối chiếu và gửi lại chỉ dùng giá trị này, không đọc `stores.tax_code`. Cửa hàng `ACCEPTED` mà thiếu `registered_tax_code` (dữ liệu cũ) được coi là chưa đăng ký ở mọi nơi (đăng ký lại được, hiển thị `NONE`, không bị khóa MST).
+- `PATCH /store`: cửa hàng đã `ACCEPTED` đổi hoặc xóa `tax_code` → 409 `TAX_CODE_LOCKED` (đặt lại đúng giá trị cũ vẫn được). Định dạng MST kiểm ở backend ở cả `PATCH /store` và đăng ký: 10 số, 10 số-3 số, hoặc 12 số, `fullmatch`, chỉ chữ số ASCII (sai → 400 `VALIDATION_FAILED`).
+- Chỉ mục unique từng phần `uq_einvoice_provider_configs_tax_code (registered_tax_code) WHERE registration_status = 'ACCEPTED' AND registered_tax_code IS NOT NULL`; đăng ký trùng → 409 `TAX_CODE_TAKEN` (kiểm trước khi gọi mock, và bắt vi phạm unique lúc commit khi hai cửa hàng đăng ký đồng thời). Chỉ mục không lọc theo trạng thái `ACTIVE` của cửa hàng vì chỉ mục từng phần không tham chiếu được bảng khác.
+- Audit `EINVOICE_REGISTER` ghi MST trong `after`. Migration `p0f2b4d6e8a0` thêm cột, điền cho dòng `ACCEPTED` từ `stores.tax_code` khi MST đã cắt khoảng trắng đúng định dạng và dài tối đa 20 (bản đăng ký sớm nhất giữ MST khi trùng); dòng `ACCEPTED` không điền được thì chuyển về `registration_status = 'NONE'` (xóa `registered_at`, `registration_ref`) để đăng ký lại; rồi tạo chỉ mục.
+- Chống đua với `PATCH /store`: thứ tự khóa `stores` rồi `einvoice_provider_configs` ở cả hai bên (đăng ký: `stores FOR SHARE` rồi config `FOR UPDATE`; `PATCH`: `stores FOR UPDATE` rồi config `FOR SHARE`). Lúc ghi `ACCEPTED`, nếu `stores.tax_code` khác mã đã gửi mock (đổi trong lúc chờ mock) thì rollback và trả 409 `TAX_CODE_LOCKED`.
+
+**Hoãn** (cần xử lý trước khi bật provider thật ở prod):
+- Xác minh quyền sở hữu MST (hiện chỉ kiểm định dạng và tính duy nhất): bắt buộc trước khi bật provider ở prod.
+- LOW-A: hạn mức gửi lại cho hóa đơn `FAILED` (retry hiện chỉ giới hạn cho `PENDING`).
+- LOW-C: giới hạn tần suất đối chiếu theo từng tiến trình (`_recent_calls`), chưa dùng chung nhiều tiến trình.
 
 ### 9.6. Service `einvoice-mock`
 

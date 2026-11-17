@@ -42,6 +42,7 @@ from app.modules.expenses.schemas import (
 )
 from app.modules.expenses.tax_document import ensure_allowed_for_type, hash_fields, is_default_document
 from app.services.audit import audit
+from app.services.tax_period_lock import ensure_quarter_open
 from app.services.ledger import (
     ensure_balance_sufficient, lock_account, next_document_code, post_transaction, utcnow,
 )
@@ -238,6 +239,9 @@ class ExpenseService:
             raise AppError("EXPENSE_TIME_OUT_OF_RANGE", "Thời điểm lập phiếu ngoài khoảng cho phép", 422,
                            {"earliest": iso_utc_z(earliest),
                             "latest": iso_utc_z(latest)})
+        category_type = await db.scalar(select(ExpenseCategory.type).where(
+            ExpenseCategory.id == payload.category_id, ExpenseCategory.store_id == store_id))
+        await ensure_tax_period_open(db, store_id, category_type, expense_time)  # before any M9 row lock
 
         spec = ExpenseSpec(
             id=payload.id, category_id=payload.category_id, account_id=payload.account_id, amount=payload.amount,
@@ -323,6 +327,12 @@ class ExpenseService:
     async def void(db: AsyncSession, user: User, expense_id: uuid.UUID, reason: str,
                    device_id: Optional[str] = None) -> ExpenseDetail:
         store_id = user.store_id
+        head = (await db.execute(                                 # 0. M11: the closed-quarter guard locks tax_profiles first
+            select(Expense.expense_time, ExpenseCategory.type, Expense.status)
+            .join(ExpenseCategory, ExpenseCategory.id == Expense.category_id)
+            .where(Expense.id == expense_id, Expense.store_id == store_id))).first()
+        if head is not None and head.status == ExpenseStatus.ACTIVE.value:
+            await ensure_tax_period_open(db, store_id, head.type, head.expense_time)
         exp = (await db.execute(                                  # 1. khóa dòng phiếu
             select(Expense).where(Expense.id == expense_id, Expense.store_id == store_id)
             .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
@@ -360,3 +370,19 @@ class ExpenseService:
               device_id=device_id)
         await db.commit()
         return await ExpenseService._detail(db, store_id, expense_id)
+
+
+# ---------------------------------------------------------------------------------------------
+# M11 period lock (ADR-M11-0001 8): a quarter with a FINALIZED/SUBMITTED declaration takes no new or voided expense.
+# ---------------------------------------------------------------------------------------------
+async def ensure_tax_period_open(db: AsyncSession, store_id: uuid.UUID, category_type: Optional[str],
+                                 expense_time: datetime) -> None:
+    """409 TAX_PERIOD_FINALIZED when an EXPENSE (not an other-income slip) falls in a closed tax quarter.
+
+    Lock order is `tax_profiles` FOR SHARE first (taken inside the guard), then the M9 rows, so finalize (which locks
+    the profile FOR UPDATE) cannot close the quarter between this check and the write. The guard lives in the neutral
+    `app.services.tax_period_lock`, so the expenses module never imports the tax module.
+    """
+    if category_type != ExpenseType.EXPENSE.value:
+        return
+    await ensure_quarter_open(db, store_id, expense_time)

@@ -207,3 +207,19 @@ class EinvoiceRegistrationStatus(StrEnum):
     NONE = "NONE"
     ACCEPTED = "ACCEPTED"
     REJECTED = "REJECTED"
+
+
+class OutboxState(StrEnum):
+    """M11: state of an e-invoice outbox row. PENDING and SENDING are the live states."""
+    PENDING = "PENDING"
+    SENDING = "SENDING"
+    DONE = "DONE"
+    DEAD = "DEAD"
+
+
+class OutboxOperation(StrEnum):
+    """M11: call made to the e-invoice provider for an outbox row."""
+    ISSUE = "ISSUE"
+    ADJUST = "ADJUST"
+    REPLACE = "REPLACE"
+    ERROR_NOTICE = "ERROR_NOTICE"

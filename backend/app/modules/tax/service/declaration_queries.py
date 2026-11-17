@@ -1,0 +1,153 @@
+"""Declaration reads: preview (nothing stored), detail with `source_changed`, and the keyset list (ADR-M11-0001 7.3).
+
+All functions are read only and are called inside `begin_snapshot` (REPEATABLE READ READ ONLY). Every query filters by
+`store_id`; a declaration of another store is NOT_FOUND.
+"""
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import date
+from typing import Any, Optional
+
+from sqlalchemy import select, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError, not_found
+from app.core.pagination import clamp_limit, decode_keyset, encode_keyset
+from app.db.enum import DeclarationStatus
+from app.db.models.tax import TaxDeclaration, TaxDeclarationLine
+from app.modules.tax.engine.codes import PeriodType
+from app.modules.tax.engine.types import Severity, TaxWarning
+from app.modules.tax.service.codes import ServiceWarningCode, TaxErrorCode
+from app.modules.tax.service.declaration_calc import DeclarationSpec, Evaluation, evaluate, spec_of
+from app.modules.tax.service.declaration_result import CLOSED_STATUSES, TOTAL_COLUMNS
+from app.modules.tax.service.warnings import warning_view
+
+logger = logging.getLogger(__name__)
+_CURSOR_KEYS = ("y", "t", "n", "a")
+_LINE_MONEY_FIELDS = frozenset(("revenue_cum", "revenue_period", "vat_cum", "vat_period", "pit_taxable_revenue", "pit_cum",
+                                "pit_period", "expense_amount"))
+_LINE_FIELDS = ("line_kind", "industry_code", "is_vat_reduced_20", "revenue_cum", "revenue_period", "vat_cum",
+                "vat_period", "pit_taxable_revenue", "pit_cum", "pit_period", "expense_group", "expense_amount")
+
+
+def _int(value: Any) -> Optional[int]:
+    return None if value is None else int(value)
+
+
+def item_view(row: TaxDeclaration) -> dict[str, Any]:
+    """List row: no `result_json`, no lines."""
+    return {
+        "id": row.id, "tax_year": row.tax_year, "period_type": row.period_type, "period_no": row.period_no,
+        "form_code": row.form_code, "amendment_no": row.amendment_no, "supersedes_id": row.supersedes_id,
+        "status": row.status, "due_date": row.due_date, "finalized_at": row.finalized_at,
+        "submitted_at": row.submitted_at, "submission_ref": row.submission_ref, "inputs_hash": row.inputs_hash,
+        **{name: _int(getattr(row, name)) for name in TOTAL_COLUMNS},
+    }
+
+
+def _line_view(line: TaxDeclarationLine) -> dict[str, Any]:
+    return {name: (_int(getattr(line, name)) if name in _LINE_MONEY_FIELDS else getattr(line, name))
+            for name in _LINE_FIELDS}
+
+
+def _body(result_json: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "rule_set_code": result_json["rule_set_code"], "engine_version": result_json["engine_version"],
+        "pit_method": result_json["pit_method"], "provisional_mode": result_json["provisional_mode"],
+        "through_quarter": result_json["through_quarter"], "manual_inputs": result_json["manual_inputs"],
+        "blocked": result_json["blocked"], "warnings": list(result_json["warnings"]),
+        "result": {"quarters": result_json["quarters"], "settlement": result_json["settlement"]},
+    }
+
+
+def preview_view(ev: Evaluation, today: date) -> dict[str, Any]:
+    """Preview: the same shape as a stored declaration with no id and no status (`period_ended` tells whether the
+    period could be finalized today)."""
+    spec = ev.spec
+    return {
+        "id": None, "tax_year": spec.tax_year, "period_type": spec.period_type.value, "period_no": spec.period_no,
+        "form_code": ev.form_code, "amendment_no": None, "supersedes_id": None, "status": None,
+        "due_date": ev.due_date, "finalized_at": None, "submitted_at": None, "submission_ref": None,
+        "inputs_hash": ev.inputs_hash, **{name: ev.totals[name] for name in TOTAL_COLUMNS},
+        **_body(ev.result_json), "lines": [{name: line.get(name) for name in _LINE_FIELDS} for line in ev.lines],
+        "source_changed": None, "period_ended": today > spec.period_last_day,
+    }
+
+
+async def preview(db: AsyncSession, store_id: uuid.UUID, spec: DeclarationSpec, today: date) -> dict[str, Any]:
+    return preview_view(await evaluate(db, store_id, spec, today), today)
+
+
+async def _source_changed(db: AsyncSession, store_id: uuid.UUID, row: TaxDeclaration, today: date) -> Optional[bool]:
+    """Recompute a closed declaration from today's sources and compare hashes. A form that no longer applies (revenue
+    moved above the threshold) counts as changed. Any other business error (for example a rule set that no longer
+    covers the year) makes the answer unknown: None, logged, and the detail still opens."""
+    try:
+        return (await evaluate(db, store_id, spec_of(row), today)).inputs_hash != row.inputs_hash
+    except AppError as exc:
+        if exc.code == TaxErrorCode.TAX_DECLARATION_NOT_APPLICABLE:
+            return True
+        logger.warning("source_changed unknown for declaration %s: %s", row.id, exc.code)
+        return None
+
+
+async def get_declaration(db: AsyncSession, store_id: uuid.UUID, declaration_id: uuid.UUID, today: date) -> dict[str, Any]:
+    row = (await db.execute(select(TaxDeclaration).where(
+        TaxDeclaration.id == declaration_id, TaxDeclaration.store_id == store_id))).scalar_one_or_none()
+    if row is None:
+        raise not_found("Không tìm thấy tờ khai.")
+    lines = (await db.execute(select(TaxDeclarationLine).where(TaxDeclarationLine.declaration_id == row.id)
+                              .order_by(TaxDeclarationLine.line_kind, TaxDeclarationLine.industry_code,
+                                        TaxDeclarationLine.is_vat_reduced_20, TaxDeclarationLine.expense_group))
+             ).scalars().all()
+    body, changed = _body(row.result_json), None
+    if row.status in CLOSED_STATUSES:
+        changed = await _source_changed(db, store_id, row, today)
+        if changed:
+            body["warnings"].append(warning_view(TaxWarning(
+                ServiceWarningCode.SOURCE_CHANGED_AFTER_FINALIZE, Severity.WARNING, None, {})))
+    return {**item_view(row), **body, "lines": [_line_view(line) for line in lines], "source_changed": changed,
+            "period_ended": None}
+
+
+def _decode_cursor(cursor: Optional[str]) -> Optional[tuple[int, str, int, int]]:
+    data = decode_keyset(cursor, _CURSOR_KEYS)
+    if data is None:
+        return None
+    try:
+        return int(data["y"]), data["t"], int(data["n"]), int(data["a"])
+    except ValueError as exc:
+        raise AppError("VALIDATION_FAILED", "cursor không hợp lệ", 400,
+                       {"fields": [{"field": "cursor", "message": "invalid"}]}) from exc
+
+
+async def list_declarations(
+    db: AsyncSession, store_id: uuid.UUID, *, tax_year: Optional[int], period_type: Optional[PeriodType],
+    status: Optional[DeclarationStatus], limit: int, cursor: Optional[str],
+) -> dict[str, Any]:
+    """Newest first: (`tax_year`, `period_type`, `period_no`, `amendment_no`) all descending, keyset paged."""
+    limit = clamp_limit(limit)
+    after = _decode_cursor(cursor)
+    key = tuple_(TaxDeclaration.tax_year, TaxDeclaration.period_type, TaxDeclaration.period_no,
+                 TaxDeclaration.amendment_no)
+    stmt = select(TaxDeclaration).where(TaxDeclaration.store_id == store_id)
+    if tax_year is not None:
+        stmt = stmt.where(TaxDeclaration.tax_year == tax_year)
+    if period_type is not None:
+        stmt = stmt.where(TaxDeclaration.period_type == period_type.value)
+    if status is not None:
+        stmt = stmt.where(TaxDeclaration.status == status.value)
+    if after is not None:
+        stmt = stmt.where(key < tuple_(*after))
+    rows = list((await db.execute(stmt.order_by(
+        TaxDeclaration.tax_year.desc(), TaxDeclaration.period_type.desc(), TaxDeclaration.period_no.desc(),
+        TaxDeclaration.amendment_no.desc()).limit(limit + 1))).scalars())
+    next_cursor = None
+    if len(rows) > limit:
+        rows = rows[:limit]
+        last = rows[-1]
+        next_cursor = encode_keyset({"y": str(last.tax_year), "t": last.period_type, "n": str(last.period_no),
+                                     "a": str(last.amendment_no)})
+    return {"items": [item_view(r) for r in rows], "next_cursor": next_cursor}

@@ -50,7 +50,7 @@ def _quarter_view(quarter: QuarterOut, method: str) -> dict[str, Any]:
     }
 
 
-async def _unsupported_products(
+async def unsupported_products_of(
     db: AsyncSession, store_id: uuid.UUID, ctx: TaxContext, result: TaxResult,
 ) -> list[dict[str, Any]]:
     industries = {w.params["industry_code"] for w in result.warnings if w.code == WarningCode.UNSUPPORTED_INDUSTRY}
@@ -84,5 +84,5 @@ async def build_summary(db: AsyncSession, store_id: uuid.UUID, year: int, today:
         "current_quarter": quarters[-1], "quarters": quarters,
         "einvoice_status": obligation.status, "einvoice_deadline": obligation.deadline,
         "blocked": result.blocked, "warnings": [warning_view(w) for w in warnings],
-        "unsupported_products": await _unsupported_products(db, store_id, ctx, result),
+        "unsupported_products": await unsupported_products_of(db, store_id, ctx, result),
     }

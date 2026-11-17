@@ -1,8 +1,18 @@
 # Chạy trên server cùng docker-compose.yml:
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 # HTTPS do Nginx trên host đảm nhiệm (api.postax.app -> 127.0.0.1:8002), xem deploy/nginx/postax.conf.
+# Mock hóa đơn điện tử chỉ chạy khi bật profile demo (--profile demo). Service mock bắt buộc đặt EINVOICE_MOCK_API_KEY riêng
+# (biến thiếu thì compose dừng khi bật profile demo); backend không bắt buộc khóa, mock không mở cổng ra host.
 services:
   backend:
     environment:
       ENVIRONMENT: production
+      EINVOICE_PROVIDER: ${EINVOICE_PROVIDER:-NONE}  # MOCK chỉ khi bật profile demo và đặt khóa riêng
+      EINVOICE_MOCK_API_KEY: ${EINVOICE_MOCK_API_KEY:-}  # empty by default: the factory fails fast when EINVOICE_PROVIDER=MOCK without a key
     command: uvicorn app.server:app --host 0.0.0.0 --port 8000
+  einvoice-mock:
+    profiles: ["demo"]
+    environment:
+      MOCK_API_KEY: ${EINVOICE_MOCK_API_KEY:?bắt buộc đặt EINVOICE_MOCK_API_KEY (khóa riêng của mock)}
+      MOCK_ALLOW_DEV_KEY: "0"
+    ports: !reset []

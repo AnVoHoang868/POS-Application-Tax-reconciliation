@@ -14,6 +14,7 @@ from app.dependencies.db import get_db
 from app.core.security import validate_email_format, validate_vietnam_phone
 from app.modules.auth.schemas import StoreOut
 from app.services.audit import audit
+from app.services.tax_code import ensure_tax_code_unlocked, is_valid_tax_code, normalize_tax_code
 
 router = APIRouter(prefix="/store", tags=["Store"])
 
@@ -61,6 +62,16 @@ class StoreUpdate(BaseModel):
             raise ValueError("Tên cửa hàng tối thiểu 2 ký tự")
         return v
 
+    @field_validator("tax_code")
+    @classmethod
+    def _tax_code(cls, v: Optional[str]) -> Optional[str]:
+        """Blank clears the code; anything else must be a well-formed MST (10, 10-3 or 12 ASCII digits)."""
+        if v is None or not v.strip():
+            return None
+        if not is_valid_tax_code(v):
+            raise ValueError("Mã số thuế phải có 10 số, 10 số-3 số hoặc 12 số")
+        return normalize_tax_code(v)
+
     @field_validator("phone")
     @classmethod
     def _phone(cls, v: Optional[str]) -> Optional[str]:
@@ -88,7 +99,10 @@ async def get_store(user: CurrentUser, db: DbSession):
 @router.patch("", response_model=StoreOut, summary="Cập nhật thông tin cửa hàng")
 async def update_store(data: StoreUpdate, user: Manager, db: DbSession):
     store = await _store(db, user)
-    for field, value in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    if "tax_code" in changes:  # 409 TAX_CODE_LOCKED once the store has an ACCEPTED e-invoice registration
+        await ensure_tax_code_unlocked(db, store.id, changes["tax_code"])
+    for field, value in changes.items():
         setattr(store, field, value)
     audit(db, store_id=store.id, user_id=user.id, module="STORE", action="UPDATE",
           entity="Store", entity_id=store.id, summary="Cập nhật thông tin cửa hàng")

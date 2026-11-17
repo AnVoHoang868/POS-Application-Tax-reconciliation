@@ -281,8 +281,6 @@ async def test_qa_s2_permission_checked_before_date_validation(client: AsyncClie
 @pytest.mark.parametrize("method,path", [
     ("GET", "/api/v1/tax/categories"),
     ("GET", "/api/v1/tax/calculate?period=2026-Q3"),
-    ("GET", "/api/v1/tax/declarations"),
-    ("POST", "/api/v1/tax/declarations"),
     ("GET", "/api/v1/tax/declarations/00000000-0000-0000-0000-000000000000"),
     ("GET", "/api/v1/tax/declarations/00000000-0000-0000-0000-000000000000/xml"),
 ])

@@ -109,9 +109,12 @@ async def is_einvoice_registered(db: AsyncSession, store_id: uuid.UUID) -> bool:
     return status == EinvoiceRegistrationStatus.ACCEPTED
 
 
-async def load_context(db: AsyncSession, store_id: uuid.UUID, year: int, today: date) -> TaxContext:
+async def load_context(
+    db: AsyncSession, store_id: uuid.UUID, year: int, today: date, through_quarter: Optional[int] = None,
+) -> TaxContext:
+    """`through_quarter` overrides the quarter derived from `today` (declarations name their own period)."""
     check_tax_year(year)
-    through = through_quarter_of(year, today)
+    through = through_quarter if through_quarter is not None else through_quarter_of(year, today)
     row = await find_profile(db, store_id, year)
     manual = row.prior_year_revenue if row is not None else None
     return TaxContext(

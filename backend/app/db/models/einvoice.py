@@ -25,6 +25,9 @@ class EinvoiceProviderConfig(Base, TimestampMixin):
                         name="ck_einvoice_provider_configs_registration_status"),
         CheckConstraint("(registration_status = 'ACCEPTED') = (registered_at IS NOT NULL)",
                         name="ck_einvoice_provider_configs_registered_at"),
+        # One accepted registration per tax code: a store cannot take over the identity of another one.
+        Index("uq_einvoice_provider_configs_tax_code", "registered_tax_code", unique=True,
+              postgresql_where=text("registration_status = 'ACCEPTED' AND registered_tax_code IS NOT NULL")),
     )
 
     store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), primary_key=True)
@@ -35,6 +38,8 @@ class EinvoiceProviderConfig(Base, TimestampMixin):
         String(10), nullable=False, default="NONE", server_default=text("'NONE'"))
     registered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     registration_ref: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    # Normalized tax code the provider accepted. Every e-invoice payload uses it, never `stores.tax_code`.
+    registered_tax_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
 
 
 class InvoiceEinvoice(Base, TimestampMixin):

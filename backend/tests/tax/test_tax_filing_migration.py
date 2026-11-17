@@ -56,6 +56,9 @@ async def _build_pre_s4_database(url) -> dict:
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
             await conn.run_sync(Base.metadata.create_all)
             expected = await conn.run_sync(_signature)
+            configs = expected["einvoice_provider_configs"]       # added after S4 by migration p0f2b4d6e8a0
+            configs["columns"].pop("registered_tax_code")
+            configs["indexes"].pop("uq_einvoice_provider_configs_tax_code")
         async with AsyncSession(engine) as db:
             store = Store(name="Cửa hàng mẫu")
             db.add(store)
@@ -172,7 +175,7 @@ async def test_migration_chain_head_and_down_revision():
     script = ScriptDirectory.from_config(_alembic_config())
     revision = script.get_revision(S4_REVISION)
     assert revision.down_revision == PREVIOUS_REVISION
-    assert S4_REVISION in script.get_heads()
+    assert script.get_heads() == ["p0f2b4d6e8a0"]                      # S4 is an ancestor of the single head
 
 
 async def _exec(url, *statements: str) -> None:
