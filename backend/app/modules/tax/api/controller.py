@@ -12,7 +12,8 @@ from app.core.errors import AppError
 from app.core.pagination import MAX_LIMIT
 from app.modules.expenses.schemas import ExpenseTaxDocumentRequest
 from app.modules.tax.api.books_schemas import ExpenseDocumentOut
-from app.modules.tax.api.deps import DbSession, TaxManager, TaxViewer, WritableStore
+from app.modules.tax.api.deps import CostViewer, DbSession, TaxManager, TaxViewer, WritableStore
+from app.modules.tax.api.opening_inventory_schemas import OpeningInventoryOut, OpeningInventoryRequest
 from app.modules.tax.api.presenters import to_rule_set_view
 from app.db.enum import DeclarationStatus
 from app.modules.tax.api.schemas import (
@@ -26,6 +27,7 @@ from app.modules.tax.service.declarations import (
 )
 from app.modules.tax.rules.repository import find_active_rule_set
 from app.modules.tax.service.document import update_expense_document
+from app.modules.tax.service.opening_inventory import get_opening_inventory, replace_opening_inventory
 from app.modules.tax.service.profile import ProfileChange, get_profile, put_profile
 from app.modules.tax.service.summary import build_summary
 from app.services.ledger import utcnow, vn_date
@@ -158,3 +160,26 @@ async def submit_declaration(
     await mark_submitted(db, WriteContext(user, utcnow(), device_id), declaration_id,
                          Submission(data.submitted_at, data.submission_ref))
     return await _read_declaration(db, store_id, declaration_id)
+
+
+# ---------------------------------------------------------------------------
+# Opening inventory of the 01/BK-HTK form: GET needs tax.view|manage AND product.write (it holds stock cost);
+# PUT needs tax.manage and replaces the whole list of the day.
+# ---------------------------------------------------------------------------
+@router.get("/opening-inventory/{as_of_date}", response_model=OpeningInventoryOut,
+            summary="Tồn kho, máy móc đầu kỳ của một ngày chốt")
+async def get_opening_inventory_of_day(as_of_date: date, user: CostViewer, db: DbSession):
+    store_id = user.store_id
+    await begin_snapshot(db)
+    return await get_opening_inventory(db, store_id, as_of_date)
+
+
+@router.put("/opening-inventory/{as_of_date}", response_model=OpeningInventoryOut,
+            summary="Thay toàn bộ danh sách tồn kho, máy móc đầu kỳ của một ngày chốt")
+async def put_opening_inventory_of_day(
+    as_of_date: date, data: OpeningInventoryRequest, user: TaxManager, _writable: WritableStore, db: DbSession,
+    device_id: DeviceId = None,
+):
+    store_id = user.store_id  # read first: commit expires the `user` object
+    await replace_opening_inventory(db, user, as_of_date, data.items, _today(), device_id)
+    return await get_opening_inventory(db, store_id, as_of_date)

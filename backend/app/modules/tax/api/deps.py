@@ -5,7 +5,10 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.user import User
-from app.dependencies.auth import require_any_permission, require_permission, require_writable_store
+from app.core.errors import AppError
+from app.dependencies.auth import (
+    permissions_of, require_any_permission, require_permission, require_writable_store,
+)
 from app.dependencies.db import get_db
 from app.services.entitlements import ensure_feature
 
@@ -27,3 +30,19 @@ TaxViewer = Annotated[User, Depends(_permission_then_feature(require_any_permiss
 TaxManager = Annotated[User, Depends(_permission_then_feature(require_permission("tax.manage")))]
 # Khai báo SAU TaxManager: dependency quyền và gói chạy trước, gói chỉ đọc sau
 WritableStore = Annotated[User, Depends(require_writable_store)]
+
+
+def ensure_product_write(user: User, details: dict) -> None:
+    """403 PERMISSION_DENIED without `product.write`: books and lists that show stock cost need it on top of `tax.view`."""
+    if "product.write" not in permissions_of(user):
+        raise AppError("PERMISSION_DENIED", "Bạn không có quyền xem giá vốn hàng tồn kho", 403,
+                       {**details, "required": ["product.write"]})
+
+
+async def _tax_viewer_with_product_write(user: TaxViewer) -> User:
+    ensure_product_write(user, {})
+    return user
+
+
+# `tax.view` or `tax.manage` (and the plan) first, then `product.write`
+CostViewer = Annotated[User, Depends(_tax_viewer_with_product_write)]

@@ -23,9 +23,9 @@ from fastapi.concurrency import run_in_threadpool
 from app.core.db_snapshot import begin_snapshot
 from app.core.errors import AppError, validation_error
 from app.db.models.user import User
-from app.dependencies.auth import permissions_of, user_can_view_balances
+from app.dependencies.auth import user_can_view_balances
 from app.modules.tax.api.books_schemas import BookOut, book_view
-from app.modules.tax.api.deps import DbSession, TaxViewer
+from app.modules.tax.api.deps import DbSession, TaxViewer, ensure_product_write
 from app.modules.tax.books.codes import BookCode, BookFormat
 from app.modules.tax.books.declaration_sheet import declaration_sheet
 from app.modules.tax.books.registry import (
@@ -73,9 +73,8 @@ def _check_book_access(user: User, code: BookCode) -> None:
     if code in BALANCE_BOOKS and not user_can_view_balances(user):
         raise AppError("PERMISSION_DENIED", "Bạn không có quyền xem số dư và số tài khoản", 403,
                        {"book": code.value})
-    if code in PRODUCT_WRITE_BOOKS and "product.write" not in permissions_of(user):
-        raise AppError("PERMISSION_DENIED", "Bạn không có quyền xem giá vốn hàng tồn kho", 403,
-                       {"book": code.value, "required": ["product.write"]})
+    if code in PRODUCT_WRITE_BOOKS:
+        ensure_product_write(user, {"book": code.value})
 
 
 def _xlsx_response(content: bytes, filename: str) -> Response:

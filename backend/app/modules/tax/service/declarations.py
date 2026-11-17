@@ -123,7 +123,7 @@ def _new_row(ev: Evaluation, user_id: uuid.UUID, store_id: uuid.UUID, amendment_
     return row
 
 
-async def _flush_unique_draft(db: AsyncSession) -> None:
+async def _flush_unique_draft(db: AsyncSession, store_id: uuid.UUID, spec: DeclarationSpec) -> None:
     """`uq_tax_declarations_one_draft` is the last guard behind the profile lock."""
     try:
         await db.flush()
@@ -131,7 +131,12 @@ async def _flush_unique_draft(db: AsyncSession) -> None:
         await db.rollback()
         if not is_unique_violation(exc):
             raise
-        raise AppError(TaxErrorCode.TAX_DRAFT_EXISTS, "Kỳ này đã có bản nháp", 409) from exc
+        draft_id = await db.scalar(select(TaxDeclaration.id).where(
+            TaxDeclaration.store_id == store_id, TaxDeclaration.tax_year == spec.tax_year,
+            TaxDeclaration.period_type == spec.period_type.value, TaxDeclaration.period_no == spec.period_no,
+            TaxDeclaration.status == DeclarationStatus.DRAFT.value))
+        raise AppError(TaxErrorCode.TAX_DRAFT_EXISTS, "Kỳ này đã có bản nháp", 409,
+                       None if draft_id is None else {"declaration_id": str(draft_id)}) from exc
 
 
 async def save_draft(db: AsyncSession, ctx: WriteContext, spec: DeclarationSpec) -> tuple[uuid.UUID, bool]:
@@ -153,7 +158,7 @@ async def save_draft(db: AsyncSession, ctx: WriteContext, spec: DeclarationSpec)
     else:
         row, before = latest, _snapshot(latest)
         _fill(row, ev)
-    await _flush_unique_draft(db)
+    await _flush_unique_draft(db, store_id, spec)
     await _replace_lines(db, row.id, ev.lines)
     audit(db, store_id=store_id, user_id=user_id, module="TAX", action="DECLARATION_DRAFT", entity="TaxDeclaration",
           entity_id=row.id, summary=f"{'Lập' if created else 'Tính lại'} bản nháp tờ khai {_label(spec)}",
@@ -217,8 +222,10 @@ async def amend(db: AsyncSession, ctx: WriteContext, declaration_id: uuid.UUID) 
     source = await _lock_declaration(db, store_id, declaration_id)
     spec = spec_of(source)
     versions = await _lock_period(db, store_id, spec)
-    if any(v.status == DeclarationStatus.DRAFT.value for v in versions):
-        raise AppError(TaxErrorCode.TAX_DRAFT_EXISTS, "Kỳ này đang có bản nháp", 409)
+    draft = next((v for v in versions if v.status == DeclarationStatus.DRAFT.value), None)
+    if draft is not None:
+        raise AppError(TaxErrorCode.TAX_DRAFT_EXISTS, "Kỳ này đang có bản nháp", 409,
+                       {"declaration_id": str(draft.id)})
     latest = versions[0]
     if latest.id != source.id:
         raise AppError(TaxErrorCode.TAX_NOT_LATEST_AMENDMENT, "Chỉ lập tờ khai bổ sung từ bản mới nhất của kỳ", 409,
@@ -226,7 +233,7 @@ async def amend(db: AsyncSession, ctx: WriteContext, declaration_id: uuid.UUID) 
     ev = await evaluate(db, store_id, spec, vn_date(now))
     row = _new_row(ev, user_id, store_id, latest.amendment_no + 1, latest.id)
     db.add(row)
-    await _flush_unique_draft(db)
+    await _flush_unique_draft(db, store_id, spec)
     await _replace_lines(db, row.id, ev.lines)
     audit(db, store_id=store_id, user_id=user_id, module="TAX", action="DECLARATION_AMEND", entity="TaxDeclaration",
           entity_id=row.id, summary=f"Lập tờ khai bổ sung lần {row.amendment_no} cho {_label(spec)}",
