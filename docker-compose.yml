@@ -48,8 +48,6 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://postax_user:postax_password@postgres:5432/postax_db
       ENVIRONMENT: development
-      SEPAY_API_KEY: test_sepay_api_key
-      SEPAY_WEBHOOK_TOKEN: test_sepay_token
       AI_RETRIEVER: pgvector
       AI_EMBEDDING_URL: http://embedding:80
     volumes:

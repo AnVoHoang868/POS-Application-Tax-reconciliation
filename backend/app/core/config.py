@@ -24,10 +24,6 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = "PosTax <no-reply@pos-tax.vn>"
 
-    # SePay Webhook Settings
-    SEPAY_API_KEY: Optional[str] = "test_sepay_api_key"
-    SEPAY_WEBHOOK_TOKEN: Optional[str] = "test_sepay_token"
-
     # Dynamic VietQR Settings
     VIETQR_BANK_CODE: str = "MB"
     VIETQR_ACCOUNT_NUMBER: str = "0987654321"
