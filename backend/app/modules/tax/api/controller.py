@@ -10,7 +10,8 @@ from fastapi import APIRouter, Header, Query, Response, status
 from app.core.db_snapshot import begin_snapshot
 from app.core.errors import AppError
 from app.core.pagination import MAX_LIMIT
-from app.modules.expenses.schemas import ExpenseDetail, ExpenseTaxDocumentRequest
+from app.modules.expenses.schemas import ExpenseTaxDocumentRequest
+from app.modules.tax.api.books_schemas import ExpenseDocumentOut
 from app.modules.tax.api.deps import DbSession, TaxManager, TaxViewer, WritableStore
 from app.modules.tax.api.presenters import to_rule_set_view
 from app.db.enum import DeclarationStatus
@@ -71,13 +72,14 @@ async def put_tax_profile(
     return await get_profile(db, store_id, year, _today())
 
 
-@router.put("/expenses/{expense_id}/document", response_model=ExpenseDetail,
+@router.put("/expenses/{expense_id}/document", response_model=ExpenseDocumentOut,
             summary="Cập nhật chứng từ thuế và nhóm chi phí của phiếu chi")
 async def put_expense_document(
     expense_id: uuid.UUID, data: ExpenseTaxDocumentRequest, user: TaxManager, _writable: WritableStore,
     db: DbSession, device_id: DeviceId = None,
 ):
-    return await update_expense_document(db, user, expense_id, data, device_id)
+    detail, warnings = await update_expense_document(db, user, expense_id, data, device_id)
+    return ExpenseDocumentOut(**detail.model_dump(), warnings=warnings)
 
 
 # ---------------------------------------------------------------------------

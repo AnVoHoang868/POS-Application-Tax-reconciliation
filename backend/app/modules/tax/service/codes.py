@@ -33,6 +33,9 @@ class ServiceWarningCode(StrEnum):
     DUPLICATE_DOCUMENT_REF = "DUPLICATE_DOCUMENT_REF"
     METHOD_CONFLICT = "METHOD_CONFLICT"
     SOURCE_CHANGED_AFTER_FINALIZE = "SOURCE_CHANGED_AFTER_FINALIZE"
+    # Q-I (spec 16): informational cross-checks of the annual settlement, never blocking
+    EXPENSE_EXCEEDS_REVENUE = "EXPENSE_EXCEEDS_REVENUE"
+    DEDUCTION_OVERLAP_COGS = "DEDUCTION_OVERLAP_COGS"
 
 
 class EinvoiceObligation(StrEnum):

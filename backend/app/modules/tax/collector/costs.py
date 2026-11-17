@@ -7,6 +7,7 @@ không nhập lại kho). Chỉ cộng Decimal, KHÔNG làm tròn: engine làm t
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -20,6 +21,11 @@ from app.modules.tax.collector.window import return_line_filters, sale_line_filt
 async def collect_cogs(db: AsyncSession, store_id: uuid.UUID, year: int) -> Decimal:
     """Giá vốn ròng của năm (có thể âm khi trả nhiều hơn bán trong năm)."""
     start, end = window_utc(year)
+    return await collect_cogs_between(db, store_id, start, end)
+
+
+async def collect_cogs_between(db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime) -> Decimal:
+    """Same figure over any [start, end) window (the S2c book uses it for a custom period)."""
     sold = await db.scalar(
         select(func.coalesce(func.sum(InvoiceDetail.cost_price * InvoiceDetail.quantity), 0))
         .select_from(Invoice).join(InvoiceDetail, InvoiceDetail.invoice_id == Invoice.id)

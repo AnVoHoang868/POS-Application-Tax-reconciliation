@@ -175,7 +175,7 @@ async def test_migration_chain_head_and_down_revision():
     script = ScriptDirectory.from_config(_alembic_config())
     revision = script.get_revision(S4_REVISION)
     assert revision.down_revision == PREVIOUS_REVISION
-    assert script.get_heads() == ["p0f2b4d6e8a0"]                      # S4 is an ancestor of the single head
+    assert script.get_heads() == ["q1a3c5e7f9b1"]                      # S4 is an ancestor of the single head
 
 
 async def _exec(url, *statements: str) -> None:

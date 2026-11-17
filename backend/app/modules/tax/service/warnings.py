@@ -7,13 +7,16 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
+from decimal import Decimal
 from typing import Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.tax.collector import collect_expense_groups, count_snapshot_mismatches
 from app.modules.tax.collector.types import SettlementCollection
-from app.modules.tax.engine.types import Severity, TaxWarning
+from app.modules.tax.engine.codes import COGS_GROUP
+from app.modules.tax.engine.rounding import round_half_up
+from app.modules.tax.engine.types import Severity, TaxResult, TaxWarning
 from app.modules.tax.rules.codes import ServiceParamCode
 from app.modules.tax.service.codes import EinvoiceObligation, ServiceWarningCode
 from app.modules.tax.service.inputs import TaxContext
@@ -92,3 +95,30 @@ async def method_warnings(db: AsyncSession, store_id: uuid.UUID, ctx: TaxContext
     """METHOD_CONFLICT: hồ sơ đã lưu khác phương pháp bắt buộc hiện tại (không tự sửa hồ sơ)."""
     required = await method_requirement(db, store_id, ctx.tax_year, ctx.profile_row, ctx.prior.amount)
     return method_conflict_warnings(ctx.profile_row, required)
+
+
+def overlap_warning(group_a_total: Decimal, cogs: Decimal) -> Optional[TaxWarning]:
+    """DEDUCTION_OVERLAP_COGS (Q-I): group A expenses are deducted while the cost of goods sold of the same period is
+    positive, so the purchase of goods may be deducted twice. Informational; the declared figures are not changed.
+
+    Decision (owner, for the BA to add to the spec): the condition stays "deductible group A total > 0 and cost of
+    goods sold > 0". The data cannot tell whether a group A expense buys the goods that were sold, so the warning asks
+    the user to check instead of guessing."""
+    if group_a_total <= 0 or cogs <= 0:
+        return None
+    return _warning(ServiceWarningCode.DEDUCTION_OVERLAP_COGS, Severity.WARNING,
+                    expense_group_a=str(round_half_up(group_a_total)), cogs=str(round_half_up(cogs)))
+
+
+def settlement_cross_warnings(result: TaxResult, collected: Optional[SettlementCollection]) -> list[TaxWarning]:
+    """Q-I warnings of an annual settlement: EXPENSE_EXCEEDS_REVENUE ([10] > [09], [13] stays 0) and the group A overlap."""
+    settlement = result.settlement
+    if settlement is None or collected is None:
+        return []
+    found: list[TaxWarning] = []
+    if settlement.l10 > settlement.l09:
+        found.append(_warning(ServiceWarningCode.EXPENSE_EXCEEDS_REVENUE, Severity.WARNING,
+                              revenue=str(settlement.l09), expenses=str(settlement.l10)))
+    overlap = overlap_warning(collected.settlement.expense_groups.get(COGS_GROUP, Decimal(0)),
+                              collected.settlement.cogs)
+    return found + ([overlap] if overlap else [])

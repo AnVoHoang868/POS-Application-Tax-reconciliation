@@ -16,7 +16,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import NamedTuple, Optional
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, Numeric, and_, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.enum import AccountType, DocumentType, ExpenseStatus, ExpenseType, PitExpenseGroup
@@ -29,6 +29,8 @@ from app.modules.tax.collector.window import window_utc
 from app.modules.tax.engine.codes import EXPENSE_GROUPS
 
 _NONCASH_ACCOUNTS = (AccountType.BANK.value, AccountType.E_WALLET.value)
+_ROW_COLUMNS = (Expense.id, Expense.amount, Expense.status, Expense.is_tax_deductible, Expense.document_type,
+                Expense.document_ref, Expense.pit_expense_group, Account.account_type)
 
 
 class ExpenseRow(NamedTuple):
@@ -42,8 +44,10 @@ class ExpenseRow(NamedTuple):
     account_type: str
 
 
-def exclusion_reason(row: ExpenseRow, noncash_min: Decimal) -> ExclusionReason | None:
-    """Lý do đầu tiên khiến khoản chi không được trừ; None nếu đủ điều kiện."""
+def exclusion_reason(row: ExpenseRow, noncash_min: Optional[Decimal]) -> ExclusionReason | None:
+    """Lý do đầu tiên khiến khoản chi không được trừ; None nếu đủ điều kiện.
+
+    `noncash_min` None means "no rule set": the cash limit is not evaluated (the books say so in a note)."""
     if row.status != ExpenseStatus.ACTIVE.value:
         return ExclusionReason.VOIDED
     if not row.is_tax_deductible:
@@ -52,22 +56,36 @@ def exclusion_reason(row: ExpenseRow, noncash_min: Decimal) -> ExclusionReason |
         return ExclusionReason.NO_DOCUMENT
     if row.pit_expense_group == PitExpenseGroup.NONE:
         return ExclusionReason.NO_GROUP
-    if Decimal(row.amount) >= noncash_min and row.account_type not in _NONCASH_ACCOUNTS:
+    if noncash_min is not None and Decimal(row.amount) >= noncash_min and row.account_type not in _NONCASH_ACCOUNTS:
         return ExclusionReason.CASH_OVER_LIMIT
     return None
 
 
-async def _load_rows(db: AsyncSession, store_id: uuid.UUID, year: int) -> list[ExpenseRow]:
-    start, end = window_utc(year)
-    stmt = (
-        select(Expense.id, Expense.amount, Expense.status, Expense.is_tax_deductible, Expense.document_type,
-               Expense.document_ref, Expense.pit_expense_group, Account.account_type)
+def eligible_clause(noncash_min: Optional[Decimal]) -> ColumnElement[bool]:
+    """SQL form of `exclusion_reason(...) is None`; keep the two in step (a parity test compares them)."""
+    clauses = [Expense.status == ExpenseStatus.ACTIVE.value, Expense.is_tax_deductible.is_(True),
+               Expense.document_type != DocumentType.NONE.value,
+               Expense.pit_expense_group != PitExpenseGroup.NONE.value]
+    if noncash_min is not None:
+        clauses.append(or_(Expense.amount < literal(noncash_min, Numeric(30, 3)), Account.account_type.in_(_NONCASH_ACCOUNTS)))
+    return and_(*clauses)
+
+
+def expense_stmt(store_id: uuid.UUID, start: datetime, end: datetime, *columns):
+    """SELECT of `columns` over the EXPENSE-category expenses of the store with `expense_time` in [start, end).
+
+    The one place that defines "an expense of the period" for the settlement and for the S2c book."""
+    return (
+        select(*columns).select_from(Expense)
         .join(ExpenseCategory, (ExpenseCategory.id == Expense.category_id) & (ExpenseCategory.store_id == store_id))
         .join(Account, (Account.id == Expense.account_id) & (Account.store_id == store_id))
         .where(Expense.store_id == store_id, ExpenseCategory.type == ExpenseType.EXPENSE.value,
                Expense.expense_time >= start, Expense.expense_time < end)
-        .order_by(Expense.expense_time, Expense.id)
     )
+
+
+async def _load_rows(db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime) -> list[ExpenseRow]:
+    stmt = expense_stmt(store_id, start, end, *_ROW_COLUMNS).order_by(Expense.expense_time, Expense.id)
     return [ExpenseRow(*r) for r in (await db.execute(stmt)).all()]
 
 
@@ -85,14 +103,13 @@ def find_duplicate_refs(counted: list[ExpenseRow]) -> tuple[DuplicateDocumentRef
     )
 
 
-async def collect_expense_groups(
-    db: AsyncSession, store_id: uuid.UUID, year: int, noncash_min: Decimal,
+async def collect_expense_groups_between(
+    db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime, noncash_min: Optional[Decimal],
 ) -> ExpenseCollection:
-    """`noncash_min` là tham số luật NONCASH_PAYMENT_MIN (5.000.000 đ, ND68 Điều 6) lấy từ bộ luật."""
     groups = {group: Decimal(0) for group in EXPENSE_GROUPS}
     excluded: list[ExcludedExpense] = []
     counted: list[ExpenseRow] = []
-    for row in await _load_rows(db, store_id, year):
+    for row in await _load_rows(db, store_id, start, end):
         reason = exclusion_reason(row, noncash_min)
         if reason is None:
             groups[row.pit_expense_group] += Decimal(row.amount)
@@ -101,6 +118,23 @@ async def collect_expense_groups(
             excluded.append(ExcludedExpense(row.id, Decimal(row.amount), reason))
     return ExpenseCollection(groups=groups, excluded=tuple(excluded), duplicate_document_refs=find_duplicate_refs(counted))
 
+
+async def collect_expense_groups(
+    db: AsyncSession, store_id: uuid.UUID, year: int, noncash_min: Decimal,
+) -> ExpenseCollection:
+    """`noncash_min` là tham số luật NONCASH_PAYMENT_MIN (5.000.000 đ, ND68 Điều 6) lấy từ bộ luật."""
+    start, end = window_utc(year)
+    return await collect_expense_groups_between(db, store_id, start, end, noncash_min)
+
+
+async def collect_group_a_total(
+    db: AsyncSession, store_id: uuid.UUID, year: int, noncash_min: Decimal,
+) -> Decimal:
+    """Deductible group A expenses of the year in one SUM (same rule as the settlement), for the overlap warning."""
+    start, end = window_utc(year)
+    stmt = expense_stmt(store_id, start, end, func.coalesce(func.sum(Expense.amount), 0)).where(
+        eligible_clause(noncash_min), Expense.pit_expense_group == PitExpenseGroup.A.value)
+    return Decimal(await db.scalar(stmt))
 
 
 class ExpenseDocument(NamedTuple):

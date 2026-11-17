@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, extract, func
+from sqlalchemy import ColumnElement, case, extract, func
 
 from app.db.enum import InvoiceLineType, InvoiceStatus, ReturnStatus
 from app.db.models.invoice import Invoice, InvoiceDetail
@@ -17,6 +17,11 @@ from app.modules.tax.engine.periods import QUARTERS_PER_YEAR, check_quarter, qua
 
 VN_ZONE = "Asia/Ho_Chi_Minh"
 REVENUE_LINE_TYPES = (InvoiceLineType.NORMAL.value, InvoiceLineType.COMBO_CHILD.value)  # không cộng COMBO_PARENT (chỉ hiển thị, tránh tính hai lần)
+
+
+def sum_if(condition: ColumnElement[bool], expression: ColumnElement) -> ColumnElement:
+    """SUM of `expression` over the rows where `condition` holds; 0 (not NULL) when none do."""
+    return func.coalesce(func.sum(case((condition, expression), else_=0)), 0)
 
 
 def window_utc(year: int, through_quarter: int = QUARTERS_PER_YEAR) -> tuple[datetime, datetime]:

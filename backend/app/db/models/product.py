@@ -218,6 +218,7 @@ class StockMovement(Base):
     __table_args__ = (
         Index("ix_stock_movements_product_seq", "product_id", "seq"),
         Index("ix_stock_movements_ref", "ref_type", "ref_id"),
+        Index("ix_stock_movements_store_time", "store_id", "occurred_at"),  # M11 S2d book: window scan per store
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

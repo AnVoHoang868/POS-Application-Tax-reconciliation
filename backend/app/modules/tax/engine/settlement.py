@@ -1,5 +1,6 @@
 """Quyết toán TNCN theo lợi nhuận, mẫu 02/CNKD-TNCN-QTT dòng [09]..[20] (spec 3.6.2, ADR 5.2 bước 6)."""
 
+from collections.abc import Mapping
 from decimal import Decimal
 
 from app.modules.tax.engine.codes import (
@@ -37,11 +38,17 @@ def validate_settlement(data: SettlementIn) -> None:
         raise ValueError("khoản giảm [16] không được âm")
 
 
+def expense_group_totals(groups: Mapping[str, Decimal], cogs: Decimal) -> dict[str, int]:
+    """[10a]..[10e]: group A adds the cost of goods sold to its expenses, then every group is rounded once (spec 3.6.2).
+
+    Public so the S2c book uses the same arithmetic as the settlement."""
+    exact = {code: groups.get(code, ZERO) for code in EXPENSE_GROUPS}
+    exact[COGS_GROUP] += cogs
+    return {code: round_half_up(amount) for code, amount in exact.items()}
+
+
 def _expense_groups(data: SettlementIn) -> dict[str, int]:
-    """Nhóm A gộp giá vốn và chi phí nhóm A rồi mới làm tròn (spec 3.6.2 [10a])."""
-    groups = {code: data.expense_groups.get(code, ZERO) for code in EXPENSE_GROUPS}
-    groups[COGS_GROUP] += data.cogs
-    return {code: round_half_up(amount) for code, amount in groups.items()}
+    return expense_group_totals(data.expense_groups, data.cogs)
 
 
 def _balance_lines(

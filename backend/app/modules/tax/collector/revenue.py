@@ -97,3 +97,27 @@ async def collect_revenue_buckets(
         RevenueBucket(industry_code=code, quarter=quarter, is_vat_reduced_20=flag, revenue=amount)
         for (code, quarter, flag), amount in ordered
     )
+
+
+async def collect_net_revenue_by_industry(
+    db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime,
+) -> dict[str, int]:
+    """Net revenue (sales minus returns, VND) per industry over any [start, end) window, sorted by industry code.
+
+    Same filters as the quarter buckets above; the books use it for their closing totals so a limited row list never
+    changes a total."""
+    sales = (select(TaxCategory.industry_code, func.sum(InvoiceDetail.amount))
+             .select_from(Invoice).join(InvoiceDetail, InvoiceDetail.invoice_id == Invoice.id)
+             .join(TaxCategory, TaxCategory.id == InvoiceDetail.tax_category_code)
+             .where(*sale_line_filters(store_id, start, end)).group_by(TaxCategory.industry_code))
+    returns = (select(TaxCategory.industry_code, func.sum(ReturnOrderDetail.amount))
+               .select_from(ReturnOrder).join(ReturnOrderDetail, ReturnOrderDetail.return_order_id == ReturnOrder.id)
+               .join(InvoiceDetail, InvoiceDetail.id == ReturnOrderDetail.invoice_detail_id)
+               .join(TaxCategory, TaxCategory.id == InvoiceDetail.tax_category_code)
+               .where(*return_line_filters(store_id, start, end)).group_by(TaxCategory.industry_code))
+    net: dict[str, int] = defaultdict(int)
+    for industry, total in (await db.execute(sales)).all():
+        net[industry] += int(total)
+    for industry, total in (await db.execute(returns)).all():
+        net[industry] -= int(total)
+    return dict(sorted(net.items()))
