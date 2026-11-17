@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.cashbook.report.components
 
+import com.pos.tax.reconciliation.core.util.formatBalance
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,7 +35,6 @@ import com.pos.tax.reconciliation.ui.feature.account.components.TxnKind
 import com.pos.tax.reconciliation.ui.feature.account.components.txnPresentation
 import com.pos.tax.reconciliation.ui.feature.cashbook.components.CashbookStatusBadge
 import com.pos.tax.reconciliation.ui.feature.cashbook.components.StatusBadgeKind
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.formatBalance
 import com.pos.tax.reconciliation.ui.feature.cashbook.components.formatSignedLedger
 import com.pos.tax.reconciliation.ui.theme.CashflowKind
 import com.pos.tax.reconciliation.ui.theme.MoneyTextStyles

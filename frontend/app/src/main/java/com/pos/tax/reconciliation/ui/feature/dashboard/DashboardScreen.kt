@@ -58,7 +58,6 @@ import com.pos.tax.reconciliation.ui.feature.overview.OverviewScreen
 import com.pos.tax.reconciliation.ui.feature.pos.PosLandingScreen
 import com.pos.tax.reconciliation.ui.feature.reconciliation.ReconciliationScreen
 import com.pos.tax.reconciliation.ui.feature.reports.ReportsScreen
-import com.pos.tax.reconciliation.ui.feature.tax.TaxScreen
 import com.pos.tax.reconciliation.ui.navigation.ScreenDestination
 
 @Composable
@@ -83,6 +82,7 @@ fun DashboardScreen(
     onNavigateToExpenseForm: (com.pos.tax.reconciliation.domain.model.cashbook.ExpenseType) -> Unit = {},
     onNavigateToExpenseList: () -> Unit = {},
     onNavigateToCashbookReport: () -> Unit = {},
+    onNavigateToTax: () -> Unit = {},
     onNavigateToExpenseCategories: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -125,6 +125,7 @@ fun DashboardScreen(
         onNavigateToExpenseForm = onNavigateToExpenseForm,
         onNavigateToExpenseList = onNavigateToExpenseList,
         onNavigateToCashbookReport = onNavigateToCashbookReport,
+        onNavigateToTax = onNavigateToTax,
         onNavigateToExpenseCategories = onNavigateToExpenseCategories,
         snackbarHostState = snackbarHostState
     )
@@ -153,6 +154,7 @@ private fun DashboardContent(
     onNavigateToExpenseForm: (com.pos.tax.reconciliation.domain.model.cashbook.ExpenseType) -> Unit = {},
     onNavigateToExpenseList: () -> Unit = {},
     onNavigateToCashbookReport: () -> Unit = {},
+    onNavigateToTax: () -> Unit = {},
     onNavigateToExpenseCategories: () -> Unit = {},
     snackbarHostState: SnackbarHostState
 ) {
@@ -231,12 +233,12 @@ private fun DashboardContent(
                     onNavigateToExpenseForm = onNavigateToExpenseForm,
                     onNavigateToExpenseList = onNavigateToExpenseList,
                     onNavigateToCashbookReport = onNavigateToCashbookReport,
+                    onNavigateToTax = onNavigateToTax,
                     onNavigateToExpenseCategories = onNavigateToExpenseCategories,
                     onNavigateToChangePassword = onNavigateToChangePassword,
                     onNavigateToStoreProfile = onNavigateToStoreProfile,
                     onNavigateToLogin = { onEvent(DashboardUiEvent.OnLogoutClick) }
                 )
-                ScreenDestination.Tax.route -> TaxScreen()
                 ScreenDestination.AiChat.route -> AiChatScreen()
                 else -> OverviewScreen(
                     onNavigateToPos = onNavigateToPosSale,

@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.cashbook.list.components
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,7 +65,6 @@ import com.pos.tax.reconciliation.ui.feature.cashbook.list.ListFilter
 import com.pos.tax.reconciliation.ui.feature.cashbook.list.ListPeriod
 import com.pos.tax.reconciliation.ui.feature.cashbook.list.ListRow
 import com.pos.tax.reconciliation.ui.feature.cashbook.list.ListSheet
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.theme.CashflowKind
 import com.pos.tax.reconciliation.ui.theme.MoneyTextStyles
 import com.pos.tax.reconciliation.ui.theme.cashflowTone

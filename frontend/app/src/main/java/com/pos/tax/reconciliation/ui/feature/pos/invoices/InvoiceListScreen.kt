@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.pos.invoices
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +56,6 @@ import com.pos.tax.reconciliation.ui.common.entrance
 import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatter
 import com.pos.tax.reconciliation.ui.feature.pos.labelRes
 import com.pos.tax.reconciliation.ui.feature.pos.tone
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 
 private const val LOAD_MORE_THRESHOLD = 4
 private const val ENTRANCE_ITEMS = 8

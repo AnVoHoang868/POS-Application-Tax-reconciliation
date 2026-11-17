@@ -1,4 +1,4 @@
-package com.pos.tax.reconciliation.ui.feature.products.components
+package com.pos.tax.reconciliation.ui.common
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
  * Chỉ là phần trình bày; hành vi do nơi gọi quyết định qua [onClick].
  */
 @Composable
-internal fun PillChip(
+fun PillChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,

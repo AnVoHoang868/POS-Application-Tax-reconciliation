@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.stockcount.list.components
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -12,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.stockcount.AdjustmentStatus
 import com.pos.tax.reconciliation.ui.feature.stockcount.labelRes
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 
 /** Hàng chip lọc theo trạng thái phiếu; chọn lại "Tất cả" để bỏ lọc. */
 @Composable

@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.ui.feature.products.components.StatusBadge
 import com.pos.tax.reconciliation.ui.feature.staff.permissionLabel
 
@@ -52,7 +53,7 @@ private enum class PermissionGroup(@StringRes val titleRes: Int, val flags: Set<
     ),
     MONEY(
         R.string.staff_perm_group_money,
-        setOf("cashbook.write", "account.manage", "reconciliation.manage", "tax.manage")
+        setOf("cashbook.write", "account.manage", "reconciliation.manage", Permissions.TAX_VIEW, Permissions.TAX_MANAGE)
     ),
     OTHER(R.string.staff_perm_group_other, emptySet())
 }

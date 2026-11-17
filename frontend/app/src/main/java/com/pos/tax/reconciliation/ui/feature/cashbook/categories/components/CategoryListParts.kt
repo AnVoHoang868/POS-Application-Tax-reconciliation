@@ -1,5 +1,9 @@
 package com.pos.tax.reconciliation.ui.feature.cashbook.categories.components
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
+import com.pos.tax.reconciliation.ui.common.SkeletonRows
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,8 +40,6 @@ import com.pos.tax.reconciliation.ui.common.AppSegmentedControl
 import com.pos.tax.reconciliation.ui.common.ErrorState
 import com.pos.tax.reconciliation.ui.feature.cashbook.categories.ExpenseCategoriesUiEvent
 import com.pos.tax.reconciliation.ui.feature.cashbook.categories.ExpenseCategoriesUiState
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.SkeletonRows
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 
 /** Nút nổi "Thêm danh mục"; mờ khi gói chỉ đọc hoặc mất mạng. */
 @Composable

@@ -1,10 +1,11 @@
 package com.pos.tax.reconciliation.ui.feature.vouchers
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import androidx.compose.animation.AnimatedVisibility
 import com.pos.tax.reconciliation.ui.theme.AppWhite
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.common.boldArgText
 import com.pos.tax.reconciliation.ui.common.DialogMessage
 import com.pos.tax.reconciliation.ui.common.AppDialog

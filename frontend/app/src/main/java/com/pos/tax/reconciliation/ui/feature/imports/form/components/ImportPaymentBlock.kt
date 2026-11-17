@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.imports.form.components
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -31,7 +33,6 @@ import com.pos.tax.reconciliation.ui.feature.imports.IMPORT_MONEY_MAX_DIGITS
 import com.pos.tax.reconciliation.ui.feature.imports.form.ImportFormUiEvent
 import com.pos.tax.reconciliation.ui.feature.imports.form.ImportFormUiState
 import com.pos.tax.reconciliation.ui.feature.imports.form.PayMode
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.theme.SemanticSuccess
 import com.pos.tax.reconciliation.ui.theme.SemanticWarning
 

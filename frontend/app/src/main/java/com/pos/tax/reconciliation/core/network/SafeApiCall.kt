@@ -87,3 +87,45 @@ private suspend fun <T, R> execute(
         AppResult.Failure(AppError.Unknown(e))
     }
 }
+
+/** Thân nhị phân của một phản hồi tệp (ví dụ .xlsx) kèm tên tệp lấy từ `Content-Disposition` (có thể null). */
+class BinaryBody(val bytes: ByteArray, val fileName: String?)
+
+private val FILE_NAME_REGEX = Regex("""filename\*?=(?:UTF-8'')?"?([^";]+)"?""", RegexOption.IGNORE_CASE)
+
+/** Tên tệp trong header `Content-Disposition`, null nếu không có. */
+fun parseContentDispositionFileName(header: String?): String? =
+    header?.let { FILE_NAME_REGEX.find(it)?.groupValues?.get(1)?.trim()?.takeIf { name -> name.isNotEmpty() } }
+
+/**
+ * Bọc lời gọi trả tệp nhị phân (không có khung [ApiEnvelope]). 2xx: trả byte; lỗi: máy chủ vẫn trả JSON bọc envelope
+ * nên đọc `error.code` như [safeApiCall]. Không ghi nội dung tệp ra log.
+ */
+suspend fun safeApiCallBinary(call: suspend () -> Response<okhttp3.ResponseBody>): AppResult<BinaryBody> {
+    return try {
+        val res = call()
+        val body = res.body()
+        if (res.isSuccessful && body != null) {
+            AppResult.Success(BinaryBody(body.bytes(), parseContentDispositionFileName(res.headers()["Content-Disposition"])))
+        } else {
+            val env = ApiErrorParser.parse(res.errorBody()?.string())
+            AppResult.Failure(
+                AppError.Api(
+                    httpStatus = res.code(),
+                    code = env?.error?.code ?: UNKNOWN_CODE,
+                    message = env?.message?.takeIf { it.isNotBlank() }
+                        ?: res.message().takeIf { it.isNotBlank() }
+                        ?: DEFAULT_ERROR_MESSAGE,
+                    details = env?.error?.details,
+                    requestId = env?.requestId
+                )
+            )
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: IOException) {
+        AppResult.Failure(AppError.Network())
+    } catch (e: Exception) {
+        AppResult.Failure(AppError.Unknown(e))
+    }
+}

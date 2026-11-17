@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.returns.list.components
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -13,7 +15,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.returns.ReturnStatus
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.feature.returns.labelRes
 import com.pos.tax.reconciliation.ui.feature.returns.statusIcon
 

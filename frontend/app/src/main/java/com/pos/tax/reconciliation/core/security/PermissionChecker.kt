@@ -29,6 +29,7 @@ object Permissions {
     const val ACCOUNT_MANAGE = "account.manage"
     const val RECONCILIATION_MANAGE = "reconciliation.manage"
     const val REPORT_VIEW = "report.view"
+    const val TAX_VIEW = "tax.view"
     const val TAX_MANAGE = "tax.manage"
     const val AI_USE = "ai.use"
     const val USER_MANAGE = "user.manage"
@@ -90,6 +91,12 @@ class PermissionChecker @Inject constructor() {
     fun hasAny(vararg flags: String): Boolean = flags.any { it in _permissions.value }
 
     fun hasAll(vararg flags: String): Boolean = flags.all { it in _permissions.value }
+
+    /** M11: xem dữ liệu thuế (tax.view hoặc tax.manage; ADR-M11 mục 7.1). */
+    fun canViewTax(): Boolean = hasAny(Permissions.TAX_VIEW, Permissions.TAX_MANAGE)
+
+    /** M11: lập, chốt, sửa hồ sơ và tờ khai thuế (chỉ tax.manage). */
+    fun canManageTax(): Boolean = has(Permissions.TAX_MANAGE)
 
     /** Được dùng thu chi (phiếu, danh mục). */
     fun canUseCashbook(): Boolean = has(Permissions.CASHBOOK_WRITE)

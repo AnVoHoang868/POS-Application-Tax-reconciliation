@@ -1,6 +1,16 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.pos.tax.reconciliation.ui.feature.cashbook.form.components
 
+import com.pos.tax.reconciliation.ui.common.AppBottomSheet
+
+import com.pos.tax.reconciliation.ui.common.RetryButton
+
+import com.pos.tax.reconciliation.ui.common.SheetOptionRow
+
+import com.pos.tax.reconciliation.ui.common.ChoiceField
+
+import com.pos.tax.reconciliation.ui.common.VnDatePickerDialog
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
@@ -63,11 +73,6 @@ import com.pos.tax.reconciliation.ui.common.rememberIsOnline
 import com.pos.tax.reconciliation.ui.feature.account.components.accountTypeLabel
 import com.pos.tax.reconciliation.ui.feature.cashbook.LoadState
 import com.pos.tax.reconciliation.ui.feature.cashbook.components.CashbookBanners
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.CashbookSheet
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.ChoiceField
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.RetryButton
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.SheetOptionRow
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.VnDatePickerDialog
 import com.pos.tax.reconciliation.ui.feature.cashbook.components.formatSignedAmount
 import kotlinx.coroutines.delay
 import com.pos.tax.reconciliation.ui.feature.cashbook.form.*
@@ -75,7 +80,7 @@ import com.pos.tax.reconciliation.ui.feature.cashbook.form.*
 @Composable
 internal fun FormSheets(uiState: ExpenseFormUiState, onEvent: (ExpenseFormUiEvent) -> Unit) {
     when (uiState.sheet) {
-        FormSheet.CATEGORY -> CashbookSheet(
+        FormSheet.CATEGORY -> AppBottomSheet(
             title = stringResource(R.string.m9_form_sheet_category_title),
             onDismiss = { onEvent(ExpenseFormUiEvent.OnDismissSheet) }
         ) {
@@ -87,7 +92,7 @@ internal fun FormSheets(uiState: ExpenseFormUiState, onEvent: (ExpenseFormUiEven
                 )
             }
         }
-        FormSheet.ACCOUNT -> CashbookSheet(
+        FormSheet.ACCOUNT -> AppBottomSheet(
             title = stringResource(R.string.m9_form_sheet_account_title),
             onDismiss = { onEvent(ExpenseFormUiEvent.OnDismissSheet) }
         ) {

@@ -85,6 +85,7 @@ class MoreMenuViewModel @Inject constructor(
             is MoreMenuUiEvent.OnNavigateToExpenseForm -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToExpenseForm(event.type)) }
             MoreMenuUiEvent.OnNavigateToExpenseList -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToExpenseList) }
             MoreMenuUiEvent.OnNavigateToCashbookReport -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToCashbookReport) }
+            MoreMenuUiEvent.OnNavigateToTax -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToTax) }
             MoreMenuUiEvent.OnNavigateToExpenseCategories -> viewModelScope.launch { _uiEffect.send(MoreMenuUiEffect.NavigateToExpenseCategories) }
             is MoreMenuUiEvent.OnDarkModeChanged -> viewModelScope.launch { themePreferences.setDarkMode(event.enabled) }
             MoreMenuUiEvent.OnLogoutClick -> {

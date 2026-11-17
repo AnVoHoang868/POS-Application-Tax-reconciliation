@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.cashbook.list.components
 
+import com.pos.tax.reconciliation.core.util.formatBalance
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,7 +30,6 @@ import com.pos.tax.reconciliation.ui.common.CashflowIconTile
 import com.pos.tax.reconciliation.ui.common.MoneyText
 import com.pos.tax.reconciliation.ui.common.SplitBar
 import com.pos.tax.reconciliation.ui.common.rememberCountUp
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.formatBalance
 import com.pos.tax.reconciliation.ui.theme.CashflowKind
 import com.pos.tax.reconciliation.ui.theme.MoneyTextStyles
 import com.pos.tax.reconciliation.ui.theme.cashflowTone

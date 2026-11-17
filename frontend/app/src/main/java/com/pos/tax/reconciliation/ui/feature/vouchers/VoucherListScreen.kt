@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.vouchers
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +51,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.common.AppHeroSearchHeader
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll

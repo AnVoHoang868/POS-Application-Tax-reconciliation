@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.imports.list
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -10,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 
 @Composable
 internal fun ImportFilterRow(selected: ImportQuickFilter, onSelect: (ImportQuickFilter) -> Unit) {

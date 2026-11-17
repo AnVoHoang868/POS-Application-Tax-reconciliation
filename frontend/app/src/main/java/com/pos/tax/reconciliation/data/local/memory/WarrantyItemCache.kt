@@ -50,6 +50,8 @@ class WarrantyLocalData @Inject constructor(
     fun clear() {
         cache.clear()
         runCatching { File(context.cacheDir, SHARE_DIR).deleteRecursively() }
+        // M11: bảng đối chiếu thuế đã xuất (cache/tax_export/) cũng bị xóa khi đăng xuất hoặc đổi phiên.
+        runCatching { File(context.cacheDir, com.pos.tax.reconciliation.core.share.TaxExportSharer.DIR_NAME).deleteRecursively() }
     }
 
     companion object {

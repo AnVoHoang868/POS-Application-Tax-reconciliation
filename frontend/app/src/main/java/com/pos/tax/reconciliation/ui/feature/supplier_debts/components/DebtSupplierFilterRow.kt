@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.supplier_debts.components
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +16,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.supplierdebt.TopSupplierDebt
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 
 private val CHIP_HEIGHT = 48.dp
 

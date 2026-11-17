@@ -1,5 +1,11 @@
 package com.pos.tax.reconciliation.ui.feature.cashbook.categories.components
 
+import com.pos.tax.reconciliation.ui.common.AppBottomSheet
+
+import com.pos.tax.reconciliation.ui.common.PillChip
+
+import com.pos.tax.reconciliation.ui.common.SkeletonRows
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -64,9 +70,6 @@ import com.pos.tax.reconciliation.ui.common.ChipTone
 import com.pos.tax.reconciliation.ui.common.ErrorState
 import com.pos.tax.reconciliation.ui.common.rememberIsOnline
 import com.pos.tax.reconciliation.ui.feature.cashbook.components.CashbookBanners
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.CashbookSheet
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.SkeletonRows
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.feature.cashbook.categories.*
 
 
@@ -102,7 +105,7 @@ internal fun CategorySheet(
     onEvent: (ExpenseCategoriesUiEvent) -> Unit
 ) {
     val editable = uiState.writeEnabled && !sheet.isSaving
-    CashbookSheet(
+    AppBottomSheet(
         title = stringResource(if (sheet.isEdit) R.string.m9_cat_sheet_edit_title else R.string.m9_cat_sheet_add_title),
         onDismiss = { onEvent(ExpenseCategoriesUiEvent.OnSheetDismiss) }
     ) {
