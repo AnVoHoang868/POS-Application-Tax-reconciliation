@@ -6,3 +6,6 @@ services:
     environment:
       ENVIRONMENT: production
     command: uvicorn app.server:app --host 0.0.0.0 --port 8000
+  embedding:
+    # The embedding model needs ~6 GB RAM and the server has 2 GB: start it only with `--profile ai`.
+    profiles: ["ai"]
