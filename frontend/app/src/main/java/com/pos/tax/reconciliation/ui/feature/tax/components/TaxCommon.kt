@@ -51,6 +51,7 @@ import com.pos.tax.reconciliation.domain.model.tax.WarningSeverity
 import com.pos.tax.reconciliation.domain.model.tax.sortedForDisplay
 import com.pos.tax.reconciliation.ui.common.AppStatusBanners
 import com.pos.tax.reconciliation.ui.common.AppStatusChip
+import com.pos.tax.reconciliation.ui.common.ChipSize
 import com.pos.tax.reconciliation.ui.common.ArtEmptyState
 import com.pos.tax.reconciliation.ui.common.ArtErrorState
 import com.pos.tax.reconciliation.ui.common.ChipTone
@@ -118,36 +119,36 @@ fun taxStatusTextRes(status: DeclarationStatus?): Int = when (status) {
 }
 
 @Composable
-fun TaxStatusChip(status: DeclarationStatus?, modifier: Modifier = Modifier) {
+fun TaxStatusChip(status: DeclarationStatus?, modifier: Modifier = Modifier, size: ChipSize = ChipSize.Regular) {
     val (tone, icon) = when (status) {
         null -> ChipTone.Neutral to Icons.Default.Visibility
         DeclarationStatus.DRAFT -> ChipTone.Warning to Icons.Default.Edit
         DeclarationStatus.FINALIZED -> ChipTone.Info to Icons.Default.Lock
         DeclarationStatus.SUBMITTED -> ChipTone.Success to Icons.Default.CheckCircle
     }
-    AppStatusChip(text = stringResource(taxStatusTextRes(status)), tone = tone, icon = icon, modifier = modifier)
+    AppStatusChip(text = stringResource(taxStatusTextRes(status)), tone = tone, icon = icon, modifier = modifier, accessible = true, size = size)
 }
 
 @Composable
 fun TaxOverdueChip(modifier: Modifier = Modifier) {
-    AppStatusChip(stringResource(R.string.m11_status_overdue), ChipTone.Error, modifier, Icons.Default.ErrorOutline)
+    AppStatusChip(stringResource(R.string.m11_status_overdue), ChipTone.Error, modifier, Icons.Default.ErrorOutline, accessible = true)
 }
 
 @Composable
 fun TaxSupersededChip(modifier: Modifier = Modifier) {
-    AppStatusChip(stringResource(R.string.m11_status_superseded), ChipTone.Neutral, modifier, Icons.Default.History)
+    AppStatusChip(stringResource(R.string.m11_status_superseded), ChipTone.Neutral, modifier, Icons.Default.History, accessible = true)
 }
 
 /** Nhóm doanh thu; giá trị lạ hiện "—" thay vì đoán. */
 @Composable
-fun TaxGroupChip(group: RevenueGroup, modifier: Modifier = Modifier) {
+fun TaxGroupChip(group: RevenueGroup, modifier: Modifier = Modifier, size: ChipSize = ChipSize.Regular) {
     val (text, tone) = when (group) {
         RevenueGroup.UP_TO_EXEMPT -> stringResource(R.string.m11_group_up_to_exempt) to ChipTone.Success
         RevenueGroup.ABOVE_EXEMPT -> stringResource(R.string.m11_group_above_exempt) to ChipTone.Info
         RevenueGroup.OVER_PCT_MAX -> stringResource(R.string.m11_group_over_max) to ChipTone.Error
         RevenueGroup.UNKNOWN -> stringResource(R.string.m11_placeholder_none) to ChipTone.Neutral
     }
-    AppStatusChip(text, tone, modifier)
+    AppStatusChip(text, tone, modifier, accessible = true, size = size)
 }
 
 /** Trạng thái hóa đơn điện tử; giá trị lạ hiện "—". */
@@ -160,7 +161,7 @@ fun TaxEinvoiceChip(status: EinvoiceStatus, modifier: Modifier = Modifier) {
         EinvoiceStatus.REGISTERED -> stringResource(R.string.m11_einvoice_registered) to ChipTone.Success
         EinvoiceStatus.UNKNOWN -> stringResource(R.string.m11_placeholder_none) to ChipTone.Neutral
     }
-    AppStatusChip(text, tone, modifier)
+    AppStatusChip(text, tone, modifier, accessible = true)
 }
 
 @Composable
@@ -192,50 +193,6 @@ fun taxWarningText(w: TaxWarning): String {
     if (taxWarningHasForcedNextYear(w)) text += "\n" + stringResource(R.string.m11_warn_over_pct_max_forced)
     val quarter = w.quarter
     return if (quarter != null && taxWarningNeedsQuarterPrefix(w)) stringResource(R.string.m11_warn_quarter_prefix, quarter) + text else text
-}
-
-/** Danh sách cảnh báo, nặng trước; BLOCKING có nền errorContainer. Có thể bỏ qua một mã ([hideCode]). */
-@Composable
-fun TaxWarningList(warnings: List<TaxWarning>, modifier: Modifier = Modifier, hideCode: String? = null) {
-    val shown = warnings.filter { it.code != hideCode }
-    if (shown.isEmpty()) return
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PosSpacing.s)) {
-        shown.sortedForDisplay().forEach { TaxWarningRow(it) }
-    }
-}
-
-@Composable
-fun TaxWarningRow(warning: TaxWarning, modifier: Modifier = Modifier) {
-    val (label, tone, icon) = warning.severity.chip()
-    val text = taxWarningText(warning)
-    val blocking = warning.severity == WarningSeverity.BLOCKING
-    Surface(
-        shape = RoundedCornerShape(PosRadius.field),
-        color = if (blocking) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (blocking) tone.accentColor() else MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(PosSpacing.m).semantics(mergeDescendants = true) { contentDescription = "$label. $text" }
-        ) {
-            AppStatusChip(label, tone, icon = icon)
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-        }
-    }
-}
-
-// ---- Thanh tiến độ ----
-
-/** Một thanh tiến độ 0..1; màu chỉ bổ trợ, nghĩa nằm ở chữ đi kèm. */
-@Composable
-fun TaxProgressBar(fraction: Float, tone: ChipTone, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(tone.accentColor()))
-    }
 }
 
 // ---- Trạng thái chung ----

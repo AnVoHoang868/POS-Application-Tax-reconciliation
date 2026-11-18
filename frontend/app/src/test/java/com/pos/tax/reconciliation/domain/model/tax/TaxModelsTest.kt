@@ -70,7 +70,7 @@ class TaxModelsTest {
     }
 
     private fun item(status: DeclarationStatus?, due: VnDate?, server: Boolean? = null) = DeclarationItem(
-        "d", 2026, TaxPeriodType.QUARTER, 1, "01/CNKD", 0, null, status, due, 0, 0, 0, 0, null, server, null
+        "d", 2026, TaxPeriodType.QUARTER, 1, "01/CNKD", 0, null, status, due, 0, 0, 0, 0, null, null, server, null
     )
 
     @Test

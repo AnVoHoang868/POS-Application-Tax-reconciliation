@@ -27,6 +27,10 @@ sealed interface DeclarationSource {
 sealed interface PreviewError {
     data class NotApplicable(@StringRes val messageRes: Int) : PreviewError
     data class ProfileRequired(val year: Int) : PreviewError
+    /** 422 TAX_OUT_OF_SCOPE có `details.reason`: năm ngoài phạm vi hỗ trợ. */
+    data class OutOfScope(val reason: String?) : PreviewError
+    /** 422 TAX_PROFIT_METHOD_UNSUPPORTED: chỉ tính TNCN theo doanh thu. */
+    data object ProfitUnsupported : PreviewError
 }
 
 // ---- Hộp thoại D1, D2, D3: mọi lỗi hiện trong hộp ----
@@ -39,6 +43,9 @@ sealed interface FinalizeError {
     data object AlreadyFinalized : FinalizeError
     data object NotApplicable : FinalizeError
     data class ProfileRequired(val year: Int) : FinalizeError
+    /** TAX_OUT_OF_SCOPE có `details.reason` (khác nhánh sản phẩm ngành chưa hỗ trợ): năm ngoài phạm vi hỗ trợ. */
+    data class ScopeOut(val reason: String?) : FinalizeError
+    data object ProfitUnsupported : FinalizeError
     data object Network : FinalizeError
     data object NotFound : FinalizeError
     data class Generic(@StringRes val messageRes: Int) : FinalizeError

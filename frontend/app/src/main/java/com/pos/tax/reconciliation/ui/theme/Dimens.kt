@@ -25,3 +25,14 @@ object PosElevation {
     val raised = 4.dp
     val bar = 8.dp
 }
+
+/** Kích thước chuẩn dùng chung (vùng chạm, chip, ô icon, thanh tiến độ, vạch nhấn). */
+object PosSize {
+    val touch = 48.dp
+    val chipHeight = 40.dp
+    val rowMin = 56.dp
+    val iconTileS = 32.dp
+    val iconTileM = 40.dp
+    val progress = 8.dp
+    val accentBar = 4.dp
+}

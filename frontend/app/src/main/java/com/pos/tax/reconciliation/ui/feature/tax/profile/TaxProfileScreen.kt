@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assignment
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,11 +31,13 @@ import com.pos.tax.reconciliation.ui.common.AppToastHost
 import com.pos.tax.reconciliation.ui.common.ArtEmptyState
 import com.pos.tax.reconciliation.ui.common.DialogMessage
 import com.pos.tax.reconciliation.ui.common.EmptyArt
-import com.pos.tax.reconciliation.ui.common.LoadingState
+import com.pos.tax.reconciliation.ui.common.AppStatusChip
+import com.pos.tax.reconciliation.ui.common.ChipTone
 import com.pos.tax.reconciliation.ui.common.rememberIsOnline
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxBanners
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxLoadErrorState
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxNoPermission
+import com.pos.tax.reconciliation.ui.feature.tax.components.TaxProfileSkeleton
 import com.pos.tax.reconciliation.ui.feature.tax.profile.components.ProfileFocus
 import com.pos.tax.reconciliation.ui.feature.tax.profile.components.ProfileForm
 import com.pos.tax.reconciliation.ui.theme.CashflowKind
@@ -116,14 +119,30 @@ fun TaxProfileContent(
 private fun ProfileSaveBar(uiState: TaxProfileUiState, onEvent: (TaxProfileUiEvent) -> Unit) {
     if (!uiState.canManage || uiState.draft == null || uiState.noPermission) return
     AppBottomActionBar {
+        uiState.saveBlock?.let { SaveBlockChip(it) }
         AppPrimaryButton(
             text = stringResource(R.string.m11_prof_save),
             onClick = { onEvent(TaxProfileUiEvent.OnSaveClick) },
             enabled = uiState.canSave,
             loading = uiState.isSaving,
+            legibleDisabled = true,
             modifier = Modifier.fillMaxWidth().testTag("tax_profile_save")
         )
     }
+}
+
+/** Chip lý do nút Lưu đang mờ (một lý do duy nhất): Neutral khi chưa có thay đổi hoặc mất mạng, Warning với các lý do còn lại. */
+@Composable
+private fun SaveBlockChip(block: SaveBlock) {
+    val res = when (block) {
+        SaveBlock.ReadOnly -> R.string.m11_prof_save_why_read_only
+        SaveBlock.Offline -> R.string.m11_prof_save_why_offline
+        SaveBlock.FieldError -> R.string.m11_prof_save_why_error
+        SaveBlock.UnknownValue -> R.string.m11_prof_save_why_unknown
+        SaveBlock.NoChange -> R.string.m11_prof_save_why_no_change
+    }
+    val tone = if (block == SaveBlock.NoChange || block == SaveBlock.Offline) ChipTone.Neutral else ChipTone.Warning
+    AppStatusChip(stringResource(res), tone, icon = Icons.Default.Info, accessible = true)
 }
 
 /** Bốn trạng thái của phần thân: dữ liệu, rỗng (người chỉ xem), lỗi chặn, đang tải. */
@@ -143,24 +162,13 @@ private fun ProfileBody(uiState: TaxProfileUiState, focus: ProfileFocus, onEvent
             title = stringResource(R.string.m11_ov_error_title),
             onRetry = { onEvent(TaxProfileUiEvent.OnRetry) }
         )
-        else -> LoadingState(Modifier.testTag("tax_profile_loading"))
+        else -> TaxProfileSkeleton(Modifier.testTag("tax_profile_loading"))
     }
 }
 
-/** Hộp xác nhận chuyển phương pháp (khóa hai năm) và hộp "Bỏ thay đổi?". Nút hủy luôn là nút an toàn. */
+/** Hộp "Bỏ thay đổi?"; nút "Ở lại" là nút an toàn. */
 @Composable
 private fun ProfileDialogs(uiState: TaxProfileUiState, onEvent: (TaxProfileUiEvent) -> Unit) {
-    if (uiState.showSwitchConfirm) {
-        AppDialog(
-            title = stringResource(R.string.m11_prof_switch_title),
-            onDismiss = { onEvent(TaxProfileUiEvent.OnDismissSwitch) },
-            confirmLabel = stringResource(R.string.m11_prof_switch_confirm),
-            onConfirm = { onEvent(TaxProfileUiEvent.OnConfirmSwitch) },
-            dismissLabel = stringResource(R.string.common_cancel)
-        ) {
-            DialogMessage(stringResource(R.string.m11_prof_switch_message, uiState.year + 1))
-        }
-    }
     if (uiState.showDiscardConfirm) {
         AppDialog(
             title = stringResource(R.string.m11_prof_discard_title),

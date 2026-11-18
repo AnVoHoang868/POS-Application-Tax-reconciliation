@@ -14,7 +14,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,12 +45,13 @@ import com.pos.tax.reconciliation.ui.common.AppToastHost
 import com.pos.tax.reconciliation.ui.common.ArtEmptyState
 import com.pos.tax.reconciliation.ui.theme.CashflowKind
 import com.pos.tax.reconciliation.ui.common.EmptyArt
-import com.pos.tax.reconciliation.ui.common.LoadingState
 import com.pos.tax.reconciliation.ui.common.rememberIsOnline
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxBanners
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxLoadErrorState
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxNoPermission
-import com.pos.tax.reconciliation.ui.feature.tax.components.TaxWarningList
+import com.pos.tax.reconciliation.ui.feature.tax.components.TaxOverviewSkeleton
+import com.pos.tax.reconciliation.ui.feature.tax.components.TaxScopeAlert
+import com.pos.tax.reconciliation.ui.feature.tax.components.TaxWarningGroup
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxYearChips
 import com.pos.tax.reconciliation.ui.feature.tax.overview.components.TaxBlockedBanner
 import com.pos.tax.reconciliation.ui.feature.tax.overview.components.TaxCurrentQuarterCard
@@ -120,14 +127,17 @@ fun TaxOverviewContent(
                 return@Column
             }
             TaxBanners(isReadOnly = uiState.isReadOnly, isOnline = uiState.isOnline)
-            TaxYearChips(
-                years = uiState.years,
-                selected = uiState.year,
-                onSelect = { onEvent(TaxOverviewUiEvent.OnYearSelected(it)) },
-                modifier = Modifier.padding(top = 8.dp)
-            )
+            // Chỉ có một năm thì bỏ hàng chip (năm đã nằm ở phụ đề hero).
+            if (uiState.years.size > 1) {
+                TaxYearChips(
+                    years = uiState.years,
+                    selected = uiState.year,
+                    onSelect = { onEvent(TaxOverviewUiEvent.OnYearSelected(it)) },
+                    modifier = Modifier.padding(top = PosSpacing.s)
+                )
+            }
             if (uiState.isRefreshing) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("tax_overview_refreshing"))
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = PosSpacing.l).testTag("tax_overview_refreshing"))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val summary = uiState.summary
@@ -140,7 +150,7 @@ fun TaxOverviewContent(
                         onRetry = { onEvent(TaxOverviewUiEvent.OnRetry) }
                     )
                     // Chưa có dữ liệu và chưa có lỗi: đang tải (hoặc chờ quyền nạp xong).
-                    else -> LoadingState(Modifier.testTag("tax_overview_loading"))
+                    else -> TaxOverviewSkeleton(Modifier.testTag("tax_overview_loading"))
                 }
             }
         }
@@ -153,12 +163,13 @@ private fun OverviewBody(summary: TaxSummary, uiState: TaxOverviewUiState, onEve
         verticalArrangement = Arrangement.spacedBy(PosSpacing.m),
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PosSpacing.l).testTag("tax_overview_body")
     ) {
+        TaxScopeAlert(summary.scope, short = true, onOpenProfile = { onEvent(TaxOverviewUiEvent.OnOpenProfile) })
         if (summary.blocked) TaxBlockedBanner(summary)
         TaxRevenueHeroCard(summary)
         TaxCurrentQuarterCard(summary)
-        TaxQuartersCard(summary.quarters)
+        TaxWarningGroup(summary.warnings)
+        TaxQuartersCard(summary.quarters, summary.currentQuarter.quarter)
         TaxEinvoiceCard(summary)
-        TaxWarningList(summary.warnings)
         TaxShortcutRow(
             title = stringResource(R.string.m11_ov_link_profile, uiState.year),
             icon = Icons.Default.FolderOpen,
@@ -188,6 +199,24 @@ private fun OverviewEmpty(uiState: TaxOverviewUiState, onEvent: (TaxOverviewUiEv
                     enabled = uiState.writeEnabled
                 )
             }
-        } else null
+        } else null,
+        secondary = { EmptySteps() }
     )
+}
+
+/** Ba bước gợi ý (chỉ là chữ có biểu tượng, không phải nút). */
+@Composable
+private fun EmptySteps() {
+    Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.s)) {
+        listOf(
+            Icons.Default.FolderOpen to R.string.m11_ov_empty_step_profile,
+            Icons.Default.PointOfSale to R.string.m11_ov_empty_step_sell,
+            Icons.Default.Description to R.string.m11_ov_empty_step_declare
+        ).forEachIndexed { index, (icon, text) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PosSpacing.s)) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${index + 1}. " + stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }

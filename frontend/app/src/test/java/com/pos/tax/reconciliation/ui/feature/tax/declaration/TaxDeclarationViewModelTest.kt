@@ -297,6 +297,28 @@ class TaxDeclarationViewModelTest {
     }
 
     @Test
+    fun `TAX_OUT_OF_SCOPE co reason la nam ngoai pham vi, khong danh dau bi chan`() {
+        val v = failFinalize(apiError("TAX_OUT_OF_SCOPE", 422, mapOf("reason" to "FORCED_OVER_3B")))
+        assertEquals(FinalizeError.ScopeOut("FORCED_OVER_3B"), v.finalizeError())
+        assertFalse(v.uiState.value.declaration!!.blocked)
+    }
+
+    @Test
+    fun `TAX_PROFIT_METHOD_UNSUPPORTED khi chot hien trong hop`() {
+        val v = failFinalize(apiError("TAX_PROFIT_METHOD_UNSUPPORTED", 422, mapOf("tax_year" to 2026, "supported_method" to "REVENUE_PERCENT")))
+        assertEquals(FinalizeError.ProfitUnsupported, v.finalizeError())
+    }
+
+    @Test
+    fun `xem thu bi tu choi vi ngoai pham vi hoac phuong phap loi nhuan`() {
+        val handle = { SavedStateHandle(mapOf(ARG_TAX_YEAR to 2026, ARG_TAX_PREVIEW_TYPE to "ANNUAL_NOTICE", ARG_TAX_PREVIEW_NO to 0)) }
+        coEvery { preview(any(), any()) } returns AppResult.Failure(apiError("TAX_OUT_OF_SCOPE", 422, mapOf("reason" to "FORCED_OVER_3B")))
+        assertEquals(PreviewError.OutOfScope("FORCED_OVER_3B"), vm(handle = handle()).uiState.value.previewError)
+        coEvery { preview(any(), any()) } returns AppResult.Failure(apiError("TAX_PROFIT_METHOD_UNSUPPORTED", 422))
+        assertEquals(PreviewError.ProfitUnsupported, vm(handle = handle()).uiState.value.previewError)
+    }
+
+    @Test
     fun `ngoai pham vi liet ke canh bao chan va toi da san pham, man nen duoc danh dau bi chan`() {
         val details = mapOf<String, Any?>(
             "warnings" to listOf(mapOf("code" to "UNSUPPORTED_INDUSTRY", "severity" to "BLOCKING", "quarter" to 3, "params" to mapOf("industry_code" to "OTHER", "revenue" to "5"))),

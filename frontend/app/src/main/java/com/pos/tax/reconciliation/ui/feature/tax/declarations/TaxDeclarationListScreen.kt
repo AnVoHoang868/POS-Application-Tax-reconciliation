@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +42,8 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationStatus
 import com.pos.tax.reconciliation.domain.model.tax.TaxPeriodType
 import com.pos.tax.reconciliation.ui.common.AppBottomActionBar
+import com.pos.tax.reconciliation.ui.common.AppBottomSheet
+import com.pos.tax.reconciliation.ui.common.SheetOptionRow
 import com.pos.tax.reconciliation.ui.common.AppHero
 import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
 import com.pos.tax.reconciliation.ui.common.AppPrimaryButton
@@ -129,15 +132,16 @@ fun TaxDeclarationListContent(
         }
     }
     uiState.sheet?.let { sheet ->
-        val env = NewDeclarationSheetEnv(uiState.years, uiState.canManage, uiState.writeEnabled, uiState.isOnline)
+        val env = NewDeclarationSheetEnv(uiState.years, uiState.canManage, uiState.writeEnabled, uiState.isOnline, uiState.isReadOnly, uiState.scopeOf(sheet.year))
         NewDeclarationSheet(sheet, env) { onEvent(TaxDeclarationListUiEvent.OnSheet(it)) }
     }
+    uiState.filterSheet?.let { FilterSheet(it, uiState, onEvent) }
 }
 
 /** Nút đáy: "Lập tờ khai" (người quản lý) hoặc "Xem thử tờ khai" (người chỉ xem); cả hai mở bảng S3b. */
 @Composable
 private fun ListBottomBar(uiState: TaxDeclarationListUiState, onEvent: (TaxDeclarationListUiEvent) -> Unit) {
-    if (uiState.noPermission || !uiState.canView) return
+    if (uiState.noPermission || !uiState.showBottomBar) return
     AppBottomActionBar {
         AppPrimaryButton(
             text = stringResource(if (uiState.canManage) R.string.m11_list_btn_create else R.string.m11_list_btn_preview),
@@ -174,27 +178,65 @@ private fun ListBody(uiState: TaxDeclarationListUiState, onEvent: (TaxDeclaratio
     }
 }
 
-/** Ba hàng chip lọc: năm, loại, trạng thái. Hai hàng sau có nhãn cho trình đọc màn hình. */
+/**
+ * Bộ lọc gọn một hàng cuộn ngang: chip năm (khi có từ hai năm), "Loại: …" và "Trạng thái: …" mở bảng chọn (nền Info khi đã lọc),
+ * rồi "Xóa lọc" khi có lọc. Giảm khoảng 130dp so với ba hàng chip.
+ */
 @Composable
 private fun Filters(uiState: TaxDeclarationListUiState, onEvent: (TaxDeclarationListUiEvent) -> Unit) {
-    val typeLabel = stringResource(R.string.m11_list_filter_type)
-    val statusLabel = stringResource(R.string.m11_list_filter_status)
     val all = stringResource(R.string.m11_list_all)
+    val typeValue = TYPE_FILTERS.firstOrNull { it.first == uiState.typeFilter }?.second?.let { stringResource(it) } ?: all
+    val statusValue = STATUS_FILTERS.firstOrNull { it.first == uiState.statusFilter }?.second?.let { stringResource(it) } ?: all
     Column(Modifier.padding(top = PosSpacing.s)) {
-        TaxYearChips(uiState.years, uiState.year, { onEvent(TaxDeclarationListUiEvent.OnYearSelected(it)) })
-        ChipRow(typeLabel) {
-            PillChip(all, uiState.typeFilter == null, { onEvent(TaxDeclarationListUiEvent.OnTypeSelected(null)) })
-            TYPE_FILTERS.forEach { (type, label) ->
-                PillChip(stringResource(label), uiState.typeFilter == type, { onEvent(TaxDeclarationListUiEvent.OnTypeSelected(type)) })
-            }
+        if (uiState.years.size > 1) TaxYearChips(uiState.years, uiState.year, { onEvent(TaxDeclarationListUiEvent.OnYearSelected(it)) })
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PosSpacing.l)
+        ) {
+            PillChip(
+                stringResource(R.string.m11_list_filter_type_chip, typeValue), uiState.typeFilter != null,
+                { onEvent(TaxDeclarationListUiEvent.OnOpenFilterSheet(FilterKind.TYPE)) },
+                trailingIcon = Icons.Default.ArrowDropDown
+            )
+            PillChip(
+                stringResource(R.string.m11_list_filter_status_chip, statusValue), uiState.statusFilter != null,
+                { onEvent(TaxDeclarationListUiEvent.OnOpenFilterSheet(FilterKind.STATUS)) },
+                trailingIcon = Icons.Default.ArrowDropDown
+            )
+            if (uiState.hasFilter) PillChip(stringResource(R.string.m11_list_clear_filter), false, { onEvent(TaxDeclarationListUiEvent.OnClearFilters) })
         }
-        ChipRow(statusLabel) {
-            PillChip(all, uiState.statusFilter == null, { onEvent(TaxDeclarationListUiEvent.OnStatusSelected(null)) })
-            STATUS_FILTERS.forEach { (status, label) ->
-                PillChip(stringResource(label), uiState.statusFilter == status, { onEvent(TaxDeclarationListUiEvent.OnStatusSelected(status)) })
+    }
+}
+
+/** Bảng chọn một giá trị lọc (loại hoặc trạng thái); chọn xong đóng bảng, hành vi lọc không đổi. */
+@Composable
+private fun FilterSheet(kind: FilterKind, uiState: TaxDeclarationListUiState, onEvent: (TaxDeclarationListUiEvent) -> Unit) {
+    val all = stringResource(R.string.m11_list_all)
+    AppBottomSheet(
+        title = stringResource(if (kind == FilterKind.TYPE) R.string.m11_list_filter_type else R.string.m11_list_filter_status),
+        onDismiss = { onEvent(TaxDeclarationListUiEvent.OnDismissFilterSheet) }
+    ) {
+        Column {
+            if (kind == FilterKind.TYPE) {
+                SheetOptionRow(all, uiState.typeFilter == null, { onTypePicked(onEvent, null) })
+                TYPE_FILTERS.forEach { (type, label) -> SheetOptionRow(stringResource(label), uiState.typeFilter == type, { onTypePicked(onEvent, type) }) }
+            } else {
+                SheetOptionRow(all, uiState.statusFilter == null, { onStatusPicked(onEvent, null) })
+                STATUS_FILTERS.forEach { (status, label) -> SheetOptionRow(stringResource(label), uiState.statusFilter == status, { onStatusPicked(onEvent, status) }) }
             }
         }
     }
+}
+
+private fun onTypePicked(onEvent: (TaxDeclarationListUiEvent) -> Unit, type: TaxPeriodType?) {
+    onEvent(TaxDeclarationListUiEvent.OnTypeSelected(type))
+    onEvent(TaxDeclarationListUiEvent.OnDismissFilterSheet)
+}
+
+private fun onStatusPicked(onEvent: (TaxDeclarationListUiEvent) -> Unit, status: DeclarationStatus?) {
+    onEvent(TaxDeclarationListUiEvent.OnStatusSelected(status))
+    onEvent(TaxDeclarationListUiEvent.OnDismissFilterSheet)
 }
 
 private val TYPE_FILTERS = listOf(
@@ -208,16 +250,6 @@ private val STATUS_FILTERS = listOf(
     DeclarationStatus.FINALIZED to R.string.m11_list_status_finalized,
     DeclarationStatus.SUBMITTED to R.string.m11_list_status_submitted
 )
-
-@Composable
-private fun ChipRow(label: String, content: @Composable () -> Unit) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(PosSpacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PosSpacing.l)
-            .semantics { contentDescription = label }
-    ) { content() }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -36,24 +37,26 @@ import com.pos.tax.reconciliation.domain.model.tax.TaxDeclaration
 import com.pos.tax.reconciliation.domain.model.tax.TaxPeriodType
 import com.pos.tax.reconciliation.ui.common.AppBottomActionBar
 import com.pos.tax.reconciliation.ui.common.AppHero
-import com.pos.tax.reconciliation.ui.common.AppHeroChip
 import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
 import com.pos.tax.reconciliation.ui.common.AppOutlinedButton
 import com.pos.tax.reconciliation.ui.common.AppPrimaryButton
 import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
+import com.pos.tax.reconciliation.ui.common.AppStatusChip
+import com.pos.tax.reconciliation.ui.common.ChipTone
 import com.pos.tax.reconciliation.ui.common.AppToastHost
 import com.pos.tax.reconciliation.ui.common.ArtEmptyState
-import com.pos.tax.reconciliation.ui.common.LoadingState
+import com.pos.tax.reconciliation.ui.feature.tax.components.TaxDetailSkeleton
 import com.pos.tax.reconciliation.ui.common.rememberIsOnline
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxBanners
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxLoadErrorState
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxNoPermission
-import com.pos.tax.reconciliation.ui.feature.tax.components.taxStatusTextRes
+import com.pos.tax.reconciliation.ui.feature.tax.components.scopeMessageRes
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.components.DeclarationBanners
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.components.DeclarationDialogs
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.components.DeclarationInputsCard
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.components.DeclarationLinesSection
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.components.DeclarationMeta
+import com.pos.tax.reconciliation.ui.feature.tax.declaration.components.DeclarationStatusStrip
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.components.DeclarationSummaryCard
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.components.DeclarationWarnings
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.components.ExportBlock
@@ -144,16 +147,6 @@ private fun DeclarationHero(uiState: TaxDeclarationUiState, d: TaxDeclaration?, 
     }
     AppHero {
         AppHeroTopBar(title = title, subtitle = d?.item?.formCode?.takeIf { it.isNotBlank() }, onBack = { onEvent(TaxDeclarationUiEvent.OnBack) })
-        if (d != null) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.s),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = PosSpacing.l)
-            ) {
-                AppHeroChip(stringResource(taxStatusTextRes(d.status)))
-                if (d.amendmentNo > 0) AppHeroChip(stringResource(R.string.m11_amendment_no, d.amendmentNo))
-            }
-        }
     }
 }
 
@@ -174,7 +167,7 @@ private fun DeclarationBody(uiState: TaxDeclarationUiState, d: TaxDeclaration?, 
             title = stringResource(if (uiState.isPreview) R.string.m11_decl_preview_load_error else R.string.m11_decl_error_title),
             onRetry = { onEvent(TaxDeclarationUiEvent.OnRetry) }
         )
-        else -> LoadingState(Modifier.testTag("tax_decl_loading"))
+        else -> TaxDetailSkeleton(Modifier.testTag("tax_decl_loading"))
     }
 }
 
@@ -184,6 +177,11 @@ private fun PreviewErrorState(error: PreviewError, onEvent: (TaxDeclarationUiEve
     val (message, actionRes, action) = when (error) {
         is PreviewError.NotApplicable -> Triple(stringResource(error.messageRes), R.string.m11_decl_back_to_list, TaxDeclarationUiEvent.OnBack)
         is PreviewError.ProfileRequired -> Triple(stringResource(R.string.m11_new_err_profile, error.year), R.string.m11_new_open_profile, TaxDeclarationUiEvent.OnOpenProfile)
+        is PreviewError.OutOfScope -> Triple(
+            stringResource(if (error.reason == null) R.string.m11_new_err_scope_out else scopeMessageRes(error.reason)),
+            R.string.m11_ov_open_profile, TaxDeclarationUiEvent.OnOpenProfile
+        )
+        PreviewError.ProfitUnsupported -> Triple(stringResource(R.string.m11_new_err_profit_unsupported), R.string.m11_ov_open_profile, TaxDeclarationUiEvent.OnOpenProfile)
     }
     ArtEmptyState(
         art = { com.pos.tax.reconciliation.ui.common.EmptyArt(Icons.Default.Description, CashflowKind.Neutral, badges = false) },
@@ -200,6 +198,7 @@ private fun DeclarationContent(uiState: TaxDeclarationUiState, d: TaxDeclaration
         verticalArrangement = Arrangement.spacedBy(PosSpacing.m),
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PosSpacing.l).testTag("tax_decl_content")
     ) {
+        DeclarationStatusStrip(d, uiState.today)
         DeclarationBanners(uiState, d)
         DeclarationSummaryCard(d, uiState.today)
         DeclarationWarnings(d)
@@ -217,12 +216,12 @@ private fun DeclarationBottomBar(uiState: TaxDeclarationUiState, d: TaxDeclarati
     val actions = barActions(uiState, d, onEvent)
     if (actions.isEmpty()) return
     AppBottomActionBar {
-        uiState.barReasonText()?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        uiState.barReason()?.let { BarReasonChip(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(PosSpacing.m), modifier = Modifier.fillMaxWidth()) {
             actions.forEach { action ->
                 val mod = Modifier.weight(1f).testTag(action.tag)
-                if (action.primary) AppPrimaryButton(stringResource(action.labelRes), action.onClick, mod, action.enabled, action.loading)
-                else AppOutlinedButton(stringResource(action.labelRes), action.onClick, mod, action.enabled)
+                if (action.primary) AppPrimaryButton(stringResource(action.labelRes), action.onClick, mod, action.enabled, action.loading, legibleDisabled = true)
+                else AppOutlinedButton(stringResource(action.labelRes), action.onClick, mod, action.enabled, legibleDisabled = true)
             }
         }
     }
@@ -257,20 +256,22 @@ private fun barActions(s: TaxDeclarationUiState, d: TaxDeclaration, onEvent: (Ta
 }
 
 /** Một lý do duy nhất khiến nút chính mờ, theo thứ tự ưu tiên: gói hết hạn, mất mạng, phần chặn, số nhập chưa tính lại, chưa tới ngày chốt. */
+private fun TaxDeclarationUiState.barReason(): DisabledReason? = when {
+    isReadOnly -> DisabledReason.ReadOnly
+    !isOnline -> DisabledReason.Offline
+    isDraft -> finalizeDisabledReason
+    else -> null
+}
+
+/** Chip lý do ở đầu thanh đáy (Neutral khi mất mạng, Warning với các lý do còn lại), có biểu tượng và chữ. */
 @Composable
-private fun TaxDeclarationUiState.barReasonText(): String? {
-    val reason: DisabledReason? = when {
-        isReadOnly -> DisabledReason.ReadOnly
-        !isOnline -> DisabledReason.Offline
-        isDraft -> finalizeDisabledReason
-        else -> null
-    }
-    return when (reason) {
-        null -> null
+private fun BarReasonChip(reason: DisabledReason) {
+    val text = when (reason) {
         DisabledReason.ReadOnly -> stringResource(R.string.m11_decl_why_read_only)
         DisabledReason.Offline -> stringResource(R.string.m11_decl_why_offline)
         DisabledReason.Blocked -> stringResource(R.string.m11_decl_why_blocked)
         DisabledReason.UnsavedInputs -> stringResource(R.string.m11_decl_why_unsaved)
         is DisabledReason.PeriodNotEnded -> stringResource(R.string.m11_decl_why_period, reason.firstDay.toDisplay())
     }
+    AppStatusChip(text, if (reason == DisabledReason.Offline) ChipTone.Neutral else ChipTone.Warning, icon = Icons.Default.Info, accessible = true)
 }

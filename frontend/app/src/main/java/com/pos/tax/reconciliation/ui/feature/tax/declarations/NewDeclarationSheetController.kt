@@ -25,13 +25,18 @@ internal class NewDeclarationSheetController(
     private val effects: Channel<TaxDeclarationListUiEffect>,
     private val createDeclaration: CreateTaxDeclarationUseCase,
     /** Gọi khi đã lập được bản nháp: danh sách phải tải lại khi quay về. */
-    private val onDraftSaved: () -> Unit
+    private val onDraftSaved: () -> Unit,
+    /** Cần biết phạm vi hỗ trợ của một năm (mở bảng, đổi năm); ViewModel tải tổng quan và ghi vào state. */
+    private val onScopeNeeded: (Int) -> Unit
 ) {
     fun onEvent(event: SheetEvent) {
         when (event) {
             SheetEvent.Open -> open()
             SheetEvent.Dismiss -> dismiss()
-            is SheetEvent.YearSelected -> update { it.copy(year = event.year, error = null) }
+            is SheetEvent.YearSelected -> {
+                update { it.copy(year = event.year, error = null, type = null, quarter = null) }
+                onScopeNeeded(event.year)
+            }
             is SheetEvent.TypeSelected -> update { it.copy(type = event.type, error = null) }
             is SheetEvent.QuarterSelected -> update { it.copy(quarter = event.quarter, error = null) }
             SheetEvent.Create -> create()
@@ -45,6 +50,7 @@ internal class NewDeclarationSheetController(
         val s = state.value
         if (!s.bottomButtonEnabled) return
         state.update { it.copy(sheet = NewDeclarationSheetState(year = s.year)) }
+        onScopeNeeded(s.year)
     }
 
     /** Đang gửi thì không đóng, tránh mất kết quả của lệnh đang chạy. */
@@ -76,7 +82,8 @@ internal class NewDeclarationSheetController(
         val s = state.value
         val sheet = s.sheet ?: return
         val type = sheet.type ?: return
-        if (sheet.isBusy || !sheet.isComplete || !s.writeEnabled) return
+        // Ngoài phạm vi hoặc loại không được phép (theo `available_types`) thì không có nút tạo.
+        if (sheet.isBusy || !sheet.isComplete || !s.writeEnabled || !s.scopeOf(sheet.year).offers(type)) return
         val spec = DeclarationSpecParams(sheet.year, type, sheet.periodNo)
         state.update { it.copy(sheet = sheet.copy(action = NewDeclarationAction.Create, error = null)) }
         scope.launch {
@@ -108,6 +115,8 @@ internal class NewDeclarationSheetController(
                 else -> R.string.m11_new_err_not_applicable
             }
         )
+        TaxErrorCode.TAX_OUT_OF_SCOPE -> NewDeclarationError.ScopeOut(error.detailString("reason"))
+        TaxErrorCode.TAX_PROFIT_METHOD_UNSUPPORTED -> NewDeclarationError.ProfitUnsupported
         else -> NewDeclarationError.Message(error.toTaxMessageRes())
     }
 }

@@ -16,6 +16,8 @@ import com.pos.tax.reconciliation.domain.model.tax.PriorRevenueSource
 import com.pos.tax.reconciliation.domain.model.tax.ProvisionalMode
 import com.pos.tax.reconciliation.domain.model.tax.QuarterEstimate
 import com.pos.tax.reconciliation.domain.model.tax.RevenueGroup
+import com.pos.tax.reconciliation.domain.model.tax.ScopeStatus
+import com.pos.tax.reconciliation.domain.model.tax.TaxScope
 import com.pos.tax.reconciliation.domain.model.tax.TaxPeriodType
 import com.pos.tax.reconciliation.domain.model.tax.TaxProfile
 import com.pos.tax.reconciliation.domain.model.tax.TaxSummary
@@ -52,10 +54,13 @@ data class QuarterEstimateDto(
     @Json(name = "vat_period") val vatPeriod: Long? = null,
     @Json(name = "pit_before_reduction_cum") val pitBeforeReductionCum: Long? = null,
     @Json(name = "pit_cum") val pitCum: Long? = null,
-    @Json(name = "pit_period") val pitPeriod: Long? = null
+    @Json(name = "pit_period") val pitPeriod: Long? = null,
+    @Json(name = "total_cum") val totalCum: Long? = null,
+    @Json(name = "total_period") val totalPeriod: Long? = null
 ) {
     fun toDomain() = QuarterEstimate(
-        quarter, computed, partial, revenueCum, revenuePeriod, vatCum, vatPeriod, pitBeforeReductionCum, pitCum, pitPeriod
+        quarter, computed, partial, revenueCum, revenuePeriod, vatCum, vatPeriod, pitBeforeReductionCum, pitCum, pitPeriod,
+        totalCum, totalPeriod
     )
 }
 
@@ -87,7 +92,10 @@ data class TaxSummaryDto(
     @Json(name = "einvoice_deadline") val einvoiceDeadline: String? = null,
     @Json(name = "blocked") val blocked: Boolean = false,
     @Json(name = "warnings") val warnings: List<TaxWarningDto> = emptyList(),
-    @Json(name = "unsupported_products") val unsupportedProducts: List<UnsupportedProductDto> = emptyList()
+    @Json(name = "unsupported_products") val unsupportedProducts: List<UnsupportedProductDto> = emptyList(),
+    @Json(name = "scope_status") val scopeStatus: String? = null,
+    @Json(name = "scope_reason") val scopeReason: String? = null,
+    @Json(name = "available_types") val availableTypes: List<String>? = null
 ) {
     fun toDomain() = TaxSummary(
         taxYear = taxYear,
@@ -107,7 +115,8 @@ data class TaxSummaryDto(
         einvoiceDeadline = VnDate.parse(einvoiceDeadline),
         blocked = blocked,
         warnings = warnings.map { it.toDomain() },
-        unsupportedProducts = unsupportedProducts.map { it.toDomain() }
+        unsupportedProducts = unsupportedProducts.map { it.toDomain() },
+        scope = scopeOf(scopeStatus, scopeReason, availableTypes)
     )
 }
 
@@ -128,7 +137,11 @@ data class TaxProfileDto(
     @Json(name = "pit_reduction_enabled") val pitReductionEnabled: Boolean = false,
     @Json(name = "einvoice_status") val einvoiceStatus: String = "NOT_REQUIRED",
     @Json(name = "einvoice_deadline") val einvoiceDeadline: String? = null,
-    @Json(name = "warnings") val warnings: List<TaxWarningDto> = emptyList()
+    @Json(name = "warnings") val warnings: List<TaxWarningDto> = emptyList(),
+    @Json(name = "profit_method_enabled") val profitMethodEnabled: Boolean? = null,
+    @Json(name = "scope_status") val scopeStatus: String? = null,
+    @Json(name = "scope_reason") val scopeReason: String? = null,
+    @Json(name = "available_types") val availableTypes: List<String>? = null
 ) {
     fun toDomain() = TaxProfile(
         taxYear = taxYear,
@@ -146,7 +159,8 @@ data class TaxProfileDto(
         pitReductionEnabled = pitReductionEnabled,
         einvoiceStatus = EinvoiceStatus.fromCode(einvoiceStatus),
         einvoiceDeadline = VnDate.parse(einvoiceDeadline),
-        warnings = warnings.map { it.toDomain() }
+        warnings = warnings.map { it.toDomain() },
+        scope = scopeOf(scopeStatus, scopeReason, availableTypes)
     )
 }
 
@@ -191,7 +205,7 @@ data class DeclarationItemDto(
     @Json(name = "pit_payable") val pitPayable: Long = 0,
     @Json(name = "pit_reduction_amount") val pitReductionAmount: Long = 0,
     @Json(name = "pit_overpaid") val pitOverpaid: Long? = null,
-    // TODO(backend): hai trường dưới chưa có ở máy chủ (đã báo backend sẽ thêm); tên JSON là giả định, cần xác nhận.
+    @Json(name = "total_payable") val totalPayable: Long? = null,
     @Json(name = "is_overdue") val isOverdue: Boolean? = null,
     @Json(name = "is_latest") val isLatest: Boolean? = null
 ) {
@@ -210,6 +224,7 @@ data class DeclarationItemDto(
         pitPayable = pitPayable,
         pitReductionAmount = pitReductionAmount,
         pitOverpaid = pitOverpaid,
+        totalPayable = totalPayable,
         serverOverdue = isOverdue,
         isLatest = isLatest
     )
@@ -221,6 +236,13 @@ data class DeclarationPageDto(
     @Json(name = "next_cursor") val nextCursor: String? = null
 ) {
     fun toDomain() = DeclarationPage(items.map { it.toDomain() }, nextCursor)
+}
+
+/** Phạm vi từ ba trường của máy chủ; thiếu hoặc mã lạ thì coi là trong phạm vi với quý và thông báo năm. */
+internal fun scopeOf(status: String?, reason: String?, types: List<String>?): TaxScope {
+    val out = status == "OUT_OF_SCOPE"
+    val available = types?.map { TaxPeriodType.fromCode(it) }?.distinct() ?: TaxScope.DEFAULT_TYPES
+    return TaxScope(if (out) ScopeStatus.OUT_OF_SCOPE else ScopeStatus.IN_SCOPE, reason, if (out) emptyList() else available)
 }
 
 private fun String.toDecimalOrZero(): BigDecimal = toBigDecimalOrNull() ?: BigDecimal.ZERO
@@ -346,7 +368,7 @@ data class TaxDeclarationDto(
     @Json(name = "result") val result: DeclarationResultDto? = null,
     @Json(name = "source_changed") val sourceChanged: Boolean? = null,
     @Json(name = "period_ended") val periodEnded: Boolean? = null,
-    // TODO(backend): hai trường dưới chưa có ở máy chủ (sẽ thêm); tên JSON là giả định, cần xác nhận.
+    @Json(name = "total_payable") val totalPayable: Long? = null,
     @Json(name = "is_overdue") val isOverdue: Boolean? = null,
     @Json(name = "is_latest") val isLatest: Boolean? = null
 ) {
@@ -355,7 +377,7 @@ data class TaxDeclarationDto(
         formCode = formCode, amendmentNo = amendmentNo, supersedesId = supersedesId,
         status = DeclarationStatus.fromCode(status), dueDate = VnDate.parse(dueDate), revenueTotal = revenueTotal,
         vatPayable = vatPayable, pitPayable = pitPayable, pitReductionAmount = pitReductionAmount,
-        pitOverpaid = pitOverpaid, serverOverdue = isOverdue, isLatest = isLatest
+        pitOverpaid = pitOverpaid, totalPayable = totalPayable, serverOverdue = isOverdue, isLatest = isLatest
     )
 
     fun toDomain() = TaxDeclaration(

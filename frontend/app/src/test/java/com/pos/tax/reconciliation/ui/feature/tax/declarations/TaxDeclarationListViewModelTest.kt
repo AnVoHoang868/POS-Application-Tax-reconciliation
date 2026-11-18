@@ -14,6 +14,11 @@ import com.pos.tax.reconciliation.domain.model.tax.DraftResult
 import com.pos.tax.reconciliation.domain.model.tax.TaxPeriodType
 import com.pos.tax.reconciliation.domain.usecase.tax.CreateTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxDeclarationsUseCase
+import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxSummaryUseCase
+import com.pos.tax.reconciliation.ui.feature.tax.summary
+import com.pos.tax.reconciliation.domain.model.tax.ScopeReason
+import com.pos.tax.reconciliation.domain.model.tax.ScopeStatus
+import com.pos.tax.reconciliation.domain.model.tax.TaxScope
 import com.pos.tax.reconciliation.ui.feature.cashbook.apiError
 import com.pos.tax.reconciliation.ui.feature.cashbook.fakeClock
 import com.pos.tax.reconciliation.ui.feature.tax.ARG_TAX_YEAR
@@ -45,19 +50,21 @@ import org.junit.Test
 class TaxDeclarationListViewModelTest {
 
     private val getList = mockk<GetTaxDeclarationsUseCase>()
+    private val getSummary = mockk<GetTaxSummaryUseCase>()
     private val create = mockk<CreateTaxDeclarationUseCase>()
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         coEvery { getList(any(), any()) } returns AppResult.Success(DeclarationPage(listOf(declaration("a"), declaration("b", no = 2)), null))
+        coEvery { getSummary(any()) } returns AppResult.Success(summary())
     }
 
     @After
     fun tearDown() = Dispatchers.resetMain()
 
     private fun vm(checker: PermissionChecker = taxChecker(manage = true), handle: SavedStateHandle = SavedStateHandle()) =
-        TaxDeclarationListViewModel(handle, checker, fakeClock(), getList, create)
+        TaxDeclarationListViewModel(handle, checker, fakeClock(), getList, getSummary, create)
 
     private fun started(checker: PermissionChecker = taxChecker(manage = true), handle: SavedStateHandle = SavedStateHandle()) =
         vm(checker, handle).also { it.onEvent(TaxDeclarationListUiEvent.OnScreenResumed) }

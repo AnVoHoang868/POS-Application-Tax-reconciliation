@@ -6,6 +6,7 @@ import com.pos.tax.reconciliation.domain.model.tax.DeclarationItem
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationStatus
 import com.pos.tax.reconciliation.domain.model.tax.TaxPeriodRules
 import com.pos.tax.reconciliation.domain.model.tax.TaxPeriodType
+import com.pos.tax.reconciliation.domain.model.tax.TaxScope
 import com.pos.tax.reconciliation.ui.feature.tax.TaxAccess
 import com.pos.tax.reconciliation.ui.feature.tax.TaxLoadError
 
@@ -25,11 +26,15 @@ enum class DeclarationNotice(val code: String) {
 sealed interface NewDeclarationError {
     /** 409 TAX_DECLARATION_FINALIZED: kỳ đã chốt; [declarationId] để mở tờ khai đã chốt. */
     data class Finalized(val declarationId: String?) : NewDeclarationError
-    /** 409 TAX_DRAFT_EXISTS. TODO(backend): `details.declaration_id` sẽ được thêm; null thì chỉ báo lỗi, không có nút mở. */
+    /** 409 TAX_DRAFT_EXISTS kèm `details.declaration_id` (có nút "Mở bản nháp"; thiếu id thì chỉ báo lỗi). */
     data class DraftExists(val declarationId: String?) : NewDeclarationError
     data class ProfileRequired(val year: Int) : NewDeclarationError
     /** 422 TAX_DECLARATION_NOT_APPLICABLE, [messageRes] theo `details.reason`. */
     data class NotApplicable(@StringRes val messageRes: Int) : NewDeclarationError
+    /** 422 TAX_OUT_OF_SCOPE có `details.reason` (ví dụ FORCED_OVER_3B): năm ngoài phạm vi hỗ trợ. */
+    data class ScopeOut(val reason: String?) : NewDeclarationError
+    /** 422 TAX_PROFIT_METHOD_UNSUPPORTED: chỉ tính TNCN theo doanh thu. */
+    data object ProfitUnsupported : NewDeclarationError
     data class Message(@StringRes val messageRes: Int) : NewDeclarationError
 }
 
@@ -71,8 +76,20 @@ data class TaxDeclarationListUiState(
     val isLoadingMore: Boolean = false,
     val loadError: TaxLoadError? = null,
     val loadMoreError: Boolean = false,
-    val sheet: NewDeclarationSheetState? = null
+    val sheet: NewDeclarationSheetState? = null,
+    /** Bảng chọn bộ lọc đang mở (loại hoặc trạng thái); null = đóng. */
+    val filterSheet: FilterKind? = null,
+    /** Phạm vi hỗ trợ theo năm, lấy từ tổng quan thuế; năm chưa tải dùng [TaxScope.DEFAULT]. */
+    val scopeByYear: Map<Int, TaxScope> = emptyMap()
 ) {
+    fun scopeOf(year: Int): TaxScope = scopeByYear[year] ?: TaxScope.DEFAULT
+
+    /** Nút đáy ẩn ở trạng thái rỗng chưa lọc khi đã có nút "Lập tờ khai đầu tiên" giữa màn (người chỉ xem vẫn có "Xem thử"). */
+    val showBottomBar: Boolean get() = canView && !(canManage && isEmptyUnfiltered)
+
+    /** Số tờ khai quá hạn trong danh sách đã tải. */
+    fun overdueCount(): Int = items.count { it.isOverdue(today) }
+
     val canView: Boolean get() = access.canView
     val canManage: Boolean get() = access.canManage
     val isReadOnly: Boolean get() = access.isReadOnly
@@ -88,6 +105,9 @@ data class TaxDeclarationListUiState(
     val isEmptyUnfiltered: Boolean get() = loaded && items.isEmpty() && !hasFilter
     val isEmptyFiltered: Boolean get() = loaded && items.isEmpty() && hasFilter
 }
+
+/** Hai bảng chọn bộ lọc gọn của S3. */
+enum class FilterKind { TYPE, STATUS }
 
 /** Sự kiện của bảng "Lập tờ khai" (S3b), do [NewDeclarationSheetController] xử lý. */
 sealed interface SheetEvent {
@@ -111,6 +131,8 @@ sealed interface TaxDeclarationListUiEvent {
     data class OnTypeSelected(val type: TaxPeriodType?) : TaxDeclarationListUiEvent
     data class OnStatusSelected(val status: DeclarationStatus?) : TaxDeclarationListUiEvent
     data object OnClearFilters : TaxDeclarationListUiEvent
+    data class OnOpenFilterSheet(val kind: FilterKind) : TaxDeclarationListUiEvent
+    data object OnDismissFilterSheet : TaxDeclarationListUiEvent
     data object OnLoadMore : TaxDeclarationListUiEvent
     data object OnRetryLoadMore : TaxDeclarationListUiEvent
     data class OnOpenItem(val item: DeclarationItem) : TaxDeclarationListUiEvent

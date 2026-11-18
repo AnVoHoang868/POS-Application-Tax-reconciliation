@@ -203,7 +203,6 @@
     <string name="m11_warn_deduction_overlap_cogs">Chi phí nhóm a) có thể trừ trùng với giá vốn hàng bán. Hãy kiểm tra lại.</string>
 
     <!-- S4 chi tiết tờ khai (lát F2) -->
-    <string name="m11_decl_banner_preview">Xem thử, chưa lưu. Số liệu có thể đổi cho tới khi bạn tạo bản nháp.</string>
     <string name="m11_decl_banner_draft">Bản nháp, chưa phải số chính thức.</string>
     <string name="m11_decl_banner_source_changed">Dữ liệu nguồn đã đổi sau khi chốt. Tờ khai này không tự thay đổi; muốn đổi số hãy lập bản bổ sung.</string>
     <string name="m11_decl_banner_blocked">Tờ khai có phần chưa chốt được.</string>
@@ -303,18 +302,6 @@
     <string name="m11_line_l20">Số thuế nộp thừa</string>
 
     <!-- Khối quý -->
-    <string name="m11_q_revenue_cum">Doanh thu lũy kế</string>
-    <string name="m11_q_revenue_period">Doanh thu trong quý</string>
-    <string name="m11_q_vat_cum">Thuế GTGT lũy kế</string>
-    <string name="m11_q_vat_period">Thuế GTGT trong quý</string>
-    <string name="m11_q_pit_cum">Thuế TNCN lũy kế</string>
-    <string name="m11_q_pit_period">Thuế TNCN trong quý</string>
-    <string name="m11_q_pit_reduced_cum">Thuế TNCN lũy kế sau giảm</string>
-    <string name="m11_q_pit_reduced_period">Thuế TNCN trong quý sau giảm</string>
-    <string name="m11_q_prov_cum">Tạm nộp lũy kế (gợi ý)</string>
-    <string name="m11_q_prov_period">Tạm nộp trong quý (gợi ý)</string>
-    <string name="m11_q_prov_reduced_cum">Tạm nộp lũy kế sau giảm (gợi ý)</string>
-    <string name="m11_q_prov_reduced_period">Tạm nộp trong quý sau giảm (gợi ý)</string>
 
     <!-- D1 Chốt -->
     <string name="m11_fin_title">Chốt tờ khai %1$s</string>
@@ -370,4 +357,85 @@
     <string name="m11_exp_err_server">Không xuất được tệp. Hãy thử lại.</string>
     <string name="m11_exp_err_network">Không có kết nối mạng.</string>
     <string name="m11_exp_needs_network">Cần có mạng để xuất tệp.</string>
+
+    <!-- Nâng cấp thị giác (P0 đến P3) -->
+    <string name="m11_warn_info_count">%1$d thông tin</string>
+    <string name="m11_ov_exceeded">Vượt mốc</string>
+    <string name="m11_ov_bar_exempt_label">Mốc miễn thuế</string>
+    <string name="m11_ov_bar_max_label">Mức tối đa của phương pháp theo tỷ lệ</string>
+    <string name="m11_ov_bar_milestone">Mốc %1$s</string>
+    <string name="m11_ov_blocked_title">Có doanh thu chưa tính được thuế</string>
+    <string name="m11_ov_col_period">Quý</string>
+    <string name="m11_ov_col_revenue">Doanh thu</string>
+    <string name="m11_ov_not_computed_short">Chưa tính</string>
+    <string name="m11_decl_banner_preview_short">Xem thử, chưa được lưu.</string>
+    <string name="m11_decl_banner_finalized">Số liệu đã khóa. Muốn đổi, hãy lập bản bổ sung.</string>
+    <string name="m11_decl_banner_submitted">Đã ghi nhận nộp ngày %1$s.</string>
+    <string name="m11_decl_banner_submitted_ref">Đã ghi nhận nộp ngày %1$s, mã tiếp nhận %2$s.</string>
+    <string name="m11_decl_days_left">Còn %1$d ngày</string>
+    <string name="m11_decl_required">Bắt buộc</string>
+    <string name="m11_decl_group_revenue">Doanh thu và chi phí</string>
+    <string name="m11_decl_group_taxable">Thu nhập tính thuế</string>
+    <string name="m11_decl_group_tax">Thuế</string>
+    <string name="m11_decl_group_cumulative">Lũy kế</string>
+    <string name="m11_decl_group_period">Trong quý</string>
+    <string name="m11_decl_q_summary">Doanh thu %1$s · GTGT %2$s</string>
+    <string name="m11_decl_q_summary_pit">Doanh thu %1$s · GTGT %2$s · TNCN %3$s</string>
+    <string name="m11_decl_meta_toggle">Thông tin phiên bản</string>
+    <string name="m11_q_pit_reduced_short">Thuế TNCN sau giảm</string>
+    <string name="m11_q_prov_short">Tạm nộp (gợi ý)</string>
+    <string name="m11_q_prov_reduced_short">Tạm nộp sau giảm (gợi ý)</string>
+
+    <!-- Nâng cấp thị giác P4 đến P9 + phạm vi hỗ trợ -->
+    <string name="m11_prof_method_fixed_title">Phương pháp tính thuế TNCN</string>
+    <string name="m11_prof_method_fixed_note">Ứng dụng hiện chỉ hỗ trợ tính theo doanh thu.</string>
+    <string name="m11_prof_scope_ok">Trong phạm vi hỗ trợ</string>
+    <string name="m11_prof_scope_out_chip">Ngoài phạm vi hỗ trợ</string>
+    <string name="m11_prof_scope_out_title">Ngoài phạm vi hỗ trợ</string>
+    <string name="m11_prof_scope_out_message">Doanh thu năm trước trên 3 tỷ đồng. Ứng dụng chỉ hỗ trợ tính thuế theo doanh thu nên chưa lập hoặc chốt được tờ khai cho năm này. Bạn vẫn xem được số liệu đã có.</string>
+    <string name="m11_prof_scope_out_stored">Hồ sơ đang lưu phương pháp tính theo lợi nhuận. Ứng dụng chỉ hỗ trợ tính thuế theo doanh thu nên chưa lập hoặc chốt được tờ khai cho năm này. Bấm Lưu hồ sơ để chuyển sang tính theo doanh thu. Số liệu đã có vẫn xem được.</string>
+    <string name="m11_prof_scope_out_short">Năm này ngoài phạm vi hỗ trợ của ứng dụng.</string>
+    <string name="m11_ov_open_profile">Mở hồ sơ thuế</string>
+    <string name="m11_prof_prior_label_short">Số bạn nhập (đồng)</string>
+    <string name="m11_prof_prior_using">Hệ thống đang dùng</string>
+    <string name="m11_prof_save_why_no_change">Chưa có thay đổi để lưu</string>
+    <string name="m11_prof_save_why_error">Có lỗi nhập, hãy sửa trước khi lưu</string>
+    <string name="m11_prof_save_why_unknown">Hồ sơ có giá trị lạ, chưa lưu được</string>
+    <string name="m11_prof_save_why_offline">Cần có mạng để lưu</string>
+    <string name="m11_prof_save_why_read_only">Gói đã hết hạn, chỉ xem được</string>
+    <string name="m11_prof_err_profit_unsupported">Phương pháp theo lợi nhuận hiện chưa được hỗ trợ, hệ thống chỉ tính theo doanh thu.</string>
+    <string name="m11_ov_total_estimate">Tổng thuế phải nộp ước tính</string>
+    <string name="m11_ov_empty_step_profile">Lập hồ sơ thuế</string>
+    <string name="m11_ov_empty_step_sell">Bán hàng trong năm</string>
+    <string name="m11_ov_empty_step_declare">Lập tờ khai</string>
+    <string name="m11_list_filter_type_chip">Loại: %1$s</string>
+    <string name="m11_list_filter_status_chip">Trạng thái: %1$s</string>
+    <string name="m11_list_summary">%1$d tờ khai · %2$d quá hạn</string>
+    <string name="m11_list_due_short">Hạn %1$s</string>
+    <string name="m11_list_scope_out">Năm này ngoài phạm vi hỗ trợ nên chưa lập được tờ khai mới.</string>
+    <string name="m11_new_year_fixed">Năm %1$d</string>
+    <string name="m11_new_why_type">Chọn loại tờ khai</string>
+    <string name="m11_new_why_quarter">Chọn quý</string>
+    <string name="m11_new_why_offline">Cần có mạng</string>
+    <string name="m11_new_why_read_only">Gói đã hết hạn, chỉ xem được</string>
+    <string name="m11_new_why_scope">Ngoài phạm vi hỗ trợ</string>
+    <string name="m11_new_type_quarter_short">Tờ khai quý</string>
+    <string name="m11_new_type_notice_short">Thông báo doanh thu năm</string>
+    <string name="m11_new_type_settlement_short">Quyết toán TNCN năm</string>
+    <string name="m11_new_form_quarter">01/CNKD</string>
+    <string name="m11_new_form_notice">01/TKN-CNKD</string>
+    <string name="m11_new_form_settlement">02/CNKD-TNCN-QTT</string>
+    <string name="m11_new_err_scope_out">Năm này ngoài phạm vi hỗ trợ nên chưa lập được tờ khai.</string>
+    <string name="m11_new_err_profit_unsupported">Phương pháp theo lợi nhuận hiện chưa được hỗ trợ, hệ thống chỉ tính theo doanh thu.</string>
+    <string name="m11_fin_err_scope_out">Doanh thu năm trước trên 3 tỷ đồng, ngoài phạm vi hỗ trợ nên chưa chốt được.</string>
+    <string name="m11_fin_err_profit_unsupported">Phương pháp theo lợi nhuận hiện chưa được hỗ trợ, hệ thống chỉ tính theo doanh thu nên chưa chốt được.</string>
+    <string name="m11_decl_total_payable">Thuế phải nộp</string>
+    <string name="m11_sub_summary">%1$s · Phải nộp %2$s</string>
+    <string name="m11_sub_why_ref">Nhập mã tiếp nhận</string>
+    <string name="m11_amend_replace_note">Bản hiện tại sẽ bị thay thế nhưng vẫn xem lại được trong danh sách.</string>
+    <string name="m11_fin_stale_title">Số liệu đã đổi</string>
+    <string name="m11_fin_network_title">Không có mạng</string>
+    <string name="m11_fin_scope_title">Ngoài phạm vi hỗ trợ</string>
+    <string name="m11_fin_period_title">Chưa tới ngày chốt</string>
+    <string name="m11_fin_profile_title">Thiếu hồ sơ thuế</string>
 </resources>

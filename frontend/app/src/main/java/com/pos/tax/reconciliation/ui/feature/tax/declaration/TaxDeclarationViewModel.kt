@@ -187,6 +187,8 @@ class TaxDeclarationViewModel @Inject constructor(
             api?.httpStatus == HTTP_NOT_FOUND -> copy(notFound = true)
             api?.code == TaxErrorCode.TAX_PROFILE_REQUIRED -> copy(previewError = PreviewError.ProfileRequired(yearOfScreen()))
             api?.code == TaxErrorCode.TAX_DECLARATION_NOT_APPLICABLE -> copy(previewError = PreviewError.NotApplicable(notApplicableRes(error)))
+            api?.code == TaxErrorCode.TAX_OUT_OF_SCOPE -> copy(previewError = PreviewError.OutOfScope(error.detailString("reason")))
+            api?.code == TaxErrorCode.TAX_PROFIT_METHOD_UNSUPPORTED -> copy(previewError = PreviewError.ProfitUnsupported)
             else -> copy(loadError = error.toTaxLoadError())
         }
     }
@@ -265,8 +267,12 @@ class TaxDeclarationViewModel @Inject constructor(
         }
     }
 
-    private fun recomputeMessage(error: AppError): Int =
-        if (error is AppError.Network) R.string.m11_err_network else R.string.m11_decl_recompute_failed
+    private fun recomputeMessage(error: AppError): Int = when {
+        error is AppError.Network -> R.string.m11_err_network
+        (error as? AppError.Api)?.code == TaxErrorCode.TAX_OUT_OF_SCOPE -> R.string.m11_new_err_scope_out
+        (error as? AppError.Api)?.code == TaxErrorCode.TAX_PROFIT_METHOD_UNSUPPORTED -> R.string.m11_new_err_profit_unsupported
+        else -> R.string.m11_decl_recompute_failed
+    }
 
     /** Xem thử: "Lưu thành bản nháp" tạo bản nháp (hoặc tính lại bản đang có) rồi thay màn bằng bản đã lưu. */
     private fun saveDraft() {
@@ -294,6 +300,8 @@ class TaxDeclarationViewModel @Inject constructor(
         TaxErrorCode.TAX_DECLARATION_FINALIZED -> R.string.m11_new_err_finalized
         TaxErrorCode.TAX_PROFILE_REQUIRED -> R.string.m11_fin_err_profile
         TaxErrorCode.TAX_DECLARATION_NOT_APPLICABLE -> notApplicableRes(error)
+        TaxErrorCode.TAX_OUT_OF_SCOPE -> R.string.m11_new_err_scope_out
+        TaxErrorCode.TAX_PROFIT_METHOD_UNSUPPORTED -> R.string.m11_new_err_profit_unsupported
         else -> if (error is AppError.Network) R.string.m11_err_network else R.string.m11_decl_save_draft_failed
     }
 
@@ -333,7 +341,10 @@ class TaxDeclarationViewModel @Inject constructor(
         val failure: FinalizeError = when {
             api?.code == TaxErrorCode.TAX_PERIOD_NOT_ENDED -> FinalizeError.PeriodNotEnded(VnDate.parse(error.detailString("period_last_day"))?.plusDays(1))
             api?.code == TaxErrorCode.TAX_DRAFT_STALE -> FinalizeError.Stale
+            // TAX_OUT_OF_SCOPE có `reason` là năm ngoài phạm vi; không có `reason` là phần sản phẩm ngành chưa hỗ trợ.
+            api?.code == TaxErrorCode.TAX_OUT_OF_SCOPE && error.detailString("reason") != null -> FinalizeError.ScopeOut(error.detailString("reason"))
             api?.code == TaxErrorCode.TAX_OUT_OF_SCOPE -> outOfScopeOf(error, d)
+            api?.code == TaxErrorCode.TAX_PROFIT_METHOD_UNSUPPORTED -> FinalizeError.ProfitUnsupported
             api?.code == TaxErrorCode.TAX_DECLARATION_FINALIZED -> FinalizeError.AlreadyFinalized
             api?.code == TaxErrorCode.TAX_DECLARATION_NOT_APPLICABLE -> FinalizeError.NotApplicable
             api?.code == TaxErrorCode.TAX_PROFILE_REQUIRED -> FinalizeError.ProfileRequired(d.item.taxYear)

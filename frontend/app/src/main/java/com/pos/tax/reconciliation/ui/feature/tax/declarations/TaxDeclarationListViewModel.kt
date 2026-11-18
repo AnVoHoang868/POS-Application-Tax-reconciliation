@@ -11,6 +11,7 @@ import com.pos.tax.reconciliation.domain.model.tax.DeclarationItem
 import com.pos.tax.reconciliation.domain.model.tax.TaxPeriodRules
 import com.pos.tax.reconciliation.domain.usecase.tax.CreateTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxDeclarationsUseCase
+import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxSummaryUseCase
 import com.pos.tax.reconciliation.ui.feature.tax.ARG_TAX_YEAR
 import com.pos.tax.reconciliation.ui.feature.tax.TaxAccess
 import com.pos.tax.reconciliation.ui.feature.tax.currentTaxAccess
@@ -35,6 +36,7 @@ class TaxDeclarationListViewModel @Inject constructor(
     private val permissionChecker: PermissionChecker,
     private val clock: AppClock,
     private val getDeclarations: GetTaxDeclarationsUseCase,
+    private val getSummary: GetTaxSummaryUseCase,
     createDeclaration: CreateTaxDeclarationUseCase
 ) : ViewModel() {
 
@@ -44,8 +46,8 @@ class TaxDeclarationListViewModel @Inject constructor(
     private val _uiEffect = Channel<TaxDeclarationListUiEffect>(Channel.BUFFERED)
     val uiEffect = _uiEffect.receiveAsFlow()
 
-    private val sheet = NewDeclarationSheetController(viewModelScope, _uiState, _uiEffect, createDeclaration) {
-        refreshOnResume = true
+    private val sheet = NewDeclarationSheetController(viewModelScope, _uiState, _uiEffect, createDeclaration, { refreshOnResume = true }) { year ->
+        loadScope(year)
     }
 
     private var loadJob: Job? = null
@@ -55,6 +57,8 @@ class TaxDeclarationListViewModel @Inject constructor(
     private var autoLoaded = false
     /** Sau khi lập bản nháp, danh sách phải tải lại khi quay về. */
     private var refreshOnResume = false
+    /** Các năm đã (đang) tải phạm vi, để không gọi lặp. */
+    private val scopeRequested = mutableSetOf<Int>()
 
     init {
         viewModelScope.launch {
@@ -77,7 +81,8 @@ class TaxDeclarationListViewModel @Inject constructor(
             autoLoaded = false
             loadJob?.cancel()
             moreJob?.cancel()
-            _uiState.update { it.copy(items = emptyList(), nextCursor = null, isLoading = false, loaded = false, sheet = null) }
+            scopeRequested.clear()
+            _uiState.update { it.copy(items = emptyList(), nextCursor = null, isLoading = false, loaded = false, sheet = null, filterSheet = null, scopeByYear = emptyMap()) }
         } else if (started && !autoLoaded) {
             reload()
         }
@@ -103,6 +108,8 @@ class TaxDeclarationListViewModel @Inject constructor(
             is TaxDeclarationListUiEvent.OnOpenItem -> event.item.id?.let {
                 viewModelScope.launch { _uiEffect.send(TaxDeclarationListUiEffect.NavigateToDeclaration(it)) }
             }
+            is TaxDeclarationListUiEvent.OnOpenFilterSheet -> _uiState.update { it.copy(filterSheet = event.kind) }
+            TaxDeclarationListUiEvent.OnDismissFilterSheet -> _uiState.update { it.copy(filterSheet = null) }
             is TaxDeclarationListUiEvent.OnSheet -> sheet.onEvent(event.event)
         }
     }
@@ -129,11 +136,25 @@ class TaxDeclarationListViewModel @Inject constructor(
         return s.access.permissionsLoaded && s.canView
     }
 
+    /** Tải phạm vi hỗ trợ của một năm từ tổng quan thuế (không chặn danh sách; lỗi thì dùng mặc định). */
+    private fun loadScope(year: Int) {
+        if (!canCall() || year in scopeRequested) return
+        scopeRequested += year
+        viewModelScope.launch {
+            when (val result = getSummary(year)) {
+                is AppResult.Success -> _uiState.update { it.copy(scopeByYear = it.scopeByYear + (year to result.data.scope)) }
+                is AppResult.Failure -> scopeRequested -= year
+                AppResult.Loading -> Unit
+            }
+        }
+    }
+
     private fun filterOf(s: TaxDeclarationListUiState) = DeclarationFilter(s.year, s.typeFilter, s.statusFilter)
 
     /** Tải lại từ trang đầu. Lỗi trang đầu thay cả danh sách bằng khối lỗi (không giữ dòng của bộ lọc cũ). */
     private fun reload(pullToRefresh: Boolean = false) {
         autoLoaded = true
+        loadScope(_uiState.value.year)
         loadJob?.cancel()
         moreJob?.cancel()
         val filter = filterOf(_uiState.value)

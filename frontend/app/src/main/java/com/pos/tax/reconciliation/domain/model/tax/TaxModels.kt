@@ -117,6 +117,8 @@ object TaxErrorCode {
     const val TAX_PERIOD_NOT_ENDED = "TAX_PERIOD_NOT_ENDED"
     const val TAX_DECLARATION_NOT_APPLICABLE = "TAX_DECLARATION_NOT_APPLICABLE"
     const val TAX_OUT_OF_SCOPE = "TAX_OUT_OF_SCOPE"
+    /** 422: phương pháp lợi nhuận đã tắt (chỉ tính TNCN theo doanh thu); details.tax_year, supported_method. */
+    const val TAX_PROFIT_METHOD_UNSUPPORTED = "TAX_PROFIT_METHOD_UNSUPPORTED"
     const val TAX_DECLARATION_FINALIZED = "TAX_DECLARATION_FINALIZED"
     const val TAX_DECLARATION_NOT_FINALIZED = "TAX_DECLARATION_NOT_FINALIZED"
     const val TAX_DRAFT_EXISTS = "TAX_DRAFT_EXISTS"
@@ -154,10 +156,43 @@ data class QuarterEstimate(
     val vatPeriod: Long?,
     val pitBeforeReductionCum: Long?,
     val pitCum: Long?,
-    val pitPeriod: Long?
+    val pitPeriod: Long?,
+    /** VAT + TNCN lũy kế do máy chủ cộng; null khi cả hai chưa tính (không tự cộng ở máy). */
+    val totalCum: Long? = null,
+    /** VAT + TNCN của quý do máy chủ cộng; null khi cả hai chưa tính (không tự cộng ở máy). */
+    val totalPeriod: Long? = null
 )
 
 data class UnsupportedProduct(val productId: String, val name: String, val industryCode: String)
+
+/** Phạm vi hỗ trợ do máy chủ quyết định (ứng dụng không tự so ngưỡng 3 tỷ). */
+enum class ScopeStatus { IN_SCOPE, OUT_OF_SCOPE }
+
+/** Lý do ngoài phạm vi (`scope_reason`); mã lạ giữ nguyên chuỗi để hiển thị chung. */
+object ScopeReason {
+    const val FORCED_OVER_3B = "FORCED_OVER_3B"
+    const val LOCKED = "LOCKED"
+    const val STORED_PROFIT_BASED = "STORED_PROFIT_BASED"
+}
+
+/**
+ * Phạm vi hỗ trợ của một năm: [status], [reason] và các loại tờ khai được phép lập ([availableTypes], rỗng khi ngoài phạm vi).
+ * Thiếu trường (máy chủ cũ) thì coi như trong phạm vi với quý và thông báo năm ([DEFAULT]).
+ */
+data class TaxScope(
+    val status: ScopeStatus = ScopeStatus.IN_SCOPE,
+    val reason: String? = null,
+    val availableTypes: List<TaxPeriodType> = DEFAULT_TYPES
+) {
+    val isOutOfScope: Boolean get() = status == ScopeStatus.OUT_OF_SCOPE
+
+    fun offers(type: TaxPeriodType): Boolean = !isOutOfScope && type in availableTypes
+
+    companion object {
+        val DEFAULT_TYPES = listOf(TaxPeriodType.QUARTER, TaxPeriodType.ANNUAL_NOTICE)
+        val DEFAULT = TaxScope()
+    }
+}
 
 data class TaxSummary(
     val taxYear: Int,
@@ -177,7 +212,8 @@ data class TaxSummary(
     val einvoiceDeadline: VnDate?,
     val blocked: Boolean,
     val warnings: List<TaxWarning>,
-    val unsupportedProducts: List<UnsupportedProduct>
+    val unsupportedProducts: List<UnsupportedProduct>,
+    val scope: TaxScope = TaxScope.DEFAULT
 )
 
 data class TaxProfile(
@@ -196,7 +232,8 @@ data class TaxProfile(
     val pitReductionEnabled: Boolean,
     val einvoiceStatus: EinvoiceStatus,
     val einvoiceDeadline: VnDate?,
-    val warnings: List<TaxWarning>
+    val warnings: List<TaxWarning>,
+    val scope: TaxScope = TaxScope.DEFAULT
 )
 
 /** PUT hồ sơ thay toàn bộ: luôn gửi đủ 7 trường. */
@@ -226,12 +263,14 @@ data class DeclarationItem(
     val pitPayable: Long,
     val pitReductionAmount: Long,
     val pitOverpaid: Long?,
-    /** TODO(backend): máy chủ sẽ trả cờ quá hạn; null = chưa có, giao diện tự so [dueDate] với hôm nay. */
+    /** Tổng VAT + TNCN phải nộp do máy chủ cộng; null (bản cũ, xem thử) thì không tự cộng. */
+    val totalPayable: Long? = null,
+    /** `is_overdue` của máy chủ (chưa nộp và quá hạn theo giờ Việt Nam); null ở bản xem thử. */
     val serverOverdue: Boolean? = null,
-    /** TODO(backend): máy chủ sẽ trả `is_latest` ở chi tiết; null = chưa biết (không ẩn nút nào). */
+    /** `is_latest` của máy chủ (bản có số bổ sung cao nhất của kỳ); null ở bản xem thử. */
     val isLatest: Boolean? = null
 ) {
-    /** Quá hạn nộp: ưu tiên cờ của máy chủ; chưa có thì so ngày hạn với [today] (chỉ khi chưa nộp). */
+    /** Quá hạn nộp: ưu tiên cờ của máy chủ; chưa có (bản xem thử) thì so ngày hạn với [today] (chỉ khi chưa nộp). */
     fun isOverdue(today: VnDate): Boolean {
         if (status == DeclarationStatus.SUBMITTED) return false
         serverOverdue?.let { return it }

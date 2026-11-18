@@ -32,7 +32,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * M11-S2: hồ sơ thuế của một năm. PUT thay toàn bộ nên luôn gửi đủ 7 trường; công tắc giảm VAT 20% không hiện cho
+ * M11-S2: hồ sơ thuế của một năm. Chỉ tính TNCN theo doanh thu nên không còn chọn phương pháp hay tạm nộp. PUT thay
+ * toàn bộ nên luôn gửi đủ 7 trường (phương pháp và kiểu tạm nộp giữ nguyên giá trị đã lưu); công tắc giảm VAT 20% không hiện cho
  * người dùng (cờ cấu hình backend đang tắt) và giá trị đã lưu được gửi lại nguyên vẹn. Giá trị lạ từ máy chủ ở
  * phương pháp hoặc kiểu tạm nộp chặn nút Lưu để không ghi đè giá trị thật.
  */
@@ -103,10 +104,6 @@ class TaxProfileViewModel @Inject constructor(
         when (event) {
             TaxProfileUiEvent.OnRetry -> if (_uiState.value.canView) load()
             is TaxProfileUiEvent.OnConnectivityChanged -> _uiState.update { it.copy(isOnline = event.online) }
-            is TaxProfileUiEvent.OnMethodSelected -> {
-                edit { d, s -> if (s.methodFixed) d else d.copy(pitMethod = event.method) }
-                _uiState.update { it.copy(methodErrorRes = null) }
-            }
             is TaxProfileUiEvent.OnPriorRevenueChanged -> {
                 val text = TaxProfileRules.sanitizeAmount(event.value)
                 edit { d, _ -> d.copy(priorYearRevenue = text) }
@@ -122,14 +119,8 @@ class TaxProfileViewModel @Inject constructor(
                 edit { d, _ -> d.copy(locationCode = TaxProfileRules.sanitizeLocation(event.value)) }
                 _uiState.update { it.copy(locationErrorRes = null) }
             }
-            is TaxProfileUiEvent.OnProvisionalModeSelected -> edit { d, _ -> d.copy(provisionalMode = event.mode) }
             is TaxProfileUiEvent.OnPitReductionChanged -> edit { d, _ -> d.copy(pitReductionEnabled = event.enabled) }
             TaxProfileUiEvent.OnSaveClick -> onSaveClick()
-            TaxProfileUiEvent.OnConfirmSwitch -> {
-                _uiState.update { it.copy(showSwitchConfirm = false) }
-                save()
-            }
-            TaxProfileUiEvent.OnDismissSwitch -> _uiState.update { it.copy(showSwitchConfirm = false) }
             TaxProfileUiEvent.OnBackClick -> onBack()
             TaxProfileUiEvent.OnDiscardConfirm -> {
                 savedStateHandle.remove<ProfileDraft>(KEY_PROFILE_DRAFT)
@@ -157,15 +148,7 @@ class TaxProfileViewModel @Inject constructor(
     }
 
     private fun onSaveClick() {
-        val s = _uiState.value
-        if (!s.canSave) return
-        val original = s.profile ?: return
-        val draft = s.draft ?: return
-        if (TaxProfileRules.needsSwitchConfirm(original.pitMethod, draft.pitMethod)) {
-            _uiState.update { it.copy(showSwitchConfirm = true) }
-        } else {
-            save()
-        }
+        if (_uiState.value.canSave) save()
     }
 
     private fun save() {
@@ -174,7 +157,7 @@ class TaxProfileViewModel @Inject constructor(
         val draft = s.draft ?: return
         if (!s.canSave) return
         _uiState.update {
-            it.copy(isSaving = true, methodErrorRes = null, priorErrorRes = null, locationErrorRes = null, startDateErrorRes = null)
+            it.copy(isSaving = true, priorErrorRes = null, locationErrorRes = null, startDateErrorRes = null, formErrorRes = null)
         }
         viewModelScope.launch {
             val update = TaxProfileUpdate(
@@ -203,8 +186,9 @@ class TaxProfileViewModel @Inject constructor(
 
     private suspend fun onSaveFailure(error: AppError) {
         when ((error as? AppError.Api)?.code) {
-            TaxErrorCode.TAX_METHOD_LOCKED -> _uiState.update {
-                it.copy(isSaving = false, methodErrorRes = R.string.m11_prof_err_method_locked)
+            // Phương pháp lợi nhuận đã tắt (hoặc hồ sơ đang lưu phương pháp đó): báo trong form, giữ dữ liệu đã nhập.
+            TaxErrorCode.TAX_PROFIT_METHOD_UNSUPPORTED, TaxErrorCode.TAX_METHOD_LOCKED -> _uiState.update {
+                it.copy(isSaving = false, formErrorRes = R.string.m11_prof_err_profit_unsupported)
             }
             TaxErrorCode.VALIDATION_FAILED -> onValidationFailed(error)
             else -> {

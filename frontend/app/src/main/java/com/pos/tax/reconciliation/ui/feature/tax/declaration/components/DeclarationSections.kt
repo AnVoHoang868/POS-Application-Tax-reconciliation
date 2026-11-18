@@ -1,12 +1,16 @@
 package com.pos.tax.reconciliation.ui.feature.tax.declaration.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.WorkspacePremium
@@ -14,6 +18,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import com.pos.tax.reconciliation.ui.theme.PosSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -41,93 +51,12 @@ import com.pos.tax.reconciliation.ui.common.ChipTone
 import com.pos.tax.reconciliation.ui.common.MoneyText
 import com.pos.tax.reconciliation.ui.common.accentColor
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxOverdueChip
-import com.pos.tax.reconciliation.ui.feature.tax.components.TaxWarningList
 import com.pos.tax.reconciliation.ui.feature.tax.components.WARNING_SOURCE_CHANGED
 import com.pos.tax.reconciliation.ui.feature.tax.components.formatTaxMoney
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.TaxDeclarationUiEvent
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.TaxDeclarationUiState
 import com.pos.tax.reconciliation.ui.theme.MoneyTextStyles
 import com.pos.tax.reconciliation.ui.theme.PosSpacing
-
-/** Biểu ngữ theo biến thể: xem thử, nháp, dữ liệu nguồn đổi sau khi chốt, và khối "chặn" (có cảnh báo BLOCKING). */
-@Composable
-fun DeclarationBanners(state: TaxDeclarationUiState, d: TaxDeclaration) {
-    Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.s)) {
-        when {
-            state.isPreview -> BannerCard(R.string.m11_decl_banner_preview, ChipTone.Neutral)
-            state.isDraft -> BannerCard(R.string.m11_decl_banner_draft, ChipTone.Warning)
-            (state.isFinalized || state.isSubmitted) && d.sourceChanged == true -> BannerCard(R.string.m11_decl_banner_source_changed, ChipTone.Warning)
-        }
-        if (d.blocked) {
-            AppSurfaceCard(tone = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(PosSpacing.m), verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
-                    Text(
-                        stringResource(R.string.m11_decl_banner_blocked),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BannerCard(messageRes: Int, tone: ChipTone) {
-    val accent = tone.accentColor()
-    AppSurfaceCard(tone = accent.copy(alpha = 0.14f), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(PosSpacing.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PosSpacing.s)) {
-            Icon(Icons.Default.Info, contentDescription = null, tint = accent)
-            Text(stringResource(messageRes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-        }
-    }
-}
-
-/** Thẻ tóm tắt: doanh thu, GTGT, TNCN, giảm TNCN, nộp thừa, hạn nộp (+ QUÁ HẠN). Số lấy nguyên từ máy chủ. */
-@Composable
-fun DeclarationSummaryCard(d: TaxDeclaration, today: VnDate, modifier: Modifier = Modifier) {
-    val dash = stringResource(R.string.m11_placeholder_none)
-    val item = d.item
-    AppSurfaceCard(modifier = modifier.fillMaxWidth(), raised = true) {
-        Column(Modifier.padding(PosSpacing.l), verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
-            SummaryRow(stringResource(R.string.m11_decl_revenue), formatTaxMoney(item.revenueTotal, dash), large = true)
-            if (d.periodType == TaxPeriodType.QUARTER) {
-                SummaryRow(stringResource(R.string.m11_decl_vat), formatTaxMoney(item.vatPayable, dash))
-            }
-            if (d.periodType != TaxPeriodType.ANNUAL_NOTICE) {
-                SummaryRow(stringResource(R.string.m11_decl_pit), formatTaxMoney(item.pitPayable, dash))
-            }
-            if (item.pitReductionAmount > 0) SummaryRow(stringResource(R.string.m11_decl_pit_reduction), formatTaxMoney(item.pitReductionAmount, dash))
-            val overpaid = item.pitOverpaid
-            if (d.periodType == TaxPeriodType.ANNUAL_SETTLEMENT && overpaid != null && overpaid > 0) {
-                SummaryRow(stringResource(R.string.m11_decl_overpaid), formatTaxMoney(overpaid, dash))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PosSpacing.s)) {
-                item.dueDate?.let { Text(stringResource(R.string.m11_decl_due, it.toDisplay()), style = MaterialTheme.typography.bodyMedium) }
-                if (item.isOverdue(today)) TaxOverdueChip()
-            }
-        }
-    }
-}
-
-@Composable
-private fun SummaryRow(label: String, value: String, large: Boolean = false) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        MoneyText(
-            value,
-            if (large) MoneyTextStyles.medium() else MoneyTextStyles.row(),
-            MaterialTheme.colorScheme.onSurface,
-            autoSize = true
-        )
-    }
-}
-
-/** Danh sách cảnh báo của tờ khai, trừ SOURCE_CHANGED (đã có biểu ngữ riêng). */
-@Composable
-fun DeclarationWarnings(d: TaxDeclaration) {
-    TaxWarningList(d.warnings, hideCode = WARNING_SOURCE_CHANGED)
-}
 
 /**
  * "Số liệu bạn nhập" của quyết toán nháp: [15] chỉ nhận số thực tế (không điền sẵn số gợi ý), [16] mặc định 0.
@@ -142,8 +71,15 @@ fun DeclarationInputsCard(
 ) {
     val editable = state.inputsEditable
     val missingError = if (state.input15Missing) stringResource(R.string.m11_decl_in15_required) else null
-    AppSectionCard(stringResource(R.string.m11_decl_inputs_title), Icons.Default.Edit) {
-        if (state.inputsDirty) AppStatusChip(stringResource(R.string.m11_decl_inputs_unsaved), ChipTone.Warning)
+    AppSectionCard(
+        stringResource(R.string.m11_decl_inputs_title), Icons.Default.Edit, tonal = true,
+        trailing = {
+            Row(horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
+                if (d.hasProvisionalPaidRequired) AppStatusChip(stringResource(R.string.m11_decl_required), ChipTone.Error, accessible = true)
+                if (state.inputsDirty) AppStatusChip(stringResource(R.string.m11_decl_inputs_unsaved), ChipTone.Warning, accessible = true)
+            }
+        }
+    ) {
         AppTextField(
             value = state.input15,
             onValueChange = { onEvent(TaxDeclarationUiEvent.OnInput15Changed(it)) },
@@ -190,7 +126,21 @@ fun ProvisionalNote(d: TaxDeclaration) {
 /** Thông tin phiên bản: bộ luật, phiên bản tính, mã số liệu (8 ký tự đầu), và thời điểm chốt/nộp. */
 @Composable
 fun DeclarationMeta(d: TaxDeclaration) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().heightIn(min = PosSize.touch).clickable(role = Role.Button) { open = !open }
+    ) {
+        Text(
+            stringResource(R.string.m11_decl_meta_toggle),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (!open) return
+    Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
         MetaText(stringResource(R.string.m11_decl_meta_rule_set, d.ruleSetCode))
         MetaText(stringResource(R.string.m11_decl_meta_engine, d.engineVersion))
         if (d.inputsHash.isNotEmpty()) MetaText(stringResource(R.string.m11_decl_meta_hash, d.inputsHash.take(HASH_PREFIX) + "…"))
@@ -215,7 +165,7 @@ private fun MetaText(text: String) {
 @Composable
 fun ExportBlock(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -> Unit) {
     if (state.exportNeedsUpgrade) {
-        AppSectionCard(stringResource(R.string.m11_entitlement_title), Icons.Default.WorkspacePremium) {
+        AppSectionCard(stringResource(R.string.m11_entitlement_title), Icons.Default.WorkspacePremium, tonal = true) {
             Text(stringResource(R.string.m11_entitlement_message), style = MaterialTheme.typography.bodyMedium)
         }
         return

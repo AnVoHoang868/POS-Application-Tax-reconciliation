@@ -3,7 +3,6 @@ package com.pos.tax.reconciliation.ui.feature.tax.profile
 import androidx.annotation.StringRes
 import com.pos.tax.reconciliation.core.util.MoneyInput
 import com.pos.tax.reconciliation.core.util.VnDate
-import com.pos.tax.reconciliation.domain.model.tax.MethodSource
 import com.pos.tax.reconciliation.domain.model.tax.PitMethod
 import com.pos.tax.reconciliation.domain.model.tax.ProvisionalMode
 import com.pos.tax.reconciliation.domain.model.tax.TaxPeriodRules
@@ -12,7 +11,10 @@ import com.pos.tax.reconciliation.ui.feature.tax.TaxAccess
 import com.pos.tax.reconciliation.ui.feature.tax.TaxLoadError
 import kotlinx.parcelize.Parcelize
 
-/** Phần người dùng đang sửa của hồ sơ; Parcelable để sống sót khi tiến trình bị thu hồi. */
+/**
+ * Phần người dùng đang sửa của hồ sơ; Parcelable để sống sót khi tiến trình bị thu hồi. [pitMethod] và [provisionalMode]
+ * không còn điều khiển trên giao diện (chỉ tính TNCN theo doanh thu) nhưng PUT thay toàn bộ nên giữ nguyên giá trị đã lưu.
+ */
 @Parcelize
 data class ProfileDraft(
     val pitMethod: PitMethod,
@@ -49,31 +51,18 @@ object TaxProfileRules {
     /** Giá trị gửi lên: cắt khoảng trắng hai đầu, rỗng = null. */
     fun locationForSubmit(raw: String): String? = raw.trim().ifEmpty { null }
 
-    /** Dạng nháp ban đầu từ hồ sơ đã tải. */
+    /**
+     * Dạng nháp ban đầu từ hồ sơ đã tải. Hồ sơ cũ lưu phương pháp lợi nhuận được đưa sẵn về doanh thu (chủ cửa hàng chốt
+     * chỉ tính theo doanh thu): nháp khác bản đã lưu nên nút Lưu mở, bấm Lưu là chuyển đổi rõ ràng.
+     */
     fun draftOf(profile: TaxProfile): ProfileDraft = ProfileDraft(
-        pitMethod = if (profile.methodSource == MethodSource.FORCED_OVER_3B) PitMethod.PROFIT_BASED else profile.pitMethod,
+        pitMethod = if (profile.pitMethod == PitMethod.PROFIT_BASED) PitMethod.REVENUE_PERCENT else profile.pitMethod,
         priorYearRevenue = profile.priorYearRevenue?.toString().orEmpty(),
         businessStartDate = profile.businessStartDate,
         locationCode = profile.locationCode.orEmpty(),
-        provisionalMode = profile.provisionalMode,
+        provisionalMode = if (profile.provisionalMode == ProvisionalMode.PROFIT_RATE_ON_REVENUE) ProvisionalMode.INDUSTRY_RATE_ON_REVENUE else profile.provisionalMode,
         pitReductionEnabled = profile.pitReductionEnabled
     )
-
-    /** Bị ép theo lợi nhuận (doanh thu năm trước trên 3 tỷ). */
-    fun isForced(profile: TaxProfile): Boolean = profile.methodSource == MethodSource.FORCED_OVER_3B
-
-    /** Đã chọn "Theo lợi nhuận" và còn trong thời gian khóa 2 năm. */
-    fun isLockedByChoice(profile: TaxProfile, year: Int): Boolean =
-        profile.methodSource == MethodSource.CHOSEN &&
-            profile.pitMethod == PitMethod.PROFIT_BASED &&
-            (profile.methodLockedUntilYear ?: 0) >= year
-
-    /** Không đổi được phương pháp: bị ép hoặc đang khóa. */
-    fun isMethodFixed(profile: TaxProfile, year: Int): Boolean = isForced(profile) || isLockedByChoice(profile, year)
-
-    /** Đổi từ "Theo %" sang "Theo lợi nhuận" mới phải xác nhận (khóa hai năm). */
-    fun needsSwitchConfirm(original: PitMethod, chosen: PitMethod): Boolean =
-        original == PitMethod.REVENUE_PERCENT && chosen == PitMethod.PROFIT_BASED
 
     /**
      * Có giá trị lạ từ máy chủ ở phần sẽ được ghi lại (phương pháp, kiểu tạm nộp). Không được lưu: PUT thay toàn bộ
@@ -87,6 +76,9 @@ object TaxProfileRules {
 /** Ô có thể nhận con trỏ khi báo lỗi (thứ tự trên màn hình). */
 enum class ProfileField { PRIOR_REVENUE, START_DATE, LOCATION }
 
+/** Lý do duy nhất khiến nút "Lưu hồ sơ" mờ, theo thứ tự ưu tiên. */
+enum class SaveBlock { ReadOnly, Offline, FieldError, UnknownValue, NoChange }
+
 data class TaxProfileUiState(
     val year: Int = TaxPeriodRules.FIRST_YEAR,
     val today: VnDate = VnDate(TaxPeriodRules.FIRST_YEAR, 1, 1),
@@ -97,12 +89,12 @@ data class TaxProfileUiState(
     /** Hồ sơ đã tải từ máy chủ (so sánh để biết có thay đổi, lấy cờ chỉ đọc). */
     val profile: TaxProfile? = null,
     val draft: ProfileDraft? = null,
-    @StringRes val methodErrorRes: Int? = null,
     @StringRes val priorErrorRes: Int? = null,
     @StringRes val locationErrorRes: Int? = null,
     @StringRes val startDateErrorRes: Int? = null,
+    /** Lỗi không gắn được vào ô nào (ví dụ phương pháp lợi nhuận chưa hỗ trợ): hiện thẻ cảnh báo trong form. */
+    @StringRes val formErrorRes: Int? = null,
     val isSaving: Boolean = false,
-    val showSwitchConfirm: Boolean = false,
     val showDiscardConfirm: Boolean = false
 ) {
     val canView: Boolean get() = access.canView
@@ -115,19 +107,17 @@ data class TaxProfileUiState(
     /** Chỉ người có tax.manage sửa được; tax.view thấy mọi ô khóa. */
     val editable: Boolean get() = canManage
 
-    val methodFixed: Boolean get() = profile?.let { TaxProfileRules.isMethodFixed(it, year) } == true
-
-    /** Có thay đổi so với bản đã tải; hồ sơ bị ép theo lợi nhuận mà đang lưu "Theo %" cũng tính là cần lưu (METHOD_CONFLICT). */
+    /** Có thay đổi so với bản đã tải. */
     val isDirty: Boolean
         get() {
             val p = profile ?: return false
             val d = draft ?: return false
-            val conflict = TaxProfileRules.isForced(p) && p.pitMethod != PitMethod.PROFIT_BASED
-            return conflict || d != TaxProfileRules.draftOf(p)
+            // Hồ sơ cũ lưu lợi nhuận: lưu để chuyển sang doanh thu dù chưa sửa ô nào.
+            return d != TaxProfileRules.draftOf(p) || p.pitMethod == PitMethod.PROFIT_BASED
         }
 
     val hasFieldError: Boolean
-        get() = methodErrorRes != null || priorErrorRes != null || locationErrorRes != null || startDateErrorRes != null
+        get() = priorErrorRes != null || locationErrorRes != null || startDateErrorRes != null
 
     /** Giá trị lạ từ máy chủ: chặn nút Lưu (xem [TaxProfileRules.hasUnknownEnum]). */
     val hasUnknownEnum: Boolean
@@ -137,10 +127,18 @@ data class TaxProfileUiState(
             return TaxProfileRules.hasUnknownEnum(p, d)
         }
 
-    val canSave: Boolean get() = editable && writeEnabled && isDirty && !hasFieldError && !hasUnknownEnum && !isSaving
+    /** Lý do nút Lưu đang mờ; null = lưu được. */
+    val saveBlock: SaveBlock?
+        get() = when {
+            isReadOnly -> SaveBlock.ReadOnly
+            !isOnline -> SaveBlock.Offline
+            hasFieldError -> SaveBlock.FieldError
+            hasUnknownEnum -> SaveBlock.UnknownValue
+            !isDirty -> SaveBlock.NoChange
+            else -> null
+        }
 
-    /** Thẻ tạm nộp chỉ có nghĩa khi tính theo lợi nhuận. */
-    val showProvisional: Boolean get() = draft?.pitMethod == PitMethod.PROFIT_BASED
+    val canSave: Boolean get() = editable && saveBlock == null && !isSaving
 
     /** Người chỉ có tax.view và hồ sơ chưa lập: hiện dòng "chưa có hồ sơ" thay form. */
     val viewOnlyEmpty: Boolean get() = !canManage && profile?.exists == false
@@ -149,15 +147,11 @@ data class TaxProfileUiState(
 sealed interface TaxProfileUiEvent {
     data object OnRetry : TaxProfileUiEvent
     data class OnConnectivityChanged(val online: Boolean) : TaxProfileUiEvent
-    data class OnMethodSelected(val method: PitMethod) : TaxProfileUiEvent
     data class OnPriorRevenueChanged(val value: String) : TaxProfileUiEvent
     data class OnStartDateChanged(val date: VnDate?) : TaxProfileUiEvent
     data class OnLocationChanged(val value: String) : TaxProfileUiEvent
-    data class OnProvisionalModeSelected(val mode: ProvisionalMode) : TaxProfileUiEvent
     data class OnPitReductionChanged(val enabled: Boolean) : TaxProfileUiEvent
     data object OnSaveClick : TaxProfileUiEvent
-    data object OnConfirmSwitch : TaxProfileUiEvent
-    data object OnDismissSwitch : TaxProfileUiEvent
     data object OnBackClick : TaxProfileUiEvent
     data object OnDiscardConfirm : TaxProfileUiEvent
     data object OnDiscardStay : TaxProfileUiEvent

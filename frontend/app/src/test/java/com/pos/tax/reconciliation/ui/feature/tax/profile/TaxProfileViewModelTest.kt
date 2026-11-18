@@ -10,6 +10,9 @@ import com.pos.tax.reconciliation.core.util.VnDate
 import com.pos.tax.reconciliation.domain.model.tax.MethodSource
 import com.pos.tax.reconciliation.domain.model.tax.PitMethod
 import com.pos.tax.reconciliation.domain.model.tax.ProvisionalMode
+import com.pos.tax.reconciliation.domain.model.tax.ScopeReason
+import com.pos.tax.reconciliation.domain.model.tax.ScopeStatus
+import com.pos.tax.reconciliation.domain.model.tax.TaxScope
 import com.pos.tax.reconciliation.domain.model.tax.TaxProfileUpdate
 import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxProfileUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.SaveTaxProfileUseCase
@@ -128,61 +131,66 @@ class TaxProfileViewModelTest {
     }
 
     @Test
-    fun `chuyen sang theo loi nhuan phai xac nhan truoc khi luu`() {
-        coEvery { saveProfile(any(), any()) } returns AppResult.Success(profileOf(method = PitMethod.PROFIT_BASED, lockedUntil = 2027))
+    fun `khong con lua chon phuong phap, luu giu nguyen phuong phap va kieu tam nop da luu`() {
+        val body = slot<TaxProfileUpdate>()
+        coEvery { saveProfile(any(), capture(body)) } returns AppResult.Success(profileOf())
         val vm = vm()
-        vm.onEvent(TaxProfileUiEvent.OnMethodSelected(PitMethod.PROFIT_BASED))
+        vm.onEvent(TaxProfileUiEvent.OnPriorRevenueChanged("5"))
         vm.onEvent(TaxProfileUiEvent.OnSaveClick)
-        assertTrue(vm.uiState.value.showSwitchConfirm)
-        coVerify(exactly = 0) { saveProfile(any(), any()) }
-        vm.onEvent(TaxProfileUiEvent.OnDismissSwitch)
-        coVerify(exactly = 0) { saveProfile(any(), any()) }
-        vm.onEvent(TaxProfileUiEvent.OnSaveClick)
-        vm.onEvent(TaxProfileUiEvent.OnConfirmSwitch)
-        coVerify(exactly = 1) { saveProfile(2026, match { it.pitMethod == PitMethod.PROFIT_BASED }) }
+        assertEquals(PitMethod.REVENUE_PERCENT, body.captured.pitMethod)
+        assertEquals(ProvisionalMode.INDUSTRY_RATE_ON_REVENUE, body.captured.provisionalMode)
     }
 
     @Test
-    fun `bi ep theo loi nhuan thi khong doi duoc phuong phap`() {
-        coEvery { getProfile(2026) } returns AppResult.Success(
-            profileOf(method = PitMethod.PROFIT_BASED, source = MethodSource.FORCED_OVER_3B)
-        )
+    fun `ho so ngoai pham vi van sua duoc o so, scope va loai to khai lay tu may chu khong tu so nguong`() {
+        val out = TaxScope(ScopeStatus.OUT_OF_SCOPE, ScopeReason.FORCED_OVER_3B, emptyList())
+        coEvery { getProfile(2026) } returns AppResult.Success(profileOf(prior = 4_000_000_000).copy(scope = out))
         val vm = vm()
-        assertTrue(vm.uiState.value.methodFixed)
-        vm.onEvent(TaxProfileUiEvent.OnMethodSelected(PitMethod.REVENUE_PERCENT))
-        assertEquals(PitMethod.PROFIT_BASED, vm.uiState.value.draft?.pitMethod)
+        assertTrue(vm.uiState.value.profile!!.scope.isOutOfScope)
+        vm.onEvent(TaxProfileUiEvent.OnPriorRevenueChanged("100"))
+        assertEquals("100", vm.uiState.value.draft?.priorYearRevenue)
+        assertTrue(vm.uiState.value.canSave)
     }
 
     @Test
-    fun `dang khoa hai nam sau khi chon theo loi nhuan thi khoa phuong phap, het han khoa thi mo`() {
-        coEvery { getProfile(2026) } returns AppResult.Success(profileOf(method = PitMethod.PROFIT_BASED, lockedUntil = 2027))
-        assertTrue(vm().uiState.value.methodFixed)
-        coEvery { getProfile(2028) } returns AppResult.Success(profileOf(year = 2028, method = PitMethod.PROFIT_BASED, lockedUntil = 2027))
-        val later = vm(handle = SavedStateHandle(mapOf(ARG_TAX_YEAR to 2028)))
-        assertFalse(later.uiState.value.methodFixed)
-    }
-
-    @Test
-    fun `TAX_METHOD_LOCKED hien duoi phan doan phuong phap va giu du lieu da nhap`() {
-        coEvery { saveProfile(any(), any()) } returns AppResult.Failure(apiError("TAX_METHOD_LOCKED"))
+    fun `TAX_PROFIT_METHOD_UNSUPPORTED khi luu hien trong form va giu du lieu da nhap`() {
+        val details = mapOf<String, Any?>("tax_year" to 2026, "supported_method" to "REVENUE_PERCENT")
+        coEvery { saveProfile(any(), any()) } returns AppResult.Failure(apiError("TAX_PROFIT_METHOD_UNSUPPORTED", 422, details))
         val vm = vm()
         vm.onEvent(TaxProfileUiEvent.OnPriorRevenueChanged("123"))
         vm.onEvent(TaxProfileUiEvent.OnSaveClick)
         val s = vm.uiState.value
-        assertEquals(R.string.m11_prof_err_method_locked, s.methodErrorRes)
+        assertEquals(R.string.m11_prof_err_profit_unsupported, s.formErrorRes)
         assertEquals("123", s.draft?.priorYearRevenue)
         assertFalse(s.isSaving)
     }
 
     @Test
-    fun `VALIDATION_FAILED gan loi vao dung o theo ten truong`() {
-        val details = mapOf<String, Any?>("fields" to listOf(mapOf("field" to "body.location_code", "message" to "x")))
-        coEvery { saveProfile(any(), any()) } returns AppResult.Failure(apiError("VALIDATION_FAILED", 400, details))
+    fun `ho so cu luu loi nhuan duoc dua ve doanh thu va nut Luu mo de chuyen doi`() {
+        val out = TaxScope(ScopeStatus.OUT_OF_SCOPE, ScopeReason.STORED_PROFIT_BASED, emptyList())
+        coEvery { getProfile(2026) } returns AppResult.Success(profileOf(method = PitMethod.PROFIT_BASED).copy(scope = out))
+        val body = slot<TaxProfileUpdate>()
+        coEvery { saveProfile(any(), capture(body)) } returns AppResult.Success(profileOf())
         val vm = vm()
-        vm.onEvent(TaxProfileUiEvent.OnLocationChanged("HN"))
+        assertEquals(PitMethod.REVENUE_PERCENT, vm.uiState.value.draft?.pitMethod)
+        assertTrue(vm.uiState.value.canSave)
         vm.onEvent(TaxProfileUiEvent.OnSaveClick)
-        assertEquals(R.string.m11_prof_err_location, vm.uiState.value.locationErrorRes)
-        assertNull(vm.uiState.value.priorErrorRes)
+        assertEquals(PitMethod.REVENUE_PERCENT, body.captured.pitMethod)
+    }
+
+    @Test
+    fun `ly do nut Luu mo theo thu tu uu tien`() {
+        val checker = taxChecker(manage = true, readOnly = true)
+        assertEquals(SaveBlock.ReadOnly, vm(checker).uiState.value.saveBlock)
+        val v = vm()
+        assertEquals(SaveBlock.NoChange, v.uiState.value.saveBlock)
+        v.onEvent(TaxProfileUiEvent.OnConnectivityChanged(false))
+        assertEquals(SaveBlock.Offline, v.uiState.value.saveBlock)
+        v.onEvent(TaxProfileUiEvent.OnConnectivityChanged(true))
+        v.onEvent(TaxProfileUiEvent.OnPriorRevenueChanged("99999999999999"))
+        assertEquals(SaveBlock.FieldError, v.uiState.value.saveBlock)
+        v.onEvent(TaxProfileUiEvent.OnPriorRevenueChanged("5"))
+        assertNull(v.uiState.value.saveBlock)
     }
 
     @Test
@@ -264,8 +272,6 @@ class TaxProfileViewModelTest {
         assertEquals(0L, TaxProfileRules.parseAmount("0"))
         assertNull(TaxProfileRules.parseAmount("10000000000001"))
         assertNull(TaxProfileRules.locationForSubmit("   "))
-        assertTrue(TaxProfileRules.needsSwitchConfirm(PitMethod.REVENUE_PERCENT, PitMethod.PROFIT_BASED))
-        assertFalse(TaxProfileRules.needsSwitchConfirm(PitMethod.PROFIT_BASED, PitMethod.PROFIT_BASED))
     }
 
     @Test
