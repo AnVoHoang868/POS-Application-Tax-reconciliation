@@ -31,6 +31,7 @@ from app.modules.tax.service.inputs import TaxContext, check_tax_year, load_cont
 from app.modules.tax.service.method_check import method_conflict_warnings, method_requirement
 from app.modules.tax.service.method_policy import LockReason, MethodDecision, conflicts_with_next_year, free_decision
 from app.modules.tax.service.obligations import obligation_of
+from app.modules.tax.service.scope import effective_required, profit_method_enabled, profit_unsupported, scope_of
 from app.modules.tax.service.warnings import warning_view
 from app.services.audit import audit
 
@@ -66,7 +67,7 @@ def _stored_or_default(row: Optional[TaxProfile], required: Optional[MethodDecis
     """Phương pháp hiển thị: hồ sơ đã lưu; chưa có thì phương pháp bắt buộc (nếu có) hoặc mặc định."""
     if row is not None:
         return MethodDecision(PitMethod(row.pit_method), row.method_locked_until_year, MethodSource(row.method_source))
-    return required or MethodDecision(DEFAULT_PIT_METHOD, None, MethodSource.CHOSEN)
+    return effective_required(required) or MethodDecision(DEFAULT_PIT_METHOD, None, MethodSource.CHOSEN)
 
 
 def _view(
@@ -92,6 +93,8 @@ def _view(
         "einvoice_status": obligation.status,
         "einvoice_deadline": obligation.deadline,
         "warnings": [warning_view(w) for w in method_conflict_warnings(row, required)],
+        "profit_method_enabled": profit_method_enabled(),
+        **scope_of(row, required),
     }
 
 
@@ -132,6 +135,9 @@ def _check_business_start(year: int, change: ProfileChange) -> None:
 def _decide(
     year: int, change: ProfileChange, required: Optional[MethodDecision], following: Optional[TaxProfile],
 ) -> MethodDecision:
+    if change.pit_method == PitMethod.PROFIT_BASED and not profit_method_enabled():
+        raise profit_unsupported(year)
+    required = effective_required(required)
     if required is not None and required.method != change.pit_method:
         raise AppError(TaxErrorCode.TAX_METHOD_LOCKED, "Phương pháp tính thuế TNCN của năm này đã bị khóa", 422,
                        {"required_method": required.method.value, "reason": required.reason.value,

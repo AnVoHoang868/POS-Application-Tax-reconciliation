@@ -144,3 +144,9 @@ def test_forced_profile_is_released_when_prior_revenue_no_longer_over_three_bill
     assert required_method(2026, forced, None, Decimal(2 * 10 ** 9), M) is None          # sửa số nhập nhầm: gỡ được
     assert required_method(2027, forced_with_next_year_lock, None, None, M) is None      # chỉ CHOSEN mới khóa
     assert required_method(2027, None, forced, Decimal(0), M) is None                    # bản ép năm trước không khóa kế thừa
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")

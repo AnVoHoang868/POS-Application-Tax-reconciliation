@@ -219,3 +219,9 @@ def test_looks_like_formula_flags_only_formula_prefixes(value, flagged):
     from app.modules.tax.books.xlsx import looks_like_formula
 
     assert looks_like_formula(value) is flagged
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")

@@ -399,3 +399,9 @@ async def test_both_counters_return_to_zero_when_building_the_workbook_fails(cli
     assert books_controller._running_xlsx == 0 and books_controller._running_by_store == {}
     monkeypatch.undo()
     assert (await _get(client, shop["admin"], BookCode.S1A, "xlsx")).status_code == 200
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")

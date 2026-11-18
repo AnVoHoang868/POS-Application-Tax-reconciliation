@@ -18,7 +18,8 @@ class TaxErrorCode(StrEnum):
     TAX_DRAFT_EXISTS = "TAX_DRAFT_EXISTS"
     TAX_DRAFT_STALE = "TAX_DRAFT_STALE"
     TAX_NOT_LATEST_AMENDMENT = "TAX_NOT_LATEST_AMENDMENT"
-    TAX_RULE_SET_MISSING = "TAX_RULE_SET_MISSING"  # 500: the rule set the engine used is not stored (data problem)
+    TAX_PROFIT_METHOD_UNSUPPORTED = "TAX_PROFIT_METHOD_UNSUPPORTED"  # 422: PROFIT_BASED switched off (scope decision)
+    TAX_RULE_SET_MISSING ="TAX_RULE_SET_MISSING"  # 500: the rule set the engine used is not stored (data problem)
 
 
 class ServiceWarningCode(StrEnum):

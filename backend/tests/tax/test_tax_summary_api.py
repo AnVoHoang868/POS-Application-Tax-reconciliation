@@ -356,3 +356,9 @@ async def test_collector_warnings_duplicates_excluded_expenses_and_snapshot_mism
     assert excluded["severity"] == "INFO"
     assert excluded["params"] == {"count": "2", "NO_DOCUMENT": "1", "VOIDED": "1"}
     assert _codes(body)["SNAPSHOT_RATE_MISMATCH"]["params"] == {"count": "1"}
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")

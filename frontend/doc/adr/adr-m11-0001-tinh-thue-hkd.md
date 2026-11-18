@@ -8,6 +8,7 @@
   - `codes.py` chuyển về `engine/`; test engine ở `tests/tax/engine/`.
   - Phân quyền theo cờ; `ensure_feature` fail-closed.
   - `RULE_SET_ID` cố định; S2 chỉ có `GET /rule-sets/current`; việc xóa module cũ chờ chủ dự án.
+- Ghi chú 2026-11-18 (quyết định chủ dự án, spec v2.8 điểm 51): TNCN mặc định chỉ theo doanh thu. Cờ `TAX_PROFIT_METHOD_ENABLED` (mặc định false) chặn PROFIT_BASED ở tầng service (`service/scope.py`); engine, mục 3.2 và 5 giữ nguyên để bật lại. Mã lỗi mới `TAX_PROFIT_METHOD_UNSUPPORTED` (422) thêm vào mục 7.5; doanh thu năm trước > 3 tỷ không tự ép PROFIT_BASED mà trả `scope_status = OUT_OF_SCOPE` và chặn tờ khai bằng `TAX_OUT_OF_SCOPE`.
 - Bản sửa 3 (2026-11-16, theo triển khai S4):
   - Mục 3.2: quy tắc chọn phương pháp mới (ép `FORCED_OVER_3B`, khóa chỉ cho `CHOSEN`, mâu thuẫn với năm Y+1 → `TAX_METHOD_LOCKED`, cảnh báo `METHOD_CONFLICT`); doanh thu năm trước lấy số lớn hơn giữa dữ liệu và số nhập tay; `PUT` hồ sơ thay toàn bộ.
   - Mục 8: thứ tự khóa `tax_profiles` → `expenses`.
@@ -774,6 +775,7 @@ M9 `POST /expenses` nhận thêm 3 trường không bắt buộc (mặc định 
 | `TAX_PERIOD_NOT_ENDED` | 422 | Chốt kỳ chưa kết thúc |
 | `TAX_DECLARATION_NOT_APPLICABLE` | 422 | Loại tờ khai không áp dụng cho hồ sơ hoặc doanh thu |
 | `TAX_OUT_OF_SCOPE` | 422 | Có cảnh báo BLOCKING (vượt 3 tỷ, ngành ngoài phạm vi, thiếu số đã tạm nộp) |
+| `TAX_PROFIT_METHOD_UNSUPPORTED` | 422 | Phương pháp lợi nhuận bị tắt (`TAX_PROFIT_METHOD_ENABLED = false`): lưu hồ sơ PROFIT_BASED, hoặc tính/chốt tờ khai của hồ sơ PROFIT_BASED đã lưu |
 | `TAX_DECLARATION_FINALIZED` | 409 | Sửa bản đã chốt |
 | `TAX_DECLARATION_NOT_FINALIZED` | 409 | Ghi nhận đã nộp cho bản chưa chốt |
 | `TAX_DRAFT_EXISTS` | 409 | Kỳ đã có bản nháp |

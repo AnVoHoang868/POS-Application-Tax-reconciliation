@@ -376,3 +376,9 @@ async def test_submitted_validation(client, payload):
     res = await client.post(f"{DECL}/{made.json()['id']}/submitted", headers=shop["admin"], json=payload)
 
     assert res.status_code == 400 and res.json()["code"] == "VALIDATION_FAILED"
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")

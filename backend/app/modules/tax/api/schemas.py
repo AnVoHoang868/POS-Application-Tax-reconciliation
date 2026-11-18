@@ -111,6 +111,10 @@ class ProfileOut(BaseModel):
     einvoice_status: EinvoiceObligation
     einvoice_deadline: Optional[date]
     warnings: list[WarningOut]
+    profit_method_enabled: bool
+    scope_status: str  # IN_SCOPE | OUT_OF_SCOPE
+    scope_reason: Optional[str]  # FORCED_OVER_3B | LOCKED | STORED_PROFIT_BASED when out of scope
+    available_types: list[str]  # declaration types the client may offer (settlement hidden while PROFIT_BASED is off)
 
 
 
@@ -126,6 +130,8 @@ class QuarterEstimateOut(BaseModel):
     pit_before_reduction_cum: Optional[int]
     pit_cum: Optional[int]
     pit_period: Optional[int]
+    total_cum: Optional[int]  # vat_cum + pit_cum; null when neither is computed
+    total_period: Optional[int]  # vat_period + pit_period; null when neither is computed
 
 
 class UnsupportedProductOut(BaseModel):
@@ -148,6 +154,10 @@ class SummaryOut(BaseModel):
     revenue_group: RevenueGroup
     pit_method: PitMethod
     profile_exists: bool
+    profit_method_enabled: bool
+    scope_status: str
+    scope_reason: Optional[str]
+    available_types: list[str]  # declaration types the client may offer (settlement hidden while PROFIT_BASED is off)
     current_quarter: QuarterEstimateOut
     quarters: list[QuarterEstimateOut]
     einvoice_status: EinvoiceObligation
@@ -247,11 +257,14 @@ class DeclarationItemOut(BaseModel):
     revenue_total: int
     vat_payable: int
     pit_payable: int
+    total_payable: int  # vat_payable + pit_payable (VND)
     pit_reduction_amount: int
     deductible_total: Optional[int]
     pit_provisional_suggested: Optional[int]
     pit_provisional_paid: Optional[int]
     pit_overpaid: Optional[int]
+    is_latest: Optional[bool] = None   # highest amendment_no of the period; null in a preview
+    is_overdue: Optional[bool] = None  # not SUBMITTED and past due_date (Vietnam time); null in a preview
 
 
 class DeclarationOut(DeclarationItemOut):

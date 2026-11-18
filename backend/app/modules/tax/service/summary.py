@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,7 +19,9 @@ from app.modules.tax.engine.compute import compute
 from app.modules.tax.engine.types import QuarterOut, TaxResult
 from app.modules.tax.service.codes import RevenueGroup
 from app.modules.tax.service.inputs import TaxContext, load_context
+from app.modules.tax.service.method_check import method_requirement
 from app.modules.tax.service.obligations import obligation_of
+from app.modules.tax.service.scope import profit_method_enabled, scope_of
 from app.modules.tax.service.warnings import (
     einvoice_warnings, method_warnings, profile_warnings, source_warnings, warning_view,
 )
@@ -37,10 +39,14 @@ def _group(revenue: int, exempt: Decimal, pct_max: Decimal) -> RevenueGroup:
     return RevenueGroup.ABOVE_EXEMPT if revenue > exempt else RevenueGroup.UP_TO_EXEMPT
 
 
+def _sum(vat: Optional[int], pit: Optional[int]) -> Optional[int]:
+    return None if vat is None and pit is None else (vat or 0) + (pit or 0)
+
+
 def _quarter_view(quarter: QuarterOut, method: str) -> dict[str, Any]:
-    """`pit_*` là ước tính SAU giảm của phương pháp đang dùng (tạm nộp khi PROFIT_BASED)."""
+    """`pit_*` là ước tính SAU giảm của phương pháp đang dùng (tạm nộp khi PROFIT_BASED); `total_*` = VAT + TNCN."""
     percent = method == PitMethod.REVENUE_PERCENT
-    return {
+    view = {
         "quarter": quarter.quarter, "computed": quarter.computed, "partial": quarter.partial,
         "revenue_cum": quarter.revenue_cum, "revenue_period": quarter.revenue_period,
         "vat_cum": quarter.vat_cum, "vat_period": quarter.vat_period,
@@ -48,6 +54,9 @@ def _quarter_view(quarter: QuarterOut, method: str) -> dict[str, Any]:
         "pit_cum": quarter.pit_after_reduction_cum if percent else quarter.provisional_after_reduction_cum,
         "pit_period": quarter.pit_after_reduction_period if percent else quarter.provisional_after_reduction_period,
     }
+    view["total_cum"] = _sum(view["vat_cum"], view["pit_cum"])
+    view["total_period"] = _sum(view["vat_period"], view["pit_period"])
+    return view
 
 
 async def unsupported_products_of(
@@ -81,6 +90,8 @@ async def build_summary(db: AsyncSession, store_id: uuid.UUID, year: int, today:
         "rule_set_code": result.rule_set_code, "engine_version": result.engine_version,
         **_headline(ctx, result),
         "pit_method": ctx.profile.pit_method, "profile_exists": ctx.profile_row is not None,
+        "profit_method_enabled": profit_method_enabled(),
+        **scope_of(ctx.profile_row, await method_requirement(db, store_id, year, ctx.profile_row, ctx.prior.amount)),
         "current_quarter": quarters[-1], "quarters": quarters,
         "einvoice_status": obligation.status, "einvoice_deadline": obligation.deadline,
         "blocked": result.blocked, "warnings": [warning_view(w) for w in warnings],

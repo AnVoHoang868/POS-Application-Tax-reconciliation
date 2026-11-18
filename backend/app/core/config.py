@@ -59,6 +59,9 @@ class Settings(BaseSettings):
 
     # Tax Threshold (Decree 141/2026/ND-CP) - 1 Billion VND
     TAX_ANNUAL_THRESHOLD: int = 1_000_000_000
+    # M11 scope (owner decision 2026-11-18): PIT is computed on revenue only. The PROFIT_BASED engine stays in the
+    # code but the service layer rejects it while this flag is False (needs exact input invoices, deferred).
+    TAX_PROFIT_METHOD_ENABLED: bool = False
 
     # Trợ lý AI (M13). Mặc định chạy mô hình giả và kho văn bản giả: không cần khóa API, không tốn tiền.
     AI_LLM_PROVIDER: str = "fake"            # fake | anthropic | gemini (M13-R6 [NEEDS APPROVAL])

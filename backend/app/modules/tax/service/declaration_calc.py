@@ -30,6 +30,7 @@ from app.modules.tax.service.codes import TaxErrorCode
 from app.modules.tax.service.declaration_result import FORM_CODES, lines_of, result_json, totals_of
 from app.modules.tax.service.inputs import TaxContext, check_tax_year, load_context
 from app.modules.tax.service.obligations import obligation_of
+from app.modules.tax.service.scope import ensure_supported, profit_method_enabled, profit_unsupported
 from app.modules.tax.service.warnings import (
     einvoice_warnings, method_warnings, profile_warnings, settlement_cross_warnings, source_warnings,
 )
@@ -161,7 +162,10 @@ async def _rule_set_id(db: AsyncSession, code: str) -> uuid.UUID:
 async def evaluate(db: AsyncSession, store_id: uuid.UUID, spec: DeclarationSpec, today: date) -> Evaluation:
     """Read-only. 422 TAX_DECLARATION_NOT_APPLICABLE when the form does not fit the profile or the revenue."""
     validate_spec(spec)
+    if spec.period_type == PeriodType.ANNUAL_SETTLEMENT and not profit_method_enabled():
+        raise profit_unsupported(spec.tax_year)  # the 02/CNKD-TNCN-QTT settlement exists only for PROFIT_BASED
     ctx = await load_context(db, store_id, spec.tax_year, today, spec.through_quarter)
+    await ensure_supported(db, store_id, ctx)
     inputs, collected = ctx.inputs, None
     if spec.period_type == PeriodType.ANNUAL_SETTLEMENT:
         inputs, collected = await _collect_settlement_inputs(db, store_id, spec, ctx)

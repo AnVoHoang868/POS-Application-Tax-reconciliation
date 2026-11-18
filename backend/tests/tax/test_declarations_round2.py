@@ -272,3 +272,9 @@ def test_each_module_imports_first_without_a_cycle(module):
     done = subprocess.run([sys.executable, "-c", f"import {module}"], cwd=APP.parent, capture_output=True, text=True)
 
     assert done.returncode == 0, done.stderr[-600:]
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")

@@ -119,6 +119,8 @@ async def test_concurrent_amend_makes_one_amendment(client):
 
     assert sorted(r.status_code for r in results) == [201, 409, 409], [r.text for r in results]
     assert {r.json()["code"] for r in results if r.status_code == 409} == {"TAX_DRAFT_EXISTS"}
+    created = next(r.json()["id"] for r in results if r.status_code == 201)
+    assert {r.json()["details"]["declaration_id"] for r in results if r.status_code == 409} == {created}
     amendments = await db_execute("SELECT amendment_no FROM tax_declarations WHERE store_id = :s ORDER BY 1",
                                   s=shop["store_id"])
     assert amendments == [(0,), (1,)]

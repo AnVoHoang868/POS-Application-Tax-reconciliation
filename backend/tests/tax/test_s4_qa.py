@@ -1010,3 +1010,9 @@ async def test_s4_h_summary_does_not_create_profile_and_profile_get_does_not_eit
     await _get_profile(client, owner["headers"], 2026)
     await _get_profile(client, owner["headers"], 2027)
     assert await _rows("tax_profiles", owner["store_id"]) == 0
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")

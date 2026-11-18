@@ -913,3 +913,9 @@ async def test_s5_j_two_concurrent_amends_create_exactly_one_amendment(client, m
     assert sum(r.status_code in (200, 201) for r in results) >= 1
     assert (await db_execute("SELECT count(*) FROM tax_declarations WHERE store_id = :s AND period_no = 3 AND "
                              "amendment_no = 1", s=shop["store_id"]))[0][0] == 1
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")

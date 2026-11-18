@@ -215,3 +215,9 @@ async def test_unchanged_document_in_closed_period_is_a_noop_200_without_audit(c
     audits = await db_execute("SELECT count(*) FROM audit_logs WHERE target_id = :i AND action_type = "
                               "'SET_TAX_DOCUMENT'", i=expense["id"])
     assert audits[0][0] == 0
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")

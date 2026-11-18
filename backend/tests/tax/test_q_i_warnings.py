@@ -81,3 +81,9 @@ async def test_document_response_has_no_warning_for_other_groups_or_without_cogs
     assert without_cogs.status_code == changed.status_code == 200
     assert without_cogs.json()["warnings"] == [] and changed.json()["warnings"] == []
     assert changed.json()["pit_expense_group"] == "D"
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")

@@ -96,3 +96,9 @@ async def test_non_distribution_sales_reach_engine_and_block_it(client, db_sessi
     assert result.blocked
     blocking = [w for w in result.warnings if w.code == "UNSUPPORTED_INDUSTRY"]
     assert [w.params["industry_code"] for w in blocking] == ["SERVICE_NO_MATERIAL"]
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")

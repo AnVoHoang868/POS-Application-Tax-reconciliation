@@ -120,7 +120,7 @@ async def list_tax_declarations(
 ):
     store_id = user.store_id
     await begin_snapshot(db)
-    return await list_declarations(db, store_id, tax_year=tax_year, period_type=period_type, status=status_,
+    return await list_declarations(db, store_id, _today(), tax_year=tax_year, period_type=period_type, status=status_,
                                    limit=limit, cursor=cursor)
 
 

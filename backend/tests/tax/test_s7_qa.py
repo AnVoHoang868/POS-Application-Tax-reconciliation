@@ -1085,3 +1085,9 @@ async def test_s7qa_l2_s2b_vat_line_is_a_reference_while_the_declaration_is_zero
     assert book["Tổng cộng (1)"] == 400 * M
     assert book[VAT_REF] == 4 * M == 400 * M // 100, book                                    # reference: revenue x 1%
     assert declared["vat_payable"] == 0 and not any("phải nộp" in key for key in book)
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")

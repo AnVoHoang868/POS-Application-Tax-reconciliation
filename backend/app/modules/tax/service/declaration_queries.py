@@ -10,7 +10,7 @@ import uuid
 from datetime import date
 from typing import Any, Optional
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, not_found
@@ -36,15 +36,27 @@ def _int(value: Any) -> Optional[int]:
     return None if value is None else int(value)
 
 
-def item_view(row: TaxDeclaration) -> dict[str, Any]:
+def is_overdue(row: TaxDeclaration, today: date) -> bool:
+    """Past the due date (Vietnam calendar day `today`) and not yet SUBMITTED. The due day itself is not overdue."""
+    return row.status != DeclarationStatus.SUBMITTED.value and today > row.due_date
+
+
+def item_view(row: TaxDeclaration, today: date, is_latest: bool) -> dict[str, Any]:
     """List row: no `result_json`, no lines."""
     return {
         "id": row.id, "tax_year": row.tax_year, "period_type": row.period_type, "period_no": row.period_no,
         "form_code": row.form_code, "amendment_no": row.amendment_no, "supersedes_id": row.supersedes_id,
         "status": row.status, "due_date": row.due_date, "finalized_at": row.finalized_at,
         "submitted_at": row.submitted_at, "submission_ref": row.submission_ref, "inputs_hash": row.inputs_hash,
+        "is_latest": is_latest, "is_overdue": is_overdue(row, today),
         **{name: _int(getattr(row, name)) for name in TOTAL_COLUMNS},
+        "total_payable": int(row.vat_payable) + int(row.pit_payable),
     }
+
+
+def _latest_amendment_stmt(store_id: uuid.UUID):
+    """Highest `amendment_no` of the period; callers add the period filter (always filtered by store)."""
+    return select(func.max(TaxDeclaration.amendment_no)).where(TaxDeclaration.store_id == store_id)
 
 
 def _line_view(line: TaxDeclarationLine) -> dict[str, Any]:
@@ -71,8 +83,9 @@ def preview_view(ev: Evaluation, today: date) -> dict[str, Any]:
         "form_code": ev.form_code, "amendment_no": None, "supersedes_id": None, "status": None,
         "due_date": ev.due_date, "finalized_at": None, "submitted_at": None, "submission_ref": None,
         "inputs_hash": ev.inputs_hash, **{name: ev.totals[name] for name in TOTAL_COLUMNS},
+        "total_payable": int(ev.totals["vat_payable"]) + int(ev.totals["pit_payable"]),
         **_body(ev.result_json), "lines": [{name: line.get(name) for name in _LINE_FIELDS} for line in ev.lines],
-        "source_changed": None, "period_ended": today > spec.period_last_day,
+        "source_changed": None, "period_ended": today > spec.period_last_day, "is_latest": None, "is_overdue": None,
     }
 
 
@@ -108,7 +121,11 @@ async def get_declaration(db: AsyncSession, store_id: uuid.UUID, declaration_id:
         if changed:
             body["warnings"].append(warning_view(TaxWarning(
                 ServiceWarningCode.SOURCE_CHANGED_AFTER_FINALIZE, Severity.WARNING, None, {})))
-    return {**item_view(row), **body, "lines": [_line_view(line) for line in lines], "source_changed": changed,
+    latest_no = await db.scalar(_latest_amendment_stmt(store_id).where(
+        TaxDeclaration.tax_year == row.tax_year, TaxDeclaration.period_type == row.period_type,
+        TaxDeclaration.period_no == row.period_no))
+    return {**item_view(row, today, row.amendment_no == latest_no), **body, "lines": [_line_view(line) for line in lines],
+            "source_changed": changed,
             "period_ended": None}
 
 
@@ -124,7 +141,7 @@ def _decode_cursor(cursor: Optional[str]) -> Optional[tuple[int, str, int, int]]
 
 
 async def list_declarations(
-    db: AsyncSession, store_id: uuid.UUID, *, tax_year: Optional[int], period_type: Optional[PeriodType],
+    db: AsyncSession, store_id: uuid.UUID, today: date, *, tax_year: Optional[int], period_type: Optional[PeriodType],
     status: Optional[DeclarationStatus], limit: int, cursor: Optional[str],
 ) -> dict[str, Any]:
     """Newest first: (`tax_year`, `period_type`, `period_no`, `amendment_no`) all descending, keyset paged."""
@@ -150,4 +167,22 @@ async def list_declarations(
         last = rows[-1]
         next_cursor = encode_keyset({"y": str(last.tax_year), "t": last.period_type, "n": str(last.period_no),
                                      "a": str(last.amendment_no)})
-    return {"items": [item_view(r) for r in rows], "next_cursor": next_cursor}
+    latest = await _latest_by_period(db, store_id, rows)
+    return {"items": [item_view(r, today, r.amendment_no == latest[(r.tax_year, r.period_type, r.period_no)])
+                      for r in rows], "next_cursor": next_cursor}
+
+
+async def _latest_by_period(
+    db: AsyncSession, store_id: uuid.UUID, rows: list[TaxDeclaration],
+) -> dict[tuple[int, str, int], int]:
+    """Highest `amendment_no` of every period on the page, in ONE grouped query (the page itself may hold only
+    older versions, so the max cannot come from the page rows)."""
+    periods = {(r.tax_year, r.period_type, r.period_no) for r in rows}
+    if not periods:
+        return {}
+    stmt = (select(TaxDeclaration.tax_year, TaxDeclaration.period_type, TaxDeclaration.period_no,
+                   func.max(TaxDeclaration.amendment_no))
+            .where(TaxDeclaration.store_id == store_id,
+                   tuple_(TaxDeclaration.tax_year, TaxDeclaration.period_type, TaxDeclaration.period_no).in_(periods))
+            .group_by(TaxDeclaration.tax_year, TaxDeclaration.period_type, TaxDeclaration.period_no))
+    return {(y, t, n): m for y, t, n, m in (await db.execute(stmt)).all()}

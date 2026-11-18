@@ -263,3 +263,9 @@ async def test_expired_subscription_reads_but_cannot_write(client, monkeypatch):
     assert read.status_code == 200 and read.json()["location_code"] is None
     for res in (write, invalid):
         assert res.status_code == 403 and res.json()["code"] == "SUBSCRIPTION_READ_ONLY"
+
+
+# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
+import pytest as _pytest  # noqa: E402
+
+pytestmark = _pytest.mark.usefixtures("profit_method_on")
