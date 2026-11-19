@@ -137,6 +137,15 @@ sealed class ScreenDestination(val route: String) {
     data object TaxDeclarationPreview : ScreenDestination("tax_declaration_preview?year={year}&type={type}&no={no}") {
         fun createRoute(year: Int, type: String, no: Int) = "tax_declaration_preview?year=$year&type=${android.net.Uri.encode(type)}&no=$no"
     }
+    data object TaxEinvoices : ScreenDestination("tax_einvoices?status={status}") {
+        fun createRoute(status: String? = null) = if (status.isNullOrBlank()) "tax_einvoices" else "tax_einvoices?status=${android.net.Uri.encode(status)}"
+    }
+    data object TaxEinvoice : ScreenDestination("tax_einvoice/{einvoiceId}") {
+        fun createRoute(id: String) = "tax_einvoice/${android.net.Uri.encode(id)}"
+    }
+    data object TaxEinvoiceMissing : ScreenDestination("tax_einvoice_missing?year={year}") {
+        fun createRoute(year: Int? = null) = if (year == null) "tax_einvoice_missing" else "tax_einvoice_missing?year=$year"
+    }
     data object AiChat : ScreenDestination("ai_chat")
     data object MoreMenu : ScreenDestination("more_menu")
 }

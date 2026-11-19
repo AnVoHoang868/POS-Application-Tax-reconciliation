@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
@@ -46,7 +47,13 @@ import com.pos.tax.reconciliation.ui.theme.PosSpacing
  * [hideCode] bỏ một mã (đã có biểu ngữ riêng).
  */
 @Composable
-fun TaxWarningGroup(warnings: List<TaxWarning>, modifier: Modifier = Modifier, hideCode: String? = null) {
+fun TaxWarningGroup(
+    warnings: List<TaxWarning>,
+    modifier: Modifier = Modifier,
+    hideCode: String? = null,
+    onWarningClick: ((TaxWarning) -> Unit)? = null,
+    openableCodes: Set<String> = emptySet()
+) {
     val shown = warnings.filter { it.code != hideCode }.sortedForDisplay()
     if (shown.isEmpty()) return
     val blocking = shown.filter { it.severity == WarningSeverity.BLOCKING }
@@ -66,7 +73,7 @@ fun TaxWarningGroup(warnings: List<TaxWarning>, modifier: Modifier = Modifier, h
                 Column(Modifier.padding(horizontal = PosSpacing.m)) {
                     attention.forEachIndexed { index, w ->
                         if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        WarningLine(w)
+                        WarningLine(w, if (onWarningClick != null && w.code in openableCodes) ({ onWarningClick(w) }) else null)
                     }
                 }
             }
@@ -77,20 +84,24 @@ fun TaxWarningGroup(warnings: List<TaxWarning>, modifier: Modifier = Modifier, h
 
 /** Một dòng cảnh báo: biểu tượng theo mức + nhãn mức (chữ) + nội dung. */
 @Composable
-private fun WarningLine(w: TaxWarning) {
+private fun WarningLine(w: TaxWarning, onClick: (() -> Unit)? = null) {
     val critical = w.severity == WarningSeverity.CRITICAL
     val tone = statusTone(if (critical) ChipTone.Error else ChipTone.Warning)
     val label = stringResource(if (critical) R.string.m11_sev_critical else R.string.m11_sev_warning)
     val text = taxWarningText(w)
     Row(
         horizontalArrangement = Arrangement.spacedBy(PosSpacing.m),
-        modifier = Modifier.fillMaxWidth().padding(vertical = PosSpacing.m).semantics(mergeDescendants = true) { contentDescription = "$label. $text" }
+        modifier = Modifier.fillMaxWidth()
+            .then(if (onClick != null) Modifier.heightIn(min = PosSize.touch).clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(vertical = PosSpacing.m)
+            .semantics(mergeDescendants = true) { contentDescription = "$label. $text" }
     ) {
         Icon(if (critical) Icons.Default.ErrorOutline else Icons.Default.WarningAmber, contentDescription = null, tint = tone.accent)
-        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs / 2)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PosSpacing.xs / 2)) {
             Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = tone.onContainer)
             Text(text, style = MaterialTheme.typography.bodyMedium)
         }
+        if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

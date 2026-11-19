@@ -27,6 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.pos.tax.reconciliation.ui.theme.PosRadius
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -229,10 +232,11 @@ private fun QuarterStacked(q: QuarterEstimate, current: Boolean) {
     }
 }
 
-/** Hóa đơn điện tử: chip trạng thái và hạn đăng ký trên một hàng; chỉ hiển thị (chưa có nút xử lý). */
+/** Hóa đơn điện tử: chip trạng thái và hạn đăng ký trên một hàng; chạm cả thẻ mở danh sách hóa đơn điện tử (E1). */
 @Composable
-fun TaxEinvoiceCard(summary: TaxSummary, modifier: Modifier = Modifier) {
-    AppSectionCard(title = stringResource(R.string.m11_ov_einvoice_title), icon = Icons.Default.Receipt, modifier = modifier, tonal = true) {
+fun TaxEinvoiceCard(summary: TaxSummary, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    val tap = if (onClick == null) Modifier else Modifier.clip(RoundedCornerShape(PosRadius.card)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+    AppSectionCard(title = stringResource(R.string.m11_ov_einvoice_title), icon = Icons.Default.Receipt, modifier = modifier.then(tap), tonal = true) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PosSpacing.s)) {
             TaxEinvoiceChip(summary.einvoiceStatus)
             summary.einvoiceDeadline?.let {

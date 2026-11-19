@@ -52,6 +52,8 @@ import com.pos.tax.reconciliation.ui.feature.tax.components.TaxNoPermission
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxOverviewSkeleton
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxScopeAlert
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxWarningGroup
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.missingCountOf
+import androidx.compose.material.icons.filled.Receipt
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxYearChips
 import com.pos.tax.reconciliation.ui.feature.tax.overview.components.TaxBlockedBanner
 import com.pos.tax.reconciliation.ui.feature.tax.overview.components.TaxCurrentQuarterCard
@@ -66,6 +68,8 @@ fun TaxOverviewScreen(
     onNavigateBack: () -> Unit,
     onOpenProfile: (Int) -> Unit,
     onOpenDeclarations: (Int) -> Unit,
+    onOpenEinvoices: (String?) -> Unit = {},
+    onOpenEinvoiceMissing: (Int) -> Unit = {},
     profileSavedYear: Int? = null,
     onProfileSavedConsumed: () -> Unit = {},
     viewModel: TaxOverviewViewModel = hiltViewModel()
@@ -93,6 +97,8 @@ fun TaxOverviewScreen(
                 }
                 is TaxOverviewUiEffect.NavigateToProfile -> onOpenProfile(effect.year)
                 is TaxOverviewUiEffect.NavigateToDeclarations -> onOpenDeclarations(effect.year)
+                is TaxOverviewUiEffect.NavigateToEinvoices -> onOpenEinvoices(effect.status)
+                is TaxOverviewUiEffect.NavigateToEinvoiceMissing -> onOpenEinvoiceMissing(effect.year)
             }
         }
     }
@@ -167,9 +173,13 @@ private fun OverviewBody(summary: TaxSummary, uiState: TaxOverviewUiState, onEve
         if (summary.blocked) TaxBlockedBanner(summary)
         TaxRevenueHeroCard(summary)
         TaxCurrentQuarterCard(summary)
-        TaxWarningGroup(summary.warnings)
+        TaxWarningGroup(
+            warnings = summary.warnings,
+            onWarningClick = { w -> einvoiceWarningEvent(w.code)?.let(onEvent) },
+            openableCodes = EINVOICE_WARNING_CODES
+        )
         TaxQuartersCard(summary.quarters, summary.currentQuarter.quarter)
-        TaxEinvoiceCard(summary)
+        TaxEinvoiceCard(summary, onClick = { onEvent(TaxOverviewUiEvent.OnOpenEinvoices()) })
         TaxShortcutRow(
             title = stringResource(R.string.m11_ov_link_profile, uiState.year),
             icon = Icons.Default.FolderOpen,
@@ -179,6 +189,12 @@ private fun OverviewBody(summary: TaxSummary, uiState: TaxOverviewUiState, onEve
             title = stringResource(R.string.m11_ov_link_declarations, uiState.year),
             icon = Icons.Default.Description,
             onClick = { onEvent(TaxOverviewUiEvent.OnOpenDeclarations) }
+        )
+        TaxShortcutRow(
+            title = stringResource(R.string.m11_ov_link_einv),
+            icon = Icons.Default.Receipt,
+            supporting = missingCountOf(summary.warnings)?.let { stringResource(R.string.m11_ov_link_einv_pending, it.toString()) },
+            onClick = { onEvent(TaxOverviewUiEvent.OnOpenEinvoices()) }
         )
     }
 }
@@ -220,3 +236,17 @@ private fun EmptySteps() {
         }
     }
 }
+
+/** Cảnh báo của S1 chạm được: thiếu hóa đơn dẫn tới E3, nghĩa vụ đăng ký dẫn tới E1. Mã khác không chạm. */
+internal fun einvoiceWarningEvent(code: String): TaxOverviewUiEvent? = when (code) {
+    com.pos.tax.reconciliation.ui.feature.tax.einvoice.WARNING_EINVOICE_MISSING -> TaxOverviewUiEvent.OnOpenEinvoiceMissing
+    com.pos.tax.reconciliation.ui.feature.tax.einvoice.WARNING_EINVOICE_REGISTRATION_REQUIRED,
+    com.pos.tax.reconciliation.ui.feature.tax.einvoice.WARNING_EINVOICE_REGISTRATION_OVERDUE -> TaxOverviewUiEvent.OnOpenEinvoices()
+    else -> null
+}
+
+private val EINVOICE_WARNING_CODES = setOf(
+    com.pos.tax.reconciliation.ui.feature.tax.einvoice.WARNING_EINVOICE_MISSING,
+    com.pos.tax.reconciliation.ui.feature.tax.einvoice.WARNING_EINVOICE_REGISTRATION_REQUIRED,
+    com.pos.tax.reconciliation.ui.feature.tax.einvoice.WARNING_EINVOICE_REGISTRATION_OVERDUE
+)

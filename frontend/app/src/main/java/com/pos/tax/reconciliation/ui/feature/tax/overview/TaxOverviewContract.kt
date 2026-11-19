@@ -42,12 +42,18 @@ sealed interface TaxOverviewUiEvent {
     data class OnProfileSaved(val year: Int) : TaxOverviewUiEvent
     data object OnOpenProfile : TaxOverviewUiEvent
     data object OnOpenDeclarations : TaxOverviewUiEvent
+    /** Mở danh sách hóa đơn điện tử (E1); [status] là tham số lọc tùy chọn. */
+    data class OnOpenEinvoices(val status: String? = null) : TaxOverviewUiEvent
+    /** Mở màn hóa đơn bán thiếu hóa đơn điện tử (E3). */
+    data object OnOpenEinvoiceMissing : TaxOverviewUiEvent
 }
 
 sealed interface TaxOverviewUiEffect {
     data class ShowMessage(@StringRes val messageRes: Int, val intArg: Int? = null) : TaxOverviewUiEffect
     data class NavigateToProfile(val year: Int) : TaxOverviewUiEffect
     data class NavigateToDeclarations(val year: Int) : TaxOverviewUiEffect
+    data class NavigateToEinvoices(val status: String?) : TaxOverviewUiEffect
+    data class NavigateToEinvoiceMissing(val year: Int) : TaxOverviewUiEffect
 }
 
 /** Năm đang xem, giữ qua việc tiến trình bị thu hồi. */

@@ -1,7 +1,12 @@
 package com.pos.tax.reconciliation.data.remote.api
 
 import com.pos.tax.reconciliation.core.result.ApiEnvelope
+import com.pos.tax.reconciliation.data.remote.dto.tax.EinvoiceDetailDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.EinvoicePageDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.FinalizeRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.MissingDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.RegistrationDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.RetryDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.SubmittedRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.TaxDeclarationDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.DeclarationPageDto
@@ -74,4 +79,33 @@ interface TaxApiService {
         @Path("id") id: String,
         @Query("format") format: String = "xlsx"
     ): Response<ResponseBody>
+    /** Danh sách hóa đơn điện tử, keyset theo thời điểm tạo giảm dần; `status`, `kind` là mã máy chủ. */
+    @GET("tax/einvoices")
+    suspend fun einvoices(
+        @Query("status") status: String? = null,
+        @Query("kind") kind: String? = null,
+        @Query("limit") limit: Int = 50,
+        @Query("cursor") cursor: String? = null
+    ): Response<ApiEnvelope<EinvoicePageDto>>
+
+    @GET("tax/einvoices/{id}")
+    suspend fun einvoice(@Path("id") id: String): Response<ApiEnvelope<EinvoiceDetailDto>>
+
+    /** Gửi lại; cần tax.manage và gói còn hiệu lực. */
+    @POST("tax/einvoices/{id}/retry")
+    suspend fun retryEinvoice(@Path("id") id: String): Response<ApiEnvelope<RetryDto>>
+
+    /** Hóa đơn bán chưa có hóa đơn điện tử đã phát hành trong khoảng ngày (yyyy-MM-dd), tối đa 366 ngày. */
+    @GET("tax/einvoices/missing")
+    suspend fun missingEinvoices(
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null
+    ): Response<ApiEnvelope<MissingDto>>
+
+    @GET("tax/einvoices/registration")
+    suspend fun einvoiceRegistration(): Response<ApiEnvelope<RegistrationDto>>
+
+    /** Đăng ký hóa đơn điện tử với nhà cung cấp (cần tax.manage). */
+    @POST("tax/einvoices/registration")
+    suspend fun registerEinvoice(): Response<ApiEnvelope<RegistrationDto>>
 }

@@ -5,6 +5,13 @@ import com.pos.tax.reconciliation.domain.model.tax.DeclarationFilter
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationPage
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
 import com.pos.tax.reconciliation.domain.model.tax.DraftResult
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceDetail
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFilter
+import com.pos.tax.reconciliation.domain.model.tax.EinvoicePage
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceRegistration
+import com.pos.tax.reconciliation.domain.model.tax.MissingReport
+import com.pos.tax.reconciliation.domain.model.tax.RetryAction
+import com.pos.tax.reconciliation.core.util.VnDate
 import com.pos.tax.reconciliation.domain.model.tax.ExportedTaxFile
 import com.pos.tax.reconciliation.domain.model.tax.ManualInputs
 import com.pos.tax.reconciliation.domain.model.tax.TaxDeclaration
@@ -43,4 +50,18 @@ interface TaxRepository {
 
     /** Bảng đối chiếu .xlsx (không phải mẫu nộp thuế). */
     suspend fun exportDeclaration(id: String): AppResult<ExportedTaxFile>
+    /** Danh sách hóa đơn điện tử theo bộ lọc; `cursor` là chuỗi mờ của máy chủ. */
+    suspend fun einvoices(filter: EinvoiceFilter, cursor: String?): AppResult<EinvoicePage>
+
+    suspend fun einvoice(id: String): AppResult<EinvoiceDetail>
+
+    /** Gửi lại hóa đơn chờ hoặc lỗi; cần tax.manage. */
+    suspend fun retryEinvoice(id: String): AppResult<RetryAction>
+
+    suspend fun missingEinvoices(from: VnDate, to: VnDate): AppResult<MissingReport>
+
+    suspend fun einvoiceRegistration(): AppResult<EinvoiceRegistration>
+
+    /** Đăng ký hóa đơn điện tử với nhà cung cấp; cần tax.manage. */
+    suspend fun registerEinvoice(): AppResult<EinvoiceRegistration>
 }

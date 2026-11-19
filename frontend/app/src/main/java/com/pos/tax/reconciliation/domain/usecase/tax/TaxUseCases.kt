@@ -5,6 +5,13 @@ import com.pos.tax.reconciliation.domain.model.tax.DeclarationFilter
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationPage
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
 import com.pos.tax.reconciliation.domain.model.tax.DraftResult
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceDetail
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFilter
+import com.pos.tax.reconciliation.domain.model.tax.EinvoicePage
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceRegistration
+import com.pos.tax.reconciliation.domain.model.tax.MissingReport
+import com.pos.tax.reconciliation.domain.model.tax.RetryAction
+import com.pos.tax.reconciliation.core.util.VnDate
 import com.pos.tax.reconciliation.domain.model.tax.ExportedTaxFile
 import com.pos.tax.reconciliation.domain.model.tax.ManualInputs
 import com.pos.tax.reconciliation.domain.model.tax.TaxDeclaration
@@ -62,4 +69,29 @@ class MarkTaxDeclarationSubmittedUseCase @Inject constructor(private val reposit
 
 class ExportTaxDeclarationUseCase @Inject constructor(private val repository: TaxRepository) {
     suspend operator fun invoke(id: String): AppResult<ExportedTaxFile> = repository.exportDeclaration(id)
+}
+
+class GetEinvoicesUseCase @Inject constructor(private val repository: TaxRepository) {
+    suspend operator fun invoke(filter: EinvoiceFilter, cursor: String? = null): AppResult<EinvoicePage> =
+        repository.einvoices(filter, cursor)
+}
+
+class GetEinvoiceUseCase @Inject constructor(private val repository: TaxRepository) {
+    suspend operator fun invoke(id: String): AppResult<EinvoiceDetail> = repository.einvoice(id)
+}
+
+class RetryEinvoiceUseCase @Inject constructor(private val repository: TaxRepository) {
+    suspend operator fun invoke(id: String): AppResult<RetryAction> = repository.retryEinvoice(id)
+}
+
+class GetMissingEinvoicesUseCase @Inject constructor(private val repository: TaxRepository) {
+    suspend operator fun invoke(from: VnDate, to: VnDate): AppResult<MissingReport> = repository.missingEinvoices(from, to)
+}
+
+class GetEinvoiceRegistrationUseCase @Inject constructor(private val repository: TaxRepository) {
+    suspend operator fun invoke(): AppResult<EinvoiceRegistration> = repository.einvoiceRegistration()
+}
+
+class RegisterEinvoiceUseCase @Inject constructor(private val repository: TaxRepository) {
+    suspend operator fun invoke(): AppResult<EinvoiceRegistration> = repository.registerEinvoice()
 }

@@ -14,6 +14,13 @@ import com.pos.tax.reconciliation.domain.model.tax.DeclarationFilter
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationPage
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
 import com.pos.tax.reconciliation.domain.model.tax.DraftResult
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceDetail
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFilter
+import com.pos.tax.reconciliation.domain.model.tax.EinvoicePage
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceRegistration
+import com.pos.tax.reconciliation.domain.model.tax.MissingReport
+import com.pos.tax.reconciliation.domain.model.tax.RetryAction
+import com.pos.tax.reconciliation.core.util.VnDate
 import com.pos.tax.reconciliation.domain.model.tax.ExportedTaxFile
 import com.pos.tax.reconciliation.domain.model.tax.ManualInputs
 import com.pos.tax.reconciliation.domain.model.tax.TaxDeclaration
@@ -86,6 +93,26 @@ class TaxRepositoryImpl @Inject constructor(
     override suspend fun exportDeclaration(id: String): AppResult<ExportedTaxFile> =
         safeApiCallBinary { api.exportDeclaration(id) }.map { ExportedTaxFile(it.fileName ?: DEFAULT_EXPORT_NAME, it.bytes) }
 
+    override suspend fun einvoices(filter: EinvoiceFilter, cursor: String?): AppResult<EinvoicePage> =
+        safeApiCall {
+            api.einvoices(status = filter.status?.code, kind = filter.kind?.code, limit = EINVOICE_PAGE_SIZE, cursor = cursor)
+        }.map { it.toDomain() }
+
+    override suspend fun einvoice(id: String): AppResult<EinvoiceDetail> =
+        safeApiCall { api.einvoice(id) }.map { it.toDomain() }
+
+    override suspend fun retryEinvoice(id: String): AppResult<RetryAction> =
+        safeApiCall { api.retryEinvoice(id) }.map { it.toAction() }
+
+    override suspend fun missingEinvoices(from: VnDate, to: VnDate): AppResult<MissingReport> =
+        safeApiCall { api.missingEinvoices(from.toIso(), to.toIso()) }.map { it.toDomain() }
+
+    override suspend fun einvoiceRegistration(): AppResult<EinvoiceRegistration> =
+        safeApiCall { api.einvoiceRegistration() }.map { it.toDomain() }
+
+    override suspend fun registerEinvoice(): AppResult<EinvoiceRegistration> =
+        safeApiCall { api.registerEinvoice() }.map { it.toDomain() }
+
     /** `manual_inputs` chỉ gửi khi có (quyết toán); loại khác máy chủ từ chối. */
     private fun DeclarationSpecParams.toRequest(manual: ManualInputs?) = DeclarationRequestDto(
         taxYear = taxYear,
@@ -99,5 +126,7 @@ class TaxRepositoryImpl @Inject constructor(
         /** Số tờ khai mỗi trang (keyset); máy chủ cho phép tới MAX_LIMIT. */
         const val DECLARATION_PAGE_SIZE = 50
         const val DEFAULT_EXPORT_NAME = "tokhai.xlsx"
+        /** Số hóa đơn điện tử mỗi trang (keyset). */
+        const val EINVOICE_PAGE_SIZE = 50
     }
 }

@@ -13,6 +13,11 @@ import com.pos.tax.reconciliation.ui.feature.tax.ARG_TAX_PREVIEW_NO
 import com.pos.tax.reconciliation.ui.feature.tax.ARG_TAX_PREVIEW_TYPE
 import com.pos.tax.reconciliation.ui.feature.tax.ARG_TAX_YEAR
 import com.pos.tax.reconciliation.ui.feature.tax.KEY_TAX_PROFILE_SAVED_YEAR
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.ARG_EINVOICE_ID
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.ARG_EINVOICE_STATUS
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.TaxEinvoiceScreen
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.list.TaxEinvoiceListScreen
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.missing.TaxEinvoiceMissingScreen
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.TaxDeclarationScreen
 import com.pos.tax.reconciliation.ui.feature.tax.declarations.DeclarationNotice
 import com.pos.tax.reconciliation.ui.feature.tax.declarations.TaxDeclarationListScreen
@@ -31,6 +36,8 @@ fun NavGraphBuilder.taxGraph(navController: NavHostController) {
             onNavigateBack = { navController.popBackStackSafely() },
             onOpenProfile = { year -> navController.navigateSafely(ScreenDestination.TaxProfile.createRoute(year)) },
             onOpenDeclarations = { year -> navController.navigateSafely(ScreenDestination.TaxDeclarations.createRoute(year)) },
+            onOpenEinvoices = { status -> navController.navigateSafely(ScreenDestination.TaxEinvoices.createRoute(status)) },
+            onOpenEinvoiceMissing = { year -> navController.navigateSafely(ScreenDestination.TaxEinvoiceMissing.createRoute(year)) },
             profileSavedYear = savedYear,
             onProfileSavedConsumed = { entry.savedStateHandle[KEY_TAX_PROFILE_SAVED_YEAR] = null }
         )
@@ -87,6 +94,42 @@ fun NavGraphBuilder.taxGraph(navController: NavHostController) {
     ) {
         TaxDeclarationRoute(navController)
     }
+    // E1 danh sách hóa đơn điện tử; `status` (tùy chọn) là bộ lọc mở sẵn.
+    composable(
+        route = ScreenDestination.TaxEinvoices.route,
+        arguments = listOf(navArgument(ARG_EINVOICE_STATUS) { type = NavType.StringType; nullable = true; defaultValue = null })
+    ) {
+        TaxEinvoiceListScreen(
+            onNavigateBack = { navController.popBackStackSafely() },
+            onOpenEinvoice = { id -> navController.navigateSafely(ScreenDestination.TaxEinvoice.createRoute(id)) },
+            onOpenMissing = { navController.navigateSafely(ScreenDestination.TaxEinvoiceMissing.createRoute()) }
+        )
+    }
+
+    // E2 chi tiết hóa đơn điện tử; liên kết sang hóa đơn bán và phiếu trả dùng route của module bán hàng và trả hàng.
+    composable(
+        route = ScreenDestination.TaxEinvoice.route,
+        arguments = listOf(navArgument(ARG_EINVOICE_ID) { type = NavType.StringType })
+    ) {
+        TaxEinvoiceScreen(
+            onNavigateBack = { navController.popBackStackSafely() },
+            onOpenEinvoice = { id -> navController.navigateSafely(ScreenDestination.TaxEinvoice.createRoute(id)) },
+            onOpenInvoice = { id -> navController.navigateSafely(ScreenDestination.PosInvoiceDetail.createRoute(id)) },
+            onOpenReturn = { id -> navController.navigateSafely(ScreenDestination.ReturnDetail.createRoute(id)) }
+        )
+    }
+
+    // E3 hóa đơn bán thiếu hóa đơn điện tử; `year` (tùy chọn) đặt khoảng ngày mặc định.
+    composable(
+        route = ScreenDestination.TaxEinvoiceMissing.route,
+        arguments = listOf(navArgument(ARG_TAX_YEAR) { type = NavType.IntType; defaultValue = 0 })
+    ) {
+        TaxEinvoiceMissingScreen(
+            onNavigateBack = { navController.popBackStackSafely() },
+            onOpenEinvoice = { id -> navController.navigateSafely(ScreenDestination.TaxEinvoice.createRoute(id)) }
+        )
+    }
+
 }
 
 @androidx.compose.runtime.Composable
