@@ -98,6 +98,7 @@ async def test_year_outside_range_is_tax_period_invalid(client, year):
     assert await _rows(owner["store_id"]) == 0
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_profit_based_locks_this_and_next_year(client):
     owner = await register_store(client)
     chosen = await _put(client, owner["headers"], 2026, PROFIT)
@@ -120,6 +121,7 @@ async def test_profit_based_locks_this_and_next_year(client):
     assert await _rows(owner["store_id"]) == 3                                # 2027 bị từ chối không để lại dòng rỗng
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_percent_year_can_be_resaved_and_profit_keeps_first_lock(client):
     owner = await register_store(client)
     assert (await _put(client, owner["headers"], 2026, PERCENT)).status_code == 200
@@ -128,6 +130,7 @@ async def test_percent_year_can_be_resaved_and_profit_keeps_first_lock(client):
     assert (await _put(client, owner["headers"], 2026, PROFIT)).json()["method_locked_until_year"] == 2027
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_manual_prior_revenue_over_3b_forces_profit_based(client):
     owner = await register_store(client)
     manual = {"prior_year_revenue": 3_500_000_000}
@@ -143,6 +146,7 @@ async def test_manual_prior_revenue_over_3b_forces_profit_based(client):
     assert at_limit.status_code == 200                                         # đúng 3 tỷ không bị ép
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_prior_year_revenue_from_invoices_over_3b_forces_next_year(client):
     shop = await shop_with_cash(client)
     product = await make_product(client, shop["admin"], price=100_000_000, stock="40")
@@ -162,6 +166,7 @@ async def test_prior_year_revenue_from_invoices_over_3b_forces_next_year(client)
     assert still_free.status_code == 200
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_manual_prior_revenue_wins_when_larger_than_previous_year_data(client):
     shop = await shop_with_cash(client)
     product = await make_product(client, shop["admin"], price=100_000, stock="5")
@@ -205,6 +210,7 @@ async def test_concurrent_first_puts_leave_one_row(client):
     assert await _rows(owner["store_id"]) == 1
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_profiles_are_isolated_between_stores(client):
     a, b = await register_store(client), await register_store(client)
     await _put(client, a["headers"], 2026, {**PROFIT, "location_code": "A-ONLY"})
@@ -263,9 +269,3 @@ async def test_expired_subscription_reads_but_cannot_write(client, monkeypatch):
     assert read.status_code == 200 and read.json()["location_code"] is None
     for res in (write, invalid):
         assert res.status_code == 403 and res.json()["code"] == "SUBSCRIPTION_READ_ONLY"
-
-
-# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
-import pytest as _pytest  # noqa: E402
-
-pytestmark = _pytest.mark.usefixtures("profit_method_on")

@@ -159,6 +159,7 @@ async def test_a_quarter_declaration_does_not_read_expenses(client, expense_read
     assert res.status_code == 200 and expense_reads == []
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_the_annual_settlement_reads_expenses_exactly_once(client, expense_reads, monkeypatch):
     freeze_clock(monkeypatch, JAN_10)
     shop = await shop_with_cash(client)
@@ -272,9 +273,3 @@ def test_each_module_imports_first_without_a_cycle(module):
     done = subprocess.run([sys.executable, "-c", f"import {module}"], cwd=APP.parent, capture_output=True, text=True)
 
     assert done.returncode == 0, done.stderr[-600:]
-
-
-# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
-import pytest as _pytest  # noqa: E402
-
-pytestmark = _pytest.mark.usefixtures("profit_method_on")

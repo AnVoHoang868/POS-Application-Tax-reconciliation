@@ -182,6 +182,7 @@ async def test_quarter_export_has_cumulative_and_period_figures(client):
     assert rows["DISTRIBUTION.revenue_cum"] == 1_600 * MIL
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_settlement_export_lists_lines_and_marks_13a_internal(client, monkeypatch):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
@@ -219,9 +220,3 @@ def test_looks_like_formula_flags_only_formula_prefixes(value, flagged):
     from app.modules.tax.books.xlsx import looks_like_formula
 
     assert looks_like_formula(value) is flagged
-
-
-# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
-import pytest as _pytest  # noqa: E402
-
-pytestmark = _pytest.mark.usefixtures("profit_method_on")

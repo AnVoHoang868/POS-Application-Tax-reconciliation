@@ -206,6 +206,7 @@ async def test_over_three_billion_is_blocked_with_no_numbers_for_that_and_later_
     assert body["current_quarter"]["computed"] is False and body["revenue_cumulative"] == 3_100_000_000
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_profit_based_shows_provisional_estimate(client):
     shop = await shop_with_cash(client)
     product = await _product(client, shop)
@@ -356,9 +357,3 @@ async def test_collector_warnings_duplicates_excluded_expenses_and_snapshot_mism
     assert excluded["severity"] == "INFO"
     assert excluded["params"] == {"count": "2", "NO_DOCUMENT": "1", "VOIDED": "1"}
     assert _codes(body)["SNAPSHOT_RATE_MISMATCH"]["params"] == {"count": "1"}
-
-
-# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
-import pytest as _pytest  # noqa: E402
-
-pytestmark = _pytest.mark.usefixtures("profit_method_on")

@@ -145,6 +145,23 @@ class OpeningInventoryRow:
 
 
 @dataclass(frozen=True, slots=True)
+class OpeningTotals:
+    """Quantity and value (sum of the per-line rounded amounts) of one (as-of date, type) group."""
+
+    quantity: Decimal
+    value: int
+
+
+@dataclass(frozen=True, slots=True)
+class OpeningInventoryBook:
+    """Listed rows are cut at the request limit; `totals` always cover every row of the returned days."""
+
+    rows: tuple[OpeningInventoryRow, ...]
+    totals: dict[tuple[date, OpeningItemType], OpeningTotals]
+    truncated: bool
+
+
+@dataclass(frozen=True, slots=True)
 class StoreHeader:
     name: str
     tax_code: Optional[str]

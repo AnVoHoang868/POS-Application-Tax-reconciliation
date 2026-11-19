@@ -4,7 +4,6 @@ from __future__ import annotations
 import uuid
 from datetime import date
 from decimal import Decimal
-from enum import Enum
 from typing import Annotated, Optional
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, field_serializer, model_validator
@@ -12,15 +11,9 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, fi
 from app.core.errors import validation_error
 from app.core.limits import MAX_MONEY_VND
 from app.core.text import clean_text
-from app.modules.tax.engine.rounding import round_half_up
+from app.modules.tax.service.opening_inventory_rules import MAX_ITEMS, ItemType, line_amount
 
-MAX_ITEMS = 500
 NAME_MAX, UNIT_MAX = 255, 50
-
-
-class ItemType(str, Enum):
-    INVENTORY = "INVENTORY"
-    MACHINE = "MACHINE"
 
 
 def _uuid7(value: uuid.UUID) -> uuid.UUID:
@@ -38,11 +31,6 @@ def _name(value: str) -> str:
 
 def _unit(value: Optional[str]) -> Optional[str]:
     return clean_text(value)  # blank means "no unit"
-
-
-def line_amount(quantity: Decimal, unit_value: int) -> int:
-    """Line value = round half up of quantity x unit value (same rule as the BK-HTK book), rounded once per line."""
-    return round_half_up(quantity * unit_value)
 
 
 class OpeningItemIn(BaseModel):
@@ -90,7 +78,7 @@ class OpeningItemOut(BaseModel):
     unit: Optional[str]
     quantity: Decimal
     unit_value: int
-    type: str
+    type: ItemType
     amount: int
 
     @field_serializer("quantity")

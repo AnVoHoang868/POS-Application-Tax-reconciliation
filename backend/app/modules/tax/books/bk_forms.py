@@ -6,16 +6,22 @@ P10, P11), so every column is "assumed". 01/BK-HTK is a ONE-TIME transition list
 """
 from __future__ import annotations
 
+from datetime import date
+from decimal import Decimal
+
 from app.db.enum import AccountStatus
 from app.modules.tax.books.codes import BookCode
 from app.modules.tax.books.common import SIGNATURE_NOTE
 from app.modules.tax.books.types import (
     COLUMN_ASSUMED, DATA, KIND_MONEY, KIND_QTY, SECTION, SUBTOTAL, TOTAL, Book, BookContext, Column, Row, row,
 )
-from app.modules.tax.collector.books_types import OpeningInventoryRow, OpeningItemType, PaymentAccountRow
+from app.modules.tax.collector.books_types import (
+    OpeningInventoryBook, OpeningInventoryRow, OpeningItemType, OpeningTotals, PaymentAccountRow,
+)
 from app.modules.tax.engine.rounding import round_half_up
 
 _A = COLUMN_ASSUMED
+_NO_TOTALS = OpeningTotals(Decimal(0), 0)
 STK_COLUMNS = (
     Column("stt", "STT", "[03]", source=_A),
     Column("location_name", "Tên địa điểm kinh doanh", "[04]", source=_A),
@@ -55,33 +61,31 @@ def build_bk_stk(ctx: BookContext, accounts: tuple[PaymentAccountRow, ...]) -> B
                        SIGNATURE_NOTE))
 
 
-def _section_rows(items: list[OpeningInventoryRow], first_no: int) -> tuple[list[Row], int, int]:
-    rows: list[Row] = []
-    qty_total = value_total = 0
-    for n, item in enumerate(items, start=first_no):
-        value = round_half_up(item.quantity * item.unit_value)
-        rows.append(row(DATA, stt=str(n), description=item.item_name, unit=item.unit or "", quantity=item.quantity,
-                        value=value))
-        value_total += value
-        qty_total += item.quantity
-    return rows, qty_total, value_total
+def _section_rows(items: list[OpeningInventoryRow]) -> list[Row]:
+    return [row(DATA, stt=str(n), description=item.item_name, unit=item.unit or "", quantity=item.quantity,
+                value=round_half_up(item.quantity * item.unit_value))
+            for n, item in enumerate(items, start=1)]
 
 
-def build_bk_htk(ctx: BookContext, items: tuple[OpeningInventoryRow, ...]) -> Book:
+def build_bk_htk(ctx: BookContext, data: OpeningInventoryBook) -> Book:
+    """One block per as-of date that has listed rows; subtotals come from `data.totals` (exact when rows are cut)."""
+    groups: dict[date, dict[OpeningItemType, list[OpeningInventoryRow]]] = {}
+    for item in data.rows:   # one pass: rows arrive ordered by date, type, name
+        groups.setdefault(item.as_of_date, {}).setdefault(item.type, []).append(item)
     rows: list[Row] = []
-    grand_qty = grand_value = 0
-    for as_of in sorted({i.as_of_date for i in items}):
+    for as_of, by_type in groups.items():
         rows.append(row(SECTION, description=f"Tồn kho, máy móc, thiết bị tại ngày {as_of.isoformat()}"))
+        grand_qty, grand_value = Decimal(0), 0
         for kind, title, codes in _SECTIONS:
-            part, qty, value = _section_rows([i for i in items if i.as_of_date == as_of and i.type == kind], 1)
-            rows += [row(SECTION, description=title), *part,
-                     row(SUBTOTAL, description=f"Tổng cộng {title.split('.')[0]} {codes}", quantity=qty, value=value)]
-            grand_qty += qty
-            grand_value += value
+            total = data.totals.get((as_of, kind), _NO_TOTALS)
+            rows += [row(SECTION, description=title), *_section_rows(by_type.get(kind, [])),
+                     row(SUBTOTAL, description=f"Tổng cộng {title.split('.')[0]} {codes}", quantity=total.quantity,
+                         value=total.value)]
+            grand_qty += total.quantity
+            grand_value += total.value
         rows.append(row(TOTAL, description="Tổng cộng chung [12], [13]", quantity=grand_qty, value=grand_value))
-        grand_qty = grand_value = 0
     return Book(code=BookCode.BK_HTK, title="Bảng kê hàng tồn kho, máy móc, thiết bị (01/BK-HTK)", form_ref="01/BK-HTK",
-                columns=HTK_COLUMNS, rows=rows, context=ctx,
+                columns=HTK_COLUMNS, rows=rows, context=ctx, truncated=data.truncated,
                 notes=("Bảng kê chuyển tiếp một lần (Nghị định 68, Điều 18.4): giá trị tồn kho, máy móc, thiết bị tại "
                        "31/12/2025 khi chuyển sang tính thuế TNCN theo lợi nhuận; không phải bảng kê định kỳ.",
                        SIGNATURE_NOTE))

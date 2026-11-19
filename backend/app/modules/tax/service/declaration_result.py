@@ -19,6 +19,11 @@ CLOSED_STATUSES = (DeclarationStatus.FINALIZED.value, DeclarationStatus.SUBMITTE
 TOTAL_COLUMNS = ("revenue_total", "vat_payable", "pit_payable", "pit_reduction_amount", "deductible_total",
                  "pit_provisional_suggested", "pit_provisional_paid", "pit_overpaid")
 
+def payable_total(vat: Optional[int], pit: Optional[int]) -> Optional[int]:
+    """VAT + PIT payable in VND; None only when neither is known (a quarter that could not be computed)."""
+    return None if vat is None and pit is None else (vat or 0) + (pit or 0)
+
+
 FORM_CODES = {
     PeriodType.QUARTER: "01/CNKD",
     PeriodType.ANNUAL_NOTICE: "01/TKN-CNKD",

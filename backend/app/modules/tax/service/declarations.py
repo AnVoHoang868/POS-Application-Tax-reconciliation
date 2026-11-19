@@ -124,7 +124,12 @@ def _new_row(ev: Evaluation, user_id: uuid.UUID, store_id: uuid.UUID, amendment_
 
 
 async def _flush_unique_draft(db: AsyncSession, store_id: uuid.UUID, spec: DeclarationSpec) -> None:
-    """`uq_tax_declarations_one_draft` is the last guard behind the profile lock."""
+    """Flush the new or recomputed DRAFT; `uq_tax_declarations_one_draft` is the last guard behind the profile lock.
+
+    Any unique violation is reported as 409 TAX_DRAFT_EXISTS (with the existing draft id when it can be found). The
+    table also has `uq_tax_declarations_period_amendment` (store, period, amendment_no); the period lock already
+    serializes writers so it cannot normally fire, but if it did it would be reported the same way. The two can be told
+    apart by the violated constraint name (`constraint_name` of the driver error) if that ever matters."""
     try:
         await db.flush()
     except IntegrityError as exc:

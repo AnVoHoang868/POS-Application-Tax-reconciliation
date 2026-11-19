@@ -233,6 +233,7 @@ async def test_s7qa_b3_other_store_data_never_leaks_into_any_book(client):
 
 
 # ================================================================================ C. S2c
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_c1_s2c_hand_computed_with_returns_and_expense_edges(client, monkeypatch):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
@@ -260,6 +261,7 @@ async def test_s7qa_c1_s2c_hand_computed_with_returns_and_expense_edges(client, 
     assert (year["Tổng doanh thu (1)"], year["Tổng chi phí hợp lý (2)"]) == (st["l09"], st["l10"]) == (100 * M, 98 * M)
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_c3_s2c_pit_line_equals_settlement_l13_above_1b(client, monkeypatch):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
@@ -277,6 +279,7 @@ async def test_s7qa_c3_s2c_pit_line_equals_settlement_l13_above_1b(client, monke
     assert book[S2C_PIT] == st["l13"]
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_c4_s2c_pit_line_is_a_reference_figure_and_the_declaration_stays_zero_under_1b(client, monkeypatch):
     """Spec 3.6.3: year revenue <= 1B owes 0 PIT (l13 = 0); the book line is labelled as a reference, not as payable."""
     shop = await shop_with_cash(client)
@@ -888,6 +891,7 @@ async def test_s7qa_j4_export_of_other_store_or_unknown_id_is_404_not_found(clie
     assert bad.status_code in (400, 404, 422)
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_j5_settlement_export_keeps_13a_internal_and_matches_detail(client, monkeypatch):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
@@ -937,6 +941,7 @@ def _codes(declaration: dict) -> dict:
 
 
 @pytest.mark.parametrize("amount, warns", [(100 * M - 1, False), (100 * M, False), (100 * M + 1, True)])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_k1_expense_exceeds_revenue_boundary_keeps_l13_zero_and_never_blocks(client, monkeypatch, amount, warns):
     shop, bank, category = await _profit_shop(client, monkeypatch)
     product = await make_product(client, shop["admin"], price=100 * M, stock="5")
@@ -956,6 +961,7 @@ async def test_s7qa_k1_expense_exceeds_revenue_boundary_keeps_l13_zero_and_never
     assert done.json()["result"]["settlement"]["l13"] == 0
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_k2_cogs_alone_above_revenue_also_warns_and_quarter_preview_does_not(client, monkeypatch):
     shop, bank, category = await _profit_shop(client, monkeypatch)
     product = await make_product(client, shop["admin"], price=100 * M, stock="5", purchase_price=150 * M)
@@ -998,6 +1004,7 @@ async def _overlap_case(client, monkeypatch, *, group_a: str, cogs: bool, deduct
     ("COGS netted to 0 by a full return", {"units_returned": 2}, False),                     # cogs boundary 0
     ("COGS 60M after returning 1 of 2", {"units_returned": 1}, True),                        # cogs boundary > 0
 ])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_k3_overlap_only_when_group_a_is_deductible_and_cogs_positive(client, monkeypatch, case, kwargs, warns):
     settlement, document = await _overlap_case(client, monkeypatch, group_a="A", **{"cogs": True, **kwargs})
 
@@ -1011,6 +1018,7 @@ async def test_s7qa_k3_overlap_only_when_group_a_is_deductible_and_cogs_positive
 
 
 @pytest.mark.parametrize("group", ["B", "C", "D", "DD", "E", "NONE"])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_k4_other_groups_never_raise_the_overlap_warning(client, monkeypatch, group):
     settlement, document = await _overlap_case(client, monkeypatch, group_a=group, cogs=True)
 
@@ -1018,6 +1026,7 @@ async def test_s7qa_k4_other_groups_never_raise_the_overlap_warning(client, monk
     assert document.json()["warnings"] == [] and "DEDUCTION_OVERLAP_COGS" not in _codes(settlement)
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_k5_overlap_warning_does_not_block_save_or_finalize_and_keeps_figures(client, monkeypatch):
     shop, bank, category = await _profit_shop(client, monkeypatch)
     product = await make_product(client, shop["admin"], price=1_000 * M, stock="5", purchase_price=600 * M)
@@ -1039,6 +1048,7 @@ async def test_s7qa_k5_overlap_warning_does_not_block_save_or_finalize_and_keeps
     assert _codes(made)["DEDUCTION_OVERLAP_COGS"]["params"] == {"expense_group_a": str(10 * M), "cogs": str(1_200 * M)}
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_k6_quarter_preview_has_no_settlement_only_warnings(client, monkeypatch):
     shop, bank, category = await _profit_shop(client, monkeypatch)
     product = await make_product(client, shop["admin"], price=100 * M, stock="5", purchase_price=60 * M)
@@ -1073,6 +1083,7 @@ async def test_s7qa_l1_s2a_tax_lines_are_labelled_reference_and_the_declaration_
     assert (declared["vat_cum"], declared["pit_cum"]) == (20 * M, 5_000_000)                 # official: (2B - 1B) x 0,5%
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_l2_s2b_vat_line_is_a_reference_while_the_declaration_is_zero_under_1b(client):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
@@ -1085,9 +1096,3 @@ async def test_s7qa_l2_s2b_vat_line_is_a_reference_while_the_declaration_is_zero
     assert book["Tổng cộng (1)"] == 400 * M
     assert book[VAT_REF] == 4 * M == 400 * M // 100, book                                    # reference: revenue x 1%
     assert declared["vat_payable"] == 0 and not any("phải nộp" in key for key in book)
-
-
-# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
-import pytest as _pytest  # noqa: E402
-
-pytestmark = _pytest.mark.usefixtures("profit_method_on")

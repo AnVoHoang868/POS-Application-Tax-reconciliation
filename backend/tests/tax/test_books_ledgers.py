@@ -3,6 +3,8 @@ import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 
+import pytest
+
 from app.services.ledger import utcnow, vn_date
 from tests.helpers import db_execute
 from tests.m3_helpers import create_account, create_receipt, create_supplier, line, receipt_payload
@@ -24,6 +26,7 @@ def _figures(res) -> dict:
     return {r["description"]: r["amount"] for r in res.json()["rows"] if r["row_type"] in ("SUBTOTAL", "TOTAL")}
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s2c_figures_tie_to_the_settlement(client, monkeypatch):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
@@ -148,9 +151,3 @@ async def test_bk_htk_totals_and_one_time_note(client):
     assert subtotals == [("15.500", 215_000), ("1.000", 3_000_000)]
     assert (grand["quantity"], grand["value"]) == ("16.500", 3_215_000)
     assert any("một lần" in note and "Điều 18.4" in note for note in res.json()["notes"])
-
-
-# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
-import pytest as _pytest  # noqa: E402
-
-pytestmark = _pytest.mark.usefixtures("profit_method_on")

@@ -33,6 +33,7 @@ async def _methods(store_id: str) -> dict[int, str]:
     return {year: method for year, method in rows}
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_forced_profile_can_be_released_after_correcting_prior_revenue(client):
     owner = await register_store(client)
     wrong = {"prior_year_revenue": 3_500_000_000}
@@ -48,6 +49,7 @@ async def test_forced_profile_can_be_released_after_correcting_prior_revenue(cli
             corrected.json()["method_locked_until_year"]) == ("REVENUE_PERCENT", "CHOSEN", None)
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_chosen_profit_keeps_chosen_source_and_lock_when_prior_revenue_over_three_billion(client):
     owner = await register_store(client)
     await _put(client, owner["headers"], 2026, PROFIT)                        # CHOSEN, khóa đến 2027
@@ -57,6 +59,7 @@ async def test_chosen_profit_keeps_chosen_source_and_lock_when_prior_revenue_ove
     assert (res.json()["method_source"], res.json()["method_locked_until_year"]) == ("CHOSEN", 2027)
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_profit_for_year_conflicts_with_existing_next_year_percent_profile(client):
     owner = await register_store(client)
     assert (await _put(client, owner["headers"], 2027, PERCENT)).status_code == 200
@@ -71,6 +74,7 @@ async def test_profit_for_year_conflicts_with_existing_next_year_percent_profile
     assert await _methods(owner["store_id"]) == {2026: "REVENUE_PERCENT", 2027: "REVENUE_PERCENT"}
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_profit_for_year_is_fine_when_next_year_is_already_profit(client):
     owner = await register_store(client)
     assert (await _put(client, owner["headers"], 2027, PROFIT)).status_code == 200
@@ -78,6 +82,7 @@ async def test_profit_for_year_is_fine_when_next_year_is_already_profit(client):
     assert (await _put(client, owner["headers"], 2026, PROFIT)).status_code == 200
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_forced_year_does_not_conflict_with_next_year_percent(client):
     owner = await register_store(client)
     await _put(client, owner["headers"], 2027, PERCENT)
@@ -87,6 +92,7 @@ async def test_forced_year_does_not_conflict_with_next_year_percent(client):
     assert forced.status_code == 200 and forced.json()["method_locked_until_year"] == 2026
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_concurrent_puts_of_adjacent_years_are_serialized_and_consistent(client):
     for _ in range(3):
         owner = await register_store(client)
@@ -150,6 +156,7 @@ async def test_prior_year_revenue_is_max_of_data_and_manual(client, data_amount,
     assert required is (expected_effective > 1_000_000_000)
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_manual_prior_over_three_billion_forces_even_when_data_is_small(client):
     shop = await shop_with_cash(client)
     product = await make_product(client, shop["admin"], price=100_000, stock="5")
@@ -215,9 +222,3 @@ async def test_unchanged_document_in_closed_period_is_a_noop_200_without_audit(c
     audits = await db_execute("SELECT count(*) FROM audit_logs WHERE target_id = :i AND action_type = "
                               "'SET_TAX_DOCUMENT'", i=expense["id"])
     assert audits[0][0] == 0
-
-
-# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
-import pytest as _pytest  # noqa: E402
-
-pytestmark = _pytest.mark.usefixtures("profit_method_on")

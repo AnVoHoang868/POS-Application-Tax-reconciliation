@@ -19,7 +19,7 @@ class TaxErrorCode(StrEnum):
     TAX_DRAFT_STALE = "TAX_DRAFT_STALE"
     TAX_NOT_LATEST_AMENDMENT = "TAX_NOT_LATEST_AMENDMENT"
     TAX_PROFIT_METHOD_UNSUPPORTED = "TAX_PROFIT_METHOD_UNSUPPORTED"  # 422: PROFIT_BASED switched off (scope decision)
-    TAX_RULE_SET_MISSING ="TAX_RULE_SET_MISSING"  # 500: the rule set the engine used is not stored (data problem)
+    TAX_RULE_SET_MISSING = "TAX_RULE_SET_MISSING"  # 500: the rule set the engine used is not stored (data problem)
 
 
 class ServiceWarningCode(StrEnum):
@@ -65,3 +65,18 @@ class PriorRevenueSource(StrEnum):
     DATA = "DATA"
     MANUAL = "MANUAL"
     NONE = "NONE"
+
+
+class ScopeStatus(StrEnum):
+    """`scope_status` of the profile and summary views."""
+
+    IN_SCOPE = "IN_SCOPE"
+    OUT_OF_SCOPE = "OUT_OF_SCOPE"
+
+
+class ScopeReason(StrEnum):
+    """`scope_reason` when out of scope. FORCED_OVER_3B and LOCKED mirror `LockReason` (method_policy)."""
+
+    FORCED_OVER_3B = "FORCED_OVER_3B"
+    LOCKED = "LOCKED"
+    STORED_PROFIT_BASED = "STORED_PROFIT_BASED"

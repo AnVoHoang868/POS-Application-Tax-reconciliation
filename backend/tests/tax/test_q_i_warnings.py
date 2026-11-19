@@ -1,4 +1,6 @@
 """Q-I (spec 16): EXPENSE_EXCEEDS_REVENUE and DEDUCTION_OVERLAP_COGS are warnings only, never blocking."""
+import pytest
+
 from tests.tax.declaration_api_helpers import (
     JAN_10, PROFIT, body, clock, freeze_clock, preview, put_profile, seed_case_d,
 )
@@ -22,6 +24,7 @@ async def _profit_shop(client, monkeypatch):
     return shop, bank, await make_category(client, shop)
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_expense_above_revenue_warns_keeps_l13_zero_and_does_not_block(client, monkeypatch):
     shop, bank, category = await _profit_shop(client, monkeypatch)
     product = await make_product(client, shop["admin"], price=100 * MIL, stock="5")
@@ -39,6 +42,7 @@ async def test_expense_above_revenue_warns_keeps_l13_zero_and_does_not_block(cli
     assert "DEDUCTION_OVERLAP_COGS" not in _codes(declaration)
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_no_warning_when_expense_is_below_revenue(client, monkeypatch):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
@@ -51,6 +55,7 @@ async def test_no_warning_when_expense_is_below_revenue(client, monkeypatch):
     assert "DEDUCTION_OVERLAP_COGS" not in _codes(declaration)  # case D has group D, not group A, expenses
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_group_a_expense_with_cogs_warns_in_settlement_and_in_document_response(client, monkeypatch):
     shop, bank, category = await _profit_shop(client, monkeypatch)
     product = await make_product(client, shop["admin"], price=100 * MIL, stock="5", purchase_price=60 * MIL)
@@ -68,6 +73,7 @@ async def test_group_a_expense_with_cogs_warns_in_settlement_and_in_document_res
     assert [w["code"] for w in res.json()["warnings"]] == ["DEDUCTION_OVERLAP_COGS"]
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_document_response_has_no_warning_for_other_groups_or_without_cogs(client, monkeypatch):
     shop, bank, category = await _profit_shop(client, monkeypatch)
     expense = await spend(client, shop, category, 10 * MIL, account=bank, when=vn(6, 1), group="A")
@@ -81,9 +87,3 @@ async def test_document_response_has_no_warning_for_other_groups_or_without_cogs
     assert without_cogs.status_code == changed.status_code == 200
     assert without_cogs.json()["warnings"] == [] and changed.json()["warnings"] == []
     assert changed.json()["pit_expense_group"] == "D"
-
-
-# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
-import pytest as _pytest  # noqa: E402
-
-pytestmark = _pytest.mark.usefixtures("profit_method_on")

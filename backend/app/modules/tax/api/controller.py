@@ -27,7 +27,9 @@ from app.modules.tax.service.declarations import (
 )
 from app.modules.tax.rules.repository import find_active_rule_set
 from app.modules.tax.service.document import update_expense_document
-from app.modules.tax.service.opening_inventory import get_opening_inventory, replace_opening_inventory
+from app.modules.tax.service.opening_inventory import (
+    OpeningItem, get_opening_inventory, replace_opening_inventory,
+)
 from app.modules.tax.service.profile import ProfileChange, get_profile, put_profile
 from app.modules.tax.service.summary import build_summary
 from app.services.ledger import utcnow, vn_date
@@ -180,6 +182,5 @@ async def put_opening_inventory_of_day(
     as_of_date: date, data: OpeningInventoryRequest, user: TaxManager, _writable: WritableStore, db: DbSession,
     device_id: DeviceId = None,
 ):
-    store_id = user.store_id  # read first: commit expires the `user` object
-    await replace_opening_inventory(db, user, as_of_date, data.items, _today(), device_id)
-    return await get_opening_inventory(db, store_id, as_of_date)
+    items = [OpeningItem(i.id, i.item_name, i.unit, i.quantity, i.unit_value, i.type) for i in data.items]
+    return await replace_opening_inventory(db, WriteContext(user, utcnow(), device_id), as_of_date, items)

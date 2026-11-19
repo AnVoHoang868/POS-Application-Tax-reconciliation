@@ -80,6 +80,7 @@ async def _rows(table: str, store_id: str) -> int:
 # ===================================================== A. khóa phương pháp =====================================================
 
 @pytest.mark.parametrize("year", [2026, 2030])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s4_a_profit_based_locks_year_and_next_year_then_frees_year_plus_two(client, year):
     owner = await register_store(client)
     chosen = await _put(client, owner["headers"], year, PROFIT)
@@ -107,6 +108,7 @@ async def test_s4_a_lock_does_not_leak_to_other_store(client):
     ([3 * B, 1], True),                  # 3.000.000.001: ép
     ([B, B, B - 1], False),              # 2.999.999.999
 ])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s4_a_prior_year_data_over_3b_forces_profit_based(client, prior_sales, expect_forced):
     shop = await shop_with_cash(client)
     for amount in prior_sales:
@@ -125,6 +127,7 @@ async def test_s4_a_prior_year_data_over_3b_forces_profit_based(client, prior_sa
 
 
 @pytest.mark.parametrize("manual, expect_forced", [(3 * B, False), (3 * B + 1, True), (3 * B - 1, False)])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s4_a_manual_prior_revenue_boundary_for_forcing(client, manual, expect_forced):
     owner = await register_store(client)
     res = await _put(client, owner["headers"], 2026, {**PERCENT, "prior_year_revenue": manual})
@@ -135,6 +138,7 @@ async def test_s4_a_manual_prior_revenue_boundary_for_forcing(client, manual, ex
         assert res.status_code == 200 and res.json()["method_source"] == "CHOSEN"
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s4_a_forced_year_has_no_free_exit_in_same_store_but_next_clean_year_is_free(client):
     """Ép ở 2027 vì doanh thu 2026 > 3 tỷ; hồ sơ 2027 PROFIT_BASED nên 2028 theo khóa phương pháp vẫn phải bị xét."""
     shop = await shop_with_cash(client)
@@ -196,6 +200,7 @@ def _stable(d):
     return {k: v for k, v in d.items() if not k.endswith("_at")}
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s4_b_put_twice_same_body_is_idempotent(client):
     owner = await register_store(client)
     body = {**PROFIT, "prior_year_revenue": 123, "location_code": "L1"}
@@ -208,6 +213,7 @@ async def test_s4_b_put_twice_same_body_is_idempotent(client):
 
 
 @pytest.mark.parametrize("body", [PERCENT, PROFIT])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s4_b_four_parallel_puts_create_one_row(client, body):
     owner = await register_store(client)
     results = await asyncio.gather(*[_put(client, owner["headers"], 2026, {**body, "location_code": f"P{i}"})
@@ -486,6 +492,7 @@ async def test_s4_d_q4_crossing_deadline_in_next_year(client, monkeypatch, today
 
 
 @pytest.mark.parametrize("prior, required", [(B, False), (B + 1, True), (B - 1, False), (0, False), (5 * B, True)])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s4_d_manual_prior_year_revenue_boundary(client, prior, required):
     owner = await register_store(client)
     assert (await _put(client, owner["headers"], 2026, {**PERCENT, "prior_year_revenue": prior})).status_code in (
@@ -1010,9 +1017,3 @@ async def test_s4_h_summary_does_not_create_profile_and_profile_get_does_not_eit
     await _get_profile(client, owner["headers"], 2026)
     await _get_profile(client, owner["headers"], 2027)
     assert await _rows("tax_profiles", owner["store_id"]) == 0
-
-
-# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
-import pytest as _pytest  # noqa: E402
-
-pytestmark = _pytest.mark.usefixtures("profit_method_on")

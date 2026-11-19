@@ -13,7 +13,9 @@ from app.core.limits import MAX_MONEY_VND
 from app.core.text import clean_text
 from app.db.enum import DeclarationStatus
 from app.modules.tax.engine.codes import PeriodType, PitMethod, ProvisionalMode
-from app.modules.tax.service.codes import EinvoiceObligation, MethodSource, PriorRevenueSource, RevenueGroup
+from app.modules.tax.service.codes import (
+    EinvoiceObligation, MethodSource, PriorRevenueSource, RevenueGroup, ScopeReason, ScopeStatus,
+)
 from app.modules.tax.service.declaration_calc import DeclarationSpec
 from app.modules.tax.service.defaults import (
     DEFAULT_PIT_REDUCTION_ENABLED, DEFAULT_PROVISIONAL_MODE, DEFAULT_VAT_REDUCTION_ENABLED,
@@ -94,7 +96,15 @@ class WarningOut(BaseModel):
     params: dict[str, str]
 
 
-class ProfileOut(BaseModel):
+class ScopeFields(BaseModel):
+    """Scope of the year while PROFIT_BASED is off; shared by the profile and summary views."""
+
+    scope_status: ScopeStatus
+    scope_reason: Optional[ScopeReason]  # set when out of scope (FORCED_OVER_3B, LOCKED, STORED_PROFIT_BASED)
+    available_types: list[PeriodType]  # declaration types the client may offer (settlement hidden while PROFIT_BASED is off)
+
+
+class ProfileOut(ScopeFields):
     tax_year: int
     exists: bool
     pit_method: PitMethod
@@ -112,9 +122,6 @@ class ProfileOut(BaseModel):
     einvoice_deadline: Optional[date]
     warnings: list[WarningOut]
     profit_method_enabled: bool
-    scope_status: str  # IN_SCOPE | OUT_OF_SCOPE
-    scope_reason: Optional[str]  # FORCED_OVER_3B | LOCKED | STORED_PROFIT_BASED when out of scope
-    available_types: list[str]  # declaration types the client may offer (settlement hidden while PROFIT_BASED is off)
 
 
 
@@ -140,7 +147,7 @@ class UnsupportedProductOut(BaseModel):
     industry_code: str
 
 
-class SummaryOut(BaseModel):
+class SummaryOut(ScopeFields):
     tax_year: int
     as_of_date: date
     through_quarter: int
@@ -155,9 +162,6 @@ class SummaryOut(BaseModel):
     pit_method: PitMethod
     profile_exists: bool
     profit_method_enabled: bool
-    scope_status: str
-    scope_reason: Optional[str]
-    available_types: list[str]  # declaration types the client may offer (settlement hidden while PROFIT_BASED is off)
     current_quarter: QuarterEstimateOut
     quarters: list[QuarterEstimateOut]
     einvoice_status: EinvoiceObligation

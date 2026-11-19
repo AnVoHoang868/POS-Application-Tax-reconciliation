@@ -21,11 +21,12 @@ from app.modules.tax.engine.codes import PeriodType
 from app.modules.tax.engine.types import Severity, TaxWarning
 from app.modules.tax.service.codes import ServiceWarningCode, TaxErrorCode
 from app.modules.tax.service.declaration_calc import DeclarationSpec, Evaluation, evaluate, spec_of
-from app.modules.tax.service.declaration_result import CLOSED_STATUSES, TOTAL_COLUMNS
+from app.modules.tax.service.declaration_result import CLOSED_STATUSES, TOTAL_COLUMNS, payable_total
 from app.modules.tax.service.warnings import warning_view
 
 logger = logging.getLogger(__name__)
 _CURSOR_KEYS = ("y", "t", "n", "a")
+_EXPECTED_UNKNOWN = frozenset((TaxErrorCode.TAX_PROFIT_METHOD_UNSUPPORTED, TaxErrorCode.TAX_OUT_OF_SCOPE))
 _LINE_MONEY_FIELDS = frozenset(("revenue_cum", "revenue_period", "vat_cum", "vat_period", "pit_taxable_revenue", "pit_cum",
                                 "pit_period", "expense_amount"))
 _LINE_FIELDS = ("line_kind", "industry_code", "is_vat_reduced_20", "revenue_cum", "revenue_period", "vat_cum",
@@ -50,7 +51,7 @@ def item_view(row: TaxDeclaration, today: date, is_latest: bool) -> dict[str, An
         "submitted_at": row.submitted_at, "submission_ref": row.submission_ref, "inputs_hash": row.inputs_hash,
         "is_latest": is_latest, "is_overdue": is_overdue(row, today),
         **{name: _int(getattr(row, name)) for name in TOTAL_COLUMNS},
-        "total_payable": int(row.vat_payable) + int(row.pit_payable),
+        "total_payable": payable_total(int(row.vat_payable), int(row.pit_payable)),
     }
 
 
@@ -83,7 +84,7 @@ def preview_view(ev: Evaluation, today: date) -> dict[str, Any]:
         "form_code": ev.form_code, "amendment_no": None, "supersedes_id": None, "status": None,
         "due_date": ev.due_date, "finalized_at": None, "submitted_at": None, "submission_ref": None,
         "inputs_hash": ev.inputs_hash, **{name: ev.totals[name] for name in TOTAL_COLUMNS},
-        "total_payable": int(ev.totals["vat_payable"]) + int(ev.totals["pit_payable"]),
+        "total_payable": payable_total(int(ev.totals["vat_payable"]), int(ev.totals["pit_payable"])),
         **_body(ev.result_json), "lines": [{name: line.get(name) for name in _LINE_FIELDS} for line in ev.lines],
         "source_changed": None, "period_ended": today > spec.period_last_day, "is_latest": None, "is_overdue": None,
     }
@@ -102,7 +103,8 @@ async def _source_changed(db: AsyncSession, store_id: uuid.UUID, row: TaxDeclara
     except AppError as exc:
         if exc.code == TaxErrorCode.TAX_DECLARATION_NOT_APPLICABLE:
             return True
-        logger.warning("source_changed unknown for declaration %s: %s", row.id, exc.code)
+        if exc.code not in _EXPECTED_UNKNOWN:   # scope decisions are expected, not worth a warning per read
+            logger.warning("source_changed unknown for declaration %s: %s", row.id, exc.code)
         return None
 
 

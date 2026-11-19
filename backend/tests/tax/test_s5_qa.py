@@ -127,6 +127,7 @@ async def test_s5_a_case_c_multi_industry_is_partial_and_blocks_finalize(client)
 
 
 @pytest.mark.parametrize("reduction", [True, False])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s5_a_case_d_profit_quarters_and_settlement(client, monkeypatch, reduction):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, {**PROFIT, "pit_reduction_enabled": reduction})
@@ -153,6 +154,7 @@ async def test_s5_a_case_d_profit_quarters_and_settlement(client, monkeypatch, r
     assert settle["manual_inputs"]["pit_provisional_paid"] == paid
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s5_a_case_d_suggested_provisional_is_not_used_for_line_15(client):
     """Spec 3.6.1(2): line [15] takes only the number typed in, never the suggestion."""
     shop = await shop_with_cash(client)
@@ -260,6 +262,7 @@ async def test_s5_b_annual_notice_applies_only_when_year_revenue_is_not_above_1b
 
 # =============================================================================================== C. settlement
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s5_c_settlement_line_17_exemption_boundary_50000(client):
     """With the 30% cut: [13] 90M - [13a] 27M = 63M. [17] = 63M - paid; [17] <= 50.000 is exempt ([19] = 0)."""
     shop = await shop_with_cash(client)
@@ -275,6 +278,7 @@ async def test_s5_c_settlement_line_17_exemption_boundary_50000(client):
         assert (seen["pit_payable"], seen["pit_overpaid"]) == (payable, over), (paid, seen["pit_payable"], seen["pit_overpaid"])
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s5_c_disaster_reduction_line_16_reduces_payable(client):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, {**PROFIT, **NO_REDUCTION})
@@ -286,6 +290,7 @@ async def test_s5_c_disaster_reduction_line_16_reduces_payable(client):
     assert seen["pit_payable"] == 70 * M and seen["manual_inputs"]["disaster_reduction"] == 5 * M    # 90 - 15 - 5
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s5_c_settlement_expenses_over_revenue_gives_zero_tax_not_negative(client):
     """Q-I open: engine sets [13] = 0. We only assert it never goes negative and finalize still works."""
     shop = await shop_with_cash(client)
@@ -304,6 +309,7 @@ async def test_s5_c_settlement_expenses_over_revenue_gives_zero_tax_not_negative
     (B, 1_000_000, 0, 1_000_000),  # typed provisional becomes overpaid (3.6.3)
     (500 * M, None, 0, 0),
 ])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s5_c_settlement_year_not_above_1b(client, monkeypatch, amount, paid, payable, over):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
@@ -316,6 +322,7 @@ async def test_s5_c_settlement_year_not_above_1b(client, monkeypatch, amount, pa
     assert (done["pit_payable"], done["pit_overpaid"], done["vat_payable"]) == (payable, over, 0)
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s5_c_settlement_above_1b_without_paid_is_blocked_with_provisional_paid_required(client, monkeypatch):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
@@ -335,6 +342,7 @@ async def test_s5_c_settlement_above_1b_without_paid_is_blocked_with_provisional
 
 
 @pytest.mark.parametrize("amount, ok", [(3 * B, True), (3 * B + 1, False)])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s5_c_settlement_3b_boundary(client, monkeypatch, amount, ok):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, {**PROFIT, **NO_REDUCTION})
@@ -352,6 +360,7 @@ async def test_s5_c_settlement_3b_boundary(client, monkeypatch, amount, ok):
         assert res.status_code == 422 and res.json()["code"] == "TAX_OUT_OF_SCOPE"
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s5_c_settlement_not_applicable_for_percent_method(client, monkeypatch):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PERCENT)
@@ -552,6 +561,7 @@ _END = {1: (3, 31), 2: (6, 30), 3: (9, 30), 4: (12, 31)}
 
 @pytest.mark.parametrize("period_type, no", [("QUARTER", 1), ("QUARTER", 2), ("QUARTER", 3), ("QUARTER", 4),
                                              ("ANNUAL_NOTICE", 0), ("ANNUAL_SETTLEMENT", 0)])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s5_e_period_not_ended_boundary_in_vietnam_time(client, monkeypatch, period_type, no):
     month, day = _END[no] if period_type == "QUARTER" else (12, 31)
     shop = await shop_with_cash(client)
@@ -668,6 +678,7 @@ async def test_s5_g_invalid_period_is_400_tax_period_invalid(client, payload):
     {"tax_year": 2026, "period_type": "ANNUAL_SETTLEMENT", "period_no": 0, "manual_inputs": {"pit_provisional_paid": -1}},
     {"tax_year": 2026, "period_type": "ANNUAL_SETTLEMENT", "period_no": 0, "manual_inputs": {"pit_provisional_paid": 1.5}},
 ])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_s5_g_malformed_body_is_400_validation_failed(client, payload):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
@@ -913,9 +924,3 @@ async def test_s5_j_two_concurrent_amends_create_exactly_one_amendment(client, m
     assert sum(r.status_code in (200, 201) for r in results) >= 1
     assert (await db_execute("SELECT count(*) FROM tax_declarations WHERE store_id = :s AND period_no = 3 AND "
                              "amendment_no = 1", s=shop["store_id"]))[0][0] == 1
-
-
-# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
-import pytest as _pytest  # noqa: E402
-
-pytestmark = _pytest.mark.usefixtures("profit_method_on")

@@ -139,6 +139,7 @@ async def test_case_c_unsupported_industry_blocks_finalize_with_products(client)
     (False, 0, 15_000_000, 75_000_000),
     (True, 27_000_000, 10_500_000, 52_500_000),
 ])
+@pytest.mark.usefixtures("profit_method_on")
 async def test_case_d_settlement_numbers(client, monkeypatch, reduction, l13a, paid, payable):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, {**PROFIT, "pit_reduction_enabled": reduction})
@@ -157,6 +158,7 @@ async def test_case_d_settlement_numbers(client, monkeypatch, reduction, l13a, p
     assert done["manual_inputs"] == {"pit_provisional_paid": paid, "disaster_reduction": 0}
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_settlement_requires_paid_amount_above_one_billion_and_profit_method(client, monkeypatch):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
@@ -178,6 +180,7 @@ async def test_settlement_requires_paid_amount_above_one_billion_and_profit_meth
     assert na.json()["details"]["reason"] == "NOT_PROFIT_BASED"
 
 
+@pytest.mark.usefixtures("profit_method_on")
 async def test_settlement_at_or_below_one_billion_without_paid_does_not_block(client, monkeypatch):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
@@ -376,9 +379,3 @@ async def test_submitted_validation(client, payload):
     res = await client.post(f"{DECL}/{made.json()['id']}/submitted", headers=shop["admin"], json=payload)
 
     assert res.status_code == 400 and res.json()["code"] == "VALIDATION_FAILED"
-
-
-# Legacy PROFIT_BASED coverage: the method is off by default (spec 16 point 51), these tests need it on.
-import pytest as _pytest  # noqa: E402
-
-pytestmark = _pytest.mark.usefixtures("profit_method_on")

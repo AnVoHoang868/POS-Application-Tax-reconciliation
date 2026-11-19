@@ -96,7 +96,7 @@ async def _bk_stk(db, store_id, ctx, request) -> Book:
 
 
 async def _bk_htk(db, store_id, ctx, request) -> Book:
-    return build_bk_htk(ctx, await collect_opening_inventory(db, store_id, request.start, request.end))
+    return build_bk_htk(ctx, await collect_opening_inventory(db, store_id, request.start, request.end, request.limit))
 
 
 async def _s1a(db, store_id, ctx, request) -> Book:

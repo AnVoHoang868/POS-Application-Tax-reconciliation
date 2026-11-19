@@ -2,6 +2,7 @@ fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
 sqlalchemy>=2.0.30
 aiosqlite>=0.20.0
+greenlet>=3.0.0  # required by SQLAlchemy asyncio; SQLAlchemy 2.1 no longer installs it automatically
 pydantic>=2.8.0
 # test only
 pytest>=8.0
