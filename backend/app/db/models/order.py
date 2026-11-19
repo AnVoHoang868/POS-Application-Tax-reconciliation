@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from app.db.models.voucher import Voucher
     from app.db.models.product import Product
     from app.db.models.payment import Payment
-    from app.db.models.ledger import SettlementLedger, Reconciliation
+    from app.db.models.ledger import SettlementLedger
 
 
 class Order(Base):
@@ -77,7 +77,6 @@ class Order(Base):
     settlement: Mapped[Optional[SettlementLedger]] = relationship(
         "SettlementLedger", back_populates="order", uselist=False
     )
-    reconciliations: Mapped[List[Reconciliation]] = relationship("Reconciliation", back_populates="order")
 
 
 class OrderItem(Base):

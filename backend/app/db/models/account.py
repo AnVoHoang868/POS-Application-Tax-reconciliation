@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from app.db.models.payment import Payment
     from app.db.models.debt import SupplierDebtPayment
     from app.db.models.expense import Expense
-    from app.db.models.bank import BankTransaction
     from app.db.models.return_order import ReturnOrder
 
 
@@ -78,7 +77,4 @@ class Account(Base):
         "SupplierDebtPayment", back_populates="account"
     )
     expenses: Mapped[List[Expense]] = relationship("Expense", back_populates="account")
-    bank_transactions: Mapped[List[BankTransaction]] = relationship(
-        "BankTransaction", back_populates="account"
-    )
     return_orders: Mapped[List[ReturnOrder]] = relationship("ReturnOrder", back_populates="account")

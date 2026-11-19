@@ -112,6 +112,7 @@ class PaymentStatus(StrEnum):
 class ConfirmationSource(StrEnum):
     INSTANT = "INSTANT"  # tiền mặt / thẻ / ví: xác nhận ngay tại quầy
     MANUAL = "MANUAL"  # xác nhận thủ công khoản chuyển khoản (BR-POS-08)
+    BANK_MATCH = "BANK_MATCH"  # M10: matched against an imported bank statement line
 
 
 class ProductBusinessStatus(StrEnum):
@@ -154,3 +155,43 @@ class ExpenseStatus(StrEnum):
 class ExpenseCategoryStatus(StrEnum):
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"
+
+
+class BankTxnType(StrEnum):
+    CREDIT = "CREDIT"  # money in
+    DEBIT = "DEBIT"  # money out: stored only, never matched (BR-REC-04)
+
+
+class BankDataSource(StrEnum):
+    STATEMENT_IMPORT = "STATEMENT_IMPORT"
+    MANUAL = "MANUAL"
+
+
+class ReconciliationResult(StrEnum):
+    MATCHED = "MATCHED"
+    MANUAL_CONFIRMED = "MANUAL_CONFIRMED"  # payment was confirmed by hand earlier; no second ledger row (BR-REC-09)
+    UNDERPAID = "UNDERPAID"
+    OVERPAID = "OVERPAID"
+    UNMATCHED = "UNMATCHED"
+
+
+class ProcessingStatus(StrEnum):
+    UNHANDLED = "UNHANDLED"
+    RESOLVED = "RESOLVED"
+
+
+class ResolutionAction(StrEnum):
+    MATCH_TO_PAYMENT = "MATCH_TO_PAYMENT"
+    RECORD_OTHER_INCOME = "RECORD_OTHER_INCOME"
+    REFUND_CUSTOMER = "REFUND_CUSTOMER"
+    COLLECT_REMAINDER = "COLLECT_REMAINDER"
+    CLASSIFY_NON_REVENUE = "CLASSIFY_NON_REVENUE"  # replaces the spec's IGNORE (plan M10+M11, section 5)
+
+
+class NonRevenueReason(StrEnum):
+    OWNER_CAPITAL = "OWNER_CAPITAL"
+    LOAN = "LOAN"
+    INTERNAL_TRANSFER = "INTERNAL_TRANSFER"
+    SUPPLIER_REFUND = "SUPPLIER_REFUND"
+    ALREADY_RECORDED = "ALREADY_RECORDED"  # the money is already in the ledger through another document
+    OTHER = "OTHER"
