@@ -319,16 +319,17 @@ class FakeLLM:
                 by_month = "tháng nào" in q
                 args = {"period": "this_year" if by_month else (period or "this_month"), "month": month,
                         "group_by": "month" if by_month else "day"}
-            return {"route": "data", "steps": [{"tool": tool, "args": args}], "search_query": None}, usage
+            # "theo quy định nào": figures + regulation in one question
+            return {"route": "data", "steps": [{"tool": tool, "args": args}],
+                    "search_query": question if "quy định" in q else None}, usage
         if any(h in q for h in DOC_HINTS):
             return {"route": "docs", "steps": [], "search_query": question}, usage
         if any(h in q for h in CASUAL_HINTS):
             return {"route": "casual", "steps": [], "search_query": None}, usage
         return {"route": "out_of_scope", "steps": [], "search_query": None}, usage
 
-    async def answer(self, *, question, history, route, evidence):
-        usage = LLMUsage("answer", self.model)
-        if route == "docs":
-            top = evidence[0]
-            return f"Theo {top['source']}: {top['text']} [{top['n']}]", usage
-        return " ".join(_render(e["tool"], e["result"]) for e in evidence), usage
+    async def answer(self, *, question, history, evidence):
+        parts = [_render(e["tool"], e["result"]) for e in evidence if "tool" in e]
+        if top := next((e for e in evidence if "n" in e), None):  # cite the best excerpt
+            parts.append(f"Theo {top['source']}: {top['text']} [{top['n']}]")
+        return " ".join(parts), LLMUsage("answer", self.model)

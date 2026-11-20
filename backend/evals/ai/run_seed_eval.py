@@ -25,6 +25,8 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.db.models.user import User
 from app.db.session import AsyncSessionLocal, engine
+from app.modules.ai import pii
+from app.modules.ai.graph import unsupported_numbers
 from app.modules.ai.runtime import get_ai_runtime
 from app.modules.ai.service import run_agent
 from evals.ai.run_eval import load
@@ -58,7 +60,7 @@ async def main() -> None:
                         help="giây nghỉ trước mỗi câu; gói Gemini miễn phí cho 15 lượt gọi/phút (2 lượt mỗi câu) → 9")
     args = parser.parse_args()
     only = set((args.ids or "").split(",")) - {""}
-    rows, passed = [r for r in load("seed_a") if not only or r["id"] in only], 0
+    rows, passed, flagged = [r for r in load("seed_a") if not only or r["id"] in only], 0, 0
     async with AsyncSessionLocal() as db:
         user_id = (await db.execute(select(User.id).where(User.store_id == store_id, User.role == "ADMIN"))).scalar_one()
         for row in rows:
@@ -71,9 +73,15 @@ async def main() -> None:
             print(f"[{row['id']}] {failed}  |  {row['question']}")
             print(f"   nhánh {state.get('route')}, công cụ {state.get('tools_used') or []}")
             print(f"   trả lời: {state.get('answer')!r}")
+            # Not part of pass/fail: measures how often the runtime number check (graph.answer) would fire
+            if invented := unsupported_numbers(state.get("answer") or "",
+                                               pii.filter_evidence(state.get("evidence") or []), row["question"]):
+                flagged += 1
+                print(f"   số không có trong bằng chứng: {invented}")
             if row.get("note"):
                 print(f"   đáp án: {row['note']}")
     print(f"\nĐạt {passed}/{len(rows)} câu (mọi kiểm tra tự động đều qua; các câu khác đọc tay theo dòng 'đáp án').")
+    print(f"Kiểm tra con số: {flagged}/{len(rows)} câu có số không nằm trong bằng chứng.")
 
 
 if __name__ == "__main__":
