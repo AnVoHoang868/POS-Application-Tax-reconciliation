@@ -133,7 +133,7 @@ class FakeSepay:
             return json_response(200, {"success": True, "data": [{"id": "loc-1", "name": "Cửa hàng 1"}]})
         if path == "/v1/usage":
             return json_response(200, {"success": True, "data": self.usage})
-        if path.startswith("/v1/invoices/download/"):
+        if path.startswith("/v1/invoices/") and path.endswith("/download"):
             return json_response(200, {"success": True, "data": self.file_payload})
         if path == "/v1/invoices":
             return json_response(200, {"success": True, "data": [{"reference_code": "manual-1", "source": "manual"}],

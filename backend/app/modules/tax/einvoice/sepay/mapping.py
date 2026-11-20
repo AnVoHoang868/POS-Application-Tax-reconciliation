@@ -26,8 +26,8 @@ UNREADABLE = "Phản hồi của nhà cung cấp không đọc được"
 NOTES_LIMIT = 255                      # [XÁC MINH] Q-S17: length limit of `notes`
 LINE_TYPE_GOODS = 1
 LINE_TYPE_TRADE_DISCOUNT = 3
-# [XÁC MINH] Q-S12: what `buyer` must hold for a retail customer. {} = an empty object; None = leave the key out.
-RETAIL_BUYER: Optional[dict[str, Any]] = {}
+# Verified on sandbox 2026-11-20 (Q-S12): `buyer` is required and {} counts as missing; type+name is accepted. None = omit key.
+RETAIL_BUYER: Optional[dict[str, Any]] = {"type": "personal", "name": "Khách lẻ"}
 # [XÁC MINH] Q-S13: sign of the amounts. Adjustment ("decrease") lines go as positive numbers (the type gives the
 # direction) and trade-discount lines (type 3) as positive numbers; flip here if SePay wants the opposite.
 ADJUST_AMOUNTS_POSITIVE = True

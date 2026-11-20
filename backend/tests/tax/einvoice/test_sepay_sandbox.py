@@ -65,7 +65,15 @@ async def ctx(provider):
     template = os.environ.get("SEPAY_SANDBOX_TEMPLATE_CODE", "2")
     series = os.environ.get("SEPAY_SANDBOX_INVOICE_SERIES")
     if not series:
-        pytest.skip("đặt SEPAY_SANDBOX_INVOICE_SERIES (ký hiệu hóa đơn của tài khoản sandbox)")
+        # Discover the series from the account detail (templates[].invoice_series).
+        detail = await provider.provider_account(anchor, str(chosen["id"]))
+        templates = detail.get("templates") if isinstance(detail, dict) else None
+        if isinstance(detail, dict) and not templates and isinstance(detail.get("data"), dict):
+            templates = detail["data"].get("templates")
+        match = next((t for t in templates or [] if str(t.get("template_code")) == template), None)
+        series = match.get("invoice_series") if match else None
+    if not series:
+        pytest.skip("không tìm thấy ký hiệu hóa đơn; đặt SEPAY_SANDBOX_INVOICE_SERIES")
     return anchor._replace(provider_account_id=str(chosen["id"]), template_code=template, invoice_series=series)
 
 

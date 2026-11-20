@@ -41,7 +41,7 @@ PATH_ACCOUNTS = "/v1/provider-accounts"
 PATH_LOCATIONS = "/v1/business-locations"
 PATH_INVOICES = "/v1/invoices"
 PATH_USAGE = "/v1/usage"
-PATH_DOWNLOAD = "/v1/invoices/download/{tracking_code}"
+PATH_DOWNLOAD = "/v1/invoices/{tracking_code}/download"    # verified on sandbox: tracking_code or reference_code
 CHECK_OPERATIONS = {"ISSUE": "create", "ADJUST": "adjust", "REPLACE": "replace"}
 _REMEMBER = 10_000
 

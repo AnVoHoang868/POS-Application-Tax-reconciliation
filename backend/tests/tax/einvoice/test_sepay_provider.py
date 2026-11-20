@@ -104,7 +104,7 @@ def test_create_body_maps_every_field():
     assert body["reference_code"] == reference and body["currency"] == "VND"
     assert body["is_draft"] is False                                   # a real boolean
     assert body["issued_date"] == "2026-11-20 10:00:00"               # the sending moment, Vietnam time
-    assert body["payment_method"] == "TM/CK" and body["buyer"] == {}  # retail customer (O-03)
+    assert body["payment_method"] == "TM/CK" and body["buyer"] == {"type": "personal", "name": "Khách lẻ"}  # retail customer (O-03)
     assert "seller_store_xid" not in body
     goods, merged, discount = body["items"]
     assert goods == {"line_number": 1, "line_type": 1, "item_code": "SKU1", "item_name": "Nước ngọt", "unit": "lon",
