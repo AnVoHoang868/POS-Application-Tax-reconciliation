@@ -19,33 +19,96 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 Period = Literal[
     "today", "yesterday", "this_week", "last_week",
-    "this_month", "last_month", "this_year", "last_year", "month",
+    "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year",
+    "month", "quarter", "custom",
 ]
+MAX_CUSTOM_DAYS = 366
+# Longest possible length in days of each period code; codes not listed span at most 31 days
+_PERIOD_MAX_DAYS = {"this_year": 366, "last_year": 366, "this_quarter": 92, "last_quarter": 92, "quarter": 92}
 
 
 # ==========================================
 # PARAMETER SCHEMAS
 # ==========================================
+# `Field(description=...)` text is shown to the plan model next to the param name (prompts.tool_catalog).
 class NoParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
 class PeriodParams(BaseModel):
-    """Periods are fixed codes so the LLM never computes dates; `month` (YYYY-MM) only goes with `period = month`."""
+    """Periods are fixed codes so the LLM never computes dates. `month`, `quarter` and `date_from`/`date_to` only go
+    with `period = month`, `quarter` and `custom`; `custom` is for dates the user states explicitly."""
     model_config = ConfigDict(extra="forbid")
 
     period: Period
     month: Optional[str] = Field(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    quarter: Optional[str] = Field(None, pattern=r"^\d{4}-Q[1-4]$", description='"YYYY-Qn", chỉ khi period = quarter')
+    date_from: Optional[date] = Field(None, description='"YYYY-MM-DD", chỉ khi period = custom')
+    date_to: Optional[date] = Field(None, description='"YYYY-MM-DD", chỉ khi period = custom')
 
     @model_validator(mode="after")
-    def _month_matches_period(self) -> "PeriodParams":
+    def _fields_match_period(self) -> "PeriodParams":
         if (self.period == "month") != (self.month is not None):
             raise ValueError("month chỉ dùng và bắt buộc khi period = month")
+        if (self.period == "quarter") != (self.quarter is not None):
+            raise ValueError("quarter chỉ dùng và bắt buộc khi period = quarter")
+        if self.period != "custom":
+            if self.date_from is not None or self.date_to is not None:
+                raise ValueError("date_from, date_to chỉ dùng khi period = custom")
+        elif (self.date_from is None or self.date_to is None or self.date_from > self.date_to
+              or (self.date_to - self.date_from).days >= MAX_CUSTOM_DAYS):
+            raise ValueError(f"period = custom cần date_from ≤ date_to, tối đa {MAX_CUSTOM_DAYS} ngày")
         return self
+
+    def max_days(self) -> int:
+        if self.period == "custom":
+            return (self.date_to - self.date_from).days + 1
+        return _PERIOD_MAX_DAYS.get(self.period, 31)
 
 
 class TopProductsParams(PeriodParams):
-    limit: int = Field(5, ge=1, le=10)
+    limit: int = Field(5, ge=1, le=10, description="1–10, mặc định 5")
+    sort_by: Literal["quantity", "revenue", "gross_profit"] = Field(
+        "quantity", description="quantity = số lượng | revenue = doanh thu | gross_profit = lãi gộp; mặc định quantity")
+    order: Literal["top", "bottom"] = Field(
+        "top", description="top = cao nhất | bottom = thấp nhất (hàng ế, tính cả món không bán được); mặc định top")
+
+
+class ComparePeriodsParams(PeriodParams):
+    compare_to: Literal["previous_period", "same_period_last_year"] = Field(
+        ..., description="previous_period = kỳ liền trước | same_period_last_year = cùng kỳ năm trước")
+
+
+class BreakdownParams(PeriodParams):
+    group_by: Literal["day", "week", "month"] = Field(
+        ..., description="day (chỉ cho kỳ tối đa 31 ngày) | week (kỳ tối đa 30 tuần) | month")
+
+    @model_validator(mode="after")
+    def _rows_fit(self) -> "BreakdownParams":
+        limit = {"day": 31, "week": 210}.get(self.group_by)  # keeps the result at ≤ 31 rows
+        if limit is not None and self.max_days() > limit:
+            raise ValueError(f"group_by = {self.group_by} chỉ dùng cho kỳ tối đa {limit} ngày")
+        return self
+
+
+class InventoryParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sort_by: Literal["quantity", "value"] = Field(
+        "value", description="quantity = số lượng tồn | value = giá trị tồn theo giá vốn; mặc định value")
+    limit: int = Field(5, ge=1, le=10, description="1–10, mặc định 5")
+
+
+class ProductStatusParams(PeriodParams):
+    period: Period = "this_month"
+    product_query: str = Field(..., min_length=2, max_length=60,
+                               description="tên hoặc một phần tên mặt hàng, chép đúng như người dùng viết")
+
+
+class SupplierDebtParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    due_within_days: int = Field(7, ge=1, le=90, description="số ngày tới cần xem nợ đến hạn, 1–90; mặc định 7")
 
 
 # ==========================================
@@ -84,49 +147,113 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         "get_today_overview",
         "Tổng quan bán hàng hôm nay: doanh thu, số hóa đơn, lợi nhuận gộp.",
         "Hỏi hôm nay bán được bao nhiêu, có bao nhiêu đơn, lời bao nhiêu; hỏi doanh thu mà không nêu kỳ.",
-        "Hỏi một kỳ khác hôm nay (hôm qua, tuần, tháng, năm) → get_revenue_by_period. "
+        "Hỏi một kỳ khác hôm nay (hôm qua, tuần, tháng, quý, năm) → get_revenue_by_period. "
+        "Hỏi số đơn hủy, số phiếu trả hàng hôm nay → get_revenue_by_period với period = today. "
+        "Hỏi hôm nay hơn hay kém hôm qua → compare_revenue_periods. "
         "Hỏi tiền đang có trong két hay tài khoản → get_account_balances.",
         ("Nay bán được nhiêu rồi?", "Từ sáng tới giờ có mấy đơn?", "Hôm nay lời được bao nhiêu?"),
         NoParams,
     ),
     ToolSpec(
         "get_revenue_by_period",
-        "Doanh thu và số hóa đơn của một kỳ: hôm qua, tuần, tháng, năm hoặc một tháng cụ thể.",
-        "Hỏi doanh thu, doanh số, số đơn của một kỳ không phải hôm nay. So sánh hai kỳ thì gọi một lần cho mỗi kỳ "
-        "(hôm nay so với kỳ khác: get_today_overview cho hôm nay).",
+        "Doanh thu, số hóa đơn, lợi nhuận gộp, giá trị trung bình mỗi hóa đơn, trung bình mỗi ngày, số đơn hủy, "
+        "số phiếu trả hàng và tiền hoàn trả của một kỳ.",
+        "Hỏi doanh thu, doanh số, số đơn, lãi gộp, trung bình mỗi đơn hoặc mỗi ngày, số đơn hủy, số phiếu trả hàng "
+        "của một kỳ (hôm qua, tuần, tháng, quý, năm, một tháng hoặc quý cụ thể, khoảng ngày người dùng nêu rõ). "
+        "So hai kỳ không liền nhau thì gọi một lần cho mỗi kỳ.",
+        "So với kỳ liền trước hoặc cùng kỳ năm trước → compare_revenue_periods. "
+        "Hỏi tháng, tuần hay ngày nào cao nhất, thấp nhất → get_revenue_breakdown. "
         "Hỏi mặt hàng nào bán chạy → get_top_products. Hỏi thuế phải nộp → get_current_tax_preview.",
-        ("Tuần rồi bán được bao nhiêu?", "Doanh số tháng 3 năm nay thế nào?",
-         "Tháng này so với tháng trước bán hơn hay kém?"),
+        ("Tuần rồi bán được bao nhiêu?", "Doanh số tháng 3 năm nay thế nào?", "Quý rồi lời gộp được bao nhiêu?",
+         "Từ 1/11 đến 10/11 có mấy đơn bị hủy?"),
         PeriodParams,
     ),
     ToolSpec(
+        "compare_revenue_periods",
+        "So sánh doanh thu một kỳ với kỳ liền trước hoặc cùng kỳ năm trước: số của hai kỳ, mức chênh, phần trăm "
+        "thay đổi, và so sánh theo trung bình ngày khi một kỳ chưa trọn.",
+        "Hỏi tăng hay giảm, hơn hay kém, chênh bao nhiêu hoặc bao nhiêu phần trăm so với kỳ liền trước (hôm nay so "
+        "hôm qua, tuần này so tuần trước, tháng, quý, năm) hoặc so với cùng kỳ năm ngoái. Người dùng nêu tên hai kỳ "
+        "liền nhau (\"quý 3 so với quý 2\", \"tháng 10 so với tháng 9\") cũng dùng công cụ này: period là kỳ sau, "
+        "compare_to = previous_period.",
+        "So hai kỳ không liền nhau và không cùng kỳ năm trước (ví dụ tháng 2 với tháng 10) → get_revenue_by_period, "
+        "mỗi kỳ một lần. Chỉ hỏi số của một kỳ → get_revenue_by_period. So sánh từng mặt hàng → get_top_products.",
+        ("Tháng này so với tháng trước bán hơn hay kém?", "Tháng 10 so với tháng 9 tăng hay giảm?",
+         "So cùng kỳ năm ngoái thì tháng 10 ra sao?"),
+        ComparePeriodsParams,
+    ),
+    ToolSpec(
+        "get_revenue_breakdown",
+        "Doanh thu của một kỳ chia theo ngày, tuần hoặc tháng, kèm mốc cao nhất, thấp nhất và mức trung bình.",
+        "Hỏi tháng, tuần hoặc ngày nào bán tốt nhất hay kém nhất trong một kỳ; muốn xem doanh thu từng tháng trong "
+        "năm hay quý, từng ngày trong tuần hay tháng.",
+        "Chỉ cần tổng của kỳ → get_revenue_by_period. So với kỳ trước → compare_revenue_periods. "
+        "Hỏi theo mặt hàng → get_top_products.",
+        ("Năm ngoái tháng nào bán đắt nhất?", "Tuần rồi ngày nào vắng khách nhất?",
+         "Cho xem doanh thu từng tháng của năm nay"),
+        BreakdownParams,
+    ),
+    ToolSpec(
         "get_top_products",
-        "Các mặt hàng bán chạy nhất trong kỳ: tên, số lượng bán, doanh thu từng món.",
-        "Hỏi món nào bán chạy, bán nhiều nhất, đem lại nhiều tiền nhất; muốn xem top N mặt hàng.",
+        "Xếp hạng mặt hàng trong kỳ theo số lượng bán, doanh thu hoặc lãi gộp, từ cao xuống (bán chạy) hoặc từ "
+        "thấp lên (bán chậm, ế), kèm tồn kho hiện tại của từng món.",
+        "Hỏi món bán chạy nhất (sort_by = quantity), mang về nhiều tiền nhất (revenue), lãi nhiều nhất "
+        "(gross_profit); hỏi món ế nhất, bán chậm nhất, không bán được (order = bottom); muốn xem top N mặt hàng.",
         "Hỏi tổng doanh thu, không theo từng món → get_revenue_by_period. "
         "Hỏi hàng sắp hết, cần nhập thêm → get_low_stock_and_near_expiry. "
+        "Hỏi kho còn tồn món nào nhiều, giá trị hàng tồn → get_inventory_overview. "
+        "Câu hỏi nêu tên một mặt hàng cụ thể → get_product_status. "
         "Hỏi một khách cụ thể mua gì → route personal.",
         ("Tuần này món nào bán đắt nhất?", "Cho xem 3 món bán chạy tháng trước",
-         "Năm nay hàng nào đem lại nhiều doanh thu nhất?"),
+         "Năm nay hàng nào đem lại nhiều doanh thu nhất?", "Quý này món nào ế nhất?"),
         TopProductsParams,
     ),
     ToolSpec(
         "get_low_stock_and_near_expiry",
         "Hàng tồn dưới mức tối thiểu và lô hàng sắp hết hạn sử dụng.",
-        "Hỏi hàng sắp hết, cần nhập thêm gì, tồn kho thấp, hàng cận date hoặc gần hết hạn.",
-        "Hỏi mặt hàng bán chạy → get_top_products. Hỏi tiền còn nợ nơi nhập hàng → get_supplier_debt.",
+        "Hỏi hàng sắp hết, cần nhập thêm gì, tồn kho thấp, hàng cận date, gần hết hạn hoặc món nào đã hết hạn.",
+        "Hỏi mặt hàng bán chạy → get_top_products. Hỏi tiền còn nợ nơi nhập hàng → get_supplier_debt. "
+        "Hỏi món tồn nhiều nhất, tổng giá trị hàng tồn, giá trị hàng đã hết hạn → get_inventory_overview. "
+        "Hỏi tồn của một món nêu tên → get_product_status.",
         ("Có món nào sắp cạn hàng không?", "Mai cần nhập thêm những gì?", "Hàng nào gần hết hạn sử dụng?"),
         NoParams,
     ),
     ToolSpec(
+        "get_inventory_overview",
+        "Tổng quan tồn kho: tổng giá trị tồn theo giá vốn, số mặt hàng, số món đã hết hàng, các món tồn nhiều nhất, "
+        "và hàng đã hết hạn còn tồn.",
+        "Hỏi kho còn tồn món nào nhiều nhất (sort_by = quantity), vốn đang nằm ở hàng nào (sort_by = value), tổng "
+        "giá trị hàng tồn, cửa hàng có bao nhiêu mặt hàng, tổng số lượng và giá trị hàng đã hết hạn còn tồn.",
+        "Hỏi hàng sắp hết, sắp hết hạn, hoặc món nào đã hết hạn → get_low_stock_and_near_expiry. "
+        "Hỏi món bán chậm, ế → get_top_products với order = bottom. "
+        "Hỏi tồn của một món nêu tên → get_product_status.",
+        ("Vốn đang đọng ở hàng nào nhiều nhất?", "Hàng trong kho đáng giá bao nhiêu?",
+         "Món nào đang còn nhiều nhất trong kho?"),
+        InventoryParams,
+    ),
+    ToolSpec(
+        "get_product_status",
+        "Tình trạng của một mặt hàng tìm theo tên: tồn kho, giá bán, số lượng và doanh thu bán trong kỳ, hạn dùng "
+        "gần nhất.",
+        "Câu hỏi nêu tên một mặt hàng: còn bao nhiêu, bán được bao nhiêu trong kỳ, giá bao nhiêu, khi nào hết hạn. "
+        "product_query là tên món như người dùng viết; không nêu kỳ thì period = this_month.",
+        "Không nêu tên món nào → get_top_products hoặc get_inventory_overview. "
+        "Tên trong câu hỏi là khách hàng hoặc nhân viên → route personal. Tên nhà cung cấp → get_supplier_debt.",
+        ("Bia lon còn bao nhiêu, tháng rồi bán được mấy lon?", "Trứng gà hiện còn mấy vỉ?",
+         "Dầu ăn tháng này bán được bao nhiêu chai?"),
+        ProductStatusParams,
+    ),
+    ToolSpec(
         "get_supplier_debt",
-        "Số tiền cửa hàng còn nợ nhà cung cấp: tổng nợ, nợ quá hạn, các nhà cung cấp đang nợ nhiều nhất.",
-        "Hỏi cửa hàng còn nợ nhà cung cấp, đại lý, mối lấy hàng bao nhiêu; khoản nợ nào quá hạn; nợ ai nhiều nhất.",
+        "Nợ nhà cung cấp: tổng nợ, nợ quá hạn, nợ sắp đến hạn, các nhà cung cấp đang nợ nhiều nhất, và từng khoản "
+        "nợ quá hạn hoặc sắp đến hạn kèm hạn trả.",
+        "Hỏi cửa hàng còn nợ nhà cung cấp, đại lý, mối lấy hàng bao nhiêu; nợ ai nhiều nhất; khoản nào quá hạn và "
+        "quá bao lâu; sắp tới phải trả những khoản nào (due_within_days = số ngày người dùng nêu).",
         "Hỏi hóa đơn khách chưa thanh toán cho cửa hàng → get_pending_invoices. "
         "Hỏi tiền cửa hàng đang có → get_account_balances.",
         ("Tôi đang nợ đại lý bao nhiêu tiền?", "Có khoản nợ nhà cung cấp nào trễ hạn chưa?",
-         "Đang nợ mối nào nhiều nhất?"),
-        NoParams,
+         "Đang nợ mối nào nhiều nhất?", "Trong 10 ngày tới phải trả mối nào bao nhiêu?"),
+        SupplierDebtParams,
     ),
     ToolSpec(
         "get_account_balances",
@@ -187,14 +314,38 @@ class ToolRegistry:
 # ==========================================
 PERIOD_LABELS = {
     "today": "hôm nay", "yesterday": "hôm qua", "this_week": "tuần này", "last_week": "tuần trước",
-    "this_month": "tháng này", "last_month": "tháng trước", "this_year": "năm nay", "last_year": "năm ngoái",
+    "this_month": "tháng này", "last_month": "tháng trước", "this_quarter": "quý này", "last_quarter": "quý trước",
+    "this_year": "năm nay", "last_year": "năm ngoái",
 }
+
+
+def vn_date(d: date) -> str:
+    return d.strftime("%d/%m/%Y")
+
+
+def range_label(d_from: date, d_to: date) -> str:
+    """Vietnamese name of a date range: a day, whole month, quarter or year when it is one, else "từ … đến …"."""
+    if d_from == d_to:
+        return f"ngày {vn_date(d_from)}"
+    if d_from.day == 1 and (d_to + timedelta(days=1)).day == 1 and d_from.year == d_to.year:
+        months = d_to.month - d_from.month + 1
+        if months == 1:
+            return f"tháng {d_from.month}/{d_from.year}"
+        if months == 3 and d_from.month % 3 == 1:
+            return f"quý {(d_from.month + 2) // 3}/{d_from.year}"
+        if months == 12:
+            return f"năm {d_from.year}"
+    return f"từ {vn_date(d_from)} đến {vn_date(d_to)}"
 
 
 def period_label(params: PeriodParams) -> str:
     if params.period == "month":
         year, month = params.month.split("-")
         return f"tháng {int(month)}/{year}"
+    if params.period == "quarter":
+        return f"quý {params.quarter[-1]}/{params.quarter[:4]}"
+    if params.period == "custom":
+        return range_label(params.date_from, params.date_to)
     return PERIOD_LABELS[params.period]
 
 
@@ -202,6 +353,28 @@ def _month_bounds(year: int, month: int) -> tuple[date, date]:
     start = date(year, month, 1)
     nxt = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
     return start, nxt - timedelta(days=1)
+
+
+def _quarter_bounds(year: int, quarter: int) -> tuple[date, date]:
+    return date(year, 3 * quarter - 2, 1), _month_bounds(year, 3 * quarter)[1]
+
+
+def previous_range(d_from: date, d_to: date, compare_to: str) -> tuple[date, date]:
+    """The range a period is compared with: the same dates one year earlier, or the period right before it.
+
+    Whole calendar months (a month, quarter, year) step back by as many whole months; any other range steps
+    back by its own length in days.
+    """
+    if compare_to == "same_period_last_year":
+        def year_back(d: date) -> date:
+            return d.replace(year=d.year - 1, day=28) if (d.month, d.day) == (2, 29) else d.replace(year=d.year - 1)
+        return year_back(d_from), year_back(d_to)
+    if d_from.day == 1 and (d_to + timedelta(days=1)).day == 1:
+        months = (d_to.year - d_from.year) * 12 + d_to.month - d_from.month + 1
+        index = d_from.year * 12 + d_from.month - 1 - months  # months since year 0 of the previous range's start
+        return date(index // 12, index % 12 + 1, 1), d_from - timedelta(days=1)
+    length = (d_to - d_from).days + 1
+    return d_from - timedelta(days=length), d_from - timedelta(days=1)
 
 
 def resolve_period(params: PeriodParams, today: date) -> tuple[date, date]:
@@ -225,5 +398,14 @@ def resolve_period(params: PeriodParams, today: date) -> tuple[date, date]:
         return date(today.year, 1, 1), date(today.year, 12, 31)
     if p == "last_year":
         return date(today.year - 1, 1, 1), date(today.year - 1, 12, 31)
+    if p in ("this_quarter", "last_quarter"):
+        year, quarter = today.year, (today.month + 2) // 3
+        if p == "last_quarter":
+            year, quarter = (year - 1, 4) if quarter == 1 else (year, quarter - 1)
+        return _quarter_bounds(year, quarter)
+    if p == "quarter":
+        return _quarter_bounds(int(params.quarter[:4]), int(params.quarter[-1]))
+    if p == "custom":
+        return params.date_from, params.date_to
     year, month = params.month.split("-")
     return _month_bounds(int(year), int(month))

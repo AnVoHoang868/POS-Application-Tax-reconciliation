@@ -14,8 +14,10 @@ from app.modules.ai import pii
 from app.modules.ai.fakes import FAKE_TOOL_RUNNERS
 from app.modules.ai.llm import to_messages
 from app.modules.ai.prompts import plan_system_prompt
+from app.modules.ai.planning import parse_plan
 from app.modules.ai.tools import (
-    TOOL_NAMES, TOOL_SPECS, PeriodParams, ToolRegistry, TopProductsParams, period_label, resolve_period,
+    TOOL_NAMES, TOOL_SPECS, BreakdownParams, PeriodParams, ToolRegistry, TopProductsParams, period_label,
+    previous_range, range_label, resolve_period,
 )
 
 EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "ai"
@@ -36,9 +38,40 @@ def test_resolve_period(period, month, today, expected):
     assert resolve_period(PeriodParams(period=period, month=month), today) == expected
 
 
+@pytest.mark.parametrize("args, today, expected", [
+    ({"period": "this_quarter"}, date(2026, 11, 12), (date(2026, 10, 1), date(2026, 12, 31))),
+    ({"period": "last_quarter"}, date(2026, 2, 10), (date(2025, 10, 1), date(2025, 12, 31))),   # wraps the year
+    ({"period": "quarter", "quarter": "2026-Q1"}, date(2026, 11, 12), (date(2026, 1, 1), date(2026, 3, 31))),
+    ({"period": "custom", "date_from": "2026-11-07", "date_to": "2026-11-08"}, date(2026, 11, 12),
+     (date(2026, 11, 7), date(2026, 11, 8))),
+])
+def test_resolve_quarter_and_custom_periods(args, today, expected):
+    assert resolve_period(PeriodParams.model_validate(args), today) == expected
+
+
+@pytest.mark.parametrize("d_from, d_to, compare_to, expected", [
+    (date(2026, 11, 1), date(2026, 11, 30), "previous_period", (date(2026, 10, 1), date(2026, 10, 31))),
+    (date(2026, 1, 1), date(2026, 3, 31), "previous_period", (date(2025, 10, 1), date(2025, 12, 31))),   # quarter
+    (date(2026, 1, 1), date(2026, 12, 31), "previous_period", (date(2025, 1, 1), date(2025, 12, 31))),
+    (date(2026, 11, 9), date(2026, 11, 15), "previous_period", (date(2026, 11, 2), date(2026, 11, 8))),  # week
+    (date(2026, 11, 12), date(2026, 11, 12), "previous_period", (date(2026, 11, 11), date(2026, 11, 11))),
+    (date(2026, 11, 1), date(2026, 11, 30), "same_period_last_year", (date(2025, 11, 1), date(2025, 11, 30))),
+    (date(2028, 2, 1), date(2028, 2, 29), "same_period_last_year", (date(2027, 2, 1), date(2027, 2, 28))),  # leap day
+])
+def test_previous_range(d_from, d_to, compare_to, expected):
+    assert previous_range(d_from, d_to, compare_to) == expected
+
+
 def test_period_label():
     assert period_label(PeriodParams(period="month", month="2025-01")) == "tháng 1/2025"
     assert period_label(PeriodParams(period="last_month")) == "tháng trước"
+    assert period_label(PeriodParams(period="quarter", quarter="2026-Q3")) == "quý 3/2026"
+    assert period_label(PeriodParams(period="custom", date_from="2026-11-07", date_to="2026-11-08")) \
+        == "từ 07/11/2026 đến 08/11/2026"
+    assert range_label(date(2026, 10, 1), date(2026, 10, 31)) == "tháng 10/2026"
+    assert range_label(date(2026, 4, 1), date(2026, 6, 30)) == "quý 2/2026"
+    assert range_label(date(2025, 1, 1), date(2025, 12, 31)) == "năm 2025"
+    assert range_label(date(2026, 11, 11), date(2026, 11, 11)) == "ngày 11/11/2026"
 
 
 @pytest.mark.parametrize("args", [
@@ -46,6 +79,12 @@ def test_period_label():
     {"period": "today", "month": "2026-10"},
     {"period": "month", "month": "2026-13"},
     {"period": "next_year"},
+    {"period": "quarter"},
+    {"period": "quarter", "quarter": "2026-Q5"},
+    {"period": "this_month", "date_from": "2026-11-01", "date_to": "2026-11-10"},   # dates only go with custom
+    {"period": "custom", "date_from": "2026-11-10"},
+    {"period": "custom", "date_from": "2026-11-10", "date_to": "2026-11-01"},
+    {"period": "custom", "date_from": "2025-01-01", "date_to": "2026-06-30"},       # longer than a year
     {"period": "today", "store_id": "00000000-0000-0000-0000-000000000000"},
 ])
 def test_period_params_reject_bad_input(args):
@@ -59,9 +98,34 @@ def test_top_products_limit_bounds():
         TopProductsParams(period="today", limit=11)
 
 
+@pytest.mark.parametrize("args, ok", [
+    ({"period": "this_year", "group_by": "month"}, True),
+    ({"period": "this_month", "group_by": "day"}, True),
+    ({"period": "this_quarter", "group_by": "week"}, True),
+    ({"period": "this_year", "group_by": "day"}, False),     # 366 rows would flood the prompt
+    ({"period": "last_year", "group_by": "week"}, False),
+    ({"period": "custom", "date_from": "2026-01-01", "date_to": "2026-03-15", "group_by": "day"}, False),
+])
+def test_breakdown_keeps_the_row_count_small(args, ok):
+    if ok:
+        BreakdownParams.model_validate(args)
+    else:
+        with pytest.raises(ValidationError):
+            BreakdownParams.model_validate(args)
+
+
+def test_plan_args_are_json_safe_for_the_audit_log():
+    plan = parse_plan({"route": "data", "steps": [{"tool": "get_revenue_by_period", "args": {
+        "period": "custom", "date_from": "2026-11-07", "date_to": "2026-11-08", "month": None}}]},
+        ToolRegistry(FAKE_TOOL_RUNNERS), 4)
+    args = plan.calls[0].args()
+    assert args == {"period": "custom", "date_from": "2026-11-07", "date_to": "2026-11-08"}
+    json.dumps(args)
+
+
 def test_registry_must_cover_exactly_the_tool_specs():
     assert ToolRegistry(FAKE_TOOL_RUNNERS).get("get_supplier_debt") is not None
-    assert len(TOOL_NAMES) == 8 and "get_expiring_warranties" not in TOOL_NAMES  # warranty deferred past V1
+    assert len(TOOL_NAMES) == 12 and "get_expiring_warranties" not in TOOL_NAMES  # warranty deferred past V1
     missing = {k: v for k, v in FAKE_TOOL_RUNNERS.items() if k != "get_supplier_debt"}
     with pytest.raises(ValueError):
         ToolRegistry(missing)
@@ -114,7 +178,7 @@ def test_tool_specs_are_complete_and_examples_do_not_leak_into_eval():
 
 def test_do_not_use_when_points_to_existing_tools():
     for spec in TOOL_SPECS:
-        for name in re.findall(r"\bget_\w+", spec.do_not_use_when):
+        for name in re.findall(r"\b(?:get|compare)_\w+", spec.do_not_use_when):
             assert name in TOOL_NAMES and name != spec.name, f"{spec.name} trỏ tới công cụ không hợp lệ: {name}"
 
 

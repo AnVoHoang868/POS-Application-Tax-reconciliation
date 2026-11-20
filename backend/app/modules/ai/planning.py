@@ -25,7 +25,7 @@ class PlannedCall:
     params: BaseModel  # validated against the tool's schema
 
     def args(self) -> dict[str, Any]:
-        return self.params.model_dump(exclude_none=True)
+        return self.params.model_dump(mode="json", exclude_none=True)  # dates as ISO strings: args go to the audit log
 
 
 @dataclass(frozen=True)

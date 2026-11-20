@@ -25,13 +25,20 @@ ALLOWED_KEYS = frozenset({
     # evidence envelope
     "tool", "args", "result", "n", "source",
     # tool params
-    "period", "month", "limit", "date_from", "date_to",
+    "period", "month", "quarter", "limit", "date_from", "date_to", "sort_by", "order", "compare_to", "group_by",
+    "product_query", "due_within_days",
     # tool results (aggregates, product/supplier/account names; no personal names, phones, account numbers)
     "period_label", "revenue", "invoice_count", "gross_profit", "items", "product_name", "quantity",
     "low_stock", "stock", "min_stock", "near_expiry", "expiry_date",
     "total_remain", "overdue_remain", "supplier_count", "top_suppliers", "supplier_name", "remain",
     "accounts", "account_name", "account_type", "balance", "total_balance",
     "count", "total_amount", "oldest_minutes",
+    "average_invoice_value", "active_days", "daily_average_revenue", "is_partial", "refund_amount",
+    "return_count", "cancelled_count", "current", "previous", "revenue_change", "revenue_change_percent",
+    "daily_average_change_percent", "comparable", "rows", "label", "best", "worst", "average_revenue",
+    "total_stock_value", "sku_count", "out_of_stock_count", "stock_value", "expired_stock", "batch_count",
+    "match_count", "matches", "selling_price", "overdue_count", "due_soon_remain", "debts", "receipt_code",
+    "days_overdue", "is_expired", "days_to_expiry", "expired_quantity", "sellable_stock", "sold_quantity", "sold_revenue",
     "taxable_revenue", "estimated_tax", "lines", "category", "rate_percent", "tax", "is_draft",
     # document excerpts (public documents)
     "doc_number", "doc_title", "article", "clause", "effective_from", "text", "amended_by",

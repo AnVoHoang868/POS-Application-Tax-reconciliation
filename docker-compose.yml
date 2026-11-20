@@ -46,7 +46,7 @@ services:
     container_name: postax-backend
     restart: always
     environment:
-      DATABASE_URL: postgresql+asyncpg://postax_user:postax_password@postgres:5432/postax_db
+      DATABASE_URL: postgresql+asyncpg://postax_user:postax_password@postgres:5432/${POSTAX_DB:-postax_db}
       ENVIRONMENT: development
       AI_RETRIEVER: pgvector
       AI_EMBEDDING_URL: http://embedding:80
