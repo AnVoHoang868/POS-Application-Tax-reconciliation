@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 from urllib.parse import unquote, urlparse
@@ -69,6 +69,8 @@ class FakeSepay:
     accounts: list[dict] = field(default_factory=list)
     usage: dict = field(default_factory=lambda: {"quota": 100, "used": 7})
     file_payload: dict[str, Any] = field(default_factory=dict)
+    created: Counter = field(default_factory=Counter)             # reference_code -> times a document was really created
+    dead: set = field(default_factory=set)                        # references SePay failed for good (never issued)
     _valid_tokens: set = field(default_factory=set)
     _counter: int = 0
 
@@ -187,6 +189,8 @@ class FakeSepay:
         self._counter += 1
         reference = (body or {}).get("reference_code") or f"ref-{self._counter}"
         doc = Doc(operation, reference, f"trk-{self._counter:04d}", body or {}, number=self._counter)
+        if reference not in self.documents:
+            self.created[reference] += 1
         self.documents.setdefault(reference, doc)
         return self.documents[reference]
 

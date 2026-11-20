@@ -267,7 +267,7 @@ async def test_failed_documents_are_unknown_quota_or_rejected(message, expected)
     if expected == "unknown":
         assert isinstance(result, ProviderUnknown)
     elif expected == "quota":
-        assert result == ProviderAccountBlocked("QUOTA_EXHAUSTED", message)
+        assert result == ProviderAccountBlocked("QUOTA_EXHAUSTED", message, document_failed=True)   # the document itself failed
     else:
         assert result == ProviderRejected("PROVIDER_FAILED", message)
 

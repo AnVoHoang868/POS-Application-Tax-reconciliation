@@ -77,7 +77,9 @@ class MockEinvoiceAdapter:
         return (_BAD_REFERENCE if key is None
                 else await self._client.notify_error(original_ref, to_mock_body(ctx, doc), key))
 
-    async def check(self, ctx: ProviderContext, operation: str, tracking_code: str) -> CheckResult:
+    async def check(
+        self, ctx: ProviderContext, operation: str, tracking_code: str, tracking_path: Optional[str] = None,
+    ) -> CheckResult:
         return await self._client.status(tracking_code)
 
     async def lookup(self, ctx: ProviderContext, reference_code: str) -> LookupResult:

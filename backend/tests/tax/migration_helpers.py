@@ -66,7 +66,7 @@ SEPAY_NEW_COLUMNS = {
     "einvoice_provider_configs": {"issuing_since", "provider_account_id", "template_code", "invoice_series",
                                   "seller_store_xid", "suspended_reason", "suspended_at", "registration_status"},
     "invoice_einvoices": {"provider_code", "tracking_code", "provider_total_amount"},
-    "einvoice_outbox": {"tracking_code", "submitted_at"},
+    "einvoice_outbox": {"tracking_code", "submitted_at", "tracking_path", "unknown_since"},
 }
 SEPAY_CHANGED = {
     "einvoice_provider_configs": {"ck_einvoice_provider_configs_provider", "ck_einvoice_provider_configs_registration_status",

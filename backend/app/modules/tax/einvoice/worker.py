@@ -25,15 +25,17 @@ import math
 import random
 import time
 import uuid
+import dataclasses
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Awaitable, Callable, NamedTuple, Optional
 
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.db.enum import EinvoiceKind, EinvoiceStatus, OutboxOperation, OutboxState
+from app.core.ids import new_uuid7
 from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
 from app.modules.tax.einvoice import scanner, setup
 from app.modules.tax.einvoice.backoff import retry_delay
@@ -64,6 +66,11 @@ ORIGINAL_FAILED = "Hóa đơn gốc bị từ chối (FAILED): gửi lại hóa 
 POLL_SCHEDULE = ((30, 3), (120, 10), (600, 30))   # (elapsed seconds below, ask again after seconds)
 POLL_SLOW_SECONDS = 120                           # from 10 minutes on
 UNSUPPORTED = "EINVOICE_OPERATION_UNSUPPORTED"
+FAST_CHECKS = 2                 # fast path: right after a send, ask this many times before leaving the row to the schedule
+FAST_CHECK_SECONDS = 2.5        # wait before each fast check (ADR 3.6: 2-3 s)
+RESOLVE_INTERVAL = timedelta(minutes=30)   # an UNKNOWN row is looked up again after this
+RESOLVE_WINDOW = timedelta(hours=72)       # ... for this long since it became UNKNOWN
+STILL_PROCESSING_MESSAGE = "Nhà cung cấp vẫn đang xử lý hóa đơn, chưa có kết quả"
 POLL_TIMEOUT_MESSAGE = "Quá thời gian chờ nhà cung cấp xác nhận hóa đơn"
 NO_TRACKING_MESSAGE = "Nhà cung cấp nhận hóa đơn nhưng không trả mã tra cứu"
 LOST_DOCUMENT_MESSAGE = "Nhà cung cấp không tìm thấy hóa đơn đã nhận trước đó"
@@ -108,6 +115,13 @@ class _Job:
     ctx: ProviderContext
     polling: bool = False
     tracking_code: Optional[str] = None
+    tracking_path: Optional[str] = None
+
+
+class _Requeue(NamedTuple):
+    """The provider said a document it had accepted FAILED because the account is out of quota, and a lookup shows it did
+    not issue it: the row ends and a new row (new reference code) takes its place, while the store is suspended."""
+    blocked: ProviderAccountBlocked
 
 
 def _due(now: datetime):
@@ -164,7 +178,7 @@ async def _claim(db: AsyncSession, now: datetime, batch: int, store_id: Optional
             # Ask about a document the provider already accepted: the state stays POLLING, no attempt is counted.
             row.locked_until = now + timedelta(seconds=lock)
             jobs.append(_Job(row.id, row.einvoice_id, row.store_id, row.operation, dict(row.payload), row.attempt,
-                             None, ctx, polling=True, tracking_code=row.tracking_code))
+                             None, ctx, polling=True, tracking_code=row.tracking_code, tracking_path=row.tracking_path))
             continue
         einvoice = await db.get(InvoiceEinvoice, row.einvoice_id)
         original_ref, wait_reason = await _original_ref(db, row, einvoice)
@@ -186,7 +200,11 @@ async def _send(provider: EinvoiceProvider, job: _Job, ctx: ProviderContext):
     try:
         if job.polling:
             if job.tracking_code:
-                return await provider.check(ctx, job.operation, job.tracking_code)
+                extra = {"tracking_path": job.tracking_path} if job.tracking_path else {}
+                result = await provider.check(ctx, job.operation, job.tracking_code, **extra)
+                if isinstance(result, ProviderAccountBlocked) and result.document_failed:
+                    return await _after_failed_document(provider, ctx, reference, result)
+                return result
             # The provider answered a resend with "already there, still pending" and gave no tracking code: ask by reference.
             found = await provider.lookup(ctx, reference)
             return ProviderUnknown(LOST_DOCUMENT_MESSAGE) if found is None else found
@@ -206,6 +224,17 @@ async def _send(provider: EinvoiceProvider, job: _Job, ctx: ProviderContext):
     except Exception as exc:  # a provider bug must not stop the loop; the document stays queued
         logger.exception("Provider hóa đơn điện tử lỗi không lường trước")
         return ProviderTransient(f"Lỗi nội bộ khi gọi nhà cung cấp: {type(exc).__name__}")
+
+
+async def _after_failed_document(provider: EinvoiceProvider, ctx: ProviderContext, reference: str,
+                                 blocked: ProviderAccountBlocked):
+    """The provider reported the accepted document as failed (quota). Before the row is replaced by a new one, ask by
+    reference code whether the provider issued it after all (ADR 3.4): issued -> that answer; unreachable -> keep
+    polling; absent or not issued -> `_Requeue`."""
+    found = await provider.lookup(ctx, reference)
+    if isinstance(found, (ProviderOk, ProviderTransient)):
+        return found
+    return _Requeue(blocked)
 
 
 def apply_issued(einvoice: InvoiceEinvoice, ok: ProviderOk, now: datetime) -> bool:
@@ -260,18 +289,21 @@ def _settle_unknown(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: b
                     now: datetime) -> None:
     """Outcome not known: stop. The document stays PENDING with `OUTCOME_UNKNOWN`; nothing ever resends it."""
     outbox.state, outbox.last_error = OutboxState.UNKNOWN.value, message
+    # `resolve_unknown_once` looks the document up every RESOLVE_INTERVAL for RESOLVE_WINDOW from this moment
+    outbox.unknown_since, outbox.next_attempt_at = now, now + RESOLVE_INTERVAL
     if not notice and einvoice.status == EinvoiceStatus.PENDING:
         einvoice.error_code, einvoice.error_message, einvoice.updated_at = OUTCOME_UNKNOWN, message, now
         einvoice.first_failed_at = einvoice.first_failed_at or now
 
 
 def _settle_accepted(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: bool, tracking_code: str,
-                     hint: Optional[datetime], now: datetime) -> str:
+                     hint: Optional[datetime], now: datetime, tracking_path: Optional[str] = None) -> str:
     """The provider holds the document: POLLING with the tracking code (empty when the provider could not give one: the
-    poll then asks by reference code)."""
+    poll then asks by reference code) and the check path the provider gave (kept across restarts)."""
     tracking = tracking_code[:100]
     outbox.state, outbox.tracking_code, outbox.submitted_at, outbox.last_error = (
         OutboxState.POLLING.value, tracking, now, None)
+    outbox.tracking_path = tracking_path[:300] if tracking_path else None
     outbox.next_attempt_at = next_poll_at(now, now, hint)
     if tracking and not notice:
         einvoice.tracking_code, einvoice.updated_at = tracking, now
@@ -306,6 +338,22 @@ def _settle_blocked(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: b
         einvoice.first_failed_at = einvoice.first_failed_at or now
 
 
+async def _settle_requeue(db: AsyncSession, einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: bool,
+                          result: _Requeue, now: datetime) -> None:
+    """End the row the provider failed for lack of quota and queue the same document again under a NEW reference code
+    (the old one is spent at the provider). The new row waits PENDING; the suspended store sends nothing until it resumes."""
+    blocked = result.blocked
+    outbox.state = OutboxState.DEAD.value
+    outbox.last_error = f"{blocked.reason}: {blocked.message} (hóa đơn chưa phát hành, xếp lại với mã tham chiếu mới)"
+    await db.flush()      # the live-row unique index must see the old row finished before the new one is inserted
+    if not notice and einvoice.status == EinvoiceStatus.PENDING:
+        einvoice.tracking_code, einvoice.error_message, einvoice.updated_at = None, blocked.message, now
+        einvoice.first_failed_at = einvoice.first_failed_at or now
+    db.add(EinvoiceOutbox(id=new_uuid7(), store_id=outbox.store_id, einvoice_id=outbox.einvoice_id,
+                          operation=outbox.operation, payload=outbox.payload, state=OutboxState.PENDING.value,
+                          attempt=0, next_attempt_at=now + timedelta(seconds=BLOCKED_RETRY_SECONDS)))
+
+
 async def _settle(
     session_factory: async_sessionmaker[AsyncSession], job: _Job, result, now: datetime, rng: random.Random,
 ) -> str:
@@ -325,8 +373,13 @@ async def _settle(
         outbox.locked_until = None
         if isinstance(result, ProviderOk):
             outcome = "done"
+            if job.tracking_code and not notice and not einvoice.tracking_code:
+                einvoice.tracking_code = job.tracking_code[:100]     # answered by a fast check: keep the file handle
             if _settle_ok(einvoice, outbox, notice, result, now):
                 await _cancel_original(db, einvoice, now)
+        elif isinstance(result, _Requeue):
+            outcome, blocked = "blocked", result.blocked
+            await _settle_requeue(db, einvoice, outbox, notice, result, now)
         elif isinstance(result, ProviderRejected):
             outcome = "dead"
             _settle_rejected(einvoice, outbox, notice, result, now)
@@ -335,7 +388,8 @@ async def _settle(
                 _settle_unknown(einvoice, outbox, notice, NO_TRACKING_MESSAGE, now)
                 outcome = "unknown"
             else:
-                outcome = _settle_accepted(einvoice, outbox, notice, result.tracking_code, result.next_check_at, now)
+                outcome = _settle_accepted(einvoice, outbox, notice, result.tracking_code, result.next_check_at, now,
+                                           result.tracking_path)
         elif isinstance(result, ProviderPending) and not job.polling:
             # A resend found the document already at the provider, still pending (409 then lookup): poll it.
             outcome = _settle_accepted(einvoice, outbox, notice, result.tracking_code or "", result.next_check_at, now)
@@ -359,12 +413,27 @@ async def _settle(
     return outcome
 
 
+async def _settle_safely(session_factory, job: _Job, result, now: datetime, rng: random.Random) -> str:
+    try:
+        return await _settle(session_factory, job, result, now, rng)
+    except Exception:
+        # Row stays SENDING and is resent after `locked_until` with the same reference; the other jobs go on.
+        logger.exception("Không ghi được kết quả gửi hóa đơn điện tử (outbox %s)", job.outbox_id)
+        return "stale"
+
+
 async def drain_outbox_once(
     session_factory: async_sessionmaker[AsyncSession], provider: EinvoiceProvider, *, now: datetime,
     batch_size: int, store_id: Optional[uuid.UUID] = None, rng: Optional[random.Random] = None,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, fast_checks: int = 0,
 ) -> DrainResult:
     """Send (and poll) one batch of due outbox rows. `store_id` restricts the pass (tests); `now` is injected and the
-    results are stamped with `now` plus the real time elapsed since the pass started."""
+    results are stamped with `now` plus the real time elapsed since the pass started.
+
+    Fast path (asynchronous providers, ADR 3.6; off unless `fast_checks` > 0, `run_cycle` passes `FAST_CHECKS`): once
+    the whole batch is sent, the documents the provider just accepted are asked about up to `fast_checks` times, `FAST_CHECK_SECONDS` apart (one wait per round for the whole batch, so a big
+    batch does not wait per document). Every answer goes through the same settle step as a scheduled poll. `sleep` is
+    injected so tests do not wait."""
     provider = adapt(provider)
     rng = rng or random.Random()
     started = time.monotonic()
@@ -372,6 +441,7 @@ async def drain_outbox_once(
         jobs, deferred = await _claim(db, now, batch_size, store_id)
     counts = {"done": 0, "dead": 0, "retry": 0, "stale": 0, "polling": 0, "unknown": 0, "blocked": 0}
     blocked_stores: dict[uuid.UUID, ProviderAccountBlocked] = {}
+    accepted: list[tuple[_Job, ProviderAccepted]] = []
     for job in jobs:
         sent_at = now + timedelta(seconds=time.monotonic() - started)
         if not job.polling and job.store_id in blocked_stores:
@@ -380,13 +450,32 @@ async def drain_outbox_once(
             result = await _send(provider, job, job.ctx._replace(sent_at=sent_at))
             if isinstance(result, ProviderAccountBlocked):
                 blocked_stores[job.store_id] = result
-        settled_at = now + timedelta(seconds=time.monotonic() - started)
-        try:
-            counts[await _settle(session_factory, job, result, settled_at, rng)] += 1
-        except Exception:
-            # Row stays SENDING and is resent after `locked_until` with the same reference; the other jobs go on.
-            logger.exception("Không ghi được kết quả gửi hóa đơn điện tử (outbox %s)", job.outbox_id)
-            counts["stale"] += 1
+            elif isinstance(result, _Requeue):
+                blocked_stores[job.store_id] = result.blocked
+        outcome = await _settle_safely(session_factory, job, result,
+                                       now + timedelta(seconds=time.monotonic() - started), rng)
+        counts[outcome] += 1
+        if outcome == "polling" and not job.polling and isinstance(result, ProviderAccepted) and result.tracking_code:
+            accepted.append((job, result))
+    if accepted and provider.capabilities.async_issue:
+        for _round in range(max(fast_checks, 0)):
+            if not accepted:
+                break
+            await sleep(FAST_CHECK_SECONDS)
+            waiting: list[tuple[_Job, ProviderAccepted]] = []
+            for job, answer in accepted:
+                asked = dataclasses.replace(job, polling=True, tracking_code=answer.tracking_code,
+                                            tracking_path=answer.tracking_path)
+                result = await _send(provider, asked, asked.ctx._replace(
+                    sent_at=now + timedelta(seconds=time.monotonic() - started)))
+                outcome = await _settle_safely(
+                    session_factory, asked, result, now + timedelta(seconds=time.monotonic() - started), rng)
+                if outcome == "polling":
+                    waiting.append((job, answer))
+                elif outcome != "stale":
+                    counts["polling"] -= 1          # it was counted as POLLING when it was accepted
+                    counts[outcome] += 1
+            accepted = waiting
     return DrainResult(sent=len(jobs), done=counts["done"], dead=counts["dead"], retry=counts["retry"],
                        deferred=deferred, polling=counts["polling"], unknown=counts["unknown"],
                        blocked=counts["blocked"])
@@ -428,6 +517,69 @@ async def sync_pending_once(
     return issued
 
 
+async def resolve_unknown_once(
+    session_factory: async_sessionmaker[AsyncSession], provider: EinvoiceProvider, *, now: datetime,
+    limit: int = SYNC_LIMIT, store_id: Optional[uuid.UUID] = None,
+) -> int:
+    """UNKNOWN rows (the provider could not confirm the outcome): look each one up by its reference code every
+    `RESOLVE_INTERVAL` for `RESOLVE_WINDOW` after it became UNKNOWN (ADR 3.5). Found issued -> ISSUED and DONE. Not found,
+    still processing or unreachable -> the row stays UNKNOWN with the reason in `last_error`: it is NEVER resent (a person
+    decides, and after the window only a platform administrator can). Returns how many documents became ISSUED."""
+    provider = adapt(provider)
+    async with session_factory() as db:
+        stmt = (select(EinvoiceOutbox.id, EinvoiceOutbox.store_id)
+                .where(EinvoiceOutbox.state == OutboxState.UNKNOWN.value, EinvoiceOutbox.next_attempt_at <= now,
+                       or_(EinvoiceOutbox.unknown_since.is_(None), EinvoiceOutbox.unknown_since >= now - RESOLVE_WINDOW))
+                .order_by(EinvoiceOutbox.next_attempt_at, EinvoiceOutbox.id).limit(limit))
+        if store_id is not None:
+            stmt = stmt.where(EinvoiceOutbox.store_id == store_id)
+        rows = [(i, s) for i, s in (await db.execute(stmt)).all()]
+        contexts = {s: build_context(s, await db.get(EinvoiceProviderConfig, s), now) for s in {s for _i, s in rows}}
+    issued = 0
+    for outbox_id, sid in rows:
+        try:
+            found = await provider.lookup(contexts[sid], str(outbox_id))
+        except Exception:
+            logger.exception("Tra cứu hóa đơn điện tử chưa rõ kết quả lỗi")
+            found = ProviderTransient("Lỗi nội bộ khi tra cứu nhà cung cấp")
+        issued += await _settle_resolution(session_factory, outbox_id, found, now)
+    return issued
+
+
+async def _settle_resolution(session_factory, outbox_id: uuid.UUID, found, now: datetime) -> int:
+    """Write the answer of one lookup of an UNKNOWN row (lock order: e-invoice, then outbox). 1 when it became ISSUED."""
+    async with session_factory() as db:
+        outbox = await db.get(EinvoiceOutbox, outbox_id)
+        if outbox is None:
+            return 0
+        einvoice = await db.get(InvoiceEinvoice, outbox.einvoice_id, with_for_update=True)
+        outbox = await db.get(EinvoiceOutbox, outbox_id, with_for_update=True, populate_existing=True)
+        if outbox.state != OutboxState.UNKNOWN.value:
+            await db.rollback()
+            return 0
+        notice = outbox.operation == OutboxOperation.ERROR_NOTICE
+        became_issued = 0
+        if outbox.unknown_since is None:
+            outbox.unknown_since = now
+        if isinstance(found, ProviderOk):
+            if not notice and einvoice.status != EinvoiceStatus.PENDING:
+                outbox.state, outbox.last_error = OutboxState.DONE.value, None   # settled by someone else meanwhile
+            else:
+                if _settle_ok(einvoice, outbox, notice, found, now):
+                    await _cancel_original(db, einvoice, now)
+                became_issued = int(not notice and einvoice.status == EinvoiceStatus.ISSUED)
+        else:
+            if found is None:
+                outbox.last_error = LOST_DOCUMENT_MESSAGE
+            elif isinstance(found, ProviderPending):
+                outbox.last_error = STILL_PROCESSING_MESSAGE
+            else:
+                outbox.last_error = (getattr(found, "message", None) or "Chưa tra cứu được nhà cung cấp")[:500]
+            outbox.next_attempt_at = now + RESOLVE_INTERVAL
+        await db.commit()
+        return became_issued
+
+
 async def run_cycle(
     session_factory: async_sessionmaker[AsyncSession], provider: EinvoiceProvider, *, batch_size: int,
     now: Optional[datetime] = None,
@@ -436,7 +588,9 @@ async def run_cycle(
     now = now or utcnow()
     for name, step in (
         ("quét", lambda: scanner.scan_once(session_factory, now=now, batch_size=batch_size)),
-        ("gửi", lambda: drain_outbox_once(session_factory, provider, now=now, batch_size=batch_size)),
+        ("gửi", lambda: drain_outbox_once(session_factory, provider, now=now, batch_size=batch_size,
+                                          fast_checks=FAST_CHECKS)),
+        ("tra cứu kết quả chưa rõ", lambda: resolve_unknown_once(session_factory, provider, now=now)),
         ("đồng bộ", lambda: sync_pending_once(session_factory, provider, now=now)),
         ("làm mới tài khoản", lambda: setup.refresh_accounts_once(session_factory, provider, now=now)),
     ):

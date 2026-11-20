@@ -32,6 +32,8 @@ NEW_INDEXES = {"uq_einvoice_provider_configs_account", "ix_einvoice_outbox_unkno
 NEW_CHECKS = {"ck_einvoice_provider_configs_sepay_ready", "ck_einvoice_provider_configs_suspended",
               "ck_einvoice_provider_configs_suspended_reason", "ck_invoice_einvoices_provider",
               "ck_einvoice_outbox_polling"}
+# columns added by later revisions (t4d6f8a0c2e4, S10e): this revision cannot know them
+LATER_COLUMNS = {"tracking_path", "unknown_since"}
 T1, T2 = datetime(2026, 11, 1, 3, tzinfo=timezone.utc), datetime(2026, 11, 2, 3, tzinfo=timezone.utc)
 
 
@@ -40,7 +42,8 @@ def _signature(sync_conn) -> dict:
     out = {}
     for table in TABLES:
         out[table] = {
-            "columns": {c["name"]: (str(c["type"]), c["nullable"], str(c["default"])) for c in insp.get_columns(table)},
+            "columns": {c["name"]: (str(c["type"]), c["nullable"], str(c["default"])) for c in insp.get_columns(table)
+                        if c["name"] not in LATER_COLUMNS},
             "checks": {c["name"]: c["sqltext"] for c in insp.get_check_constraints(table)},
             "uniques": {u["name"]: u["column_names"] for u in insp.get_unique_constraints(table)},
             "indexes": {i["name"]: (i["column_names"], i["unique"], i.get("dialect_options", {}).get("postgresql_where"))

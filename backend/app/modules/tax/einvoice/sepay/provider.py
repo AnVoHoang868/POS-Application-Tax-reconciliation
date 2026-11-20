@@ -6,10 +6,11 @@ Success or Failed. `reference_code` (= `einvoice_outbox.id`) is the idempotency 
 resend after a lost answer never creates a second invoice. A `Failed` message "chưa xác nhận được kết quả" is
 `ProviderUnknown`: the worker never resends it.
 
-`check` follows the `tracking_url` SePay returned for the document when its host is the configured SePay host (SSRF
-guard); otherwise (or after a restart: the worker keeps only the tracking code) it composes
-`/v1/invoices/{create|adjust|replace}/check/{tracking_code}`. The SePay documentation contradicts itself about the check path
-of adjust and replace, so nothing is assumed beyond that fallback.
+`check` follows the check path SePay returned for the document (`tracking_url`, same host only: SSRF guard). `ProviderAccepted`
+carries it as `tracking_path` (path and query); the worker stores it in `einvoice_outbox.tracking_path` and passes it back, so
+it survives a restart. Without a stored path (rows of before S10e, a path that fails `safe_tracking_path`) it composes
+`/v1/invoices/{create|adjust|replace}/check/{tracking_code}`. The SePay documentation contradicts itself about the check
+path of adjust and replace, so nothing is assumed beyond that fallback.
 
 Read commands used by later slices (provider accounts, business locations, invoice list, usage, files) are here too.
 The Protocol methods `register`, `status` and `list_issued` of the mock era are not supported by SePay.
@@ -21,7 +22,7 @@ import uuid
 from collections import OrderedDict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, NamedTuple, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from app.modules.tax.einvoice.provider import (
     AccountSnapshot, Capabilities, CheckResult, LookupResult, ProviderAccepted, ProviderAccount, ProviderAccountBlocked,
@@ -47,6 +48,17 @@ SANDBOX_URL_PREFIX = "https://einvoice-api-sandbox."
 PATH_DOWNLOAD ="/v1/invoices/{tracking_code}/download"    # verified on sandbox: tracking_code or reference_code
 CHECK_OPERATIONS = {"ISSUE": "create", "ADJUST": "adjust", "REPLACE": "replace"}
 _REMEMBER = 10_000
+TRACKING_PATH_MAX = 300      # `einvoice_outbox.tracking_path` is VARCHAR(300)
+
+
+def safe_tracking_path(path: Optional[str]) -> Optional[str]:
+    """The stored check path when it is a plain absolute path of API v1 (never another host, never `..`); else None.
+    The path comes from our own database but is re-checked on every use (defence in depth against SSRF)."""
+    if not isinstance(path, str) or not path.startswith("/v1/") or len(path) > TRACKING_PATH_MAX:
+        return None
+    if "\\" in path or ".." in path or any(ch.isspace() or ord(ch) < 32 for ch in path):
+        return None
+    return path
 
 
 class InvoicePage(NamedTuple):
@@ -141,7 +153,8 @@ class SepayEinvoiceProvider:
             if url is not None and self._client.same_origin(url):
                 self._tracking_urls.put(tracking, url)
             self._references.put(tracking, reference_code)
-            return ProviderAccepted(reference_code=reference_code, tracking_code=tracking)
+            return ProviderAccepted(reference_code=reference_code, tracking_code=tracking,
+                                    tracking_path=self._path_of(url))
         code, message = mapping.error_of(reply.status, reply.body)
         if reply.status == 409 and code == mapping.EXISTED_CODE:
             return await self._after_conflict(ctx, reference_code)
@@ -165,15 +178,27 @@ class SepayEinvoiceProvider:
 
     # --- polling and lookup ------------------------------------------------------------------------------------------
 
-    def _check_url(self, operation: str, tracking_code: str) -> Optional[str]:
+    def _path_of(self, url: Optional[str]) -> Optional[str]:
+        """Path and query of a `tracking_url` of the configured host, or None (other host, odd characters, too long)."""
+        if not url or not self._client.same_origin(url):
+            return None
+        parts = urlsplit(url)
+        return safe_tracking_path(parts.path + (f"?{parts.query}" if parts.query else ""))
+
+    def _check_url(self, operation: str, tracking_code: str, tracking_path: Optional[str] = None) -> Optional[str]:
+        stored = safe_tracking_path(tracking_path)
+        if stored is not None:
+            return stored                      # the path SePay gave for this document, kept across restarts
         remembered = self._tracking_urls.get(tracking_code)
         if remembered is not None and self._client.same_origin(remembered):
             return remembered
         kind = CHECK_OPERATIONS.get(operation)
         return None if kind is None else PATH_CHECK.format(op=kind, tracking_code=quote(tracking_code, safe=""))
 
-    async def check(self, ctx: ProviderContext, operation: str, tracking_code: str) -> CheckResult:
-        url = self._check_url(operation, tracking_code)
+    async def check(
+        self, ctx: ProviderContext, operation: str, tracking_code: str, tracking_path: Optional[str] = None,
+    ) -> CheckResult:
+        url = self._check_url(operation, tracking_code, tracking_path)
         if url is None:
             return ProviderRejected(UNSUPPORTED, f"Thao tác {operation} không có kiểm tra trạng thái trên SePay")
         reply = await self._client.call(ctx.store_id, ctx.provider_account_id, "GET", url)

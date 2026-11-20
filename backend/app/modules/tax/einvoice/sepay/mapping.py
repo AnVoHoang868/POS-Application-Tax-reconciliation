@@ -280,7 +280,7 @@ def parse_check(status: int, body: Optional[dict[str, Any]], reference_hint: Opt
         if UNKNOWN_MARKER in lowered:
             return ProviderUnknown(message[:MESSAGE_LIMIT] or "Nhà cung cấp chưa xác nhận được kết quả phát hành")
         if any(marker in lowered for marker in QUOTA_MARKERS):
-            return ProviderAccountBlocked("QUOTA_EXHAUSTED", message[:MESSAGE_LIMIT])
+            return ProviderAccountBlocked("QUOTA_EXHAUSTED", message[:MESSAGE_LIMIT], document_failed=True)
         return ProviderRejected("PROVIDER_FAILED", message[:MESSAGE_LIMIT] or "Nhà cung cấp từ chối phát hành")
     return ProviderTransient(f"Trạng thái kiểm tra không nhận ra: {state[:30] or '(trống)'}")
 

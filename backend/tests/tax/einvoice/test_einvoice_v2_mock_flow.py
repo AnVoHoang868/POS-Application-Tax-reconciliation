@@ -56,7 +56,7 @@ async def test_the_scanner_stamps_the_provider_code_of_the_store(client, shop, s
     assert row["provider_code"] == "SEPAY"
 
 
-async def test_an_inconsistent_invoice_is_skipped_and_the_others_are_still_queued(client, shop, session_factory):
+async def test_an_inconsistent_invoice_is_recorded_failed_and_the_others_are_still_queued(client, shop, session_factory):
     await register_directly(shop["store_id"])
     broken = await sell_one(client, shop)
     good = await sell_one(client, shop)
@@ -64,8 +64,11 @@ async def test_an_inconsistent_invoice_is_skipped_and_the_others_are_still_queue
 
     result = await _scan(session_factory, shop)
 
-    queued = [str(e["invoice_id"]) for e in await einvoices_of(shop["store_id"])]
-    assert result.originals == 1 and queued == [good["id"]]
+    rows = await einvoices_of(shop["store_id"])
+    queued = [str(e["invoice_id"]) for e in rows if e["status"] == "PENDING"]
+    assert (result.originals, result.unbuildable) == (1, 1) and queued == [good["id"]]
+    (failed,) = [e for e in rows if e["status"] == "FAILED"]            # recorded (S10e): never queued, never rescanned
+    assert str(failed["invoice_id"]) == broken["id"] and failed["error_code"] == "EINVOICE_PAYLOAD_INVALID"
 
 
 async def test_mock_issues_a_voucher_sale_through_the_adapter_with_matching_totals(client, shop, session_factory, mock,

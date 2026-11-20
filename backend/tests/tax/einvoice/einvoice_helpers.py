@@ -170,8 +170,9 @@ class FakeProvider:
     async def notify_error(self, ctx, original_ref, doc, reference_code):
         return await self._answer("notify_error", ctx, reference_code, doc, original_ref)
 
-    async def check(self, ctx, operation, tracking_code):
-        self.calls.append(Call("check", None, {"operation": operation, "tracking_code": tracking_code}, None, ctx))
+    async def check(self, ctx, operation, tracking_code, tracking_path=None):
+        self.calls.append(Call("check", None, {"operation": operation, "tracking_code": tracking_code,
+                                               "tracking_path": tracking_path}, None, ctx))
         queue = self.check_script.get(tracking_code) or self.check_script.get("*")
         step = queue.popleft() if queue else "SUCCESS"
         if isinstance(step, Exception):

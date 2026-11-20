@@ -63,10 +63,13 @@ class ProviderTransient(NamedTuple):
 
 
 class ProviderAccepted(NamedTuple):
-    """Received; the outcome comes later (poll `check` with `tracking_code`)."""
+    """Received; the outcome comes later (poll `check` with `tracking_code`). `tracking_path` is the check path the
+    provider gave for this document (path and query only, same host); the worker stores it so `check` still follows the
+    provider's own path after a restart."""
     reference_code: str
     tracking_code: str
     next_check_at: Optional[datetime] = None
+    tracking_path: Optional[str] = None
 
 
 class ProviderPending(NamedTuple):
@@ -82,9 +85,12 @@ class ProviderUnknown(NamedTuple):
 
 
 class ProviderAccountBlocked(NamedTuple):
-    """Account-level problem (billing, quota, registration, credentials): suspends the whole store, no attempt counted."""
+    """Account-level problem (billing, quota, registration, credentials): suspends the whole store, no attempt counted.
+    `document_failed` is True when the provider said the DOCUMENT itself failed for that reason (a `Failed` check that
+    names the quota): the document is then not at the provider any more and is resent with a new reference code."""
     reason: BlockReason
     message: str
+    document_failed: bool = False
 
 
 class FileOut(NamedTuple):
@@ -150,8 +156,10 @@ class EinvoiceProvider(Protocol):
     async def notify_error(
         self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult: ...
 
-    async def check(self, ctx: ProviderContext, operation: str, tracking_code: str) -> CheckResult:
-        """Outcome of an accepted document (`tracking_code`)."""
+    async def check(
+        self, ctx: ProviderContext, operation: str, tracking_code: str, tracking_path: Optional[str] = None,
+    ) -> CheckResult:
+        """Outcome of an accepted document (`tracking_code`); `tracking_path` is the stored `ProviderAccepted.tracking_path`."""
         ...
 
     async def lookup(self, ctx: ProviderContext, reference_code: str) -> LookupResult:

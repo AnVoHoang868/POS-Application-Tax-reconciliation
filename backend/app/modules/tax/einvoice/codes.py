@@ -67,3 +67,4 @@ class RetryAction(StrEnum):
     NONE = "NONE"          # nothing changed (backoff keeps going, or the hourly cap is reached)
     DUE_NOW = "DUE_NOW"    # live PENDING outbox row brought forward to now
     REQUEUED = "REQUEUED"  # FAILED e-invoice got a new outbox row
+    RECOVERED = "RECOVERED"  # FAILED e-invoice was found ISSUED at the provider (lookup first): recorded, nothing queued

@@ -149,3 +149,7 @@ class EinvoiceOutbox(Base, TimestampMixin):
     # Set while POLLING: provider tracking code and the moment the provider accepted the document.
     tracking_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Path (and query) of the check URL the provider gave for the document: `check` keeps following it after a restart.
+    tracking_path: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    # Moment the row became UNKNOWN: `resolve_unknown_once` looks the document up for 72 h from here.
+    unknown_since: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

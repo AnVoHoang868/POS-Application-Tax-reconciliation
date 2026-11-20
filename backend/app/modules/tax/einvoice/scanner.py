@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 class ScanResult:
     originals: int = 0
     adjustments: int = 0
+    unbuildable: int = 0     # documents whose data does not add up: recorded as FAILED, never queued
 
 
 async def _registered_stores(
@@ -62,15 +63,40 @@ async def _insert_einvoice(db: AsyncSession, values: dict, conflict_index: str, 
     return (await db.execute(stmt)).scalar_one_or_none() is not None
 
 
+async def _record_unbuildable(
+    db: AsyncSession, store_id: uuid.UUID, provider_code: str, now: datetime, error: documents.PayloadInvariantError, *,
+    kind: EinvoiceKind, invoice_id: uuid.UUID, amount: int, return_id: Optional[uuid.UUID] = None,
+    original_id: Optional[uuid.UUID] = None,
+) -> None:
+    """A document whose lines, discounts and payment do not add up cannot be sent, and the data will not fix itself. It
+    is stored as FAILED (`EINVOICE_PAYLOAD_INVALID`, listed under /missing) and NOT queued. Recording it also removes it
+    from `find_*_to_*` (they list documents without an e-invoice row): left out, the same rows would head the batch on
+    every pass and starve the valid documents behind them. A person fixes the data, then `POST /{id}/retry` rebuilds it."""
+    values = {
+        "id": new_uuid7(), "store_id": store_id, "invoice_id": invoice_id, "kind": kind.value,
+        "status": EinvoiceStatus.FAILED.value, "amount_total": amount, "vat_reduction_noted": False,
+        "provider_code": provider_code, "error_code": str(error.code)[:50], "error_message": str(error.message)[:500],
+        "first_failed_at": now}
+    if kind == EinvoiceKind.ADJUSTMENT:
+        values.update(return_order_id=return_id, original_id=original_id)
+        await _insert_einvoice(db, values, "return_order_id", f"kind = '{EinvoiceKind.ADJUSTMENT.value}'")
+    else:
+        await _insert_einvoice(db, values, "invoice_id", f"kind = '{EinvoiceKind.ORIGINAL.value}'")
+
+
 async def _scan_originals(db: AsyncSession, store_id: uuid.UUID, registered_at: datetime, now: datetime,
-                          batch: int, provider_code: str) -> int:
-    created = 0
+                          batch: int, provider_code: str) -> tuple[int, int]:
+    """(queued, unbuildable)."""
+    created = failed = 0
     for invoice_id in await source.find_sale_ids_to_issue(db, store_id, registered_at, batch):
         try:
             prepared = await documents.prepare_sale(db, store_id, invoice_id)
-        except documents.PayloadInvariantError:
-            # One inconsistent invoice must not block the store: it stays out of the queue and shows up as missing.
-            logger.exception("Hóa đơn %s không dựng được chứng từ điện tử (tổng không khớp)", invoice_id)
+        except documents.PayloadInvariantError as error:
+            logger.error("Hóa đơn %s không dựng được chứng từ điện tử (tổng không khớp), ghi nhận FAILED", invoice_id)
+            sale = await source.load_sale(db, store_id, invoice_id)
+            await _record_unbuildable(db, store_id, provider_code, now, error, kind=EinvoiceKind.ORIGINAL,
+                                      invoice_id=invoice_id, amount=sale.payment_amount)
+            failed += 1
             continue
         einvoice_id = new_uuid7()
         inserted = await _insert_einvoice(db, {
@@ -80,20 +106,26 @@ async def _scan_originals(db: AsyncSession, store_id: uuid.UUID, registered_at: 
         if inserted:
             _enqueue(db, einvoice_id, store_id, OutboxOperation.ISSUE, prepared.payload, now)
             created += 1
-    return created
+    return created, failed
 
 
 async def _scan_adjustments(db: AsyncSession, store_id: uuid.UUID, registered_at: datetime, now: datetime,
-                            batch: int, provider_code: str) -> int:
-    created = 0
+                            batch: int, provider_code: str) -> tuple[int, int]:
+    """(queued, unbuildable)."""
+    created = failed = 0
     for return_id, original_id in await source.find_returns_to_adjust(db, store_id, registered_at, batch):
-        try:
-            prepared = await documents.prepare_adjustment(db, store_id, return_id)
-        except documents.PayloadInvariantError:
-            logger.exception("Phiếu trả %s không dựng được chứng từ điện tử", return_id)
-            continue
         original_invoice_id = await db.scalar(select(InvoiceEinvoice.invoice_id).where(
             InvoiceEinvoice.id == original_id, InvoiceEinvoice.store_id == store_id))
+        try:
+            prepared = await documents.prepare_adjustment(db, store_id, return_id)
+        except documents.PayloadInvariantError as error:
+            logger.error("Phiếu trả %s không dựng được chứng từ điện tử, ghi nhận FAILED", return_id)
+            doc = await source.load_return(db, store_id, return_id)
+            await _record_unbuildable(db, store_id, provider_code, now, error, kind=EinvoiceKind.ADJUSTMENT,
+                                      invoice_id=original_invoice_id, amount=sum(line.amount for line in doc.lines),
+                                      return_id=return_id, original_id=original_id)
+            failed += 1
+            continue
         einvoice_id = new_uuid7()
         inserted = await _insert_einvoice(db, {
             "id": einvoice_id, "store_id": store_id, "invoice_id": original_invoice_id, "kind": EinvoiceKind.ADJUSTMENT.value,
@@ -104,7 +136,7 @@ async def _scan_adjustments(db: AsyncSession, store_id: uuid.UUID, registered_at
         if inserted:
             _enqueue(db, einvoice_id, store_id, OutboxOperation.ADJUST, prepared.payload, now)
             created += 1
-    return created
+    return created, failed
 
 
 async def scan_once(
@@ -114,16 +146,19 @@ async def scan_once(
     """One scan pass. `store_id` restricts the pass to one store (tests, manual runs); `now` is injected."""
     async with session_factory() as db:
         stores = await _registered_stores(db, store_id)
-    originals = adjustments = 0
+    originals = adjustments = unbuildable = 0
     for current, registered_at, provider_code in stores:
         async with session_factory() as db:
             try:
-                made_originals = await _scan_originals(db, current, registered_at, now, batch_size, provider_code)
-                made_adjustments = await _scan_adjustments(db, current, registered_at, now, batch_size, provider_code)
+                made_originals, bad_originals = await _scan_originals(
+                    db, current, registered_at, now, batch_size, provider_code)
+                made_adjustments, bad_adjustments = await _scan_adjustments(
+                    db, current, registered_at, now, batch_size, provider_code)
                 await db.commit()
                 originals += made_originals
                 adjustments += made_adjustments
+                unbuildable += bad_originals + bad_adjustments
             except Exception:  # one bad store must not stop the others
                 logger.exception("Quét hóa đơn điện tử thất bại cho cửa hàng %s", current)
                 await db.rollback()
-    return ScanResult(originals, adjustments)
+    return ScanResult(originals, adjustments, unbuildable)

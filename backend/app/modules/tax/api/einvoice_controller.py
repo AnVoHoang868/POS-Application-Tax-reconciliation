@@ -152,6 +152,7 @@ async def get_einvoice(einvoice_id: uuid.UUID, user: TaxViewer, db: DbSession):
 
 @router.post("/{einvoice_id}/retry", response_model=RetryOut, summary="Gửi lại hóa đơn điện tử")
 async def retry_einvoice(
-    einvoice_id: uuid.UUID, user: TaxManager, _writable: WritableStore, db: DbSession, device_id: DeviceId = None,
+    einvoice_id: uuid.UUID, user: TaxManager, _writable: WritableStore, db: DbSession, provider: Provider,
+    device_id: DeviceId = None,
 ):
-    return await service.retry_einvoice(db, user, einvoice_id, device_id, utcnow())
+    return await service.retry_einvoice(db, user, einvoice_id, device_id, utcnow(), provider)

@@ -27,7 +27,10 @@ from app.db.models.user import User
 from app.modules.tax.collector import einvoice_source as source
 from app.modules.tax.einvoice import documents
 from app.modules.tax.einvoice.codes import LIVE_STATES, EinvoiceError, RetryAction
-from app.modules.tax.einvoice.provider import EinvoiceProvider, ProviderRejected, RegistrationOk, RegistrationResult
+from app.modules.tax.einvoice.gateway import build_context
+from app.modules.tax.einvoice.provider import (
+    EinvoiceProvider, ProviderOk, ProviderRejected, ProviderTransient, RegistrationOk, RegistrationResult,
+)
 from app.services.audit import audit
 from app.db.models.store import Store
 from app.services.tax_code import TaxCodeError, is_registered, is_valid_tax_code, normalize_tax_code
@@ -143,12 +146,36 @@ async def _requeue_failed(db: AsyncSession, einvoice: InvoiceEinvoice, now: date
                           payload=prepared.payload, state=OutboxState.PENDING.value, attempt=0, next_attempt_at=now))
 
 
+LOOKUP_REFERENCES = 3   # latest outbox rows of a FAILED e-invoice asked about before it is sent again
+
+
+async def _issued_at_provider(
+    provider: EinvoiceProvider, ctx: Any, references: list[uuid.UUID],
+) -> Optional[ProviderOk]:
+    """Ask the provider (no transaction open) whether any earlier reference code of the document was in fact issued.
+    `ProviderOk` when one was; None when the provider has none of them or none issued (safe to send a new one);
+    503 `EINVOICE_PROVIDER_UNAVAILABLE` when it cannot be asked (never guess: a resend could issue it twice)."""
+    for reference in references:
+        try:
+            found = await provider.lookup(ctx, str(reference))
+        except Exception:
+            raise _unavailable() from None
+        if isinstance(found, ProviderOk) and found.status == "ISSUED":
+            return found
+        if isinstance(found, ProviderTransient):
+            raise _unavailable()
+    return None
+
+
 async def retry_einvoice(
     db: AsyncSession, user: User, einvoice_id: uuid.UUID, device_id: Optional[str], now: datetime,
+    provider: Optional[EinvoiceProvider] = None,
 ) -> dict[str, Any]:
-    """ADR 9.4. PENDING with a live outbox row: due now (at most `MAX_RETRIES_PER_HOUR` per hour, so a client cannot
-    defeat the backoff). FAILED: payload rebuilt from current data, NEW outbox row. Returns the action taken; the audit
-    row is written only when something changed (action is not NONE)."""
+    """ADR 9.4, ADR-M11-0002 3.5. PENDING with a live outbox row: due now (at most `MAX_RETRIES_PER_HOUR` per hour, so a
+    client cannot defeat the backoff). FAILED: payload rebuilt from current data, NEW outbox row; for a SePay store the
+    provider is asked FIRST (outside the transaction) whether an earlier attempt was issued after all: then it is only
+    recorded (`RECOVERED`) and nothing is queued. Returns the action taken; the audit row is written only when
+    something changed (action is not NONE)."""
     store_id, user_id = user.store_id, user.id
     einvoice = (await db.execute(select(InvoiceEinvoice).where(
         InvoiceEinvoice.id == einvoice_id, InvoiceEinvoice.store_id == store_id).with_for_update())).scalar_one_or_none()
@@ -159,6 +186,31 @@ async def retry_einvoice(
         raise AppError(EinvoiceError.EINVOICE_NOT_REGISTERED, "Cửa hàng chưa đăng ký hóa đơn điện tử", 422)
     if einvoice.status in (EinvoiceStatus.ISSUED.value, EinvoiceStatus.CANCELLED.value):
         raise AppError(EinvoiceError.EINVOICE_RETRY_NOT_ALLOWED, "Hóa đơn đã phát hành hoặc đã hủy, không gửi lại được", 409)
+
+    recovered: Optional[ProviderOk] = None
+    if (einvoice.status == EinvoiceStatus.FAILED.value and cfg.provider_code == "SEPAY"
+            and einvoice.kind != "REPLACEMENT"):
+        references = list((await db.scalars(select(EinvoiceOutbox.id).where(
+            EinvoiceOutbox.einvoice_id == einvoice_id).order_by(EinvoiceOutbox.created_at.desc(), EinvoiceOutbox.id.desc())
+            .limit(LOOKUP_REFERENCES))).all())
+        if references:
+            if provider is None:
+                raise _unavailable("Chưa cấu hình nhà cung cấp hóa đơn điện tử")
+            ctx = build_context(store_id, cfg, now)
+            await db.rollback()     # no transaction is held while waiting for the provider
+            recovered = await _issued_at_provider(provider, ctx, references)
+            # lock again and re-check: the document may have changed while we waited
+            einvoice = (await db.execute(select(InvoiceEinvoice).where(
+                InvoiceEinvoice.id == einvoice_id, InvoiceEinvoice.store_id == store_id).with_for_update()
+                .execution_options(populate_existing=True))).scalar_one_or_none()
+            if einvoice is None:
+                raise not_found("Không tìm thấy hóa đơn điện tử.")
+            cfg = await db.get(EinvoiceProviderConfig, store_id, populate_existing=True)
+            if not is_registered(cfg):
+                raise AppError(EinvoiceError.EINVOICE_NOT_REGISTERED, "Cửa hàng chưa đăng ký hóa đơn điện tử", 422)
+            if einvoice.status in (EinvoiceStatus.ISSUED.value, EinvoiceStatus.CANCELLED.value):
+                raise AppError(EinvoiceError.EINVOICE_RETRY_NOT_ALLOWED,
+                               "Hóa đơn đã phát hành hoặc đã hủy, không gửi lại được", 409)
 
     action = RetryAction.NONE
     if einvoice.status == EinvoiceStatus.PENDING.value:
@@ -175,6 +227,10 @@ async def retry_einvoice(
             idle = False  # suspended store: nothing is sent, so the schedule is not brought forward
         if idle and await _retries_in_last_hour(db, store_id, einvoice_id, now) < MAX_RETRIES_PER_HOUR:
             live.next_attempt_at, action = now, RetryAction.DUE_NOW
+    elif recovered is not None:  # FAILED here, but the provider holds an issued invoice for it: record it, queue nothing
+        from app.modules.tax.einvoice.worker import apply_issued   # lazy: worker imports setup, which imports this module
+        apply_issued(einvoice, recovered, now)
+        action = RetryAction.RECOVERED
     else:  # FAILED
         await _requeue_failed(db, einvoice, now)
         action = RetryAction.REQUEUED

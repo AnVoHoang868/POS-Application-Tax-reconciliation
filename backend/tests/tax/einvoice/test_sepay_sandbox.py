@@ -129,3 +129,48 @@ async def test_probe_accounts_checks_a_key_before_it_is_saved(provider, ctx):
     assert snapshot.quota_remaining is None or isinstance(snapshot.quota_remaining, int)
     bad = await provider.probe_accounts(loaded.client_id, "khong-phai-khoa-that")
     assert isinstance(bad, ProviderAccountBlocked) and bad.reason == "INVALID_CREDENTIALS"
+
+
+async def test_end_to_end_store_key_sale_drain_poll_issued(client, shop, session_factory, use_provider):
+    """S10e, the whole path on the real sandbox: a store saves the key (PUT credentials), a sale is made, the scanner queues it,
+    the worker sends it and polls until SePay answers. Needs the database of the test run (like every API test), so run it
+    with pytest directly with the three SEPAY_SANDBOX_* variables set. The key is read from the environment only."""
+    from app.modules.tax.einvoice.scanner import scan_once
+    from app.modules.tax.einvoice.secrets import credentials_loader
+    from app.modules.tax.einvoice.worker import drain_outbox_once
+    from tests.helpers import db_execute
+    from tests.tax.einvoice.einvoice_helpers import einvoice_columns, outbox_polling_columns, sell_one, utcnow
+
+    client_id, secret = os.environ.get("SEPAY_SANDBOX_CLIENT_ID"), os.environ.get("SEPAY_SANDBOX_CLIENT_SECRET")
+    if not client_id or not secret:
+        pytest.skip("thiếu SEPAY_SANDBOX_CLIENT_ID / SEPAY_SANDBOX_CLIENT_SECRET")
+    base = os.environ.get("SEPAY_SANDBOX_BASE_URL", "https://einvoice-api-sandbox.sepay.vn")
+    assert "sandbox" in base, "bộ test này chỉ được chạy với sandbox"
+    sandbox_provider = SepayEinvoiceProvider(SepayClient(base, credentials_loader(session_factory)))
+    use_provider(sandbox_provider)
+    try:
+        put = await client.put("/api/v1/tax/einvoices/registration/credentials", headers=shop["admin"],
+                               json={"client_id": client_id, "client_secret": secret})
+        assert put.status_code == 200, put.status_code
+        if put.json()["setup_status"] != "READY":
+            pytest.skip(f"tài khoản sandbox chưa sẵn sàng phát hành: {put.json()['setup_status']}")
+        await sell_one(client, shop)
+        store = uuid.UUID(shop["store_id"])
+        await scan_once(session_factory, now=utcnow(), batch_size=50, store_id=store)
+
+        for _ in range(POLL_ROUNDS):
+            await drain_outbox_once(session_factory, sandbox_provider, now=utcnow(), batch_size=50, store_id=store,
+                                    fast_checks=2)
+            (einvoice,) = await einvoice_columns(shop["store_id"])
+            if einvoice["status"] != "PENDING":
+                break
+            await asyncio.sleep(POLL_SECONDS)
+
+        (einvoice,), (row,) = await einvoice_columns(shop["store_id"]), await outbox_polling_columns(shop["store_id"])
+        assert einvoice["status"] == "ISSUED", (einvoice["status"], einvoice["error_code"], row["state"])
+        assert einvoice["provider_ref"] == str(row["id"]) and einvoice["tracking_code"] and einvoice["provider_total_amount"] == 100_000
+        assert row["state"] == "DONE"
+        path = (await db_execute("SELECT tracking_path FROM einvoice_outbox WHERE store_id = :s", s=shop["store_id"]))[0][0]
+        assert path is None or path.startswith("/v1/")                           # the check path SePay gave, host stripped
+    finally:
+        await sandbox_provider.aclose()
