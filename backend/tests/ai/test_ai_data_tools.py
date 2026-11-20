@@ -3,6 +3,7 @@
 Store A buys stock on credit, sells, takes a return, leaves one invoice pending; store B makes one sale.
 Every figure below is derived by hand from those steps (prices in VND).
 """
+import unicodedata
 import uuid
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -46,6 +47,8 @@ async def run_tools(shop: dict, product_name: str) -> dict:
         r["slow"] = await run("get_top_products", TopProductsParams(period="this_month", order="bottom"))
         r["inventory"] = await run("get_inventory_overview", InventoryParams())
         r["product"] = await run("get_product_status", ProductStatusParams(product_query=product_name))
+        r["product_no_accents"] = await run("get_product_status", ProductStatusParams(
+            product_query=product_name.lower().replace("hàng", "hang")))
         r["this_month"] = await DATA_TOOL_RUNNERS["get_revenue_by_period"](ctx, PeriodParams(period="this_month"))
         r["last_month"] = await DATA_TOOL_RUNNERS["get_revenue_by_period"](ctx, PeriodParams(period="last_month"))
         r["top"] = await DATA_TOOL_RUNNERS["get_top_products"](ctx, TopProductsParams(period="today", limit=5))
@@ -106,6 +109,7 @@ async def test_data_tools_return_exact_figures_per_store(client):
         "items": [{"product_name": p1["name"], "stock": 4, "stock_value": 240_000},
                   {"product_name": batched["name"], "stock": 3, "stock_value": 30_000}],
         "expired_stock": {"batch_count": 0, "quantity": 0, "stock_value": 0}}
+    assert ra["product_no_accents"] == ra["product"]  # "hang_…" typed without accents finds "Hàng_…"
     assert ra["product"] == {"period_label": "tháng này", "match_count": 1, "matches": [
         {"product_name": p1["name"], "selling_price": 100_000, "stock": 4, "sellable_stock": 4, "min_stock": 5,
          "sold_quantity": 1, "sold_revenue": 100_000}]}
@@ -136,9 +140,36 @@ async def test_data_tools_return_exact_figures_per_store(client):
     assert rb["get_today_overview"]["revenue"] == 300_000 and rb["get_today_overview"]["invoice_count"] == 1
     assert [(i["product_name"], i["quantity"], i["revenue"]) for i in rb["top"]["items"]] == [(p_b["name"], 1, 300_000)]
     assert [i["product_name"] for i in rb["slow"]["items"]] == [p_b["name"]]
-    assert rb["product"] is None  # store A's product is invisible by name
+    assert rb["product"] is None and rb["product_no_accents"] is None  # store A's product is invisible by name
     assert rb["inventory"]["sku_count"] == 1 and rb["compare"]["current"]["revenue"] == 300_000
     assert rb["get_supplier_debt"]["debts"] == []
     assert rb["get_supplier_debt"]["total_remain"] == 0 and rb["get_supplier_debt"]["top_suppliers"] == []
     assert rb["get_pending_invoices"]["count"] == 0
     assert all(row["product_name"] != p1["name"] for row in rb["get_low_stock_and_near_expiry"]["low_stock"])
+
+
+@pytest.mark.asyncio
+async def test_product_lookup_matches_names_typed_without_diacritics(client):
+    shop = await new_shop(client, with_staff=False)
+    tag = uuid.uuid4().hex[:6]  # keeps the names unique to this run
+    oil = (await make_product(client, shop["admin"], stock=None, name=f"Dầu ăn chai 1L {tag}"))["name"]
+    soy = (await make_product(client, shop["admin"], stock=None, name=f"Sữa đậu nành hộp {tag}"))["name"]
+
+    engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+    async with AsyncSession(engine) as db:
+        ctx = ToolContext(store_id=uuid.UUID(shop["store_id"]), user_id=uuid.UUID(shop["admin_id"]),
+                          today=vn_today(), db=db)
+
+        async def found(query: str) -> list[str]:
+            result = await DATA_TOOL_RUNNERS["get_product_status"](ctx, ProductStatusParams(product_query=query))
+            return sorted(m["product_name"] for m in result["matches"]) if result else []
+
+        assert await found("dầu ăn") == [oil]                 # typed with accents: exact, "đậu" is not "dầu"
+        assert await found("dau an") == [oil]                 # no accents; "an" inside "nành" does not count
+        assert await found("DAU AN chai") == [oil]
+        assert await found("dấu ăn") == [oil]                 # accents put back wrongly → falls back
+        assert await found(unicodedata.normalize("NFD", "dầu ăn")) == [oil]   # combining marks (some keyboards)
+        assert await found("sua dau nanh") == [soy]
+        assert await found("dau") == [oil, soy]               # ambiguous without accents: both are offered
+        assert await found("nuoc mam") == []
+    await engine.dispose()

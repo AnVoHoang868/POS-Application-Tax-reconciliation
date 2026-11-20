@@ -25,7 +25,7 @@ from typing import Any, Optional
 from pydantic import BaseModel
 from sqlalchemy import and_, func, literal_column, or_, select
 
-from app.core.search import LIKE_ESCAPE, contains_pattern
+from app.core.search import LIKE_ESCAPE, contains_pattern, unaccent_word_match
 from app.db.enum import InvoiceLineType, InvoiceStatus, ProductType, ReturnStatus
 from app.db.models.account import Account
 from app.db.models.debt import SupplierDebt
@@ -306,12 +306,18 @@ async def _inventory_overview(ctx: ToolContext, params: InventoryParams) -> Tool
 
 
 async def _product_status(ctx: ToolContext, params: ProductStatusParams) -> ToolResult:
-    # Every word of the query must be in the name, in any order, ignoring case
+    # Every word of the query must be in the name, in any order. Accent-sensitive first, so "bơ" does not bring
+    # back "bò"; if that finds nothing the query was typed without accents ("sua tuoi") or the plan model put
+    # them back wrongly ("sửa tươi"), so fall back to matching word starts with diacritics ignored
     words = params.product_query.split()
-    matching = (Product.store_id == ctx.store_id, Product.is_deleted.is_(False),
-                *(Product.name.ilike(contains_pattern(word), escape=LIKE_ESCAPE) for word in words))
-    total = (await ctx.db.execute(select(func.count(Product.id)).where(*matching))).scalar_one()
-    if not total:
+    own = (Product.store_id == ctx.store_id, Product.is_deleted.is_(False))
+    for match in (lambda w: Product.name.ilike(contains_pattern(w), escape=LIKE_ESCAPE),
+                  lambda w: unaccent_word_match(Product.name, w)):
+        matching = (*own, *(match(word) for word in words))
+        total = (await ctx.db.execute(select(func.count(Product.id)).where(*matching))).scalar_one()
+        if total:
+            break
+    else:
         return None
     sales = _sales_by_product(ctx, *_utc_range(*resolve_period(params, ctx.today)))
     qty, revenue = func.coalesce(sales.c.quantity, 0), func.coalesce(sales.c.revenue, 0)

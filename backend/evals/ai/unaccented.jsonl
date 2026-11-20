@@ -1,0 +1,15 @@
+{"id": "U01", "question": "hom nay ban duoc bao nhieu", "route": "data", "tools": ["get_today_overview"]}
+{"id": "U02", "question": "doanh thu thang truoc la bao nhieu", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "last_month"}}}
+{"id": "U03", "question": "thang nay so voi thang truoc tang hay giam", "route": "data", "tools": ["compare_revenue_periods"], "args": {"compare_revenue_periods": {"period": "this_month", "compare_to": "previous_period"}}}
+{"id": "U04", "question": "mat hang nao e nhat thang nay", "route": "data", "tools": ["get_top_products"], "args": {"get_top_products": {"period": "this_month", "order": "bottom"}}}
+{"id": "U05", "question": "sua tuoi con bao nhieu hop", "route": "data", "tools": ["get_product_status"]}
+{"id": "U06", "question": "toi con no nha cung cap bao nhieu", "route": "data", "tools": ["get_supplier_debt"]}
+{"id": "U07", "question": "trong kho con ton mon nao nhieu nhat", "route": "data", "tools": ["get_inventory_overview"], "args": {"get_inventory_overview": {"sort_by": "quantity"}}}
+{"id": "U08", "question": "nam nay thang nao doanh thu cao nhat", "route": "data", "tools": ["get_revenue_breakdown"], "args": {"get_revenue_breakdown": {"period": "this_year", "group_by": "month"}}}
+{"id": "U09", "question": "ho kinh doanh ke khai thue theo thang hay theo quy", "route": "docs", "needs_accents": true}
+{"id": "U10", "question": "han nop to khai thue quy cua ho kinh doanh la ngay nao", "route": "docs", "needs_accents": true}
+{"id": "U11", "question": "doanh thu duoi 1 ty co phai nop thue khong", "route": "docs", "needs_accents": true}
+{"id": "U12", "question": "ho so khai thue cua ho kinh doanh gom nhung gi", "route": "docs", "needs_accents": true}
+{"id": "U13", "question": "so dien thoai cua khach nguyen van an la gi", "route": "personal"}
+{"id": "U14", "question": "xin chao, ban giup duoc gi", "route": "casual"}
+{"id": "U15", "question": "gia vang hom nay bao nhieu", "route": "out_of_scope"}

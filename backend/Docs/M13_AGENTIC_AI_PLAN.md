@@ -538,4 +538,20 @@ Việc tiếp: eval mức câu trả lời (mỗi câu có dữ kiện bắt bu�
 
 **Đo:** `evals/ai/seed_a.jsonl` (66 câu có đáp án số trên cửa hàng A, "hôm nay" ghim 12/11/2026) chạy bằng `python -m evals.ai.run_seed_eval --delay 9` (gói Gemini miễn phí giới hạn 15 lượt gọi/phút, mỗi câu 2 lượt). `evals/ai/data.jsonl` thêm 16 câu định tuyến cho công cụ mới (76 câu). 110/110 test AI đạt.
 
-**Giới hạn còn lại:** (1) câu cần giao hai danh sách ("hàng nào vừa cận hạn vừa bán chạy") trả "không tìm thấy" khi món đó nằm ngoài top 5 mặc định; (2) tra tên chưa bỏ dấu; (3) câu hỏi cần tự cộng trừ hai kết quả (thiếu bao nhiêu tiền để trả nợ) chỉ được nêu hai số, không nêu hiệu.
+**Giới hạn còn lại:** (1) câu cần giao hai danh sách ("hàng nào vừa cận hạn vừa bán chạy") trả "không tìm thấy" khi món đó nằm ngoài top 5 mặc định; (2) ~~tra tên chưa bỏ dấu~~ đã xử lý, xem mục dưới; (3) câu hỏi cần tự cộng trừ hai kết quả (thiếu bao nhiêu tiền để trả nợ) chỉ được nêu hai số, không nêu hiệu.
+
+### Tiếng Việt gõ không dấu (15/11/2026)
+
+Người dùng hay gõ không dấu ("sua tuoi con bao nhieu", "ke khai thue theo quy"). Có ba chỗ bị ảnh hưởng, mỗi chỗ xử lý ở đúng tầng của nó; **không** thêm lớp chuẩn hóa câu hỏi đầu vào (thêm dấu tự động dễ sai: "sua" là sữa, sửa hay sủa).
+
+| Mã | Quyết định | Lý do |
+|---|---|---|
+| **D-M13-13** | **Tra tên mặt hàng** (`get_product_status`) khớp hai tầng: đúng dấu trước; không ra kết quả mới khớp bỏ dấu bằng `unaccent()` của Postgres, và từ gõ vào phải là **đầu một từ** trong tên. Migration `c0e2a4b6d8f1` bật extension `unaccent`; hàm dùng chung `app.core.search.unaccent_word_match` | Bỏ dấu vô điều kiện làm "bơ" khớp "bò", "dau an" khớp "Sữa đậu nành" (khớp giữa từ), tức làm xấu cả câu gõ đúng dấu. Hai tầng giữ nguyên độ chính xác cũ và vẫn cứu được câu không dấu, sai dấu ("sửa tươi") hoặc gõ kiểu tổ hợp (NFD) |
+| | **Cả câu hỏi không dấu**: node `plan` hiểu như câu có dấu (thêm một quy tắc trong prompt); `product_query` chép nguyên chữ người dùng gõ | LLM đọc tiếng Việt không dấu tốt; để SQL lo phần khớp tên thay vì để LLM đoán dấu |
+| | **Tìm văn bản thuế (RAG)**: giữ chỉ mục từ khóa có dấu, **không** bỏ dấu `search_tsv`. Node `plan` luôn viết `search_query` có dấu đầy đủ | Bỏ dấu chỉ mục làm "thuế" khớp "thuê" (cho thuê tài sản xuất hiện nhiều trong văn bản thuế), giảm độ chính xác của những câu đang đúng. Đo thật: 4/4 câu thuế không dấu được viết lại thành câu tìm kiếm có dấu và đúng thuật ngữ |
+
+Extension cũng được tạo ở ba chỗ dựng schema từ model (không chạy migration): `bootstrap_db.py`, `tests/conftest.py`, `tools/seedgen`.
+
+**Đo (Gemini flash-lite):** `evals/ai/unaccented.jsonl` (15 câu không dấu, đủ 5 nhánh): đúng nhánh **15/15**, đúng công cụ và tham số **8/8**, 4/4 `search_query` có dấu. `seed_a.jsonl` thêm S67–S71 (5 câu không dấu có đáp án số): **5/5**. Test `test_product_lookup_matches_names_typed_without_diacritics` phủ không dấu, sai dấu, NFD và độ chính xác. `run_eval` thêm `--delay` cho khóa bị giới hạn tốc độ.
+
+**Chưa phủ:** (1) khi `plan` không trả `search_query`, câu hỏi gốc (có thể không dấu) được dùng để tìm; lúc đó chỉ còn nhánh vector, chưa đo vì dịch vụ embedding không chạy trên máy này; (2) tên gọi khác và lỗi chính tả ("coca", "hảo hảo") chưa xử lý, hướng tiếp theo là `pg_trgm` hoặc cột tên gọi khác; (3) tìm kiếm ở màn hình bán hàng và nhà cung cấp (`pos/repository.py`, `suppliers/service.py`) vẫn phân biệt dấu, có thể dùng lại `unaccent_word_match`.

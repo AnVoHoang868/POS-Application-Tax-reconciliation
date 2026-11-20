@@ -53,7 +53,8 @@ class AiChunk(Base):
     # Amending provision(s) already applied to `text`, e.g. "Khoản 1, Điều 1, 141/2026/NĐ-CP" (modules/ai/amendments.py)
     amended_by: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM), nullable=False)
-    # Keyword side of hybrid search. shortcut: 'simple' config without unaccent, so queries typed without
-    # diacritics miss; add an immutable unaccent wrapper if the R2 eval shows users do that.
+    # Keyword side of hybrid search. Kept accent-sensitive on purpose (D-M13-13): stripping diacritics would make
+    # "thuế" match "thuê". Questions typed without accents are covered upstream: the plan node rewrites them
+    # into an accented `search_query` (evals/ai/unaccented.jsonl checks this).
     search_tsv: Mapped[str] = mapped_column(TSVECTOR, Computed("to_tsvector('simple', text)", persisted=True))
     # shortcut: no HNSW/GIN index; an exact scan over a few thousand chunks is fast and loses no recall.

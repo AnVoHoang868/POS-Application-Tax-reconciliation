@@ -64,3 +64,8 @@
 {"id": "S64", "question": "Hàng nào vừa sắp hết hạn vừa đang bán chạy?", "route": "data", "tools": ["get_low_stock_and_near_expiry", "get_top_products"], "expected_text": ["Sữa chua"], "note": "Sữa chua hũ 100g: top 10 bán chạy và có lô hạn 29/11; GIỚI HẠN ĐÃ BIẾT: top mặc định 5 món nên sữa chua (hạng 7) không lọt, agent trả 'không tìm thấy'"}
 {"id": "S65", "question": "Tuần này đang bán thế nào so với tuần trước?", "route": "data", "tools": ["compare_revenue_periods"], "expected_numbers": [8862500, 14729500], "note": "tuần này mới 4 ngày: trung bình ngày +5,3%"}
 {"id": "S66", "question": "Tuần trước ngày nào bán kém nhất?", "route": "data", "tools": ["get_revenue_breakdown"], "expected_numbers": [1282500], "expected_text": ["06/11"]}
+{"id": "S67", "question": "sua chua con ban duoc khong", "route": "data", "tools": ["get_product_status"], "expected_numbers": [36, 30], "expected_text": ["Sữa chua"], "note": "gõ không dấu: 36 hũ đã hết hạn, 30 hũ còn bán được; Lốc sữa chua 13"}
+{"id": "S68", "question": "bia lon con bao nhieu va thang truoc ban duoc bao nhieu", "route": "data", "tools": ["get_product_status"], "expected_numbers": [53, 140], "expected_text": ["Bia lon 330ml"]}
+{"id": "S69", "question": "thang nay ban duoc bao nhieu roi", "route": "data", "tools": ["get_revenue_by_period"], "expected_numbers": [25001000]}
+{"id": "S70", "question": "mat hang nao e nhat nam nay", "route": "data", "tools": ["get_top_products"], "expected_text": ["Mứt Tết"]}
+{"id": "S71", "question": "dau an con bao nhieu chai", "route": "data", "tools": ["get_product_status"], "expected_numbers": [16, 9], "expected_text": ["Dầu ăn"], "note": "Dầu ăn chai 1L tồn 16, chai 2L tồn 9; không được lẫn Sữa đậu nành"}
