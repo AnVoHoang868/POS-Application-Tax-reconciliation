@@ -251,7 +251,8 @@ async def test_put_credentials_with_one_approved_account_is_ready_at_once(client
 
 
 async def test_waiting_for_the_tax_authority_then_ready_when_approved(client, shop, sepay):
-    sepay.fake.usage["tax_authority_approved_date"] = None           # what the real sandbox returns
+    sepay.fake.usage["tax_authority_approved_date"] = None           # not yet approved (a production-like answer)
+    sepay.provider._client.base_url = "https://einvoice-api.sepay.vn"    # the sandbox rule below does not apply
 
     res = await put(client, shop)
 
@@ -273,6 +274,15 @@ async def test_waiting_for_the_tax_authority_then_ready_when_approved(client, sh
     assert (await audit_actions(shop["store_id"]))[-1] == "EINVOICE_REGISTER"
 
 
+async def test_sandbox_without_an_approval_date_counts_as_approved_today(client, shop, sepay):
+    sepay.fake.usage["tax_authority_approved_date"] = None           # the real sandbox answer; BASE is the sandbox URL
+
+    body = (await put(client, shop)).json()
+
+    today = utcnow().astimezone(VN_TZ).date().isoformat()
+    assert body["setup_status"] == "READY" and body["tax_authority_approved_date"] == today
+
+
 async def test_an_approval_date_after_today_keeps_waiting(client, shop, sepay):
     tomorrow = (utcnow().astimezone(VN_TZ).date() + timedelta(days=1)).isoformat()
     sepay.fake.usage["tax_authority_approved_date"] = tomorrow
@@ -289,6 +299,7 @@ async def test_an_inactive_account_waits_and_the_account_date_beats_the_usage_da
     other = await shop_with_tax_code(client)
     sepay.fake.accounts[:] = [fake_account(sepay.a3, approved="2021-03-04")]       # date on the account itself
     sepay.fake.usage["tax_authority_approved_date"] = None
+    sepay.provider._client.base_url = "https://einvoice-api.sepay.vn"
     body = (await put(client, other)).json()
     assert body["setup_status"] == "READY" and body["tax_authority_approved_date"] == "2021-03-04"
 
