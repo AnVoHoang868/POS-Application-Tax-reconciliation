@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import settings
 from app.db.enum import EinvoiceKind, EinvoiceStatus, OutboxOperation, OutboxState
 from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
-from app.modules.tax.einvoice import scanner
+from app.modules.tax.einvoice import scanner, setup
 from app.modules.tax.einvoice.backoff import retry_delay
 from app.modules.tax.einvoice.codes import ALERT_ATTEMPTS, LIVE_STATES, OUTCOME_UNKNOWN
 from app.modules.tax.einvoice.gateway import adapt, build_context
@@ -438,6 +438,7 @@ async def run_cycle(
         ("quét", lambda: scanner.scan_once(session_factory, now=now, batch_size=batch_size)),
         ("gửi", lambda: drain_outbox_once(session_factory, provider, now=now, batch_size=batch_size)),
         ("đồng bộ", lambda: sync_pending_once(session_factory, provider, now=now)),
+        ("làm mới tài khoản", lambda: setup.refresh_accounts_once(session_factory, provider, now=now)),
     ):
         try:
             await step()

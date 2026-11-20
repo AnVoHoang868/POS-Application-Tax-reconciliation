@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 import httpx
 
 from app.modules.tax.einvoice.provider import ProviderAccountBlocked, ProviderTransient
-from app.modules.tax.einvoice.secrets import CredentialsLoader, SecretError
+from app.modules.tax.einvoice.secrets import CredentialsLoader, SecretError, SepayCredentials
 
 logger = logging.getLogger(__name__)
 
@@ -209,6 +209,10 @@ class SepayClient:
             return ProviderAccountBlocked("INVALID_CREDENTIALS", "Không đọc được khóa SePay đã lưu, cần nhập lại khóa")
         if creds is None:
             return ProviderAccountBlocked("INVALID_CREDENTIALS", "Cửa hàng chưa có khóa SePay")
+        return await self.issue_token(creds)
+
+    async def issue_token(self, creds: SepayCredentials) -> "Issued | ProviderTransient | ProviderAccountBlocked":
+        """Exchange credentials for a Bearer token. Public so the setup flow can check a key BEFORE it is saved."""
         auth = httpx.BasicAuth(creds.client_id, creds.client_secret.reveal())
         reply = await self._http_call("POST", TOKEN_PATH, auth=auth)
         if isinstance(reply, ProviderTransient):
@@ -271,6 +275,17 @@ class SepayClient:
                 self._cooldown_until[key] = self._clock() + seconds
                 return ProviderTransient(f"SePay giới hạn tần suất, thử lại sau {seconds} giây")
             return reply
+
+    async def call_with_token(
+        self, gate_key: str, token: str, method: str, url: str, *, params: Optional[dict[str, Any]] = None,
+    ) -> "Reply | ProviderTransient":
+        """One request with a token the caller holds (the key check before saving: nothing is cached or stored). Same
+        limits as `call` (one in flight per `gate_key`, process rate); a 429 is reported as Transient."""
+        async with self._gate(gate_key):
+            reply = await self._authorized(method, url, token, None, params, MAX_JSON_BYTES)
+        if isinstance(reply, Reply) and reply.status == 429:
+            return ProviderTransient(f"SePay giới hạn tần suất, thử lại sau {reply.retry_after or DEFAULT_RETRY_AFTER_SECONDS} giây")
+        return reply
 
     async def _authorized(self, method, url, token, json, params, max_bytes) -> "Reply | ProviderTransient":
         return await self._http_call(

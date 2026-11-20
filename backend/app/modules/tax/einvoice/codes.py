@@ -23,6 +23,23 @@ class EinvoiceError(StrEnum):
     EINVOICE_OUTCOME_UNKNOWN = "EINVOICE_OUTCOME_UNKNOWN"          # 409: retry refused, the outcome is not known
     EINVOICE_OPERATION_UNSUPPORTED = "EINVOICE_OPERATION_UNSUPPORTED"  # 422: the provider cannot do it
     EINVOICE_PAYLOAD_INVALID = "EINVOICE_PAYLOAD_INVALID"          # 500: document invariant broken (internal)
+    # Setup of the SePay account (ADR-M11-0002 6.2, slice S10d)
+    EINVOICE_CREDENTIALS_REQUIRED = "EINVOICE_CREDENTIALS_REQUIRED"    # 422: the store has no saved SePay key
+    EINVOICE_CREDENTIALS_INVALID = "EINVOICE_CREDENTIALS_INVALID"      # 422: SePay refused client_id/client_secret
+    EINVOICE_PROVIDER_ACCOUNT_TAKEN = "EINVOICE_PROVIDER_ACCOUNT_TAKEN"  # 409: the account belongs to another store
+    EINVOICE_TAX_CODE_MISMATCH = "EINVOICE_TAX_CODE_MISMATCH"          # 422: reserved for the MST check (ADR 5.5), not raised yet
+    EINVOICE_PROVIDER_NOT_SEPAY = "EINVOICE_PROVIDER_NOT_SEPAY"        # 422: the server does not run the SePay provider
+    EINVOICE_HTTPS_REQUIRED = "EINVOICE_HTTPS_REQUIRED"                # 400: credentials are only accepted over HTTPS (production)
+
+
+class SetupStatus(StrEnum):
+    """`setup_status` shown to the app (ADR 5.1), computed on read from the config row and the saved credentials."""
+    NOT_CONNECTED = "NOT_CONNECTED"
+    WAITING_TAX_APPROVAL = "WAITING_TAX_APPROVAL"
+    NEEDS_SELECTION = "NEEDS_SELECTION"
+    READY = "READY"
+    SUSPENDED = "SUSPENDED"
+    REJECTED = "REJECTED"
 
 
 class EinvoiceWarning(StrEnum):

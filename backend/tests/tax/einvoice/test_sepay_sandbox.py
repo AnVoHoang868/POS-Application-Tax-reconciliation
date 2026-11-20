@@ -114,3 +114,18 @@ async def test_create_poll_duplicate_adjust_and_files(provider, ctx):
     for kind in ("pdf", "xml"):
         file = await provider.download(now, accepted.tracking_code, kind)
         assert isinstance(file, ProviderTransient) or file.content            # shape of the file answer is [XÁC MINH]
+
+
+async def test_probe_accounts_checks_a_key_before_it_is_saved(provider, ctx):
+    from app.modules.tax.einvoice.provider import AccountSnapshot
+
+    creds = _credentials()
+    loaded = await creds(STORE)
+    snapshot = await provider.probe_accounts(loaded.client_id, loaded.client_secret.reveal())
+    assert isinstance(snapshot, AccountSnapshot), snapshot
+    assert any(a.id == ctx.provider_account_id and a.active for a in snapshot.accounts)
+    mine = next(a for a in snapshot.accounts if a.id == ctx.provider_account_id)
+    assert all(t.template_code and t.invoice_series for t in mine.templates)       # verified 2026-11-20: mau 1 and 2, C26TSE
+    assert snapshot.quota_remaining is None or isinstance(snapshot.quota_remaining, int)
+    bad = await provider.probe_accounts(loaded.client_id, "khong-phai-khoa-that")
+    assert isinstance(bad, ProviderAccountBlocked) and bad.reason == "INVALID_CREDENTIALS"

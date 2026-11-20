@@ -1,7 +1,8 @@
 """Router of the e-invoice endpoints `/tax/einvoices` (ADR 7.3), mounted on the `/tax` router by `modules/tax/__init__`.
 
 Reads need `tax.view` or `tax.manage`; writes need `tax.manage` and a writable store (expired subscriptions get 403
-SUBSCRIPTION_READ_ONLY). The background worker is not affected by the subscription.
+SUBSCRIPTION_READ_ONLY). The background worker is not affected by the subscription, and neither are the registration
+endpoints (credentials, provider accounts, POST registration: ADR-M11-0002 O-06).
 """
 from __future__ import annotations
 
@@ -9,17 +10,21 @@ import uuid
 from datetime import date, timedelta
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
 
+from app.core.config import settings
 from app.core.db_snapshot import begin_snapshot
 from app.core.errors import AppError, validation_error
 from app.core.pagination import MAX_LIMIT
 from app.db.enum import EinvoiceKind, EinvoiceStatus
 from app.modules.tax.api.deps import DbSession, TaxManager, TaxViewer, WritableStore
 from app.modules.tax.api.einvoice_schemas import (
-    EinvoiceDetailOut, EinvoicePage, MissingOut, ReconciliationOut, RegistrationOut, RetryOut,
+    CredentialsIn, EinvoiceDetailOut, EinvoicePage, MissingOut, ProviderAccountsOut, ReconciliationOut, RegistrationIn,
+    RegistrationOut, RetryOut,
 )
-from app.modules.tax.einvoice import queries, service
+from app.modules.tax.einvoice import queries, service, setup
+from app.modules.tax.einvoice.codes import EinvoiceError, SetupStatus
+from app.modules.tax.einvoice.setup import Selection
 from app.modules.tax.einvoice.factory import get_provider
 from app.modules.tax.einvoice.provider import EinvoiceProvider
 from app.modules.tax.einvoice.reconciliation import reconcile
@@ -66,13 +71,65 @@ async def get_registration(user: TaxViewer, db: DbSession):
     return await queries.registration_view(db, store_id, vn_date(utcnow()))
 
 
-@router.post("/registration", response_model=RegistrationOut, summary="Đăng ký hóa đơn điện tử với nhà cung cấp")
+def _accounts_out(snapshot) -> list[dict]:
+    return [{"id": a.id, "provider": a.provider, "active": a.active, "tax_authority_approved_date": a.approved_date,
+             "templates": [t._asdict() for t in a.templates]} for a in snapshot.accounts]
+
+
+def require_https(request: Request) -> None:
+    """Credentials travel only over HTTPS in production (the proxy sets X-Forwarded-Proto)."""
+    if settings.ENVIRONMENT.lower() != "production":
+        return
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip().lower()
+    if proto != "https":
+        raise AppError(EinvoiceError.EINVOICE_HTTPS_REQUIRED, "Khóa hóa đơn điện tử chỉ được gửi qua HTTPS", 400)
+
+
+# O-06 (ADR-M11-0002 14): the registration endpoints do NOT require a writable store. Invoices are a legal duty from sales
+# made before the subscription expired, so an expired store can still enter or fix its key (the worker ignores it too).
+@router.post("/registration", response_model=RegistrationOut, summary="Đăng ký hoặc đồng bộ hóa đơn điện tử với nhà cung cấp")
 async def post_registration(
-    user: TaxManager, _writable: WritableStore, db: DbSession, provider: Provider, device_id: DeviceId = None,
+    user: TaxManager, db: DbSession, provider: Provider, body: Optional[RegistrationIn] = None, device_id: DeviceId = None,
 ):
+    """Mock: registers as before (the body is ignored). SePay: re-reads the account with the saved key and applies the
+    optional choice of account, template and series."""
     store_id, now = user.store_id, utcnow()
-    await service.register_store(db, user, provider, device_id, now)
+    capabilities = getattr(provider, "capabilities", None)  # the legacy mock client has none: it registers synchronously
+    if capabilities is not None and not capabilities.sync_registration:
+        choice = body or RegistrationIn()
+        await setup.sync_registration(db, user, provider, Selection(
+            choice.provider_account_id, choice.template_code, choice.invoice_series, choice.seller_store_xid), device_id, now)
+    else:
+        await service.register_store(db, user, provider, device_id, now)
     return await queries.registration_view(db, store_id, vn_date(now))
+
+
+@router.put("/registration/credentials", response_model=RegistrationOut,
+            summary="Nhập khóa SePay của cửa hàng (kiểm tra với SePay trước khi lưu)")
+async def put_credentials(
+    body: CredentialsIn, request: Request, user: TaxManager, db: DbSession, provider: Provider, device_id: DeviceId = None,
+):
+    require_https(request)
+    store_id, now = user.store_id, utcnow()
+    snapshot, decision = await setup.connect_credentials(db, user, provider, body.client_id, body.client_secret, device_id, now)
+    view = await queries.registration_view(db, store_id, vn_date(now))
+    if decision.status == SetupStatus.NEEDS_SELECTION:
+        view["accounts"] = _accounts_out(snapshot)
+    return view
+
+
+@router.delete("/registration/credentials", response_model=RegistrationOut, summary="Xóa khóa SePay của cửa hàng")
+async def delete_credentials(user: TaxManager, db: DbSession, provider: Provider, device_id: DeviceId = None):
+    store_id, now = user.store_id, utcnow()
+    await setup.delete_credentials(db, user, provider, device_id, now)
+    return await queries.registration_view(db, store_id, vn_date(now))
+
+
+@router.get("/registration/provider-accounts", response_model=ProviderAccountsOut,
+            summary="Tài khoản, mẫu và ký hiệu hóa đơn SePay của cửa hàng")
+async def get_provider_accounts(user: TaxManager, db: DbSession, provider: Provider):
+    snapshot = await setup.list_accounts(db, user.store_id, provider, utcnow())
+    return {"accounts": _accounts_out(snapshot), "quota_remaining": snapshot.quota_remaining}
 
 
 @router.get("/reconciliation", response_model=ReconciliationOut,

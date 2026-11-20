@@ -12,7 +12,7 @@ changed: `mock_adapter.MockEinvoiceAdapter` presents it through this interface.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal, NamedTuple, Optional, Protocol
 
 ProviderCode = Literal["MOCK", "SEPAY"]
@@ -92,6 +92,28 @@ class FileOut(NamedTuple):
     kind: Literal["pdf", "xml"]
     content: bytes
     content_type: str
+
+
+class ProviderTemplate(NamedTuple):
+    """An invoice template of a provider account (`template_code` "2" = sales invoice) and its series (e.g. C26TSE)."""
+    template_code: str
+    invoice_series: str
+    invoice_label: str = ""
+
+
+class ProviderAccount(NamedTuple):
+    """One SePay provider account. `approved_date` is the day the tax authority approved it (None when unknown)."""
+    id: str
+    provider: str
+    active: bool
+    approved_date: Optional[date]
+    templates: tuple[ProviderTemplate, ...] = ()
+
+
+class AccountSnapshot(NamedTuple):
+    """What the setup flow needs from the provider: the accounts, the remaining invoice quota (None: not reported)."""
+    accounts: tuple[ProviderAccount, ...]
+    quota_remaining: Optional[int] = None
 
 
 class RegistrationOk(NamedTuple):

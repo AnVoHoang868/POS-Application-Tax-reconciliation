@@ -9,11 +9,14 @@ from sqlalchemy import and_, exists, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.core.config import settings
 from app.core.errors import AppError, not_found
 from app.core.pagination import decode_time_id_cursor, encode_time_id_cursor
 from app.db.enum import EinvoiceKind, EinvoiceRegistrationStatus, EinvoiceStatus
 from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
 from app.modules.tax.collector import einvoice_source as source
+from app.modules.tax.einvoice import secrets
+from app.modules.tax.einvoice.setup import setup_status
 from app.modules.tax.einvoice.codes import (
     ALERT_ATTEMPTS, ALERT_PENDING, OUTCOME_UNKNOWN, VISIBLE_STATES, EinvoiceWarning, MissingReason,
 )
@@ -22,6 +25,7 @@ from app.modules.tax.engine.periods import VN_TZ
 from app.modules.tax.service.codes import EinvoiceObligation
 from app.modules.tax.service.inputs import load_context
 from app.modules.tax.service.obligations import Obligation, obligation_of
+from app.services.ledger import vn_date
 from app.services.tax_code import is_registered
 
 MISSING_LIMIT = 500
@@ -59,8 +63,12 @@ async def registration_view(db: AsyncSession, store_id: uuid.UUID, today: date) 
         cfg = None  # legacy ACCEPTED row without a registered tax code: shown (and treated) as not registered
     seller = await source.load_seller(db, store_id)
     obligation = await current_obligation(db, store_id, today)
+    masked = await secrets.masked_client_id(db, store_id)
+    sepay = cfg is not None and cfg.provider_code == "SEPAY"
+    accepted = cfg is not None and cfg.registration_status == EinvoiceRegistrationStatus.ACCEPTED
+    default_provider = "SEPAY" if settings.EINVOICE_PROVIDER.upper() == "SEPAY" else "MOCK"
     return {
-        "provider_code": cfg.provider_code if cfg else "MOCK",
+        "provider_code": cfg.provider_code if cfg else default_provider,
         "registration_status": cfg.registration_status if cfg else EinvoiceRegistrationStatus.NONE.value,
         "registered_at": cfg.registered_at if cfg else None,
         "registration_ref": cfg.registration_ref if cfg else None,
@@ -69,6 +77,21 @@ async def registration_view(db: AsyncSession, store_id: uuid.UUID, today: date) 
         "einvoice_status": obligation.status if obligation else None,
         "einvoice_deadline": obligation.deadline if obligation else None,
         "overdue": obligation.overdue if obligation else False,
+        # ADR-M11-0002 6.1: setup of the provider account (no secret is ever returned, only the masked client id)
+        "setup_status": setup_status(cfg, masked is not None),
+        "suspended_reason": cfg.suspended_reason if cfg else None,
+        "suspended_at": cfg.suspended_at if cfg else None,
+        "credentials_saved": masked is not None,
+        "client_id_masked": masked,
+        "provider_account_id": cfg.provider_account_id if cfg else None,
+        "template_code": cfg.template_code if cfg else None,
+        "invoice_series": cfg.invoice_series if cfg else None,
+        "seller_store_xid": cfg.seller_store_xid if cfg else None,
+        # registered_at is 00:00 Vietnam time of the approval day (SePay), so its Vietnam date is that day
+        "tax_authority_approved_date": vn_date(cfg.registered_at) if sepay and accepted and cfg.registered_at else None,
+        "issuing_since": cfg.issuing_since if cfg else None,
+        "setup_url": settings.EINVOICE_SETUP_URL,
+        "accounts": [],
     }
 
 

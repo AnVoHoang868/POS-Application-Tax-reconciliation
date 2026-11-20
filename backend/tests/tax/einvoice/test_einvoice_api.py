@@ -90,9 +90,10 @@ async def test_expired_subscription_reads_but_cannot_write(client, shop, session
     await db_execute("UPDATE store_subscriptions SET status = 'EXPIRED' WHERE store_id = :s", s=shop["store_id"])
 
     assert (await client.get(BASE, headers=shop["admin"])).status_code == 200
-    for url in (f"{BASE}/registration", f"{BASE}/{failed['id']}/retry"):
-        res = await client.post(url, headers=shop["admin"])
-        assert res.status_code == 403 and res.json()["code"] == "SUBSCRIPTION_READ_ONLY", url
+    res = await client.post(f"{BASE}/{failed['id']}/retry", headers=shop["admin"])
+    assert res.status_code == 403 and res.json()["code"] == "SUBSCRIPTION_READ_ONLY"
+    # ADR-M11-0002 O-06: registration is a legal duty from earlier sales, so it stays open when the plan has expired
+    assert (await client.post(f"{BASE}/registration", headers=shop["admin"])).status_code == 200
 
 
 async def test_other_store_gets_404_and_sees_nothing(client, shop, session_factory, fake, use_provider):

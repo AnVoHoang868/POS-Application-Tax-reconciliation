@@ -551,7 +551,7 @@ async def test_s6_r_end_of_day_received_documents_do_not_count_until_closed_and_
 async def test_s6_r_quarter_boundary_uses_vietnam_time(client, shop, session_factory, mock, use_provider):
     use_provider(mock.provider)
     await _issued_with_mock(client, session_factory, mock, shop)
-    await db_execute("UPDATE einvoice_provider_configs SET registered_at = :t WHERE store_id = :s",
+    await db_execute("UPDATE einvoice_provider_configs SET registered_at = :t, issuing_since = :t WHERE store_id = :s",
                      t=datetime(2026, 1, 1, tzinfo=timezone.utc), s=shop["store_id"])
     last_q1, first_q2 = await sell_one(client, shop), await sell_one(client, shop, quantity="2")
     await _move_sale(last_q1, _vn(2026, 3, 31, 23, 59, 59))

@@ -79,10 +79,10 @@ def _apply_registration(cfg: EinvoiceProviderConfig, result: RegistrationResult,
     return "Đăng ký hóa đơn điện tử không được tiếp nhận"
 
 
-async def _locked_config(db: AsyncSession, store_id: uuid.UUID) -> EinvoiceProviderConfig:
+async def _locked_config(db: AsyncSession, store_id: uuid.UUID, provider_code: str = PROVIDER_CODE) -> EinvoiceProviderConfig:
     """Config row of the store, created when missing (`ON CONFLICT DO NOTHING`), then locked FOR UPDATE."""
     await db.execute(pg_insert(EinvoiceProviderConfig).values(
-        store_id=store_id, provider_code=PROVIDER_CODE, config_json={},
+        store_id=store_id, provider_code=provider_code, config_json={},
         registration_status=EinvoiceRegistrationStatus.NONE.value).on_conflict_do_nothing(index_elements=["store_id"]))
     return await db.get(EinvoiceProviderConfig, store_id, with_for_update=True, populate_existing=True)
 

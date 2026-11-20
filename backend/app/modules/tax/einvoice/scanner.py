@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -34,9 +34,12 @@ class ScanResult:
 async def _registered_stores(
     db: AsyncSession, only_store: Optional[uuid.UUID],
 ) -> list[tuple[uuid.UUID, datetime, str]]:
-    """(store, lower bound of the documents to issue, provider code). The bound is still `registered_at`; slice S10d
-    raises it to max(registered_at, issuing_since) (ADR-M11-0002 5.4), so `issuing_since` is only recorded for now."""
-    stmt = select(EinvoiceProviderConfig.store_id, EinvoiceProviderConfig.registered_at,
+    """(store, lower bound of the documents to issue, provider code). The bound is max(registered_at, issuing_since)
+    (ADR-M11-0002 5.4): sales between the tax approval and the day the store was connected are NOT issued late in bulk; they
+    stay in `/missing` for the household to deal with. Rows without `issuing_since` (older rows) use `registered_at`."""
+    stmt = select(EinvoiceProviderConfig.store_id,
+                  func.greatest(EinvoiceProviderConfig.registered_at,
+                                func.coalesce(EinvoiceProviderConfig.issuing_since, EinvoiceProviderConfig.registered_at)),
                   EinvoiceProviderConfig.provider_code).where(
         EinvoiceProviderConfig.registration_status == EinvoiceRegistrationStatus.ACCEPTED.value,
         EinvoiceProviderConfig.registered_tax_code.is_not(None))

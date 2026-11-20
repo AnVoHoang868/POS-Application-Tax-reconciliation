@@ -53,7 +53,8 @@ class Settings(BaseSettings):
     # (factory.py); production must name it. The secret key encrypts the stores' client secrets (AES-256-GCM, base64 of
     # 32 bytes); it has NO default except a fixed development key that is refused outside `development`.
     EINVOICE_SEPAY_BASE_URL: Optional[str] = None
-    EINVOICE_SEPAY_MAX_RPS: int = 5          # requests per second per process
+    EINVOICE_SETUP_URL: str = "https://my.sepay.vn"  # onboarding link returned to the app (ADR-M11-0002 7.3)
+    EINVOICE_SEPAY_MAX_RPS: int = 5         # requests per second per process
     EINVOICE_SEPAY_READ_TIMEOUT_SECONDS: float = 15.0
     EINVOICE_SECRET_KEY: Optional[str] = None
     EINVOICE_SECRET_KEY_ID: str = "k1"

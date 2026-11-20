@@ -19,16 +19,18 @@ from __future__ import annotations
 import logging
 import uuid
 from collections import OrderedDict
+from datetime import date
 from typing import Any, NamedTuple, Optional
 from urllib.parse import quote
 
 from app.modules.tax.einvoice.provider import (
-    Capabilities, CheckResult, LookupResult, ProviderAccepted, ProviderAccountBlocked, ProviderContext,
-    ProviderOk, ProviderPending, ProviderRejected, ProviderResult, ProviderTransient, ProviderUnavailable, ProviderUnknown,
-    RegistrationResult, SubmitResult,
+    AccountSnapshot, Capabilities, CheckResult, LookupResult, ProviderAccepted, ProviderAccount, ProviderAccountBlocked,
+    ProviderContext, ProviderOk, ProviderPending, ProviderRejected, ProviderResult, ProviderTemplate, ProviderTransient,
+    ProviderUnavailable, ProviderUnknown, RegistrationResult, SubmitResult,
 )
+from app.modules.tax.einvoice.secrets import SecretValue, SepayCredentials
 from app.modules.tax.einvoice.sepay import mapping
-from app.modules.tax.einvoice.sepay.client import MAX_FILE_BYTES, Reply, SepayClient
+from app.modules.tax.einvoice.sepay.client import MAX_FILE_BYTES, Issued, Reply, SepayClient
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +51,24 @@ _REMEMBER = 10_000
 class InvoicePage(NamedTuple):
     items: list[dict[str, Any]]
     has_more: bool
+
+
+def _parse_day(value: Any) -> Optional[date]:
+    """Calendar day of `YYYY-MM-DD...` (the time part, if any, is ignored: SePay gives a day)."""
+    if not isinstance(value, str) or len(value.strip()) < 10:
+        return None
+    try:
+        return date.fromisoformat(value.strip()[:10])
+    except ValueError:
+        return None
+
+
+def _template(raw: dict[str, Any]) -> Optional[ProviderTemplate]:
+    code, series = raw.get("template_code"), raw.get("invoice_series")
+    if code is None or isinstance(code, (dict, list)) or not isinstance(series, str) or not series.strip():
+        return None
+    label = raw.get("invoice_label")
+    return ProviderTemplate(str(code).strip(), series.strip(), label if isinstance(label, str) else "")
 
 
 class _Memory(OrderedDict):
@@ -205,6 +225,11 @@ class SepayEinvoiceProvider:
                    not_found_ok: bool = False, max_bytes: Optional[int] = None):
         extra = {} if max_bytes is None else {"max_bytes": max_bytes}
         reply = await self._client.call(ctx.store_id, ctx.provider_account_id, "GET", path, params=params, **extra)
+        return self._interpret(reply, not_found_ok)
+
+    @staticmethod
+    def _interpret(reply: Any, not_found_ok: bool):
+        """The `Reply` of a 2xx answer; None for a 404 when `not_found_ok`; else Transient / Blocked."""
         if not isinstance(reply, Reply):
             return reply
         if reply.too_large:
@@ -222,6 +247,71 @@ class SepayEinvoiceProvider:
         if isinstance(raw, dict):
             raw = raw.get("items", raw.get("invoices", raw.get("data")))
         return [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else None
+
+    # --- account snapshot for the setup flow (slice S10d) ------------------------------------------------------------
+
+    async def _snapshot(self, get) -> "AccountSnapshot | ProviderTransient | ProviderAccountBlocked":
+        """Accounts (with the templates of the active ones) and the remaining quota. `get(path, not_found_ok)` answers
+        like `_get`. Verified on the sandbox (2026-11-20): the account detail has the templates but NOT the tax approval
+        date; `/v1/usage` has `quota_remaining` and `tax_authority_approved_date` of the credentials' tenant, so that date
+        is the fallback of every active account when the list or the detail does not carry one."""
+        reply = await get(PATH_ACCOUNTS, False)
+        if not isinstance(reply, Reply):
+            return reply
+        items = self._items(reply.body)
+        if items is None:
+            return ProviderTransient(mapping.UNREADABLE)
+        parsed: list[ProviderAccount] = []
+        for item in items:
+            raw_id = item.get("id")
+            if raw_id is None or isinstance(raw_id, (dict, list)):
+                continue
+            account_id = str(raw_id)
+            active, detail = bool(item.get("active", item.get("is_active", False))), {}
+            if active:
+                detail_reply = await get(f"{PATH_ACCOUNTS}/{quote(account_id, safe='')}", True)
+                if detail_reply is None:
+                    continue                      # vanished between the two calls
+                if not isinstance(detail_reply, Reply):
+                    return detail_reply
+                detail = mapping.data_of(detail_reply.body)
+                active = bool(detail.get("active", detail.get("is_active", active)))
+            approved = _parse_day(detail.get("tax_authority_approved_date")) or _parse_day(item.get("tax_authority_approved_date"))
+            templates = tuple(t for t in (_template(raw) for raw in detail.get("templates") or [] if isinstance(raw, dict)) if t)
+            parsed.append(ProviderAccount(account_id, str(item.get("provider") or item.get("name") or ""), active, approved, templates))
+        usage_reply = await get(PATH_USAGE, False)
+        if not isinstance(usage_reply, Reply):
+            return usage_reply
+        usage = mapping.data_of(usage_reply.body)
+        try:
+            quota = mapping.money(usage.get("quota_remaining"))
+        except ValueError:
+            quota = None
+        fallback = _parse_day(usage.get("tax_authority_approved_date"))
+        accounts = tuple(a._replace(approved_date=a.approved_date or fallback) if a.active else a for a in parsed)
+        return AccountSnapshot(accounts, quota)
+
+    async def probe_accounts(
+        self, client_id: str, client_secret: str,
+    ) -> "AccountSnapshot | ProviderTransient | ProviderAccountBlocked":
+        """Check a key that is NOT saved yet: token, accounts, templates, usage. Nothing is cached; a refused key is
+        `ProviderAccountBlocked(INVALID_CREDENTIALS)`."""
+        issued = await self._client.issue_token(SepayCredentials(client_id, SecretValue(client_secret)))
+        if not isinstance(issued, Issued):
+            return issued
+        gate = f"probe:{client_id}"
+
+        async def get(path: str, not_found_ok: bool):
+            return self._interpret(await self._client.call_with_token(gate, issued.token, "GET", path), not_found_ok)
+
+        return await self._snapshot(get)
+
+    async def account_snapshot(self, ctx: ProviderContext) -> "AccountSnapshot | ProviderTransient | ProviderAccountBlocked":
+        """Same as `probe_accounts` for the key already saved for `ctx.store_id`."""
+        async def get(path: str, not_found_ok: bool):
+            return await self._get(ctx, path, not_found_ok=not_found_ok)
+
+        return await self._snapshot(get)
 
     async def provider_accounts(self, ctx: ProviderContext):
         """`GET /v1/provider-accounts`: list of accounts, or Transient/Blocked."""

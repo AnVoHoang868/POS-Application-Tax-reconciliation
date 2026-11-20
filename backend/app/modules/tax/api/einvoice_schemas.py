@@ -5,10 +5,10 @@ import uuid
 from datetime import date, datetime
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.enum import EinvoiceKind, EinvoiceStatus
-from app.modules.tax.einvoice.codes import RetryAction
+from app.modules.tax.einvoice.codes import RetryAction, SetupStatus
 from app.modules.tax.service.codes import EinvoiceObligation
 
 
@@ -63,9 +63,28 @@ class RetryOut(BaseModel):
     action: RetryAction
 
 
+class ProviderTemplateOut(BaseModel):
+    template_code: str
+    invoice_series: str
+    invoice_label: str
+
+
+class ProviderAccountOut(BaseModel):
+    id: str
+    provider: str
+    active: bool
+    tax_authority_approved_date: Optional[date]
+    templates: list[ProviderTemplateOut]
+
+
+class ProviderAccountsOut(BaseModel):
+    accounts: list[ProviderAccountOut]
+    quota_remaining: Optional[int]
+
+
 class RegistrationOut(BaseModel):
     provider_code: str
-    registration_status: str  # NONE | ACCEPTED | REJECTED
+    registration_status: str  # NONE | PENDING | ACCEPTED | REJECTED
     registered_at: Optional[datetime]
     registration_ref: Optional[str]
     message: Optional[str]
@@ -73,6 +92,36 @@ class RegistrationOut(BaseModel):
     einvoice_status: Optional[EinvoiceObligation]
     einvoice_deadline: Optional[date]
     overdue: bool
+    # ADR-M11-0002 6.1. Never a secret: only the masked client id is returned.
+    setup_status: SetupStatus = SetupStatus.NOT_CONNECTED
+    suspended_reason: Optional[str] = None
+    suspended_at: Optional[datetime] = None
+    credentials_saved: bool = False
+    client_id_masked: Optional[str] = None
+    provider_account_id: Optional[str] = None
+    template_code: Optional[str] = None
+    invoice_series: Optional[str] = None
+    seller_store_xid: Optional[str] = None
+    tax_authority_approved_date: Optional[date] = None
+    issuing_since: Optional[datetime] = None
+    setup_url: Optional[str] = None
+    accounts: list[ProviderAccountOut] = []  # filled by PUT credentials when setup_status is NEEDS_SELECTION
+
+
+class CredentialsIn(BaseModel):
+    """PUT credentials. `store_id` is never accepted (extra=forbid). The secret has no default and is never echoed."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    client_id: str = Field(min_length=1, max_length=200)
+    client_secret: str = Field(min_length=1, max_length=500)
+
+
+class RegistrationIn(BaseModel):
+    """Optional body of POST /registration (SePay): the choice of account, template and series."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    provider_account_id: Optional[str] = Field(default=None, min_length=1, max_length=64)
+    template_code: Optional[str] = Field(default=None, min_length=1, max_length=4)
+    invoice_series: Optional[str] = Field(default=None, min_length=1, max_length=10)
+    seller_store_xid: Optional[str] = Field(default=None, min_length=1, max_length=64)
 
 
 class MissingItemOut(BaseModel):
