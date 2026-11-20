@@ -15,7 +15,7 @@ from app.db.enum import EinvoiceKind, EinvoiceRegistrationStatus, EinvoiceStatus
 from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
 from app.modules.tax.collector import einvoice_source as source
 from app.modules.tax.einvoice.codes import (
-    ALERT_ATTEMPTS, ALERT_PENDING, LIVE_STATES, EinvoiceWarning, MissingReason,
+    ALERT_ATTEMPTS, ALERT_PENDING, OUTCOME_UNKNOWN, VISIBLE_STATES, EinvoiceWarning, MissingReason,
 )
 from app.modules.tax.engine.compute import compute
 from app.modules.tax.engine.periods import VN_TZ
@@ -27,9 +27,11 @@ from app.services.tax_code import is_registered
 MISSING_LIMIT = 500
 
 
-def is_alert(status: str, attempt: Optional[int], created_at: datetime, now: datetime) -> bool:
-    """EINVOICE_MISSING alert: still not issued after 10 attempts or 24 h (ADR 9.3), or rejected."""
-    if status == EinvoiceStatus.FAILED:
+def is_alert(status: str, attempt: Optional[int], created_at: datetime, now: datetime,
+             error_code: Optional[str] = None) -> bool:
+    """EINVOICE_MISSING alert: still not issued after 10 attempts or 24 h (ADR 9.3), rejected, or with an unknown
+    outcome (ADR-M11-0002 3.5: the person must act, so it alerts at once)."""
+    if status == EinvoiceStatus.FAILED or (status == EinvoiceStatus.PENDING and error_code == OUTCOME_UNKNOWN):
         return True
     return status == EinvoiceStatus.PENDING and ((attempt or 0) >= ALERT_ATTEMPTS or now - created_at > ALERT_PENDING)
 
@@ -70,13 +72,21 @@ async def registration_view(db: AsyncSession, store_id: uuid.UUID, today: date) 
     }
 
 
+def _missing_reason(e: Optional[InvoiceEinvoice]) -> MissingReason:
+    if e is None:
+        return MissingReason.NO_EINVOICE
+    if e.status == EinvoiceStatus.PENDING and e.error_code == OUTCOME_UNKNOWN:
+        return MissingReason.OUTCOME_UNKNOWN
+    return MissingReason(e.status)
+
+
 def _select_rows(store_id: uuid.UUID):
     outbox = aliased(EinvoiceOutbox)
     adjustment = aliased(InvoiceEinvoice)
     needs = exists().where(and_(adjustment.original_id == InvoiceEinvoice.id, adjustment.kind == EinvoiceKind.ADJUSTMENT.value,
                                 adjustment.status.notin_((EinvoiceStatus.ISSUED.value, EinvoiceStatus.CANCELLED.value)))).label("needs_adjustment")
     stmt = (select(InvoiceEinvoice, outbox.attempt, outbox.next_attempt_at, outbox.state, outbox.last_error, needs)
-            .outerjoin(outbox, and_(outbox.einvoice_id == InvoiceEinvoice.id, outbox.state.in_(LIVE_STATES)))
+            .outerjoin(outbox, and_(outbox.einvoice_id == InvoiceEinvoice.id, outbox.state.in_(VISIBLE_STATES)))
             .where(InvoiceEinvoice.store_id == store_id))
     return stmt
 
@@ -92,7 +102,7 @@ def _view(row, code: Optional[str], now: datetime) -> dict[str, Any]:
         "first_failed_at": e.first_failed_at, "created_at": e.created_at, "attempt": attempt or 0,
         "next_attempt_at": next_at, "outbox_state": outbox_state, "last_error": last_error,
         "needs_adjustment": bool(needs),
-        "warning": EinvoiceWarning.EINVOICE_MISSING if is_alert(e.status, attempt, e.created_at, now) else None,
+        "warning": EinvoiceWarning.EINVOICE_MISSING if is_alert(e.status, attempt, e.created_at, now, e.error_code) else None,
     }
 
 
@@ -150,7 +160,7 @@ async def list_missing(
         rows = await db.execute(
             select(InvoiceEinvoice, EinvoiceOutbox.attempt)
             .outerjoin(EinvoiceOutbox, and_(EinvoiceOutbox.einvoice_id == InvoiceEinvoice.id,
-                                            EinvoiceOutbox.state.in_(LIVE_STATES)))
+                                            EinvoiceOutbox.state.in_(VISIBLE_STATES)))
             .where(InvoiceEinvoice.store_id == store_id, InvoiceEinvoice.kind == EinvoiceKind.ORIGINAL.value,
                    InvoiceEinvoice.invoice_id.in_([s.invoice_id for s in sales])))
         local = {e.invoice_id: (e, attempt) for e, attempt in rows.all()}
@@ -160,7 +170,7 @@ async def list_missing(
         items.append({
             "invoice_id": sale.invoice_id, "invoice_code": sale.invoice_code, "completed_at": sale.completed_at,
             "payment_amount": sale.payment_amount, "einvoice_id": e.id if e else None,
-            "reason": MissingReason(e.status) if e else MissingReason.NO_EINVOICE,
+            "reason": _missing_reason(e),
             "error_message": e.error_message if e else None, "attempt": attempt or 0,
             "warning": EinvoiceWarning.EINVOICE_MISSING,
         })

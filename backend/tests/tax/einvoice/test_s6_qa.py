@@ -165,7 +165,7 @@ async def test_s6_s_payload_has_seller_total_and_lines_that_add_up(client, shop,
     (outbox,) = await outbox_of(shop["store_id"])
     payload = outbox["payload"]
 
-    assert payload["store_tax_code"] == shop["tax_code"] and payload["kind"] == "ORIGINAL"
+    assert payload["schema"] == "einvoice.v2" and payload["kind"] == "ORIGINAL"
     assert payload["seller"]["tax_code"] == shop["tax_code"] and payload["seller"]["address"] == "1 Lê Lợi, Hà Nội"
     assert payload["total_amount"] == int(invoice["payment_amount"]) == sum(ln["amount"] for ln in payload["lines"])
     assert payload["pos_invoice_id"] == invoice["id"] and payload["lines"][0]["unit_price"] == PRICE

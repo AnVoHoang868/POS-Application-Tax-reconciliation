@@ -1,9 +1,44 @@
-"""Provider interface of the electronic invoice (ADR-M11-0001 9.1, spec 8). Only `HttpEinvoiceProvider` talks HTTP."""
+"""Provider interface of the electronic invoice (ADR-M11-0001 9.1, ADR-M11-0002 3.2, spec 8).
+
+The worker talks to `EinvoiceProvider` only. It takes a per-store `ProviderContext`, a NEUTRAL document (`einvoice.v2`,
+see `documents.py`) and a `reference_code` (= `einvoice_outbox.id`, stable across resends). Providers can answer
+asynchronously (`ProviderAccepted` then `check`), cannot-tell (`ProviderUnknown`: never resent) or account-level
+(`ProviderAccountBlocked`: the whole store is suspended). `HttpEinvoiceProvider` (the einvoice-mock client) is NOT
+changed: `mock_adapter.MockEinvoiceAdapter` presents it through this interface.
+
+`register`, `status` and `list_issued` keep their mock-era signatures for now; they move to the context-based
+`account_status` / `list_documents` in slices S10d / S10g.
+"""
 from __future__ import annotations
 
 import uuid
 from datetime import datetime
 from typing import Any, Literal, NamedTuple, Optional, Protocol
+
+ProviderCode = Literal["MOCK", "SEPAY"]
+BlockReason = Literal["BILLING_UNPAID", "QUOTA_EXHAUSTED", "REGISTRATION_INCOMPLETE", "NOT_TAX_APPROVED",
+                      "ACCOUNT_NOT_FOUND", "INVALID_CREDENTIALS"]
+
+
+class ProviderContext(NamedTuple):
+    """Built by the gateway for each store and call. `sent_at` is the moment of the call: providers that need an
+    invoice date (SePay accepts today only) take it from here, never from the system clock."""
+    store_id: uuid.UUID
+    provider_code: ProviderCode
+    registered_tax_code: str
+    provider_account_id: Optional[str] = None
+    template_code: Optional[str] = None
+    invoice_series: Optional[str] = None
+    seller_store_xid: Optional[str] = None
+    sent_at: Optional[datetime] = None
+
+
+class Capabilities(NamedTuple):
+    async_issue: bool
+    error_notice: bool
+    replace: bool
+    sync_registration: bool
+    files: bool
 
 
 class ProviderOk(NamedTuple):
@@ -13,6 +48,7 @@ class ProviderOk(NamedTuple):
     number: Optional[int] = None
     tax_authority_code: Optional[str] = None
     issued_at: Optional[datetime] = None
+    total_amount: Optional[int] = None  # total the provider reports (SePay); None when it does not say
 
 
 class ProviderRejected(NamedTuple):
@@ -26,12 +62,42 @@ class ProviderTransient(NamedTuple):
     message: str
 
 
+class ProviderAccepted(NamedTuple):
+    """Received; the outcome comes later (poll `check` with `tracking_code`)."""
+    reference_code: str
+    tracking_code: str
+    next_check_at: Optional[datetime] = None
+
+
+class ProviderPending(NamedTuple):
+    """`check`/`lookup`: still pending at the provider. Answering a SEND with it means "a resend found the document already
+    there, still pending" (409 then lookup); `tracking_code` is filled when the provider knows it."""
+    next_check_at: Optional[datetime] = None
+    tracking_code: Optional[str] = None
+
+
+class ProviderUnknown(NamedTuple):
+    """The provider cannot confirm the outcome. The worker NEVER resends automatically."""
+    message: str
+
+
+class ProviderAccountBlocked(NamedTuple):
+    """Account-level problem (billing, quota, registration, credentials): suspends the whole store, no attempt counted."""
+    reason: BlockReason
+    message: str
+
+
 class RegistrationOk(NamedTuple):
     registration_ref: str
     registered_at: datetime
 
 
-ProviderResult = ProviderOk | ProviderRejected | ProviderTransient
+SubmitResult = (ProviderOk | ProviderAccepted | ProviderPending | ProviderRejected | ProviderTransient | ProviderUnknown
+                | ProviderAccountBlocked)
+CheckResult = (ProviderOk | ProviderPending | ProviderRejected | ProviderTransient | ProviderUnknown
+               | ProviderAccountBlocked)
+LookupResult = ProviderOk | ProviderPending | ProviderRejected | ProviderTransient | None  # None: 404, safe to resend
+ProviderResult = ProviderOk | ProviderRejected | ProviderTransient  # mock-era result of the legacy client
 RegistrationResult = RegistrationOk | ProviderRejected | ProviderTransient
 
 
@@ -40,6 +106,45 @@ class ProviderUnavailable(Exception):
 
 
 class EinvoiceProvider(Protocol):
+    capabilities: Capabilities
+
+    async def aclose(self) -> None: ...
+
+    async def issue(self, ctx: ProviderContext, doc: dict[str, Any], reference_code: str) -> SubmitResult: ...
+
+    async def adjust(
+        self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult: ...
+
+    async def replace(
+        self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult: ...
+
+    async def notify_error(
+        self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult: ...
+
+    async def check(self, ctx: ProviderContext, operation: str, tracking_code: str) -> CheckResult:
+        """Outcome of an accepted document (`tracking_code`)."""
+        ...
+
+    async def lookup(self, ctx: ProviderContext, reference_code: str) -> LookupResult:
+        """Find a document by `reference_code`; None means the provider has none (safe to send)."""
+        ...
+
+    # mock-era calls, still context-free (see module docstring)
+    async def register(self, store_tax_code: str, payload: dict[str, Any]) -> RegistrationResult: ...
+
+    async def status(self, provider_ref: str) -> ProviderResult: ...
+
+    async def list_issued(
+        self, store_tax_code: str, start: datetime, end: datetime, limit: int = 5000,
+    ) -> list[dict[str, Any]]:
+        """Documents with a tax-authority code (ISSUED, ADJUSTED, adjustments, replacements) sold in [start, end),
+        at most `limit`; an answer of exactly `limit` items means the list may be cut."""
+        ...
+
+
+class LegacyMockClient(Protocol):
+    """Shape of `HttpEinvoiceProvider` (the einvoice-mock client, frozen): idempotency key is a UUID, payload `v1`."""
+
     async def aclose(self) -> None: ...
 
     async def register(self, store_tax_code: str, payload: dict[str, Any]) -> RegistrationResult: ...
@@ -57,7 +162,4 @@ class EinvoiceProvider(Protocol):
 
     async def list_issued(
         self, store_tax_code: str, start: datetime, end: datetime, limit: int = 5000,
-    ) -> list[dict[str, Any]]:
-        """Documents with a tax-authority code (ISSUED, ADJUSTED, adjustments, replacements) sold in [start, end),
-        at most `limit`; an answer of exactly `limit` items means the list may be cut."""
-        ...
+    ) -> list[dict[str, Any]]: ...

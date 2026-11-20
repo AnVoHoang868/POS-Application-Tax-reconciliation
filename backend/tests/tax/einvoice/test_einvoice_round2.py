@@ -64,7 +64,7 @@ async def test_claim_is_fair_between_stores_and_interleaved(client, session_fact
     states = {s: sorted(o["state"] for o in await outbox_of(shop["store_id"])) for s, shop in (("a", a), ("b", b))}
     assert result.sent == 4 and states["a"] == ["DONE", "DONE", "PENDING", "PENDING", "PENDING"]
     assert states["b"] == ["DONE", "DONE"]                                   # B is not starved by A's backlog
-    owners = [c.payload["store_tax_code"] for c in fake.calls]
+    owners = [c.payload["seller"]["tax_code"] for c in fake.calls]
     assert owners[0] != owners[1] and set(owners) == {a["tax_code"], b["tax_code"]}   # round robin, not A A B B
 
 

@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     EINVOICE_BATCH_SIZE: int = 50
     EINVOICE_CONNECT_TIMEOUT_SECONDS: float = 3.0
     EINVOICE_READ_TIMEOUT_SECONDS: float = 10.0
+    EINVOICE_POLL_MAX_HOURS: int = 2         # ADR-M11-0002 D-0002-07: a POLLING document older than this becomes UNKNOWN
 
     # Tax Threshold (Decree 141/2026/ND-CP) - 1 Billion VND
     TAX_ANNUAL_THRESHOLD: int = 1_000_000_000

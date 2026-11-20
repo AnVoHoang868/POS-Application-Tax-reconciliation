@@ -33,13 +33,16 @@ class ScanResult:
 
 async def _registered_stores(
     db: AsyncSession, only_store: Optional[uuid.UUID],
-) -> list[tuple[uuid.UUID, datetime]]:
-    stmt = select(EinvoiceProviderConfig.store_id, EinvoiceProviderConfig.registered_at).where(
+) -> list[tuple[uuid.UUID, datetime, str]]:
+    """(store, lower bound of the documents to issue, provider code). The bound is still `registered_at`; slice S10d
+    raises it to max(registered_at, issuing_since) (ADR-M11-0002 5.4), so `issuing_since` is only recorded for now."""
+    stmt = select(EinvoiceProviderConfig.store_id, EinvoiceProviderConfig.registered_at,
+                  EinvoiceProviderConfig.provider_code).where(
         EinvoiceProviderConfig.registration_status == EinvoiceRegistrationStatus.ACCEPTED.value,
         EinvoiceProviderConfig.registered_tax_code.is_not(None))
     if only_store is not None:
         stmt = stmt.where(EinvoiceProviderConfig.store_id == only_store)
-    return [(s, r) for s, r in (await db.execute(stmt.order_by(EinvoiceProviderConfig.store_id))).all()]
+    return [(s, r, p) for s, r, p in (await db.execute(stmt.order_by(EinvoiceProviderConfig.store_id))).all()]
 
 
 def _enqueue(db: AsyncSession, einvoice_id: uuid.UUID, store_id: uuid.UUID, operation: OutboxOperation, payload: dict,
@@ -57,15 +60,20 @@ async def _insert_einvoice(db: AsyncSession, values: dict, conflict_index: str, 
 
 
 async def _scan_originals(db: AsyncSession, store_id: uuid.UUID, registered_at: datetime, now: datetime,
-                          batch: int) -> int:
+                          batch: int, provider_code: str) -> int:
     created = 0
     for invoice_id in await source.find_sale_ids_to_issue(db, store_id, registered_at, batch):
-        prepared = await documents.prepare_sale(db, store_id, invoice_id)
+        try:
+            prepared = await documents.prepare_sale(db, store_id, invoice_id)
+        except documents.PayloadInvariantError:
+            # One inconsistent invoice must not block the store: it stays out of the queue and shows up as missing.
+            logger.exception("Hóa đơn %s không dựng được chứng từ điện tử (tổng không khớp)", invoice_id)
+            continue
         einvoice_id = new_uuid7()
         inserted = await _insert_einvoice(db, {
             "id": einvoice_id, "store_id": store_id, "invoice_id": invoice_id, "kind": EinvoiceKind.ORIGINAL.value,
             "status": EinvoiceStatus.PENDING.value, "amount_total": prepared.amount_total,
-            "vat_reduction_noted": prepared.vat_reduction_noted}, "invoice_id", f"kind = '{EinvoiceKind.ORIGINAL.value}'")
+            "vat_reduction_noted": prepared.vat_reduction_noted, "provider_code": provider_code}, "invoice_id", f"kind = '{EinvoiceKind.ORIGINAL.value}'")
         if inserted:
             _enqueue(db, einvoice_id, store_id, OutboxOperation.ISSUE, prepared.payload, now)
             created += 1
@@ -73,17 +81,22 @@ async def _scan_originals(db: AsyncSession, store_id: uuid.UUID, registered_at: 
 
 
 async def _scan_adjustments(db: AsyncSession, store_id: uuid.UUID, registered_at: datetime, now: datetime,
-                            batch: int) -> int:
+                            batch: int, provider_code: str) -> int:
     created = 0
     for return_id, original_id in await source.find_returns_to_adjust(db, store_id, registered_at, batch):
-        prepared = await documents.prepare_adjustment(db, store_id, return_id)
+        try:
+            prepared = await documents.prepare_adjustment(db, store_id, return_id)
+        except documents.PayloadInvariantError:
+            logger.exception("Phiếu trả %s không dựng được chứng từ điện tử", return_id)
+            continue
         original_invoice_id = await db.scalar(select(InvoiceEinvoice.invoice_id).where(
             InvoiceEinvoice.id == original_id, InvoiceEinvoice.store_id == store_id))
         einvoice_id = new_uuid7()
         inserted = await _insert_einvoice(db, {
             "id": einvoice_id, "store_id": store_id, "invoice_id": original_invoice_id, "kind": EinvoiceKind.ADJUSTMENT.value,
             "return_order_id": return_id, "original_id": original_id, "status": EinvoiceStatus.PENDING.value,
-            "amount_total": prepared.amount_total, "vat_reduction_noted": False},
+            "amount_total": prepared.amount_total, "vat_reduction_noted": False,
+            "provider_code": provider_code},
             "return_order_id", f"kind = '{EinvoiceKind.ADJUSTMENT.value}'")
         if inserted:
             _enqueue(db, einvoice_id, store_id, OutboxOperation.ADJUST, prepared.payload, now)
@@ -99,11 +112,11 @@ async def scan_once(
     async with session_factory() as db:
         stores = await _registered_stores(db, store_id)
     originals = adjustments = 0
-    for current, registered_at in stores:
+    for current, registered_at, provider_code in stores:
         async with session_factory() as db:
             try:
-                made_originals = await _scan_originals(db, current, registered_at, now, batch_size)
-                made_adjustments = await _scan_adjustments(db, current, registered_at, now, batch_size)
+                made_originals = await _scan_originals(db, current, registered_at, now, batch_size, provider_code)
+                made_adjustments = await _scan_adjustments(db, current, registered_at, now, batch_size, provider_code)
                 await db.commit()
                 originals += made_originals
                 adjustments += made_adjustments

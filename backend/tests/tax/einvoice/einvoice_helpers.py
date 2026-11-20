@@ -19,7 +19,8 @@ import pytest
 
 from app.modules.tax.einvoice.http_provider import HttpEinvoiceProvider
 from app.modules.tax.einvoice.provider import (
-    ProviderOk, ProviderRejected, ProviderResult, ProviderTransient, RegistrationOk,
+    Capabilities, ProviderAccepted, ProviderAccountBlocked, ProviderContext, ProviderOk, ProviderPending,
+    ProviderRejected, ProviderResult, ProviderTransient, ProviderUnknown, RegistrationOk, SubmitResult,
 )
 from tests.helpers import db_execute
 from tests.returns.return_helpers import item, make_product, new_shop, pay, sell
@@ -38,24 +39,50 @@ class Call:
     key: uuid.UUID | None
     payload: dict
     ref: str | None = None
+    ctx: ProviderContext | None = None
+    reference_code: str | None = None
+
+
+_RESULT_TYPES = (ProviderOk, ProviderAccepted, ProviderPending, ProviderRejected, ProviderTransient, ProviderUnknown,
+                 ProviderAccountBlocked)
 
 
 @dataclass
 class FakeProvider:
-    """Scriptable provider. `script` items are consumed one per write call:
-    a ProviderTransient/ProviderRejected is returned WITHOUT storing anything (request never arrived);
+    """Scriptable provider implementing the context-based `EinvoiceProvider` (ADR-M11-0002 3.2).
+
+    `script` items are consumed one per write call (issue/adjust/replace/notify_error):
+    a result object (ProviderTransient, ProviderRejected, ProviderUnknown, ProviderAccountBlocked, ProviderAccepted,
+    ProviderOk) is returned WITHOUT storing anything (the request never arrived); an Exception is raised;
     "LOST" stores the document, then answers ProviderTransient (answer lost, like a timeout after processing).
-    Like a real provider it dedupes by Idempotency-Key. `receive_only` answers RECEIVED instead of ISSUED."""
+    Like a real provider it dedupes by `reference_code`. `receive_only` answers RECEIVED instead of ISSUED.
+
+    `async_mode` imitates SePay: a new document is answered with `ProviderAccepted(reference, tracking)` and stays pending
+    until `check` finds it; a resent reference is answered like a 409 followed by a lookup (the stored document: ISSUED or
+    still pending), never stored twice. `check_script[tracking_code]` (or `check_script["*"]`) holds the answers of the
+    next `check` calls (result objects; the string "SUCCESS" or an empty script confirms the document).
+    `lookup_script[reference_code]` overrides `lookup`."""
     script: deque = field(default_factory=deque)
     calls: list[Call] = field(default_factory=list)
     stored: dict[uuid.UUID, ProviderOk] = field(default_factory=dict)
     receive_only: bool = False
     delay: float = 0.0
+    async_mode: bool = False
     status_answers: dict[str, ProviderResult] = field(default_factory=dict)
+    check_script: dict[str, deque] = field(default_factory=dict)
+    lookup_script: dict[str, deque] = field(default_factory=dict)
     listing: list[dict] = field(default_factory=list)  # answer of list_issued
     listed_with: list[str] = field(default_factory=list)  # tax codes list_issued was asked for
     _counter: int = 0
     tag: str = field(default_factory=lambda: uuid.uuid4().hex[:8])  # refs must be unique across tests (shared DB)
+    _issued: dict[str, ProviderOk] = field(default_factory=dict)       # reference_code -> confirmed document
+    _pending: dict[str, tuple[str, dict]] = field(default_factory=dict)  # reference_code -> (tracking, doc)
+    _tracking: dict[str, str] = field(default_factory=dict)            # tracking_code -> reference_code
+
+    @property
+    def capabilities(self) -> Capabilities:
+        return Capabilities(async_issue=self.async_mode, error_notice=True, replace=True, sync_registration=True,
+                            files=False)
 
     def ref(self, n: int) -> str:
         return f"FAKE-{self.tag}-{n}"
@@ -63,30 +90,65 @@ class FakeProvider:
     def will(self, *items: Any) -> None:
         self.script.extend(items)
 
-    def _new(self, key: uuid.UUID | None) -> ProviderOk:
+    def will_check(self, tracking_code: str, *items: Any) -> None:
+        self.check_script.setdefault(tracking_code, deque()).extend(items)
+
+    def confirm(self, reference_code: str | None = None) -> None:
+        """Test helper: the provider finished processing a pending document (all of them when no reference is given)."""
+        for reference in ([reference_code] if reference_code else list(self._pending)):
+            self._confirm(reference)
+
+    def tracking_codes(self) -> list[str]:
+        return list(self._tracking)
+
+    def _new(self, key: uuid.UUID, reference_code: str, doc: dict) -> ProviderOk | ProviderAccepted:
         self._counter += 1
         n = self._counter
+        if self.async_mode:
+            tracking = f"TRK-{self.tag}-{n}"
+            self._pending[reference_code] = (tracking, doc)
+            self._tracking[tracking] = reference_code
+            self.stored[key] = ProviderOk("ISSUED", reference_code, "FK26", n, None, utcnow(), doc.get("total_amount"))
+            return ProviderAccepted(reference_code, tracking)
         if self.receive_only:
             ok = ProviderOk("RECEIVED", self.ref(n))
         else:
             ok = ProviderOk("ISSUED", self.ref(n), "FK26", n, f"CODE-{self.tag}-{n}", utcnow())
-        if key is not None:
-            self.stored[key] = ok
+        self.stored[key] = ok
         return ok
 
-    async def _answer(self, op: str, key: uuid.UUID | None, payload: dict, ref: str | None = None) -> ProviderResult:
-        self.calls.append(Call(op, key, payload, ref))
+    def _confirm(self, reference_code: str) -> ProviderOk:
+        if reference_code not in self._issued:
+            _tracking, doc = self._pending.pop(reference_code)
+            self._issued[reference_code] = self.stored[uuid.UUID(reference_code)]._replace(
+                issued_at=utcnow(), total_amount=doc.get("total_amount"))
+        return self._issued[reference_code]
+
+    def _existing(self, reference_code: str) -> ProviderOk | ProviderPending:
+        """A resent reference: SePay answers 409 and the provider looks the document up."""
+        if reference_code in self._pending:
+            return ProviderPending()
+        return self._issued[reference_code]
+
+    async def _answer(
+        self, op: str, ctx: ProviderContext, reference_code: str, doc: dict, ref: str | None = None,
+    ) -> SubmitResult:
+        key = uuid.UUID(reference_code)
+        self.calls.append(Call(op, key, doc, ref, ctx, reference_code))
         if self.delay:
             await asyncio.sleep(self.delay)
         step = self.script.popleft() if self.script else None
         if isinstance(step, Exception):
             raise step
-        if isinstance(step, (ProviderTransient, ProviderRejected)):
+        if isinstance(step, _RESULT_TYPES):
             return step
-        if key in self.stored:
+        if self.async_mode and (reference_code in self._pending or reference_code in self._issued):
+            existing = self._existing(reference_code)
+            result: SubmitResult = existing
+        elif key in self.stored:
             result = self.stored[key]
         else:
-            result = self._new(key)
+            result = self._new(key, reference_code, doc)
         return ProviderTransient("timeout") if step == "LOST" else result
 
     async def aclose(self):
@@ -96,17 +158,41 @@ class FakeProvider:
         self.calls.append(Call("register", None, {"tax_code": store_tax_code, **payload}))
         return RegistrationOk("FAKE-REG", utcnow())
 
-    async def issue(self, payload, idempotency_key):
-        return await self._answer("issue", idempotency_key, payload)
+    async def issue(self, ctx, doc, reference_code):
+        return await self._answer("issue", ctx, reference_code, doc)
 
-    async def adjust(self, original_ref, payload, idempotency_key):
-        return await self._answer("adjust", idempotency_key, payload, original_ref)
+    async def adjust(self, ctx, original_ref, doc, reference_code):
+        return await self._answer("adjust", ctx, reference_code, doc, original_ref)
 
-    async def replace(self, original_ref, payload, idempotency_key):
-        return await self._answer("replace", idempotency_key, payload, original_ref)
+    async def replace(self, ctx, original_ref, doc, reference_code):
+        return await self._answer("replace", ctx, reference_code, doc, original_ref)
 
-    async def notify_error(self, original_ref, payload, idempotency_key):
-        return await self._answer("notify_error", idempotency_key, payload, original_ref)
+    async def notify_error(self, ctx, original_ref, doc, reference_code):
+        return await self._answer("notify_error", ctx, reference_code, doc, original_ref)
+
+    async def check(self, ctx, operation, tracking_code):
+        self.calls.append(Call("check", None, {"operation": operation, "tracking_code": tracking_code}, None, ctx))
+        queue = self.check_script.get(tracking_code) or self.check_script.get("*")
+        step = queue.popleft() if queue else "SUCCESS"
+        if isinstance(step, Exception):
+            raise step
+        if isinstance(step, _RESULT_TYPES):
+            return step
+        reference_code = self._tracking.get(tracking_code)
+        if reference_code is None:
+            return ProviderRejected("PROVIDER_FAILED", "Không có mã tra cứu này")
+        return self._confirm(reference_code)
+
+    async def lookup(self, ctx, reference_code):
+        self.calls.append(Call("lookup", None, {"reference_code": reference_code}, None, ctx, reference_code))
+        queue = self.lookup_script.get(reference_code)
+        if queue:
+            return queue.popleft()
+        if reference_code in self._issued:
+            return self._issued[reference_code]
+        if reference_code in self._pending:
+            return ProviderPending()
+        return None
 
     async def status(self, provider_ref):
         if provider_ref in self.status_answers:
@@ -243,4 +329,37 @@ async def outbox_of(store_id: str, einvoice_id=None) -> list[dict]:
         "ORDER BY created_at, id", s=store_id, e=einvoice_id)
     keys = ("id", "einvoice_id", "operation", "state", "attempt", "next_attempt_at", "locked_until", "last_error",
             "payload")
+    return [dict(zip(keys, r)) for r in rows]
+
+
+async def register_sepay(store_id: str, registered_at: datetime | None = None,
+                         issuing_since: datetime | None = None) -> datetime:
+    """Mark the store as registered with the SePay provider (ACCEPTED, account, template and series set) without
+    calling anything; default: one hour ago."""
+    at = registered_at or utcnow() - timedelta(hours=1)
+    await db_execute(
+        "INSERT INTO einvoice_provider_configs (store_id, provider_code, config_json, registration_status, "
+        "registered_at, registration_ref, registered_tax_code, issuing_since, provider_account_id, template_code, "
+        "invoice_series) VALUES (:s, 'SEPAY', '{}'::jsonb, 'ACCEPTED', :at, 'REG-SEPAY', "
+        "(SELECT btrim(tax_code) FROM stores WHERE id = :s), :since, :acc, '2', 'C26TSE')",
+        s=store_id, at=at, since=issuing_since or at, acc=f"acc-{uuid.uuid4().hex[:12]}")
+    return at
+
+
+async def einvoice_columns(store_id: str) -> list[dict]:
+    """The columns ADR-M11-0002 adds to invoice_einvoices, per row (oldest first)."""
+    rows = await db_execute(
+        "SELECT status, provider_code, provider_ref, tracking_code, provider_total_amount, tax_authority_code, "
+        "error_code, error_message, first_failed_at FROM invoice_einvoices WHERE store_id = :s ORDER BY created_at, id",
+        s=store_id)
+    keys = ("status", "provider_code", "provider_ref", "tracking_code", "provider_total_amount", "tax_authority_code",
+            "error_code", "error_message", "first_failed_at")
+    return [dict(zip(keys, r)) for r in rows]
+
+
+async def outbox_polling_columns(store_id: str) -> list[dict]:
+    rows = await db_execute(
+        "SELECT id, state, attempt, tracking_code, submitted_at, next_attempt_at, last_error, locked_until "
+        "FROM einvoice_outbox WHERE store_id = :s ORDER BY created_at, id", s=store_id)
+    keys = ("id", "state", "attempt", "tracking_code", "submitted_at", "next_attempt_at", "last_error", "locked_until")
     return [dict(zip(keys, r)) for r in rows]

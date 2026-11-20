@@ -49,12 +49,15 @@ async def test_payload_follows_the_provider_contract_and_totals_the_payment_even
     await _scan(session_factory, shop)
 
     payload = (await outbox_of(shop["store_id"]))[0]["payload"]
-    assert payload["store_tax_code"] == shop["tax_code"] and payload["kind"] == "ORIGINAL"
+    assert payload["schema"] == "einvoice.v2" and payload["kind"] == "ORIGINAL"
     assert payload["pos_invoice_id"] == invoice["id"] and payload["pos_invoice_code"] == invoice["invoice_code"]
     assert payload["seller"] == {"name": "Hộ kinh doanh Test", "address": "1 Lê Lợi, Hà Nội",
                                  "tax_code": shop["tax_code"]}
-    assert payload["total_amount"] == invoice["payment_amount"]
-    assert sum(line["amount"] for line in payload["lines"]) == payload["total_amount"]
+    # einvoice.v2: lines are BEFORE the invoice-level discounts; lines - discounts = total = payment (ADR-0002 4.2)
+    assert payload["total_amount"] == invoice["payment_amount"] == 270_000
+    assert payload["invoice_discounts"] == [{"type": "VOUCHER", "amount": 30_000}]
+    assert (sum(line["amount"] for line in payload["lines"]) - sum(d["amount"] for d in payload["invoice_discounts"])
+            == payload["total_amount"])
     assert payload["lines"][0]["quantity"] == "3.000" and payload["lines"][0]["vat_reduced"] is False
 
 

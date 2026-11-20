@@ -17,7 +17,7 @@ from sqlalchemy.pool import NullPool
 from app.db.models.store import Store
 from app.db.models.user import User
 from app.db.session import Base
-from tests.tax.migration_helpers import LEGACY_ROWS, S4_TABLES, insert_legacy_rows, to_pre_s4_state
+from tests.tax.migration_helpers import LEGACY_ROWS, S4_TABLES, insert_legacy_rows, strip_sepay, to_pre_s4_state
 from tests.tax.test_tax_rules_migration import _alembic_config, _read, _run, temp_database  # noqa: F401
 
 PREVIOUS_REVISION = "n8d0f2b4c6e8"
@@ -46,7 +46,7 @@ def _signature(sync_conn) -> dict:
             "indexes": {i["name"]: (i["column_names"], i["unique"], i.get("dialect_options", {}).get("postgresql_where"))
                         for i in insp.get_indexes(table)},
         }
-    return out
+    return strip_sepay(out)   # ADR-M11-0002 (r2b4d6f8a0c2) is newer than S4: its schema is not compared here
 
 
 async def _build_pre_s4_database(url) -> dict:
@@ -175,7 +175,7 @@ async def test_migration_chain_head_and_down_revision():
     script = ScriptDirectory.from_config(_alembic_config())
     revision = script.get_revision(S4_REVISION)
     assert revision.down_revision == PREVIOUS_REVISION
-    assert script.get_heads() == ["q1a3c5e7f9b1"]                      # S4 is an ancestor of the single head
+    assert script.get_heads() == ["r2b4d6f8a0c2"]                      # S4 is an ancestor of the single head
 
 
 async def _exec(url, *statements: str) -> None:

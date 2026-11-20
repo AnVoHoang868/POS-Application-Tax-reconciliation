@@ -104,7 +104,7 @@ async def test_payloads_use_the_registered_code_even_if_the_store_column_is_tamp
     await _scan(session_factory, shop)
 
     (outbox,) = await outbox_of(shop["store_id"])
-    assert outbox["payload"]["store_tax_code"] == shop["tax_code"]
+    assert outbox["payload"]["schema"] == "einvoice.v2"
     assert outbox["payload"]["seller"]["tax_code"] == shop["tax_code"]
 
 
@@ -121,7 +121,7 @@ async def test_adjustment_payload_uses_the_registered_code_too(client, shop, ses
     await _scan(session_factory, shop)
 
     adjust = [o for o in await outbox_of(shop["store_id"]) if o["operation"] == "ADJUST"]
-    assert len(adjust) == 1 and adjust[0]["payload"]["store_tax_code"] == shop["tax_code"]
+    assert len(adjust) == 1 and adjust[0]["payload"]["schema"] == "einvoice.v2"
     assert adjust[0]["payload"]["seller"]["tax_code"] == shop["tax_code"]
 
 

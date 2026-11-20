@@ -20,11 +20,26 @@ class EinvoiceProviderConfig(Base, TimestampMixin):
     """Cấu hình và sự kiện đăng ký hóa đơn điện tử của một cửa hàng (không theo năm)."""
     __tablename__ = "einvoice_provider_configs"
     __table_args__ = (
-        CheckConstraint("provider_code IN ('MOCK')", name="ck_einvoice_provider_configs_provider"),
-        CheckConstraint("registration_status IN ('NONE','ACCEPTED','REJECTED')",
+        CheckConstraint("provider_code IN ('MOCK','SEPAY')", name="ck_einvoice_provider_configs_provider"),
+        CheckConstraint("registration_status IN ('NONE','PENDING','ACCEPTED','REJECTED')",
                         name="ck_einvoice_provider_configs_registration_status"),
         CheckConstraint("(registration_status = 'ACCEPTED') = (registered_at IS NOT NULL)",
                         name="ck_einvoice_provider_configs_registered_at"),
+        # [Deviation from ADR-M11-0002 4.1] no CHECK "ACCEPTED requires issuing_since": many existing rows and tests
+        # insert ACCEPTED rows directly. Readers use COALESCE(issuing_since, registered_at).
+        CheckConstraint(
+            "provider_code <> 'SEPAY' OR registration_status <> 'ACCEPTED' OR "
+            "(provider_account_id IS NOT NULL AND template_code IS NOT NULL AND invoice_series IS NOT NULL)",
+            name="ck_einvoice_provider_configs_sepay_ready"),
+        CheckConstraint("(suspended_reason IS NULL) = (suspended_at IS NULL)",
+                        name="ck_einvoice_provider_configs_suspended"),
+        CheckConstraint(
+            "suspended_reason IS NULL OR suspended_reason IN ('BILLING_UNPAID','QUOTA_EXHAUSTED',"
+            "'REGISTRATION_INCOMPLETE','NOT_TAX_APPROVED','ACCOUNT_NOT_FOUND','INVALID_CREDENTIALS','SERIES_EXPIRED')",
+            name="ck_einvoice_provider_configs_suspended_reason"),
+        # A provider account belongs to one store only (D-0002-21).
+        Index("uq_einvoice_provider_configs_account", "provider_code", "provider_account_id", unique=True,
+              postgresql_where=text("provider_account_id IS NOT NULL")),
         # One accepted registration per tax code: a store cannot take over the identity of another one.
         Index("uq_einvoice_provider_configs_tax_code", "registered_tax_code", unique=True,
               postgresql_where=text("registration_status = 'ACCEPTED' AND registered_tax_code IS NOT NULL")),
@@ -35,11 +50,22 @@ class EinvoiceProviderConfig(Base, TimestampMixin):
         String(20), nullable=False, default="MOCK", server_default=text("'MOCK'"))
     config_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     registration_status: Mapped[str] = mapped_column(
-        String(10), nullable=False, default="NONE", server_default=text("'NONE'"))
+        String(20), nullable=False, default="NONE", server_default=text("'NONE'"))
     registered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     registration_ref: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     # Normalized tax code the provider accepted. Every e-invoice payload uses it, never `stores.tax_code`.
     registered_tax_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    # ADR-M11-0002: moment the store was first ready to issue with the current provider/account (scanner lower bound
+    # together with `registered_at`). Reset when the provider or account changes.
+    issuing_since: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # SePay provider-account data picked by the store. No secret is stored here (secrets live in their own table, S10b).
+    provider_account_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    template_code: Mapped[Optional[str]] = mapped_column(String(4), nullable=True)
+    invoice_series: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    seller_store_xid: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # Account-level suspension (billing, quota, registration, credentials): the worker stops SENDING for the store.
+    suspended_reason: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    suspended_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class InvoiceEinvoice(Base, TimestampMixin):
@@ -51,9 +77,11 @@ class InvoiceEinvoice(Base, TimestampMixin):
                         name="ck_invoice_einvoices_return_order"),
         CheckConstraint("(kind = 'ORIGINAL') = (original_id IS NULL)", name="ck_invoice_einvoices_original"),
         CheckConstraint("status IN ('PENDING','ISSUED','FAILED','CANCELLED')", name="ck_invoice_einvoices_status"),
+        CheckConstraint("provider_code IN ('MOCK','SEPAY')", name="ck_invoice_einvoices_provider"),
+        # SePay does not return a tax-authority code (D-0002-16): only the mock must provide one.
         CheckConstraint(
             "status <> 'ISSUED' OR (issued_at IS NOT NULL AND provider_ref IS NOT NULL "
-            "AND tax_authority_code IS NOT NULL)", name="ck_invoice_einvoices_issued"),
+            "AND (provider_code <> 'MOCK' OR tax_authority_code IS NOT NULL))", name="ck_invoice_einvoices_issued"),
         Index("uq_invoice_einvoices_original", "invoice_id", unique=True, postgresql_where=text("kind = 'ORIGINAL'")),
         Index("uq_invoice_einvoices_adjustment", "return_order_id", unique=True,
               postgresql_where=text("kind = 'ADJUSTMENT'")),
@@ -82,6 +110,12 @@ class InvoiceEinvoice(Base, TimestampMixin):
     error_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     first_failed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # ADR-M11-0002 4.1: which provider the document belongs to (mock data never mixes with real data), the provider's
+    # tracking code (file download) and the total the provider reported when it confirmed the document.
+    provider_code: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="MOCK", server_default=text("'MOCK'"))
+    tracking_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    provider_total_amount: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 0), nullable=True)
 
 
 class EinvoiceOutbox(Base, TimestampMixin):
@@ -90,10 +124,15 @@ class EinvoiceOutbox(Base, TimestampMixin):
     __table_args__ = (
         CheckConstraint("operation IN ('ISSUE','ADJUST','REPLACE','ERROR_NOTICE')",
                         name="ck_einvoice_outbox_operation"),
-        CheckConstraint("state IN ('PENDING','SENDING','DONE','DEAD')", name="ck_einvoice_outbox_state"),
-        Index("ix_einvoice_outbox_due", "next_attempt_at", postgresql_where=text("state IN ('PENDING','SENDING')")),
+        CheckConstraint("state IN ('PENDING','SENDING','POLLING','DONE','DEAD','UNKNOWN')",
+                        name="ck_einvoice_outbox_state"),
+        CheckConstraint("state <> 'POLLING' OR (tracking_code IS NOT NULL AND submitted_at IS NOT NULL)",
+                        name="ck_einvoice_outbox_polling"),
+        Index("ix_einvoice_outbox_due", "next_attempt_at",
+              postgresql_where=text("state IN ('PENDING','SENDING','POLLING')")),
         Index("uq_einvoice_outbox_live", "einvoice_id", unique=True,
-              postgresql_where=text("state IN ('PENDING','SENDING')")),
+              postgresql_where=text("state IN ('PENDING','SENDING','POLLING')")),
+        Index("ix_einvoice_outbox_unknown", "updated_at", postgresql_where=text("state = 'UNKNOWN'")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_uuid7)
@@ -107,3 +146,6 @@ class EinvoiceOutbox(Base, TimestampMixin):
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Set while POLLING: provider tracking code and the moment the provider accepted the document.
+    tracking_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

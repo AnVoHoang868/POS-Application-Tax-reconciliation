@@ -15,9 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.errors import not_found
-from app.db.enum import EinvoiceKind, EinvoiceStatus, InvoiceStatus, ReturnStatus
+from app.db.enum import EinvoiceKind, EinvoiceStatus, InvoiceStatus, PaymentStatus, ReturnStatus
 from app.db.models.einvoice import InvoiceEinvoice
-from app.db.models.invoice import Invoice, InvoiceDetail
+from app.db.models.invoice import Invoice, InvoiceDetail, InvoicePayment
 from app.db.models.product import Product
 from app.db.models.return_order import ReturnOrder, ReturnOrderDetail
 from app.db.models.store import Store
@@ -34,6 +34,8 @@ class DocLine:
     unit_price: int
     amount: int
     vat_reduced: bool
+    item_code: str = ""
+    discount_amount: int = 0   # share of the invoice-level discounts allocated to this line (POS I-10)
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +45,10 @@ class SaleDoc:
     completed_at: datetime
     payment_amount: int
     lines: tuple[DocLine, ...]
+    total_amount: int = 0              # before invoice-level discounts
+    voucher_discount: int = 0
+    manual_discount: int = 0
+    loyalty_discount: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,14 +135,26 @@ async def load_sale(db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID
     if inv is None:
         raise not_found()
     rows = (await db.execute(
-        select(InvoiceDetail, Product.name, Product.unit).join(Product, Product.id == InvoiceDetail.product_id)
+        select(InvoiceDetail, Product.name, Product.unit, Product.sku)
+        .join(Product, Product.id == InvoiceDetail.product_id)
         .where(InvoiceDetail.invoice_id == invoice_id, InvoiceDetail.line_type.in_(REVENUE_LINE_TYPES))
         .order_by(InvoiceDetail.line_no))).all()
     lines = tuple(DocLine(line_no=i, name=name, unit=unit or "", quantity=d.quantity, unit_price=d.selling_price,
-                          amount=d.amount, vat_reduced=d.vat_reduction_eligible)
-                  for i, (d, name, unit) in enumerate(rows, start=1))
+                          amount=d.amount, vat_reduced=d.vat_reduction_eligible, item_code=sku or "",
+                          discount_amount=d.discount_amount)
+                  for i, (d, name, unit, sku) in enumerate(rows, start=1))
     return SaleDoc(invoice_id=inv.id, invoice_code=inv.invoice_code, completed_at=inv.completed_at,
-                   payment_amount=inv.payment_amount, lines=lines)
+                   payment_amount=inv.payment_amount, lines=lines, total_amount=inv.total_amount,
+                   voucher_discount=inv.voucher_discount_amount, manual_discount=inv.manual_discount_amount,
+                   loyalty_discount=inv.loyalty_discount_amount)
+
+
+async def load_payment_methods(db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID) -> tuple[str, ...]:
+    """Distinct methods of the CONFIRMED payments of an invoice (sorted). Empty for a sale without a confirmed payment."""
+    rows = await db.scalars(select(InvoicePayment.payment_method).where(
+        InvoicePayment.store_id == store_id, InvoicePayment.invoice_id == invoice_id,
+        InvoicePayment.status == PaymentStatus.CONFIRMED.value).distinct())
+    return tuple(sorted(rows.all()))
 
 
 async def load_return(db: AsyncSession, store_id: uuid.UUID, return_order_id: uuid.UUID) -> ReturnDoc:
@@ -147,13 +165,14 @@ async def load_return(db: AsyncSession, store_id: uuid.UUID, return_order_id: uu
         raise not_found()
     ret, invoice_code = row
     details = (await db.execute(
-        select(ReturnOrderDetail, Product.name, Product.unit).join(Product, Product.id == ReturnOrderDetail.product_id)
+        select(ReturnOrderDetail, Product.name, Product.unit, Product.sku)
+        .join(Product, Product.id == ReturnOrderDetail.product_id)
         .where(ReturnOrderDetail.return_order_id == return_order_id,
                ReturnOrderDetail.line_type.in_(REVENUE_LINE_TYPES))
         .order_by(ReturnOrderDetail.line_no))).all()
     lines = tuple(DocLine(line_no=i, name=name, unit=unit or "", quantity=d.quantity, unit_price=d.refund_price,
-                          amount=-d.amount, vat_reduced=False)
-                  for i, (d, name, unit) in enumerate(details, start=1))
+                          amount=-d.amount, vat_reduced=False, item_code=sku or "")
+                  for i, (d, name, unit, sku) in enumerate(details, start=1))
     return ReturnDoc(return_order_id=ret.id, return_code=ret.return_code, invoice_id=ret.invoice_id,
                      invoice_code=invoice_code, return_time=ret.return_time,
                      total_refund_amount=ret.total_refund_amount, lines=lines)

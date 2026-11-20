@@ -70,10 +70,11 @@ def _apply_registration(cfg: EinvoiceProviderConfig, result: RegistrationResult,
     if isinstance(result, RegistrationOk):
         cfg.registration_status = EinvoiceRegistrationStatus.ACCEPTED.value
         cfg.registered_at, cfg.registration_ref, cfg.registered_tax_code = now, result.registration_ref[:100], code
+        cfg.issuing_since = now
         cfg.config_json = {k: v for k, v in (cfg.config_json or {}).items() if k != "last_message"}
         return "Đăng ký hóa đơn điện tử được tiếp nhận"
     cfg.registration_status = EinvoiceRegistrationStatus.REJECTED.value
-    cfg.registered_at = cfg.registration_ref = cfg.registered_tax_code = None
+    cfg.registered_at = cfg.registration_ref = cfg.registered_tax_code = cfg.issuing_since = None
     cfg.config_json = {**(cfg.config_json or {}), "last_message": result.message[:500]}
     return "Đăng ký hóa đơn điện tử không được tiếp nhận"
 
@@ -161,10 +162,17 @@ async def retry_einvoice(
 
     action = RetryAction.NONE
     if einvoice.status == EinvoiceStatus.PENDING.value:
+        if await db.scalar(select(EinvoiceOutbox.id).where(
+                EinvoiceOutbox.einvoice_id == einvoice_id, EinvoiceOutbox.state == OutboxState.UNKNOWN.value).limit(1)):
+            # The provider may already hold the document: a resend could issue it twice (ADR-M11-0002 3.5).
+            raise AppError(EinvoiceError.EINVOICE_OUTCOME_UNKNOWN,
+                           "Chưa xác định được kết quả phát hành, không gửi lại; vui lòng liên hệ hỗ trợ", 409)
         live = (await db.execute(select(EinvoiceOutbox).where(
             EinvoiceOutbox.einvoice_id == einvoice_id, EinvoiceOutbox.state.in_(LIVE_STATES)).with_for_update())
                 ).scalar_one_or_none()
         idle = live is not None and (live.locked_until is None or live.locked_until < now)
+        if idle and cfg.suspended_reason is not None and live.state != OutboxState.POLLING.value:
+            idle = False  # suspended store: nothing is sent, so the schedule is not brought forward
         if idle and await _retries_in_last_hour(db, store_id, einvoice_id, now) < MAX_RETRIES_PER_HOUR:
             live.next_attempt_at, action = now, RetryAction.DUE_NOW
     else:  # FAILED

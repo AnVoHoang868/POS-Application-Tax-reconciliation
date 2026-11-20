@@ -56,3 +56,34 @@ async def insert_legacy_rows(conn, store_id: uuid.UUID, user_id: uuid.UUID) -> N
             "created_at) VALUES (:i, :s, :u, :p, :r, :v, :t)"),
             {"i": uuid.uuid4(), "s": store_id, "u": user_id, "p": period, "r": revenue, "v": vat,
              "t": datetime(2026, 5, 5, tzinfo=timezone.utc)})
+
+
+# Schema added or changed later by migration r2b4d6f8a0c2 (ADR-M11-0002). A test that rebuilds an OLDER revision (S4)
+# from `create_all` must not compare these: the older migration cannot know them.
+SEPAY_NEW_COLUMNS = {
+    "einvoice_provider_configs": {"issuing_since", "provider_account_id", "template_code", "invoice_series",
+                                  "seller_store_xid", "suspended_reason", "suspended_at", "registration_status"},
+    "invoice_einvoices": {"provider_code", "tracking_code", "provider_total_amount"},
+    "einvoice_outbox": {"tracking_code", "submitted_at"},
+}
+SEPAY_CHANGED = {
+    "einvoice_provider_configs": {"ck_einvoice_provider_configs_provider", "ck_einvoice_provider_configs_registration_status",
+                                  "ck_einvoice_provider_configs_sepay_ready", "ck_einvoice_provider_configs_suspended",
+                                  "ck_einvoice_provider_configs_suspended_reason",
+                                  "uq_einvoice_provider_configs_account"},
+    "invoice_einvoices": {"ck_invoice_einvoices_provider", "ck_invoice_einvoices_issued"},
+    "einvoice_outbox": {"ck_einvoice_outbox_state", "ck_einvoice_outbox_polling", "ix_einvoice_outbox_due",
+                        "uq_einvoice_outbox_live", "ix_einvoice_outbox_unknown"},
+}
+
+
+def strip_sepay(signature: dict) -> dict:
+    """Remove the columns, checks and indexes of ADR-M11-0002 from a table-signature dict (in place, returned)."""
+    for table, columns in SEPAY_NEW_COLUMNS.items():
+        if table in signature:
+            for column in columns:
+                signature[table]["columns"].pop(column, None)
+            for section in ("checks", "indexes", "uniques"):
+                for name in SEPAY_CHANGED[table]:
+                    signature[table][section].pop(name, None)
+    return signature

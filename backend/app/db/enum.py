@@ -205,16 +205,21 @@ class DeclarationStatus(StrEnum):
 class EinvoiceRegistrationStatus(StrEnum):
     """M11: kết quả đăng ký hóa đơn điện tử của cửa hàng; ACCEPTED có `registered_at`."""
     NONE = "NONE"
+    PENDING = "PENDING"  # ADR-M11-0002: credentials are valid, the tax authority has not approved the account yet
     ACCEPTED = "ACCEPTED"
     REJECTED = "REJECTED"
 
 
 class OutboxState(StrEnum):
-    """M11: state of an e-invoice outbox row. PENDING and SENDING are the live states."""
+    """M11: state of an e-invoice outbox row. PENDING, SENDING and POLLING are the live states (one per e-invoice).
+    POLLING: the provider accepted the document and its outcome is polled. UNKNOWN: outcome not known, never resent by
+    the worker (ADR-M11-0002 3.5)."""
     PENDING = "PENDING"
     SENDING = "SENDING"
+    POLLING = "POLLING"
     DONE = "DONE"
     DEAD = "DEAD"
+    UNKNOWN = "UNKNOWN"
 
 
 class OutboxOperation(StrEnum):

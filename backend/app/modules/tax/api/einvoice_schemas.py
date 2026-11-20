@@ -81,7 +81,7 @@ class MissingItemOut(BaseModel):
     completed_at: datetime
     payment_amount: int
     einvoice_id: Optional[uuid.UUID]
-    reason: str  # NO_EINVOICE | PENDING | FAILED | CANCELLED
+    reason: str  # NO_EINVOICE | PENDING | FAILED | CANCELLED | OUTCOME_UNKNOWN
     error_message: Optional[str]
     attempt: int
     warning: str  # EINVOICE_MISSING
