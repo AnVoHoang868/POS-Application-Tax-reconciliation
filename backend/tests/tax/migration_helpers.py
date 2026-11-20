@@ -43,6 +43,8 @@ LEGACY_ROWS = (("2026-Q1", 1_000_000, 10_000), ("2026-Q2", 2_500_000, 25_000))
 
 async def to_pre_s4_state(conn) -> None:
     """Bỏ 7 bảng S4 và tạo bảng `tax_declarations` cũ (có ràng buộc và chỉ mục như môi trường thật)."""
+    # `einvoice_provider_secrets` (migration s3c5e7a9b1d3, ADR-M11-0002 S10b) references the configs: drop it first.
+    await conn.execute(text("DROP TABLE IF EXISTS einvoice_provider_secrets"))
     for table in S4_TABLES:
         await conn.execute(text(f"DROP TABLE {table}"))
     for statement in LEGACY_DDL:

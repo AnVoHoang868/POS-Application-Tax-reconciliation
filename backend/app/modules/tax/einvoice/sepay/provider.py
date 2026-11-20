@@ -1,0 +1,293 @@
+"""`SepayEinvoiceProvider`: SePay eInvoice API v1 behind the context-based `EinvoiceProvider` interface (ADR-M11-0002).
+
+Sending is asynchronous: create/adjust/replace answer `ProviderAccepted(tracking_code)`; `check` then reports Pending,
+Success or Failed. `reference_code` (= `einvoice_outbox.id`) is the idempotency key: SePay answers a repeated one with 409
+`EINVOICE_DOCUMENT_EXISTED`, and this class then looks the document up by `reference_code` and reports ITS state, so a
+resend after a lost answer never creates a second invoice. A `Failed` message "chưa xác nhận được kết quả" is
+`ProviderUnknown`: the worker never resends it.
+
+`check` follows the `tracking_url` SePay returned for the document when its host is the configured SePay host (SSRF
+guard); otherwise (or after a restart: the worker keeps only the tracking code) it composes
+`/v1/invoices/{create|adjust|replace}/check/{tracking_code}`. The SePay documentation contradicts itself about the check path
+of adjust and replace, so nothing is assumed beyond that fallback.
+
+Read commands used by later slices (provider accounts, business locations, invoice list, usage, files) are here too.
+The Protocol methods `register`, `status` and `list_issued` of the mock era are not supported by SePay.
+"""
+from __future__ import annotations
+
+import logging
+import uuid
+from collections import OrderedDict
+from typing import Any, NamedTuple, Optional
+from urllib.parse import quote
+
+from app.modules.tax.einvoice.provider import (
+    Capabilities, CheckResult, LookupResult, ProviderAccepted, ProviderAccountBlocked, ProviderContext,
+    ProviderOk, ProviderPending, ProviderRejected, ProviderResult, ProviderTransient, ProviderUnavailable, ProviderUnknown,
+    RegistrationResult, SubmitResult,
+)
+from app.modules.tax.einvoice.sepay import mapping
+from app.modules.tax.einvoice.sepay.client import MAX_FILE_BYTES, Reply, SepayClient
+
+logger = logging.getLogger(__name__)
+
+CAPABILITIES = Capabilities(async_issue=True, error_notice=False, replace=True, sync_registration=False, files=True)
+UNSUPPORTED = "EINVOICE_OPERATION_UNSUPPORTED"
+# Paths of API v1. [XÁC MINH] business-locations, usage, download: not confirmed by the research notes.
+PATH_CREATE, PATH_ADJUST, PATH_REPLACE = "/v1/invoices/create", "/v1/invoices/adjust", "/v1/invoices/replace"
+PATH_CHECK = "/v1/invoices/{op}/check/{tracking_code}"
+PATH_ACCOUNTS = "/v1/provider-accounts"
+PATH_LOCATIONS = "/v1/business-locations"
+PATH_INVOICES = "/v1/invoices"
+PATH_USAGE = "/v1/usage"
+PATH_DOWNLOAD = "/v1/invoices/download/{tracking_code}"
+CHECK_OPERATIONS = {"ISSUE": "create", "ADJUST": "adjust", "REPLACE": "replace"}
+_REMEMBER = 10_000
+
+
+class InvoicePage(NamedTuple):
+    items: list[dict[str, Any]]
+    has_more: bool
+
+
+class _Memory(OrderedDict):
+    """Small bounded map (oldest entries are dropped)."""
+
+    def put(self, key: str, value: Any) -> None:
+        self[key] = value
+        self.move_to_end(key)
+        while len(self) > _REMEMBER:
+            self.popitem(last=False)
+
+
+def _as_blocked_or_transient(result: Any) -> Any:
+    """Read calls answer Transient for anything that is not data; a blocked account stays blocked."""
+    return ProviderTransient(result.message) if isinstance(result, ProviderRejected) else result
+
+
+class SepayEinvoiceProvider:
+    capabilities = CAPABILITIES
+
+    def __init__(self, client: SepayClient):
+        self._client = client
+        self._tracking_urls = _Memory()     # tracking_code -> tracking_url given by SePay (same host only)
+        self._references = _Memory()        # tracking_code -> reference_code
+        self._date_rejections = _Memory()   # reference_code -> times SePay refused the invoice date
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    def forget_store(self, store_id: uuid.UUID) -> None:
+        """Credentials of the store changed or were removed: drop its cached token."""
+        self._client.forget(store_id)
+
+    # --- sending ---------------------------------------------------------------------------------------------------
+
+    async def issue(self, ctx: ProviderContext, doc: dict[str, Any], reference_code: str) -> SubmitResult:
+        return await self._submit(ctx, "ISSUE", PATH_CREATE, reference_code, lambda: mapping.build_create_body(ctx, doc, reference_code))
+
+    async def adjust(
+        self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult:
+        return await self._submit(ctx, "ADJUST", PATH_ADJUST, reference_code,
+                                  lambda: mapping.build_adjust_body(ctx, original_ref, doc, reference_code))
+
+    async def replace(
+        self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult:
+        return await self._submit(ctx, "REPLACE", PATH_REPLACE, reference_code,
+                                  lambda: mapping.build_replace_body(ctx, original_ref, doc, reference_code))
+
+    async def notify_error(
+        self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult:
+        return ProviderRejected(UNSUPPORTED, "SePay không có API thông báo sai sót")
+
+    async def _submit(self, ctx: ProviderContext, operation: str, path: str, reference_code: str, build) -> SubmitResult:
+        try:
+            body = build()
+        except mapping.ConfigIncomplete as exc:
+            return ProviderTransient(str(exc))
+        except mapping.MappingError as exc:
+            return ProviderRejected("PAYLOAD_SCHEMA_UNSUPPORTED" if str(exc) == "PAYLOAD_SCHEMA_UNSUPPORTED"
+                                    else "PAYLOAD_INVALID", str(exc))
+        reply = await self._client.call(ctx.store_id, ctx.provider_account_id, "POST", path, json=body)
+        if not isinstance(reply, Reply):
+            return reply
+        if 200 <= reply.status < 300:
+            accepted = mapping.parse_accepted(reply.status, reply.body, reference_code)
+            if isinstance(accepted, ProviderTransient):
+                return accepted
+            tracking, url = accepted
+            if url is not None and self._client.same_origin(url):
+                self._tracking_urls.put(tracking, url)
+            self._references.put(tracking, reference_code)
+            return ProviderAccepted(reference_code=reference_code, tracking_code=tracking)
+        code, message = mapping.error_of(reply.status, reply.body)
+        if reply.status == 409 and code == mapping.EXISTED_CODE:
+            return await self._after_conflict(ctx, reference_code)
+        if code in mapping.DATE_INVALID_CODES:
+            times = self._date_rejections.get(reference_code, 0) + 1
+            self._date_rejections.put(reference_code, times)
+            # the first refusal is a resend with the new day's date; a second one is final
+            return ProviderTransient(message) if times == 1 else ProviderRejected(code, message)
+        if code in mapping.OUR_BUG_CODES:
+            logger.error("SePay từ chối yêu cầu do PosTax dựng sai (%s), reference_code=%s", code, reference_code)
+        return mapping.classify_error(reply.status, reply.body)
+
+    async def _after_conflict(self, ctx: ProviderContext, reference_code: str) -> SubmitResult:
+        """409 EINVOICE_DOCUMENT_EXISTED: the document is already at SePay. Report its state; never FAILED."""
+        found = await self._lookup(ctx, reference_code)
+        if found is None:
+            return ProviderTransient("SePay báo reference_code đã tồn tại nhưng không tra cứu được hóa đơn")
+        if isinstance(found, ProviderPending) and found.tracking_code:
+            self._references.put(found.tracking_code, reference_code)
+        return found
+
+    # --- polling and lookup ------------------------------------------------------------------------------------------
+
+    def _check_url(self, operation: str, tracking_code: str) -> Optional[str]:
+        remembered = self._tracking_urls.get(tracking_code)
+        if remembered is not None and self._client.same_origin(remembered):
+            return remembered
+        kind = CHECK_OPERATIONS.get(operation)
+        return None if kind is None else PATH_CHECK.format(op=kind, tracking_code=quote(tracking_code, safe=""))
+
+    async def check(self, ctx: ProviderContext, operation: str, tracking_code: str) -> CheckResult:
+        url = self._check_url(operation, tracking_code)
+        if url is None:
+            return ProviderRejected(UNSUPPORTED, f"Thao tác {operation} không có kiểm tra trạng thái trên SePay")
+        reply = await self._client.call(ctx.store_id, ctx.provider_account_id, "GET", url)
+        if not isinstance(reply, Reply):
+            return reply
+        if 200 <= reply.status < 300:
+            result = mapping.parse_check(reply.status, reply.body, self._references.get(tracking_code))
+            if isinstance(result, (ProviderOk, ProviderRejected, ProviderUnknown)):
+                self._tracking_urls.pop(tracking_code, None)
+                self._references.pop(tracking_code, None)
+            return result
+        code, message = mapping.error_of(reply.status, reply.body)
+        if reply.status == 404 and code not in mapping.ACCOUNT_CODES:
+            return ProviderUnknown("SePay không tìm thấy mã tra cứu của hóa đơn đã nhận")
+        # a failed check says nothing about the document: keep polling (the worker turns "too long" into UNKNOWN)
+        return _as_blocked_or_transient(mapping.classify_error(reply.status, reply.body))
+
+    async def _lookup(self, ctx: ProviderContext, reference_code: str):
+        reply = await self._client.call(
+            ctx.store_id, ctx.provider_account_id, "GET", f"{PATH_INVOICES}/{quote(reference_code, safe='')}")
+        if not isinstance(reply, Reply):
+            return reply
+        if 200 <= reply.status < 300:
+            return mapping.parse_lookup(reply.body, reference_code)
+        code, _message = mapping.error_of(reply.status, reply.body)
+        if reply.status == 404 and code not in mapping.ACCOUNT_CODES:
+            return None
+        return _as_blocked_or_transient(mapping.classify_error(reply.status, reply.body))
+
+    async def lookup(self, ctx: ProviderContext, reference_code: str) -> LookupResult:
+        result = await self._lookup(ctx, reference_code)
+        if isinstance(result, ProviderAccountBlocked):
+            return ProviderTransient(result.message)
+        return result
+
+    # --- mock-era calls SePay does not have -------------------------------------------------------------------------
+
+    async def register(self, store_tax_code: str, payload: dict[str, Any]) -> RegistrationResult:
+        return ProviderRejected(UNSUPPORTED, "Đăng ký hóa đơn điện tử với SePay làm trên my.sepay.vn, không có API")
+
+    async def status(self, provider_ref: str) -> ProviderResult:
+        return ProviderTransient("SePay không có tra cứu theo provider_ref; dùng check/lookup")
+
+    async def list_issued(self, store_tax_code, start, end, limit: int = 5000) -> list[dict[str, Any]]:
+        raise ProviderUnavailable("Đối chiếu với danh sách SePay chưa làm (lát S10g)")
+
+    # --- read commands for later slices ----------------------------------------------------------------------------
+
+    async def _get(self, ctx: ProviderContext, path: str, params: Optional[dict[str, Any]] = None, *,
+                   not_found_ok: bool = False, max_bytes: Optional[int] = None):
+        extra = {} if max_bytes is None else {"max_bytes": max_bytes}
+        reply = await self._client.call(ctx.store_id, ctx.provider_account_id, "GET", path, params=params, **extra)
+        if not isinstance(reply, Reply):
+            return reply
+        if reply.too_large:
+            return ProviderTransient("Phản hồi của nhà cung cấp quá lớn")
+        if 200 <= reply.status < 300:
+            return reply
+        code, _message = mapping.error_of(reply.status, reply.body)
+        if reply.status == 404 and not_found_ok and code not in mapping.ACCOUNT_CODES:
+            return None
+        return _as_blocked_or_transient(mapping.classify_error(reply.status, reply.body))
+
+    @staticmethod
+    def _items(body: Optional[dict[str, Any]]) -> Optional[list[dict[str, Any]]]:
+        raw = (body or {}).get("data")
+        if isinstance(raw, dict):
+            raw = raw.get("items", raw.get("invoices", raw.get("data")))
+        return [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else None
+
+    async def provider_accounts(self, ctx: ProviderContext):
+        """`GET /v1/provider-accounts`: list of accounts, or Transient/Blocked."""
+        reply = await self._get(ctx, PATH_ACCOUNTS)
+        if not isinstance(reply, Reply):
+            return reply
+        items = self._items(reply.body)
+        return ProviderTransient(mapping.UNREADABLE) if items is None else items
+
+    async def provider_account(self, ctx: ProviderContext, account_id: str):
+        """`GET /v1/provider-accounts/{id}`: the account with its templates; None when it does not exist."""
+        reply = await self._get(ctx, f"{PATH_ACCOUNTS}/{quote(account_id, safe='')}", not_found_ok=True)
+        if not isinstance(reply, Reply):
+            return reply
+        data = mapping.data_of(reply.body)
+        return data if data else ProviderTransient(mapping.UNREADABLE)
+
+    async def business_locations(self, ctx: ProviderContext):
+        reply = await self._get(ctx, PATH_LOCATIONS, params={"provider_account_id": ctx.provider_account_id}
+                                if ctx.provider_account_id else None)
+        if not isinstance(reply, Reply):
+            return reply
+        items = self._items(reply.body)
+        return ProviderTransient(mapping.UNREADABLE) if items is None else items
+
+    async def list_invoices(
+        self, ctx: ProviderContext, *, page: int = 1, source: Optional[str] = None, document_type: Optional[int] = None,
+        seller_store_xid: Optional[str] = None,
+    ):
+        """`GET /v1/invoices`: one page (`InvoicePage`). [XÁC MINH] Q-S15: no date filter is documented."""
+        params: dict[str, Any] = {"page": page}
+        for name, value in (("source", source), ("document_type", document_type), ("seller_store_xid", seller_store_xid)):
+            if value is not None:
+                params[name] = value
+        reply = await self._get(ctx, PATH_INVOICES, params)
+        if not isinstance(reply, Reply):
+            return reply
+        items = self._items(reply.body)
+        if items is None:
+            return ProviderTransient(mapping.UNREADABLE)
+        paging = (reply.body or {}).get("pagination") or (reply.body or {}).get("meta") or {}
+        paging = paging if isinstance(paging, dict) else {}
+        current = paging.get("current_page") or paging.get("page") or page
+        last = paging.get("total_pages") or paging.get("last_page") or 0
+        more = bool(paging.get("has_more") or paging.get("has_next")
+                    or (isinstance(current, int) and isinstance(last, int) and current < last))
+        return InvoicePage(items, more)
+
+    async def invoice(self, ctx: ProviderContext, reference_code: str):
+        """`GET /v1/invoices/{reference_code}`: the raw detail (dict), None when absent."""
+        reply = await self._get(ctx, f"{PATH_INVOICES}/{quote(reference_code, safe='')}", not_found_ok=True)
+        if not isinstance(reply, Reply):
+            return reply
+        return mapping.data_of(reply.body)
+
+    async def usage(self, ctx: ProviderContext):
+        """`GET /v1/usage`: the raw usage data (dict); slice S10g reads the remaining quota from it."""
+        reply = await self._get(ctx, PATH_USAGE)
+        return reply if not isinstance(reply, Reply) else mapping.data_of(reply.body)
+
+    async def download(self, ctx: ProviderContext, tracking_code: str, kind: str):
+        """PDF or XML of an issued document as bytes (base64 in the answer), at most 5 MB."""
+        if kind not in ("pdf", "xml"):
+            return ProviderRejected("INVALID_FILE_KIND", "Chỉ hỗ trợ pdf hoặc xml")
+        reply = await self._get(ctx, PATH_DOWNLOAD.format(tracking_code=quote(tracking_code, safe="")), {"type": kind},
+                                not_found_ok=True, max_bytes=MAX_FILE_BYTES)
+        if reply is None or not isinstance(reply, Reply):
+            return reply
+        return mapping.decode_file(mapping.data_of(reply.body), kind)

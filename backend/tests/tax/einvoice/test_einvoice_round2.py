@@ -308,7 +308,7 @@ async def test_lifespan_fails_fast_on_a_bad_provider_configuration(monkeypatch):
     monkeypatch.setattr(settings, "ENVIRONMENT", "production")
     monkeypatch.setattr(settings, "EINVOICE_MOCK_API_KEY", None)
     monkeypatch.setattr(settings, "EINVOICE_WORKER_ENABLED", False)   # must fail even with the worker off
-    with pytest.raises(RuntimeError, match="EINVOICE_MOCK_API_KEY"):
+    with pytest.raises(RuntimeError, match="MOCK bị cấm"):   # ADR-M11-0002 D-0002-01: the mock never runs in production
         async with server.lifespan(FastAPI()):
             pass
     monkeypatch.setattr(factory, "_built", False)

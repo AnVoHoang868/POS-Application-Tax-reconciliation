@@ -87,6 +87,13 @@ class ProviderAccountBlocked(NamedTuple):
     message: str
 
 
+class FileOut(NamedTuple):
+    """A downloaded invoice file (PDF or XML) held in memory (at most 5 MB)."""
+    kind: Literal["pdf", "xml"]
+    content: bytes
+    content_type: str
+
+
 class RegistrationOk(NamedTuple):
     registration_ref: str
     registered_at: datetime

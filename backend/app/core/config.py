@@ -48,7 +48,16 @@ class Settings(BaseSettings):
 
     # M11 e-invoice (ADR-M11-0001 9.1): NONE = no provider, no worker, registration answers 503.
     # Mock key: when empty only non-production environments run (falls back to the einvoice-mock dev key).
-    EINVOICE_PROVIDER: str = "NONE"          # NONE | MOCK
+    EINVOICE_PROVIDER: str = "NONE"          # NONE | MOCK | SEPAY (MOCK is refused in production, D-0002-01)
+    # SePay (ADR-M11-0002 7.3). No default base URL: outside production an empty value means the sandbox URL
+    # (factory.py); production must name it. The secret key encrypts the stores' client secrets (AES-256-GCM, base64 of
+    # 32 bytes); it has NO default except a fixed development key that is refused outside `development`.
+    EINVOICE_SEPAY_BASE_URL: Optional[str] = None
+    EINVOICE_SEPAY_MAX_RPS: int = 5          # requests per second per process
+    EINVOICE_SEPAY_READ_TIMEOUT_SECONDS: float = 15.0
+    EINVOICE_SECRET_KEY: Optional[str] = None
+    EINVOICE_SECRET_KEY_ID: str = "k1"
+    EINVOICE_SECRET_KEYS_OLD: str = ""       # "id:key,id2:key2": decrypt-only keys kept while rotating
     EINVOICE_MOCK_BASE_URL: str = "http://localhost:8090"  # http://einvoice-mock:8000 in Docker
     EINVOICE_MOCK_API_KEY: Optional[str] = None
     EINVOICE_WORKER_ENABLED: bool = True

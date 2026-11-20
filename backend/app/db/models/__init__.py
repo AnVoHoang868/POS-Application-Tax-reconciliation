@@ -30,6 +30,7 @@ from app.db.models.tax import (
     TaxIndustryRate, TaxRuleParameter, TaxReductionProgram,
 )
 from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
+from app.db.models.einvoice_secret import EinvoiceProviderSecret  # noqa: F401  (table registered; used by einvoice/secrets.py only)
 from app.db.models.audit import AuditLog
 from app.db.models.ai_document import AiDocument, AiChunk
 
