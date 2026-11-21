@@ -127,8 +127,14 @@ class ReconciliationService:
         return account
 
     @staticmethod
+    async def _lock_store(db: AsyncSession, store_id: uuid.UUID) -> None:
+        """One writer of bank lines at a time per store (import, webhook), so two never lock the same invoices in
+        opposite order and a line delivered twice at once is inserted once."""
+        await db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"m10-import:{store_id}"))))
+
+    @staticmethod
     async def _reconcile(
-        db: AsyncSession, store_id: uuid.UUID, user_id: uuid.UUID, txn: BankTransaction,
+        db: AsyncSession, store_id: uuid.UUID, user_id: Optional[uuid.UUID], txn: BankTransaction,
         payment_id: Optional[uuid.UUID], now: datetime, *, manual: bool = False,
     ) -> dict:
         """
@@ -186,7 +192,7 @@ class ReconciliationService:
 
     @staticmethod
     async def _reconcile_new(
-        db: AsyncSession, store_id: uuid.UUID, user_id: uuid.UUID, txn: BankTransaction,
+        db: AsyncSession, store_id: uuid.UUID, user_id: Optional[uuid.UUID], txn: BankTransaction,
         payment_by_code: dict[str, uuid.UUID], now: datetime,
     ) -> Reconciliation:
         codes = transfer_code_candidates(txn.description)
@@ -240,8 +246,7 @@ class ReconciliationService:
         account_id: uuid.UUID, mapping: Optional[ColumnMapping], dry_run: bool,
     ) -> ImportSummary:
         store_id, user_id = user.store_id, user.id  # plain values: `user` is expired by the dry-run rollback
-        # One import at a time per store, so two imports never lock the same invoices in opposite order
-        await db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"m10-import:{store_id}"))))
+        await ReconciliationService._lock_store(db, store_id)
         previous = await db.scalar(select(AuditLog.after_data).where(
             AuditLog.store_id == store_id, AuditLog.function_module == AUDIT_MODULE,
             AuditLog.action_type == "IMPORT", AuditLog.target_id == str(import_batch_id)))
@@ -341,6 +346,42 @@ class ReconciliationService:
               summary=f"Nhập tay giao dịch ngân hàng {txn.transaction_type} {txn.amount:,}")
         await db.commit()
         return await ReconciliationService._detail(db, store_id, txn), True
+
+    @staticmethod
+    async def record_provider_line(
+        db: AsyncSession, *, store_id: uuid.UUID, account_id: uuid.UUID, source_transaction_id: str,
+        transaction_time: datetime, amount: int, transaction_type: BankTxnType, description: Optional[str],
+        balance: Optional[int], data_source: BankDataSource, raw_payload: dict,
+    ) -> tuple[BankTransaction, Optional[Reconciliation], bool]:
+        """
+        Record one line pushed by a provider (webhook) and match it like a statement line, with no acting user.
+        Same (account, source id) again: the stored line, nothing written. Returns (line, result, created);
+        the caller audits and commits.
+        """
+        await ReconciliationService._lock_store(db, store_id)
+        existing = (await db.execute(select(BankTransaction).where(
+            BankTransaction.account_id == account_id,
+            BankTransaction.source_transaction_id == source_transaction_id))).scalar_one_or_none()
+        if existing is not None:
+            if existing.amount != amount or existing.transaction_type != transaction_type.value:
+                raise AppError("DUPLICATE_REQUEST", "Mã giao dịch này đã được ghi với nội dung khác.", 409,
+                               {"source_transaction_id": source_transaction_id})
+            rec = await db.scalar(select(Reconciliation).where(Reconciliation.bank_transaction_id == existing.id))
+            return existing, rec, False
+
+        now = utcnow()
+        txn = BankTransaction(
+            id=new_uuid7(), store_id=store_id, account_id=account_id, source_transaction_id=source_transaction_id,
+            transaction_time=transaction_time, imported_at=now, amount=amount, balance_after_txn=balance,
+            description=description, transaction_type=transaction_type.value, data_source=data_source.value,
+            raw_payload=raw_payload)
+        db.add(txn)
+        await db.flush()
+        rec = None
+        if transaction_type == BankTxnType.CREDIT:
+            payment_by_code = await ReconciliationService._payments_by_code(db, store_id, [txn])
+            rec = await ReconciliationService._reconcile_new(db, store_id, None, txn, payment_by_code, now)
+        return txn, rec, True
 
     # ------------------------------------------------------------------ đọc
     @staticmethod

@@ -23,7 +23,7 @@ from app.db.models.order import Order, OrderItem
 from app.db.models.invoice import Invoice, InvoiceDetail, InvoicePayment
 from app.db.models.return_order import ReturnOrder, ReturnOrderDetail
 from app.db.models.payment import Payment
-from app.db.models.bank import BankTransaction
+from app.db.models.bank import BankTransaction, BankWebhook
 from app.db.models.ledger import Reconciliation, SettlementLedger
 from app.db.models.tax import TaxCategory, TaxDeclaration
 from app.db.models.audit import AuditLog
@@ -65,6 +65,7 @@ __all__ = [
     "ReturnOrderDetail",
     "Payment",
     "BankTransaction",
+    "BankWebhook",
     "Reconciliation",
     "SettlementLedger",
     "TaxCategory",
