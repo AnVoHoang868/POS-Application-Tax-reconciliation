@@ -116,6 +116,33 @@ async def test_create_poll_duplicate_adjust_and_files(provider, ctx):
         assert isinstance(file, ProviderTransient) or file.content            # shape of the file answer is [XÁC MINH]
 
 
+async def test_two_partial_decrease_adjustments_in_a_row_on_one_invoice(provider, ctx):
+    """S10f: Q-S13 on the real sandbox. Two returns of one invoice, each a partial `decrease` with positive amounts: both
+    must be accepted, the check path SePay returned must work, and the original must stay readable (it turns `adjusted`)."""
+    now = ctx._replace(sent_at=datetime.now(timezone.utc))
+    original_ref = str(uuid.uuid4())
+    issued = await provider.issue(now, sale_doc(sold_at=now.sent_at.isoformat()), original_ref)
+    assert isinstance(issued, ProviderAccepted), issued
+    assert isinstance(await _until_final(provider, ctx, "ISSUE", issued.tracking_code), ProviderOk)
+
+    for round_number in (1, 2):
+        doc = adjust_doc()
+        doc["sold_at"] = now.sent_at.isoformat()
+        reference = str(uuid.uuid4())
+        accepted = await provider.adjust(now, original_ref, doc, reference)
+        assert isinstance(accepted, ProviderAccepted), (round_number, accepted)
+        print(f"sandbox adjust #{round_number}: tracking_path={accepted.tracking_path}")        # no secrets in it
+        final = await provider.check(ctx._replace(sent_at=now.sent_at), "ADJUST", accepted.tracking_code, accepted.tracking_path)
+        if not isinstance(final, (ProviderOk, ProviderPending, ProviderTransient)):
+            pytest.fail(f"adjust #{round_number}: {final}")
+        if not isinstance(final, ProviderOk):
+            final = await _until_final(provider, ctx, "ADJUST", accepted.tracking_code)
+        assert isinstance(final, ProviderOk), (round_number, final)
+    detail = await provider.invoice(now, original_ref)
+    assert isinstance(detail, dict) and detail                         # status after adjustments is reported by the test log
+    print(f"sandbox original status after two adjustments: {detail.get('status') or (detail.get('invoice') or {}).get('status')}")
+
+
 async def test_probe_accounts_checks_a_key_before_it_is_saved(provider, ctx):
     from app.modules.tax.einvoice.provider import AccountSnapshot
 

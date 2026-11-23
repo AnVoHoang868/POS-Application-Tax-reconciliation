@@ -52,6 +52,10 @@ ACCOUNT_CODES = {
     "EINVOICE_ACCOUNT_NOT_FOUND": "ACCOUNT_NOT_FOUND",
 }
 EXISTED_CODE = "EINVOICE_DOCUMENT_EXISTED"
+# SePay does not know the invoice an adjustment/replacement points to (e.g. it was issued outside SePay): FAILED with advice.
+INVALID_ORIGIN_CODE = "INVALID_ORIGIN_INVOICE"
+INVALID_ORIGIN_MESSAGE = ("SePay không nhận ra hóa đơn gốc của phiếu điều chỉnh (có thể hóa đơn gốc không lập qua SePay). "
+                          "Hãy kiểm tra hóa đơn gốc trên my.sepay.vn và lập điều chỉnh thủ công tại đó, rồi liên hệ hỗ trợ.")
 # `Failed` of an asynchronous document has no error code, only a message (Q-S05): matched by wording.
 UNKNOWN_MARKER = "chưa xác nhận"
 QUOTA_MARKERS = ("hạn ngạch", "quota", "hết lượt")                       # [XÁC MINH] Q-S05: exact wording
@@ -305,6 +309,8 @@ def classify_error(status: int, body: Optional[dict[str, Any]]):
         return ProviderAccountBlocked("INVALID_CREDENTIALS", message)
     if status in (403, 408, 429) or status >= 500 or status < 400:
         return ProviderTransient(message)
+    if code == INVALID_ORIGIN_CODE:
+        return ProviderRejected(code, INVALID_ORIGIN_MESSAGE)
     return ProviderRejected(code, message)
 
 

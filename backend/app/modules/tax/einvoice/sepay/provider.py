@@ -66,6 +66,52 @@ class InvoicePage(NamedTuple):
     has_more: bool
 
 
+class ManualDocuments(NamedTuple):
+    """Hand-made SePay invoices of a period. `truncated`: more pages exist than were read, so the list may be incomplete."""
+    documents: list[dict[str, Any]]
+    truncated: bool
+
+
+MAX_LIST_PAGES = 50                          # ADR 12: more pages than this make the reconciliation `truncated`
+COUNTED_STATUSES = {"issued", "adjusted"}    # "replaced" is dropped (its replacement counts); drafts and failures never count
+_UNDATED = object()
+
+
+def _manual_ref(raw: dict[str, Any]) -> Optional[str]:
+    """Identity of a listed invoice: `reference_code`, else its `id` (a hand-made invoice may have no reference)."""
+    invoice = raw.get("invoice") if isinstance(raw.get("invoice"), dict) else raw
+    for key in ("reference_code", "id"):
+        value = invoice.get(key)
+        if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value).strip():
+            return str(value).strip()[:100]
+    return None
+
+
+def _manual_document(raw: dict[str, Any], ref: str):
+    """Neutral form of a listed hand-made invoice: None (not counted), `_UNDATED` (no readable issue time) or
+    `ProviderTransient` (an amount that is present but unreadable: the total would be wrong, so the list is refused).
+    The amount keeps the sign SePay gives it. [XÁC MINH] Q-S15: the sign of hand-made adjustments in the list."""
+    invoice = raw.get("invoice") if isinstance(raw.get("invoice"), dict) else raw
+    source = invoice.get("source", raw.get("source"))
+    if isinstance(source, str) and source.strip().lower() != "manual":
+        return None                                    # the server ignored the `source` filter: API invoices are ours
+    status = invoice.get("status")
+    if isinstance(status, str) and status.strip().lower() not in COUNTED_STATUSES:
+        return None
+    issued = mapping.moment(invoice.get("issued_date") or invoice.get("issued_at"))
+    if issued is None:
+        return _UNDATED
+    try:
+        total = mapping.money(invoice.get("total_amount"))
+    except ValueError:
+        return ProviderTransient(mapping.UNREADABLE)
+    if total is None:
+        return ProviderTransient(mapping.UNREADABLE)
+    document_type = invoice.get("document_type")
+    return {"provider_ref": ref, "total_amount": total, "issued_at": issued, "pos_invoice_code": None,
+            "document_type": document_type if isinstance(document_type, int) and not isinstance(document_type, bool) else None}
+
+
 def _parse_day(value: Any) -> Optional[date]:
     """Calendar day of `YYYY-MM-DD...` (the time part, if any, is ignored: SePay gives a day)."""
     if not isinstance(value, str) or len(value.strip()) < 10:
@@ -243,7 +289,44 @@ class SepayEinvoiceProvider:
         return ProviderTransient("SePay không có tra cứu theo provider_ref; dùng check/lookup")
 
     async def list_issued(self, store_tax_code, start, end, limit: int = 5000) -> list[dict[str, Any]]:
-        raise ProviderUnavailable("Đối chiếu với danh sách SePay chưa làm (lát S10g)")
+        raise ProviderUnavailable("SePay không có danh sách theo MST; đối chiếu dùng list_manual_documents")
+
+    async def list_manual_documents(self, ctx: ProviderContext, start: datetime, end: datetime, *,
+                                    max_pages: Optional[int] = None) -> "ManualDocuments | ProviderTransient | ProviderAccountBlocked":
+        """Invoices the household made by hand on my.sepay.vn (`source=manual`) whose issue time is in [start, end) (D-0002-17).
+        Documents made through the API are NOT read here: PosTax compares those with the figures it stored itself.
+        No date filter is documented, so every page is read (at most `max_pages`; more means `truncated`) and the day is
+        filtered here. Stops early on an empty page or a page that brings nothing new (a server that ignores `page`)."""
+        documents: dict[str, dict[str, Any]] = {}      # in the period
+        seen: set[str] = set()                         # every reference read, in the period or not
+        undated = 0
+        truncated = True
+        for page in range(1, (max_pages or MAX_LIST_PAGES) + 1):
+            result = await self.list_invoices(ctx, page=page, source="manual")
+            if not isinstance(result, InvoicePage):
+                return result
+            before = len(seen)
+            for raw in result.items:
+                ref = _manual_ref(raw)
+                if ref is None:
+                    continue
+                seen.add(ref)
+                parsed = _manual_document(raw, ref)
+                if parsed is None:
+                    continue                           # not an issued document (draft, cancelled, ...) or not manual
+                if parsed is _UNDATED:
+                    undated += 1
+                    continue
+                if isinstance(parsed, ProviderTransient):
+                    return parsed
+                if start <= parsed["issued_at"] < end:
+                    documents.setdefault(ref, parsed)
+            if not result.has_more or len(seen) == before:
+                truncated = False
+                break
+        if undated:
+            logger.warning("Danh sách hóa đơn SePay có %d chứng từ không đọc được ngày lập, bỏ qua khi đối chiếu", undated)
+        return ManualDocuments(list(documents.values()), truncated)
 
     # --- read commands for later slices ----------------------------------------------------------------------------
 
@@ -397,9 +480,21 @@ class SepayEinvoiceProvider:
         return mapping.data_of(reply.body)
 
     async def usage(self, ctx: ProviderContext):
-        """`GET /v1/usage`: the raw usage data (dict); slice S10g reads the remaining quota from it."""
+        """`GET /v1/usage`: the raw usage data (dict)."""
         reply = await self._get(ctx, PATH_USAGE)
         return reply if not isinstance(reply, Reply) else mapping.data_of(reply.body)
+
+    async def quota_remaining(self, ctx: ProviderContext) -> "int | ProviderTransient | ProviderAccountBlocked":
+        """Invoices the account may still issue (`data.quota_remaining`, verified on the sandbox 2026-11-20). A missing or
+        unreadable number is `ProviderTransient`: the quota is never guessed."""
+        data = await self.usage(ctx)
+        if not isinstance(data, dict):
+            return data
+        try:
+            quota = mapping.money(data.get("quota_remaining"))
+        except ValueError:
+            quota = None
+        return ProviderTransient("SePay không trả hạn ngạch còn lại") if quota is None else max(quota, 0)
 
     async def download(self, ctx: ProviderContext, tracking_code: str, kind: str):
         """PDF or XML of an issued document as bytes (base64 in the answer), at most 5 MB."""

@@ -9,6 +9,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from typing import Optional
 
 from sqlalchemy import and_, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -113,10 +114,12 @@ def _return_amount():
 
 
 async def find_returns_to_adjust(
-    db: AsyncSession, store_id: uuid.UUID, registered_at: datetime, limit: int,
+    db: AsyncSession, store_id: uuid.UUID, registered_at: datetime, limit: int, provider_code: Optional[str] = None,
 ) -> list[tuple[uuid.UUID, uuid.UUID]]:
     """(return_order_id, original_einvoice_id) of COMPLETED returns whose invoice has an ORIGINAL e-invoice and
-    that have no ADJUSTMENT yet. Returns of invoices sold before registration are never adjusted (no original)."""
+    that have no ADJUSTMENT yet. Returns of invoices sold before registration are never adjusted (no original).
+    With `provider_code`, only originals issued through that provider count: an adjustment must go to the provider that
+    holds the original (an original of the mock is unknown to SePay; ADR-M11-0002 S10f)."""
     adj = aliased(InvoiceEinvoice)
     adjusted = exists().where(and_(adj.store_id == store_id, adj.return_order_id == ReturnOrder.id,
                                    adj.kind == EinvoiceKind.ADJUSTMENT.value))
@@ -127,6 +130,8 @@ async def find_returns_to_adjust(
             .where(ReturnOrder.store_id == store_id, ReturnOrder.status == ReturnStatus.COMPLETED.value,
                    ReturnOrder.return_time >= registered_at, ~adjusted, _return_amount() > 0)
             .order_by(ReturnOrder.return_time, ReturnOrder.id).limit(limit))
+    if provider_code is not None:
+        stmt = stmt.where(original.provider_code == provider_code)
     return [(r, o) for r, o in (await db.execute(stmt)).all()]
 
 

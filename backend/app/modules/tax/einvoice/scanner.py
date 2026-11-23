@@ -113,7 +113,8 @@ async def _scan_adjustments(db: AsyncSession, store_id: uuid.UUID, registered_at
                             batch: int, provider_code: str) -> tuple[int, int]:
     """(queued, unbuildable)."""
     created = failed = 0
-    for return_id, original_id in await source.find_returns_to_adjust(db, store_id, registered_at, batch):
+    for return_id, original_id in await source.find_returns_to_adjust(
+            db, store_id, registered_at, batch, provider_code):
         original_invoice_id = await db.scalar(select(InvoiceEinvoice.invoice_id).where(
             InvoiceEinvoice.id == original_id, InvoiceEinvoice.store_id == store_id))
         try:

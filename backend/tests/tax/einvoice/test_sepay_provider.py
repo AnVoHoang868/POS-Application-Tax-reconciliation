@@ -364,7 +364,8 @@ async def test_document_errors_are_rejected_with_the_sepay_code(status, code):
 
     result = await provider.issue(CTX, sale_doc(), ref())
 
-    assert result == ProviderRejected(code, "thông điệp")
+    # INVALID_ORIGIN_INVOICE carries advice for the household instead of SePay's own wording (S10f)
+    assert result == ProviderRejected(code, mapping.INVALID_ORIGIN_MESSAGE if code == "INVALID_ORIGIN_INVOICE" else "thông điệp")
 
 
 @pytest.mark.parametrize("status, code, reason", [

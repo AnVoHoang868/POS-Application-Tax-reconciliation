@@ -30,6 +30,7 @@ class EinvoiceError(StrEnum):
     EINVOICE_TAX_CODE_MISMATCH = "EINVOICE_TAX_CODE_MISMATCH"          # 422: reserved for the MST check (ADR 5.5), not raised yet
     EINVOICE_PROVIDER_NOT_SEPAY = "EINVOICE_PROVIDER_NOT_SEPAY"        # 422: the server does not run the SePay provider
     EINVOICE_HTTPS_REQUIRED = "EINVOICE_HTTPS_REQUIRED"                # 400: credentials are only accepted over HTTPS (production)
+    EINVOICE_FILE_UNAVAILABLE = "EINVOICE_FILE_UNAVAILABLE"            # 409: not ISSUED yet, or a simulated (mock) document
 
 
 class SetupStatus(StrEnum):
@@ -60,6 +61,7 @@ class MismatchReason(StrEnum):
     ADJUSTMENT_NOT_ISSUED = "ADJUSTMENT_NOT_ISSUED"  # return without an ISSUED adjustment
     PROVIDER_ONLY = "PROVIDER_ONLY"              # provider document unknown to the POS
     AMOUNT_MISMATCH = "AMOUNT_MISMATCH"          # same provider_ref, different amount
+    LATE_ISSUED = "LATE_ISSUED"                  # issued on a later Vietnam day than the sale/return (SePay dates it the send day)
 
 
 class RetryAction(StrEnum):

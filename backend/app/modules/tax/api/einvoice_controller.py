@@ -10,7 +10,7 @@ import uuid
 from datetime import date, timedelta
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
 from app.core.config import settings
 from app.core.db_snapshot import begin_snapshot
@@ -20,9 +20,9 @@ from app.db.enum import EinvoiceKind, EinvoiceStatus
 from app.modules.tax.api.deps import DbSession, TaxManager, TaxViewer, WritableStore
 from app.modules.tax.api.einvoice_schemas import (
     CredentialsIn, EinvoiceDetailOut, EinvoicePage, MissingOut, ProviderAccountsOut, ReconciliationOut, RegistrationIn,
-    RegistrationOut, RetryOut,
+    RegistrationOut, RetryOut, UsageOut,
 )
-from app.modules.tax.einvoice import queries, service, setup
+from app.modules.tax.einvoice import files, queries, service, setup, usage
 from app.modules.tax.einvoice.codes import EinvoiceError, SetupStatus
 from app.modules.tax.einvoice.setup import Selection
 from app.modules.tax.einvoice.factory import get_provider
@@ -141,6 +141,21 @@ async def get_reconciliation(
     check_tax_year(tax_year)
     # reconcile opens its own snapshot AFTER the provider call (no transaction is held across HTTP)
     return await reconcile(db, store_id, provider, tax_year, quarter, utcnow())
+
+
+@router.get("/usage", response_model=UsageOut, summary="Hạn ngạch hóa đơn SePay còn lại của cửa hàng")
+async def get_usage(user: TaxViewer, db: DbSession, provider: Provider):
+    return await usage.read_usage(db, user.store_id, provider, utcnow())
+
+
+@router.get("/{einvoice_id}/files/{kind}", response_class=Response,
+            responses={200: {"content": {"application/pdf": {}, "application/xml": {}}}},
+            summary="Tải PDF hoặc XML của hóa đơn điện tử đã phát hành (qua máy chủ)")
+async def get_einvoice_file(einvoice_id: uuid.UUID, kind: files.FileKind, user: TaxViewer, db: DbSession, provider: Provider):
+    store_id = user.store_id                       # read first: the service ends the transaction
+    file, name = await files.fetch_file(db, store_id, einvoice_id, kind, provider, utcnow())
+    return Response(content=file.content, media_type=file.content_type,
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
 @router.get("/{einvoice_id}", response_model=EinvoiceDetailOut, summary="Chi tiết một hóa đơn điện tử")

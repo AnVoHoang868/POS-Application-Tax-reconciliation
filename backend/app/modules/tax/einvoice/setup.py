@@ -37,7 +37,7 @@ from app.db.enum import EinvoiceRegistrationStatus, EinvoiceStatus, OutboxState
 from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
 from app.db.models.store import Store
 from app.db.models.user import User
-from app.modules.tax.einvoice import secrets, service, suspension
+from app.modules.tax.einvoice import secrets, service, suspension, usage
 from app.modules.tax.einvoice.codes import LIVE_STATES, EinvoiceError, SetupStatus
 from app.modules.tax.einvoice.gateway import build_context
 from app.modules.tax.einvoice.provider import (
@@ -346,6 +346,7 @@ def _forget(provider: Any, store_id: uuid.UUID) -> None:
     forget = getattr(provider, "forget_store", None)
     if forget is not None:
         forget(store_id)
+    usage.forget(store_id)            # the cached quota belongs to the old key
 
 
 async def connect_credentials(

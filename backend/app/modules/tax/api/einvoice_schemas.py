@@ -37,6 +37,14 @@ class EinvoiceOut(BaseModel):
     last_error: Optional[str]
     needs_adjustment: bool
     warning: Optional[str]
+    provider_code: str = "MOCK"
+    is_simulated: bool = True        # provider_code == MOCK
+    files_available: bool = False    # ISSUED at SePay: GET /{id}/files/{pdf|xml} can answer
+
+
+class UsageOut(BaseModel):
+    quota_remaining: int
+    checked_at: datetime
 
 
 class EinvoicePage(BaseModel):
@@ -144,7 +152,7 @@ class MissingOut(BaseModel):
 
 
 class MismatchItemOut(BaseModel):
-    reason: str  # NOT_ISSUED | ADJUSTMENT_NOT_ISSUED | PROVIDER_ONLY | AMOUNT_MISMATCH
+    reason: str  # NOT_ISSUED | ADJUSTMENT_NOT_ISSUED | PROVIDER_ONLY | AMOUNT_MISMATCH | LATE_ISSUED
     invoice_id: Optional[uuid.UUID]
     invoice_code: Optional[str]
     provider_ref: Optional[str]

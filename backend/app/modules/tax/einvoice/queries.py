@@ -126,6 +126,9 @@ def _view(row, code: Optional[str], now: datetime) -> dict[str, Any]:
         "next_attempt_at": next_at, "outbox_state": outbox_state, "last_error": last_error,
         "needs_adjustment": bool(needs),
         "warning": EinvoiceWarning.EINVOICE_MISSING if is_alert(e.status, attempt, e.created_at, now, e.error_code) else None,
+        "provider_code": e.provider_code, "is_simulated": e.provider_code == "MOCK",
+        "files_available": (e.status == EinvoiceStatus.ISSUED.value and e.provider_code == "SEPAY"
+                            and bool(e.tracking_code or e.provider_ref)),
     }
 
 
