@@ -20,6 +20,8 @@ from app.services.audit import audit
 
 logger = logging.getLogger(__name__)
 SUSPEND_ACTION = "EINVOICE_SUSPEND"
+# Reasons the background refresh must NOT clear (an active account with quota says nothing about them): only a person does.
+STICKY_REASONS = frozenset({"TAX_CODE_MISMATCH"})
 
 
 async def suspend_store(
@@ -29,7 +31,7 @@ async def suspend_store(
     reason is kept; an identical reason is a no-op, so a flood of answers writes one audit row, not one per document."""
     async with session_factory() as db:
         cfg = await db.get(EinvoiceProviderConfig, store_id, with_for_update=True)
-        if cfg is None or cfg.suspended_reason == reason:
+        if cfg is None or cfg.suspended_reason == reason or cfg.suspended_reason in STICKY_REASONS:
             await db.rollback()
             return False
         before = cfg.suspended_reason
@@ -48,7 +50,7 @@ async def resume_store(
     """Clear the suspension (used by the account refresh of slice S10d). True when the store was suspended."""
     async with session_factory() as db:
         cfg = await db.get(EinvoiceProviderConfig, store_id, with_for_update=True)
-        if cfg is None or cfg.suspended_reason is None:
+        if cfg is None or cfg.suspended_reason is None or cfg.suspended_reason in STICKY_REASONS:
             await db.rollback()
             return False
         before = cfg.suspended_reason

@@ -14,7 +14,7 @@
 | B (trung bình) | Ảnh hưởng cách hướng dẫn, cảnh báo hoặc tính năng tắt mặc định | 3.1, 3.2, 3.3, 4.3, 4.4, 4.5, 5.3, 5.4, 6.4, 7.3, 7.4, 7.5, 7.6, 7.7 (14 câu) |
 | C (hoãn) | Chỉ cần khi bật lại phương pháp lợi nhuận | 8.1 (Q-K), 8.2 (Q-M), 8.3 (Q-N), 8.4, 8.5, 8.6 (6 câu) |
 
-Tổng: 33 câu.
+Tổng: 33 câu. Nhóm 9 (9 câu bổ sung về NĐ 254/2026 và TT 91/2026, mức B, nguồn [S]) nằm cuối tài liệu, trước phụ lục.
 
 ---
 
@@ -455,6 +455,116 @@ Trả lời của kế toán:
 
 ---
 
+## Nhóm 9. 9 câu bổ sung về NĐ 254/2026 và TT 91/2026
+
+- Bổ sung ngày 23/11/2026 sau khi thử SePay sandbox và đọc tài liệu công khai. **Căn cứ của cả nhóm là nguồn thứ cấp [S]** (Sapo, EY, LuatVietnam, công văn 4831/CT-CS của cơ quan thuế), chưa đối chiếu nguyên văn; nhờ kế toán đọc văn bản gốc khi trả lời. Mức B, riêng 9.1 và 9.2 nên trả lời trước khi bật hóa đơn thật.
+- Ý định thiết kế hiện tại: hóa đơn có mã lập từng giao dịch qua phần mềm nhà cung cấp (SePay, ký hiệu dạng `C..T..`); trả hàng lập hóa đơn điều chỉnh giảm; ghi chú in lên hóa đơn bằng dòng thông tin riêng.
+
+### Câu 9.1 (B) Ngưỡng 1 tỷ: doanh thu năm trước hay năm hiện tại, và lúc nào phải lập hóa đơn khi vượt
+
+- **Bối cảnh:** Hộ có doanh thu trên 1 tỷ bắt buộc dùng hóa đơn điện tử có mã của cơ quan thuế hoặc hóa đơn từ máy tính tiền có kết nối dữ liệu [S: ND254 và TT91 từ 01/7/2026].
+- **Hệ thống đang làm:** Nghĩa vụ và hạn đăng ký 30 ngày tính theo doanh thu lũy kế trong năm (xem câu 7.1, 7.2); chưa có quy tắc cho doanh thu năm trước.
+- **Ví dụ:** Năm trước doanh thu 900 triệu; năm nay lũy kế vượt 1 tỷ vào ngày 12/08. Hộ phải lập hóa đơn từ ngày 12/08, từ ngày kế tiếp, hay từ đầu năm sau?
+- **Câu hỏi:** Ngưỡng 1 tỷ tính theo doanh thu năm trước hay năm hiện tại? Khi vượt trong năm thì từ thời điểm nào phải lập hóa đơn cho từng giao dịch?
+- **Hệ quả nếu khác:** Sai ngày bắt đầu nghĩa vụ; phát hành thiếu hoặc thừa hóa đơn.
+
+Trả lời của kế toán:
+
+&nbsp;
+
+### Câu 9.2 (B) Hóa đơn có mã `C..T..` từ phần mềm của nhà cung cấp có thỏa nghĩa vụ của hộ trên 1 tỷ không
+
+- **Bối cảnh:** Theo nguồn thứ cấp, hóa đơn "có mã" lập từ phần mềm có ký hiệu `C..T..`, khác hóa đơn từ máy tính tiền `C..M..`.
+- **Hệ thống đang làm:** Phát hành qua nhà cung cấp hóa đơn điện tử bên ngoài, loại `C..T..`, từng giao dịch.
+- **Ví dụ:** Hộ bán lẻ doanh thu 2 tỷ dùng ký hiệu `C26TSE` cho mọi giao dịch.
+- **Câu hỏi (Có/Không):** Hộ trên 1 tỷ bán trực tiếp cho người tiêu dùng dùng hóa đơn `C..T..` có mã như vậy có đủ nghĩa vụ, hay vẫn phải dùng loại `C..M..` từ máy tính tiền?
+- **Hệ quả nếu khác:** Phải đổi loại hóa đơn hoặc nhà cung cấp; hóa đơn đã lập có thể không đúng loại.
+
+Trả lời của kế toán:
+
+&nbsp;
+
+### Câu 9.3 (B) POS kết nối nhà cung cấp hóa đơn có bị coi là "máy tính tiền" không
+
+- **Bối cảnh:** Nguồn thứ cấp nói hộ đã đăng ký hóa đơn điện tử thì không bắt buộc đăng ký loại máy tính tiền riêng (CV 4831).
+- **Hệ thống đang làm:** Ứng dụng POS ghi nhận bán hàng rồi gửi hóa đơn sang nhà cung cấp; không có thiết bị máy tính tiền riêng.
+- **Câu hỏi (Có/Không):** Ứng dụng POS kết nối nhà cung cấp hóa đơn có bị coi là "máy tính tiền" theo luật không? Nếu có, hộ có phải đăng ký gì thêm với cơ quan thuế?
+- **Hệ quả nếu khác:** Thiếu thủ tục đăng ký; sai hướng dẫn cho hộ.
+
+Trả lời của kế toán:
+
+&nbsp;
+
+### Câu 9.4 (B) Khách không lấy hóa đơn: vẫn lập hóa đơn cho từng giao dịch
+
+- **Bối cảnh:** Nguồn thứ cấp: bán cho người tiêu dùng không lấy hóa đơn vẫn phải lập (ghi "bán cho người tiêu dùng"); không có căn cứ bảng kê cuối ngày cho bán lẻ thông thường.
+- **Hệ thống đang làm:** Lập một hóa đơn cho mỗi hóa đơn bán, người mua ghi "Khách lẻ", không có bảng kê cuối ngày.
+- **Câu hỏi:** (a) Có đúng là phải lập hóa đơn từng giao dịch kể cả khi khách không lấy? (b) Có được gộp một hóa đơn cho nhiều giao dịch nhỏ trong ngày không? (c) Tên người mua nên ghi chữ gì?
+- **Hệ quả nếu khác:** Số hóa đơn và chi phí hạn ngạch khác hẳn; có thể bỏ được việc lập từng giao dịch.
+
+Trả lời của kế toán:
+
+&nbsp;
+
+### Câu 9.5 (B) Lập trễ khi phần mềm POS gặp sự cố kỹ thuật
+
+- **Bối cảnh:** Nguồn thứ cấp: sự cố thì lập trong 3 ngày làm việc sau khi khắc phục (CV 4831); giao dịch ban đêm lập chậm nhất ngày làm việc kế tiếp (khoản 5 Điều 9).
+- **Hệ thống đang làm:** Hóa đơn chưa gửi được thì xếp hàng thử lại; khi gửi được thì mang ngày gửi (SePay không nhận ngày lập lùi) kèm ghi chú "Lập cho giao dịch ngày ...".
+- **Ví dụ:** Giao dịch ngày 20/11, sự cố đến ngày 22/11 mới gửi được: hóa đơn mang ngày 22/11, ghi chú ngày giao dịch gốc.
+- **Câu hỏi:** (a) Sự cố của phần mềm POS hoặc nhà cung cấp có được coi là "sự cố kỹ thuật" theo CV 4831 không? Hạn là 3 ngày làm việc kể từ lúc nào? (b) Hộ phải lưu chứng từ gì (nhật ký sự cố, thông báo của nhà cung cấp)? (c) Ghi chú trên hóa đơn lập trễ như hiện tại đủ chưa?
+- **Hệ quả nếu khác:** Hóa đơn lập trễ bị coi là vi phạm; thiếu chứng từ chứng minh sự cố.
+
+Trả lời của kế toán:
+
+&nbsp;
+
+### Câu 9.6 (B) Ghi chú giảm VAT 20% in ở dòng nào của hóa đơn
+
+- **Bối cảnh:** Hóa đơn mẫu 2 (hóa đơn bán hàng) không có thuế suất từng dòng. Nhà cung cấp cho biết ô ghi chú chung không in lên hóa đơn; chỉ dòng thông tin riêng mới in.
+- **Hệ thống đang làm:** In câu ghi chú giảm VAT 20% bằng dòng thông tin riêng, đặt dưới các dòng hàng và chiết khấu, không có tiền.
+- **Câu hỏi:** Câu ghi chú chương trình giảm thuế GTGT phải in ở vị trí nào và có nội dung bắt buộc nào (số nghị quyết, cụm từ)? Dòng riêng dưới danh sách hàng có hợp lệ không?
+- **Hệ quả nếu khác:** Hóa đơn thiếu ghi chú bắt buộc; người mua không được hưởng giảm thuế đúng thủ tục.
+
+Trả lời của kế toán:
+
+&nbsp;
+
+### Câu 9.7 (B) Hàng trả lại một phần với hóa đơn có mã: điều chỉnh hay thay thế
+
+- **Bối cảnh:** Nguồn thứ cấp: hóa đơn từ máy tính tiền sai thì thay thế, nhưng hàng bán bị trả lại vẫn là điều chỉnh. Hai ý này chờ đọc nguyên văn. (Câu 7.4 đã hỏi điều chỉnh cho trả hàng; câu này hỏi riêng loại `C..T..` có mã.)
+- **Hệ thống đang làm:** Mỗi lần trả hàng lập một hóa đơn điều chỉnh giảm; chưa phát hành hóa đơn thay thế.
+- **Ví dụ:** Hóa đơn 5.000.000, khách trả 1.200.000: lập điều chỉnh giảm 1.200.000 hay thay thế bằng hóa đơn 3.800.000?
+- **Câu hỏi:** Trả hàng một phần với hóa đơn có mã lập từ phần mềm: lập điều chỉnh hay thay thế? Khi nào dùng thay thế (sai thông tin) thay vì điều chỉnh?
+- **Hệ quả nếu khác:** Phải làm thêm luồng thay thế cho trả hàng.
+
+Trả lời của kế toán:
+
+&nbsp;
+
+### Câu 9.8 (B) Dấu của số tiền trên hóa đơn điều chỉnh giảm
+
+- **Bối cảnh:** Nhà cung cấp nhận dòng điều chỉnh giảm bằng số dương (loại điều chỉnh quyết định chiều giảm) và hiển thị tổng của hóa đơn điều chỉnh giảm bằng số dương trong danh sách. TT91 Điều 10 nói giá trị giảm ghi số âm (câu 7.4).
+- **Hệ thống đang làm:** Tự lưu hóa đơn điều chỉnh là số âm; tính tổng đối soát bằng số âm; gửi nhà cung cấp số dương.
+- **Câu hỏi:** Trên hóa đơn điều chỉnh giảm in ra và trên dữ liệu gửi cơ quan thuế, số tiền ghi dương kèm chữ "điều chỉnh giảm" hay phải ghi số âm? Doanh thu kỳ kê khai trừ đi giá trị điều chỉnh giảm đúng không?
+- **Hệ quả nếu khác:** Đối soát và doanh thu kỳ lệch nhau với dữ liệu cơ quan thuế.
+
+Trả lời của kế toán:
+
+&nbsp;
+
+### Câu 9.9 (B) Thủ tục thông báo mẫu 04/SS-HĐĐT
+
+- **Bối cảnh:** Câu 7.4 (c) nêu hóa đơn gốc sai thông tin nhỏ chỉ cần thông báo mẫu 04/SS-HĐĐT. Nhà cung cấp hiện không có API thông báo sai sót.
+- **Hệ thống đang làm:** Không tự gửi thông báo; hướng dẫn hộ làm trên cổng nhà cung cấp hoặc cổng thuế.
+- **Câu hỏi:** (a) Trường hợp nào bắt buộc thông báo 04/SS-HĐĐT, hạn nộp là khi nào? (b) Hộ tự làm trên cổng của nhà cung cấp có đủ không, hay phải nộp thêm ở cơ quan thuế? (c) Hóa đơn có sai sót cần thông báo có tính vào doanh thu kỳ như hóa đơn bình thường không?
+- **Hệ quả nếu khác:** Hộ quên thủ tục; PosTax phải có nhắc việc hoặc luồng riêng.
+
+Trả lời của kế toán:
+
+&nbsp;
+
+---
+
 ## Phụ lục. Truy vết
 
 | Nhóm | Mục spec / tài liệu liên quan |
@@ -467,3 +577,4 @@ Trả lời của kế toán:
 | 6 | R1, R2, R5, R6, R11, 3.1, 3.3 đến 3.5, 3.8 (ca A, B), Q3, mục 16 điểm 16 |
 | 7 | R12 đến R15, mục 4.4, mục 6, mục 8, Q5, Q10, mục 16 điểm 21, 27, 28, 38, 41; ADR Q-G |
 | 8 | 3.6, 3.7, Q1, mục 16 điểm 34, 43, 44, 46, 51; Q-K, Q-M, Q-N |
+| 9 | ADR-M11-0002 13A, 13B; m11-sepay-questions.md; câu 7.1 đến 7.4 |

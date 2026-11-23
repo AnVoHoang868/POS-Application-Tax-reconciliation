@@ -67,8 +67,31 @@ Lịch sử chuyển trạng thái nằm ở `audit_logs` (`action_type = 'EINVO
 | `ACCOUNT_NOT_FOUND` | Tài khoản SePay đã chọn không còn | Chủ cửa hàng | Chọn lại tài khoản (`POST /registration` kèm `provider_account_id`) hoặc nhập lại khóa |
 | `INVALID_CREDENTIALS` | Khóa bị đổi, bị thu hồi, hoặc chủ cửa hàng vừa xóa khóa | Chủ cửa hàng | Nhập lại `client_id`/`client_secret` trong app |
 | `SERIES_EXPIRED` | Sang năm mới, ký hiệu hóa đơn cũ hết hiệu lực và có nhiều lựa chọn | Chủ cửa hàng | Chọn ký hiệu mới (`POST /registration` kèm `invoice_series`) |
+| `TAX_CODE_MISMATCH` | MST trên hóa đơn đầu tiên đã phát hành (khối người bán trong XML) khác MST đã đăng ký trong PosTax | Quản trị nền tảng, chủ cửa hàng | Xem mục 2A. Làm mới tài khoản KHÔNG gỡ được; chỉ CLI gỡ |
 
 Chứng từ chờ quá 24 giờ thì cảnh báo `EINVOICE_MISSING` bật cho cửa hàng đó; vận hành liên hệ chủ cửa hàng. Không tự sửa cột `suspended_*` bằng SQL.
+
+### 2A. `TAX_CODE_MISMATCH` (xác minh MST, ADR-M11-0002 5.5)
+
+Sau khi hóa đơn ĐẦU TIÊN của một cửa hàng SePay phát hành, worker tải XML và so MST người bán (thẻ `MST` trong `NBan`, bỏ hậu tố `-xxx`) với MST đã đăng ký. Trạng thái nằm ở `einvoice_provider_configs.config_json -> 'tax_code_check'` (`VERIFIED`, `MISMATCH`, hoặc `PENDING` kèm số lần thử).
+
+- **Lệch rõ ràng:** cửa hàng bị tạm ngưng `TAX_CODE_MISMATCH`, audit `EINVOICE_TAX_CODE_MISMATCH` (MST được che 4 số cuối). Hóa đơn đã phát hành KHÔNG bị hủy (đã là chứng từ pháp lý). App thấy `setup_status = SUSPENDED` và câu hướng dẫn tiếng Việt ở `message`.
+- **Không đọc được XML** (lỗi mạng, thiếu thẻ): KHÔNG tạm ngưng; thử lại ở hóa đơn kế tiếp, tối đa 5 lần rồi dừng kèm cảnh báo log "dừng kiểm tra". Tìm trong log: `Chưa đọc được mã số thuế trên XML`. Gặp cảnh báo lần 5: tải XML tay (my.sepay.vn), đối chiếu MST bằng mắt, ghi biên bản; nếu khớp thì coi như đã xác minh; nếu bộ phân tích sai thì báo dev sửa `taxcode_check.parse_seller_tax_code`.
+
+Xử lý khi `TAX_CODE_MISMATCH`:
+1. Không gỡ bằng SQL. Liên hệ chủ cửa hàng: hỏi họ dùng khóa API của tài khoản SePay nào và MST của tài khoản đó là gì (xem trên my.sepay.vn, đối chiếu với `stores.tax_code`).
+2. **Khóa API nhầm tài khoản** (tài khoản SePay thuộc hộ khác hoặc MST khác): chủ cửa hàng xóa khóa (`DELETE /tax/einvoices/registration/credentials`), nhập khóa đúng; nếu MST đăng ký trong PosTax sai thì quản trị chạy `release-tax-code` (mục 4) rồi cửa hàng đăng ký lại với MST đúng. Hóa đơn đã phát hành dưới MST sai: liên hệ SePay và kế toán (thay thế hoặc hủy theo quy định), không tự xóa.
+3. **MST đăng ký đúng, tài khoản đúng, nhưng bộ phân tích đọc sai** (ví dụ XML đổi cấu trúc): tải XML từ my.sepay.vn, xác nhận MST người bán khớp, báo dev sửa bộ phân tích, rồi mới gỡ.
+4. Khi đã xử lý xong, gỡ tạm ngưng bằng CLI (có audit, hóa đơn kế tiếp được kiểm lại; lệch lần nữa thì tạm ngưng lại):
+```bash
+$PROD exec backend python -m app.modules.tax.einvoice.admin_cli clear-tax-code-mismatch \
+    --store-id <UUID> --operator "<ten nguoi thuc hien>" --reason "<ly do, it nhat 10 ky tu>"
+```
+Tìm cửa hàng bị ảnh hưởng (chỉ đếm):
+```bash
+$PROD exec postgres psql -U <user> -d <db> -c "SELECT count(*) FROM einvoice_provider_configs WHERE suspended_reason = 'TAX_CODE_MISMATCH'"
+```
+Chú ý: đổi tài khoản SePay (account khác) hoặc `release-tax-code` xóa trạng thái kiểm, nên hóa đơn đầu tiên của tài khoản mới được kiểm lại. Hạ cấp migration `u5e7a9b1d3f5` bị từ chối khi còn cửa hàng `TAX_CODE_MISMATCH`.
 
 ## 3. Chứng từ `UNKNOWN` (SePay không xác nhận được kết quả)
 

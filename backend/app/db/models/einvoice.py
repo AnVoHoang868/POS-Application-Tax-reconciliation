@@ -35,7 +35,8 @@ class EinvoiceProviderConfig(Base, TimestampMixin):
                         name="ck_einvoice_provider_configs_suspended"),
         CheckConstraint(
             "suspended_reason IS NULL OR suspended_reason IN ('BILLING_UNPAID','QUOTA_EXHAUSTED',"
-            "'REGISTRATION_INCOMPLETE','NOT_TAX_APPROVED','ACCOUNT_NOT_FOUND','INVALID_CREDENTIALS','SERIES_EXPIRED')",
+            "'REGISTRATION_INCOMPLETE','NOT_TAX_APPROVED','ACCOUNT_NOT_FOUND','INVALID_CREDENTIALS','SERIES_EXPIRED',"
+            "'TAX_CODE_MISMATCH')",
             name="ck_einvoice_provider_configs_suspended_reason"),
         # A provider account belongs to one store only (D-0002-21).
         Index("uq_einvoice_provider_configs_account", "provider_code", "provider_account_id", unique=True,

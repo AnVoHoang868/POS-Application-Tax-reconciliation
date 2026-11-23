@@ -90,7 +90,8 @@ def _manual_ref(raw: dict[str, Any]) -> Optional[str]:
 def _manual_document(raw: dict[str, Any], ref: str):
     """Neutral form of a listed hand-made invoice: None (not counted), `_UNDATED` (no readable issue time) or
     `ProviderTransient` (an amount that is present but unreadable: the total would be wrong, so the list is refused).
-    The amount keeps the sign SePay gives it. [XÁC MINH] Q-S15: the sign of hand-made adjustments in the list."""
+    The sign follows `document_type` (`mapping.signed_manual_total`): SePay lists a decrease adjustment (7) with a positive
+    total (Q-S15, verified 2026-11-23). Status stays a filter too: only issued/adjusted documents count."""
     invoice = raw.get("invoice") if isinstance(raw.get("invoice"), dict) else raw
     source = invoice.get("source", raw.get("source"))
     if isinstance(source, str) and source.strip().lower() != "manual":
@@ -108,8 +109,12 @@ def _manual_document(raw: dict[str, Any], ref: str):
     if total is None:
         return ProviderTransient(mapping.UNREADABLE)
     document_type = invoice.get("document_type")
-    return {"provider_ref": ref, "total_amount": total, "issued_at": issued, "pos_invoice_code": None,
-            "document_type": document_type if isinstance(document_type, int) and not isinstance(document_type, bool) else None}
+    document_type = document_type if isinstance(document_type, int) and not isinstance(document_type, bool) else None
+    signed = mapping.signed_manual_total(document_type, total)
+    if signed is None:
+        return None                                    # draft, deleted, replaced or information-only: adds no revenue
+    return {"provider_ref": ref, "total_amount": signed, "issued_at": issued, "pos_invoice_code": None,
+            "document_type": document_type}
 
 
 def _parse_day(value: Any) -> Optional[date]:

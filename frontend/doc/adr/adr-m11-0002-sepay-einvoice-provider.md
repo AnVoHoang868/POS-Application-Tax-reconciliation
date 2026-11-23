@@ -24,7 +24,7 @@
 10. Ranh giới giao dịch và khóa
 11. Yêu cầu phi chức năng
 12. Rủi ro
-13. Câu hỏi gửi SePay (13A: sự thật đã xác minh và trạng thái)
+13. Câu hỏi gửi SePay (13A: sự thật đã xác minh và trạng thái; 13B: căn cứ pháp lý mới)
 14. Quyết định chờ chủ dự án
 15. Hệ quả
 
@@ -401,9 +401,9 @@ Kế hoạch migration:
 | `is_draft` | `false` (kiểu boolean thật) |
 | `payment_method` | Xem 4.6 |
 | `buyer` | **Đã xác minh sandbox 2026-11-20 (Q-S12):** `buyer` bắt buộc; `{}` bị 400 "Trường buyer bắt buộc". v1 luôn gửi `{"type":"personal","name":"Khách lẻ"}` cho khách lẻ |
-| `items[]` | Mỗi dòng `GOODS` thành `line_type = 1`, `line_number`, `item_code`, `item_name`, `unit`, `quantity` (4.4), `unit_price`, `before_discount_and_tax_amount = gross_amount`, `discount_amount`. Mỗi `invoice_discounts` thành một dòng `line_type = 3` (chiết khấu thương mại). Dấu của số tiền ở dòng này `[XÁC MINH]` Q-S13 |
+| `items[]` | Mỗi dòng `GOODS` thành `line_type = 1`, `line_number`, `item_code` (rỗng thì `SP`+số dòng, vì SePay bắt buộc: 13A mục 8), `item_name`, `unit`, `quantity` (4.4), `unit_price`, `before_discount_and_tax_amount = gross_amount`, `discount_amount`. Mỗi `invoice_discounts` thành một dòng `line_type = 3` (chiết khấu thương mại). Dòng 3 phải dương (13A mục 10). Ghi chú in trên hóa đơn (giảm VAT 20%, lập trễ) là các dòng `line_type = 4` chỉ có `item_name` (tối đa 200 ký tự mỗi dòng), đặt sau cùng (13A mục 9) |
 | `tax_rate`, `tax_amount` | Mẫu 2 bỏ qua hai trường này nên không gửi. Nếu SePay bắt buộc thì gửi `-2` `[XÁC MINH]` |
-| `notes` | Ghép theo thứ tự: ghi chú giảm VAT 20% (`VAT_REDUCTION_NOTE`), ghi chú lập trễ (4.5), "Mã giao dịch POS: HD…". Cắt ở 255 ký tự `[XÁC MINH]` giới hạn của `create` |
+| `notes` | Ghi chú NỘI BỘ, không in trên hóa đơn (13A mục 9): câu lập trễ (4.5) và "Mã giao dịch POS: HD...". Cắt ở 255 ký tự (`adjust`/`replace` giới hạn 255; `create` nhận tới 5000). Với `replace` khi cờ `REPLACE_INFO_LINES` tắt thì ghi chú giảm VAT 20% vào đây |
 | `total_amount` | `total_amount` của payload (số nguyên). SePay không đối chiếu số này với các dòng, nên PosTax tự kiểm bất biến ở 4.2 trước khi gửi |
 
 ### 4.4. Số lượng 3 chữ số thập phân
@@ -468,7 +468,7 @@ Hóa đơn điều chỉnh không gửi `payment_method`, để SePay lấy theo
 
 ### 4.9. Giảm VAT 20%
 
-`vat_reduction_noted` và điều kiện giữ nguyên (ADR-0001 9.2). Mẫu 2 không có thuế suất trên từng dòng, nên ghi chú đi vào `notes`. Cờ `vat_reduction_enabled` vẫn tắt (spec 16 điểm 36). Chương trình giảm hết hiệu lực ngày 31/12/2026, nên phần này có thể không bao giờ chạy trên SePay prod.
+`vat_reduction_noted` và điều kiện giữ nguyên (ADR-0001 9.2). Mẫu 2 không có thuế suất trên từng dòng, và `notes` không in trên hóa đơn (13A mục 9), nên ghi chú đi vào các dòng `line_type = 4` của `create` và `replace`. Cờ `vat_reduction_enabled` vẫn tắt (spec 16 điểm 36). Chương trình giảm hết hiệu lực ngày 31/12/2026, nên phần này có thể không bao giờ chạy trên SePay prod.
 
 ---
 
@@ -546,15 +546,16 @@ stateDiagram-v2
 
 ### 5.5. Xác minh quyền sở hữu MST (spec 16 điểm 41a)
 
-- API SePay không trả MST của tài khoản `[XÁC MINH]` Q-S03. Trong lúc chờ câu trả lời:
-  - Nắm được `client_secret` của một tài khoản SePay mà SePay đã xác minh MST là bằng chứng mạnh rằng người nhập là chủ tài khoản đó.
-  - Phần còn hở: MST của tài khoản SePay có trùng `stores.tax_code` không.
-- **Đề xuất** `[NHÁP]` (cần SePay xác nhận cách làm):
-  - Khi kết nối, tạo một **hóa đơn nháp** (`is_draft=true`, không tốn hạn ngạch), tải XML theo `tracking_code`, đọc MST người bán trong XML.
-  - So với `stores.tax_code`: khác thì 422 `EINVOICE_TAX_CODE_MISMATCH`.
-  - Sau đó xóa hóa đơn nháp (`POST /v1/invoices/delete/{reference_code}`).
-  - SePay có endpoint trả MST thì dùng endpoint đó thay cho cách này.
-- Cho tới khi có một trong hai cách: **không bật SePay prod cho khách thật** (tiêu chí phát hành ở S10h).
+- API SePay không trả MST của tài khoản (Q-S03 vẫn mở để hỏi cách chính thức). Nắm được `client_secret` của tài khoản SePay đã xác minh MST là bằng chứng mạnh người nhập là chủ tài khoản; phần còn hở là MST của tài khoản có trùng MST đã đăng ký trong PosTax không.
+- **Đã làm (2026-11-23, `einvoice/taxcode_check.py`).** Sandbox cho thấy XML của hóa đơn **nháp** không có (`xml_url` null) nên cách "tạo nháp rồi đọc XML" ở bản đề xuất cũ không dùng được. Thay vào đó:
+  - Sau khi hóa đơn **đầu tiên** của cửa hàng SePay chuyển `ISSUED`, worker tải XML (`provider.download`, tối đa 5 MB), đọc thẻ `MST` trong khối `NBan` (không lấy `MSTTCGP`, là MST nhà cung cấp giải pháp), bỏ hậu tố `-xxx` và ký tự không phải số rồi so với `registered_tax_code` đã chuẩn hóa.
+  - **Khớp** → `config_json.tax_code_check = {status: VERIFIED}`, không kiểm lại.
+  - **Lệch rõ ràng** (cả hai vế đọc được, từ 10 chữ số trở lên, khác nhau) → tạm ngưng cửa hàng với `suspended_reason = TAX_CODE_MISMATCH` (CHECK mới, migration `u5e7a9b1d3f5`), ghi audit `EINVOICE_TAX_CODE_MISMATCH`, **không hủy hóa đơn đã phát hành**. `setup_status = SUSPENDED`, `registration.message` có câu hướng dẫn tiếng Việt. Làm mới tài khoản và các lý do tạm ngưng khác **không** gỡ được lý do này; chỉ quản trị nền tảng gỡ bằng `admin_cli clear-tax-code-mismatch` (có audit), sau đó hóa đơn kế tiếp được kiểm lại.
+  - **Không đọc được** (lỗi mạng, thiếu thẻ, XML hỏng) → **không** tạm ngưng (fail-open có giới hạn), ghi cảnh báo, thử lại ở hóa đơn kế tiếp, tối đa 5 lần rồi dừng kèm cảnh báo cuối.
+  - Log chỉ có MST che 4 số cuối; không log nội dung XML. Hàm phân tích `parse_seller_tax_code` thuần, dễ thay khi thấy XML thật ở production.
+- **Giới hạn đã biết:** hóa đơn đầu tiên đã lên cơ quan thuế trước khi biết MST lệch; đổi lại không cần tạo chứng từ rác. Phiên chính cần kiểm bộ phân tích trên XML sandbox thật (ví dụ MST dạng `0302712571-990`).
+- Nếu SePay có endpoint trả MST (Q-S03) thì dùng nó trước khi phát hành hóa đơn đầu tiên và giữ cách trên làm lớp kiểm thứ hai.
+- Tiêu chí S10h: chạy thử một hóa đơn thật đầu tiên và xác nhận `tax_code_check.status = VERIFIED` trước khi mở cho khách (8.3).
 
 ---
 
@@ -679,7 +680,7 @@ Thứ tự: S10a, rồi S10b song song với S10c (hai dev, không đụng file 
 Bản có ô tick, bằng chứng và người phụ trách từng mục: `backend/Docs/M11_SEPAY_RELEASE_CHECKLIST.md` (nguồn sự thật; danh sách dưới đây giữ làm tiêu chí).
 
 1. SePay đã trả lời Q-S01 (loại hóa đơn) và kế toán xác nhận dùng được cho hộ bán lẻ trên 1 tỷ.
-2. Đã có cách xác minh MST (5.5).
+2. Đã có cách xác minh MST (5.5, làm 2026-11-23): bộ phân tích XML đã kiểm trên hóa đơn sandbox thật và hóa đơn đầu tiên của hộ thử nghiệm ở prod có `tax_code_check.status = VERIFIED`.
 3. `EINVOICE_SECRET_KEY` riêng cho prod, có quy trình xoay khóa và sao lưu khóa tách khỏi sao lưu DB (mất khóa thì mọi cửa hàng phải nhập lại khóa SePay).
 4. Đã gỡ giá trị mặc định của `SEPAY_API_KEY`/`SEPAY_WEBHOOK_TOKEN` (BR-SEC-04).
 5. Đã chạy script kiểm tra trước khi lên prod (mục 9): không có dòng `MOCK` trong DB prod.
@@ -750,17 +751,17 @@ Thứ tự khóa chung, bổ sung cho ADR-0001 8: `stores` → `einvoice_provide
 
 | # | Rủi ro | Xác suất | Tác động | Biện pháp | Người chịu trách nhiệm |
 |---|---|---|---|---|---|
-| R1 | Hóa đơn có mã loại `T` của SePay không đáp ứng nghĩa vụ hóa đơn máy tính tiền của hộ bán lẻ trên 1 tỷ (R12, ND254/ND70); SePay dẫn ND123/TT78 cũ | vừa | cao | Q-S01 cho SePay và câu hỏi cho kế toán **trước** S10h; chưa có câu trả lời thì không bật prod (8.3 mục 1). Lược đồ không phụ thuộc loại hóa đơn, chỉ adapter đổi | Chủ dự án, BA |
+| R1 | Hóa đơn có mã loại `T` của SePay (ký hiệu `C..T..`) có đáp ứng nghĩa vụ của hộ bán lẻ trên 1 tỷ theo ND254/TT91 không (nguồn thứ cấp nghiêng về dùng được, 13B); trang kỹ thuật SePay còn dẫn ND123/TT78 | vừa | cao | Q-S01 và Q-S18 cho SePay, câu hỏi 10-18 cho kế toán **trước** S10h; chưa được cả hai xác nhận thì không bật prod (8.3 mục 1). Lược đồ không phụ thuộc loại hóa đơn, chỉ adapter đổi | Chủ dự án, BA |
 | R2 | Phát hành trùng hoặc mất dấu khi kết quả chưa xác định | vừa | cao | `reference_code` ổn định; 409 dẫn tới lookup; `UNKNOWN` không bao giờ tự gửi lại; lookup trước khi gửi lại sau `FAILED`; test ngẫu nhiên 200 kịch bản | dev-backend |
 | R3 | Lộ `client_secret`, token hoặc `EINVOICE_SECRET_KEY` (log, bản sao lưu, fixture, app) | thấp | cao | AES-GCM + AAD; khóa ngoài DB; test log; bộ lọc fixture; app không lưu khóa; xoay khóa có runbook | dev-backend, vận hành |
-| R4 | MST tài khoản SePay khác MST cửa hàng (nhập nhầm, hoặc cố ý dùng tài khoản của hộ khác) | vừa | cao | `provider_account_id` unique; xác minh MST bằng XML hóa đơn nháp (5.5) hoặc endpoint SePay; chưa có thì không bật prod | dev-backend, SePay |
+| R4 | MST tài khoản SePay khác MST cửa hàng (nhập nhầm, hoặc cố ý dùng tài khoản của hộ khác) | vừa | cao | `provider_account_id` unique; **đã làm**: đọc MST người bán trong XML hóa đơn ĐẦU TIÊN đã phát hành (5.5), lệch thì tạm ngưng `TAX_CODE_MISMATCH` và audit; còn lại: hóa đơn đầu tiên đã phát hành trước khi biết, bộ phân tích chờ kiểm trên XML thật, Q-S03 hỏi cách chính thức | dev-backend, SePay |
 | R5 | Hộ thấy khó tự đăng ký SePay, chữ ký số, thanh toán nên bỏ dùng | cao | vừa | `setup_url`, hướng dẫn từng bước; `WAITING_TAX_APPROVAL` có thông báo rõ; hỏi SePay về mô hình đối tác (Q-S02) | Chủ dự án |
 | R6 | Hết hạn ngạch hoặc nợ cước nên chứng từ dồn lại và thành hóa đơn lập trễ | vừa | cao | Tạm ngưng theo cửa hàng; cảnh báo hạn ngạch thấp; `late_issued` và đối chiếu `LATE_ISSUED`; `EINVOICE_MISSING` | dev-backend, hộ |
-| R7 | Rate limit SePay chưa công bố: bị 429 hoặc khóa tài khoản khi xả hàng đợi | vừa | vừa | Throttle 5 rps và 1 request đồng thời mỗi tài khoản; tôn trọng `Retry-After`; Q-S07 | dev-backend |
+| R7 | Giới hạn tần suất SePay ở production chưa biết (sandbox: 60 yêu cầu tuần tự ~3/giây và 40 đồng thời đều 200, không 429, không header giới hạn) | thấp | vừa | Giữ throttle 5 rps và 1 request đồng thời mỗi tài khoản; tôn trọng `Retry-After` nếu có; Q-S07 hỏi giới hạn production | dev-backend |
 | R8 | Tài liệu SePay mâu thuẫn hoặc đổi (đường dẫn check, câu chữ `Failed`, tiền dạng chuỗi) | vừa | vừa | `tracking_url` có kiểm host; thân không đọc được thì `Transient`; kiểm thử hợp đồng hằng đêm; ghi và phát lại | dev-backend |
 | R9 | Ngày lập khác ngày bán làm lệch tờ khai gợi ý của cơ quan thuế | vừa | vừa | Ghi chú trên hóa đơn; `LATE_ISSUED`; Q-S09 | BA, kế toán |
 | R10 | Dữ liệu mock lẫn với dữ liệu thật | thấp (prod) | cao | `provider_code` trên chứng từ; prod cấm `MOCK`; script kiểm tra; quy trình chuyển đổi mục 9 | dev-backend |
-| R11 | Nhiều tiến trình lấy token mới làm token cũ mất hiệu lực, gây 401 liên tục | thấp | vừa | Q-S10; phương án lưu token trong DB + advisory lock đã thiết kế sẵn | dev-backend |
+| R11 | Nhiều tiến trình lấy token mới làm token cũ mất hiệu lực, gây 401 liên tục | rất thấp | thấp | Q-S10 đã xác minh trên sandbox 2026-11-23: token mới KHÔNG làm token cũ mất hiệu lực. Bỏ phương án lưu token trong DB và advisory lock; giữ cache token trong từng tiến trình (production chưa kiểm, 401 vẫn lấy token mới một lần rồi gửi lại) | dev-backend |
 | R12 | Số lượng 3 chữ số thập phân gộp thành 1 dòng bị coi là sai hình thức | thấp | vừa | Kế toán xác nhận (D-0002-11); phần lớn hàng bán lẻ là số nguyên | Kế toán |
 | R13 | Mất `EINVOICE_SECRET_KEY` thì mọi khóa SePay không giải mã được | thấp | vừa | Sao lưu khóa tách khỏi DB; app cho nhập lại khóa; hàng đợi giữ nguyên | Vận hành |
 | R14 | Rủi ro cũ của roadmap: giá trị mặc định của `SEPAY_API_KEY`/`SEPAY_WEBHOOK_TOKEN` (bí mật mặc định, cùng nhà cung cấp) | vừa | cao | Mục 8.3 bước 4 | dev-backend |
@@ -798,42 +799,65 @@ Thứ tự khóa chung, bổ sung cho ADR-0001 8: `stores` → `einvoice_provide
 
 ## 13A. Sự thật đã xác minh trên sandbox và trạng thái các câu hỏi (cập nhật 2026-11-23)
 
-Các điều dưới đây đã chạy thật trên sandbox SePay ngày 2026-11-20 và 2026-11-23 (bộ `tests/tax/einvoice/test_sepay_sandbox.py`, 5/5 xanh ngày 2026-11-23) và đã vào mã. Sandbox có thể khác prod: mỗi điều ghi rõ nó chỉ đúng với sandbox hay không biết.
+Các điều dưới đây đã chạy thật trên sandbox SePay ngày 2026-11-20 và 2026-11-23 và đã vào mã. Sandbox có thể khác prod: mỗi điều ghi rõ nó chỉ đúng với sandbox hay không biết.
 
 | # | Sự thật | Nơi trong mã | Câu hỏi liên quan |
 |---|---|---|---|
 | 1 | `buyer` bắt buộc khi `create`; `buyer: {}` bị 400 "Trường buyer bắt buộc". `{"type":"personal","name":"Khách lẻ"}` được chấp nhận | `sepay/mapping.RETAIL_BUYER` | Q-S12 xong |
-| 2 | Tải tệp: `GET /v1/invoices/{tracking_code \| reference_code}/download?type=pdf\|xml`, tải được theo cả hai mã | `sepay/provider` (`PATH_DOWNLOAD`), `files.py` | Q-S14: đường dẫn xong; thời hạn `pdf_url`/`xml_url` chưa biết |
+| 2 | Tải tệp: `GET /v1/invoices/{tracking_code hoặc reference_code}/download?type=pdf hoặc xml`, tải được theo cả hai mã; nội dung ở `data.content` (base64) | `sepay/provider` (`PATH_DOWNLOAD`), `files.py` | Q-S14: đường dẫn xong; thời hạn `pdf_url`/`xml_url` chưa biết |
 | 3 | `check` của `adjust` dùng `/v1/invoices/create/check/{tracking}` | `sepay/provider`, cột `einvoice_outbox.tracking_path` | Bổ sung cho 3.3 |
-| 4 | `adjust` giảm với số tiền dương, hai lần liên tiếp cho cùng hóa đơn gốc, đều được chấp nhận; hóa đơn gốc vẫn `issued` | `mapping.ADJUST_AMOUNTS_POSITIVE` | Q-S13 một phần: dấu của dòng `line_type = 3` và `tax_rate` của mẫu 2 chưa xác minh |
-| 5 | Sandbox không trả `tax_authority_approved_date`. Provider coi tài khoản `active` thiếu ngày duyệt trên sandbox là đã duyệt hôm nay | `setup.py`, commit `9ccf0df` | Q-S11: có tài khoản sandbox đủ luồng không; production không đổi (thiếu ngày duyệt thì chờ) |
-| 6 | `GET /v1/provider-accounts/{id}` không có ngày duyệt; `GET /v1/usage` có `quota_remaining` là số | `sepay/provider.account_snapshot`, `usage.py` | Q-S06 một phần: hạn ngạch sandbox chưa biết, giá gói chưa biết |
-| 7 | Gửi trùng `reference_code` → 409 `EINVOICE_DOCUMENT_EXISTED` rồi tra cứu | `sepay/provider` | D-0002-06 |
+| 4 | `adjust` giảm với số tiền dương, hai lần liên tiếp cho cùng hóa đơn gốc, đều được chấp nhận; hóa đơn gốc vẫn `issued` | `mapping.ADJUST_AMOUNTS_POSITIVE` | Q-S13 |
+| 5 | Sandbox không trả `tax_authority_approved_date`. Provider coi tài khoản `active` thiếu ngày duyệt trên sandbox là đã duyệt hôm nay | `setup.py`, commit `9ccf0df` | Q-S11: production không đổi (thiếu ngày duyệt thì chờ) |
+| 6 | `GET /v1/provider-accounts/{id}` không có ngày duyệt; `GET /v1/usage` có `quota_remaining` là số | `sepay/provider.account_snapshot`, `usage.py` | Q-S06 một phần |
+| 7 | Gửi trùng `reference_code` thì 409 `EINVOICE_DOCUMENT_EXISTED` rồi tra cứu | `sepay/provider` | D-0002-06 |
+| 8 (a) | `item_code` rỗng hoặc thiếu ở dòng `line_type` 1 bị 400 `VALIDATION_ERROR` "item_code là bắt buộc đối với line_type = 1 hoặc 2"; `SP1` được chấp nhận. Sản phẩm không có SKU nhận mã dự phòng `SP` cộng số dòng 3 chữ số (payload không mang mã sản phẩm; số dòng ổn định trong một hóa đơn nên gửi lại cùng nội dung ra cùng mã) | `mapping.item_code_of`, `FALLBACK_CODE`; `FakeSepay` từ chối `item_code` rỗng | Q-S12 mở rộng |
+| 9 (b) | `notes` của `create` KHÔNG xuất hiện trong XML hóa đơn (ghi chú nội bộ). Dòng `line_type` 4 (chỉ `item_name`, không tiền) có trong XML và `create` chấp nhận. Ghi chú in lên hóa đơn (giảm VAT 20%, lập trễ) đi qua dòng `line_type` 4, mỗi dòng tối đa 200 ký tự (giới hạn `item_name` chưa biết), không đổi `total_amount`; `notes` giữ mã giao dịch POS và câu lập trễ. `adjust`/`replace` giới hạn `notes` 255 ký tự, `create` nhận tới 5000 (đang cắt 255). `adjust` có nhận `line_type` 4 không: **chưa xác minh**, nên `adjust` giữ ghi chú trong `notes` (cờ `ADJUST_INFO_LINES = False`); `replace` đang gửi dòng 4 (cờ `REPLACE_INFO_LINES = True`) `[XÁC MINH]` | `mapping.INFO_LINE_LIMIT`, `_info_items`, hai cờ trên | Q-S17 |
+| 10 (c) | Dòng `line_type` 3 phải là số dương và làm giảm tổng; mẫu 2 không bắt buộc `tax_rate` | `mapping.DISCOUNT_AMOUNTS_POSITIVE`, `SEND_TAX_RATE = False` | Q-S13 xong |
+| 11 (d) | Danh sách `/v1/invoices`: điều chỉnh giảm có `document_type` 7 nhưng `total_amount` mang dấu DƯƠNG; hóa đơn gốc bị điều chỉnh chuyển `document_type` 10 (status vẫn `issued`); không có trường liên kết về hóa đơn gốc ở danh sách hay chi tiết (PosTax tự lưu liên kết); không có bộ lọc ngày theo tài liệu; phản hồi bọc `{data: [...]}` không có phân trang ở cấp trên. `document_type`: 1 nháp, 2 mới, 3 bị xóa, 4 thay thế, 5 bị thay thế, 6 điều chỉnh tăng, 7 điều chỉnh giảm, 8 điều chỉnh thông tin, 9 điều chỉnh tăng/giảm, 10 bị điều chỉnh. Đối soát tính dấu theo loại: 7 âm; 2, 4, 6, 10 dương (10 vẫn tính như hóa đơn gốc); 8 không tiền; 9 giữ dấu SePay trả `[XÁC MINH]`; 1, 3, 5 loại | `mapping.signed_manual_total`, `sepay/provider._manual_document` | Q-S15 |
+| 12 (e) | XML tải qua `download?type=xml` có thẻ `MSTTCGP` (MST nhà cung cấp giải pháp, 10 chữ số), khối `NBan` (người bán) và `MST` (ví dụ `0302712571-990`: có hậu tố địa điểm). XML của hóa đơn NHÁP không có (`xml_url` null) nên không đọc MST từ nháp | `taxcode_check.parse_seller_tax_code` | Q-S03 |
+| 13 | Q-S07: 60 yêu cầu tuần tự (~3/giây) và 40 yêu cầu đồng thời đều 200, không 429, không header giới hạn. Giữ throttle 5 rps | `sepay/client.RateLimiter` | Q-S07 (production chưa biết) |
+| 14 | Q-S09: `issued_date` nhỏ hơn ngày hiện tại bị 400 `ISSUED_DATE_INVALID`; cùng ngày nhưng giờ sớm hơn được. Đúng thiết kế: hóa đơn lập trễ mang ngày mới kèm ghi chú | `mapping.issued_date`, 4.5 | Q-S09 xong |
+| 15 | Q-S10: lấy token mới không làm token cũ mất hiệu lực (sandbox). Bỏ phương án lưu token trong DB, giữ cache trong tiến trình | `sepay/client` | Q-S10 xong (sandbox) |
+| 16 | Q-S14: `pdf_url`/`xml_url` mở được không cần xác thực, nghĩa là liên kết là bí mật: không log, không trả ra client (PosTax chỉ trả tệp qua máy chủ); thời hạn chưa biết | `files.py` | Q-S14 một phần |
+| 17 | Q-S16: UUID (36 ký tự) và tới 300 ký tự được; ký tự đặc biệt bị 400 | `http_provider.valid_ref` | Q-S16 xong |
+| 18 | Q-S08: không có webhook. Q-S05: `Failed` không có mã lỗi, tài liệu khuyên không so `message` (vẫn phải so chuỗi `chưa xác nhận`; chuỗi lạ thì `PROVIDER_FAILED`) | `mapping.parse_check` | Q-S08 xong; Q-S05 mở |
+| 19 | Q-S06: hóa đơn nháp không tốn hạn ngạch; sandbox không trừ hạn ngạch; điều chỉnh/thay thế có trừ ở production hay không chưa biết. Giá công khai (nguồn `sepay.vn/sepay-einvoice.html`, chưa gồm VAT 8%): gói 300 hóa đơn 600 đ/hóa đơn đến gói 200 nghìn hóa đơn 100 đ/hóa đơn; chữ ký số HSM 1.272.000 đ/năm; SePay cam kết thiết lập trong 24 giờ | `usage.py` | Q-S06 một phần |
 
-Trạng thái từng câu ở mục 13 (cập nhật 2026-11-23):
+### Trạng thái từng câu ở mục 13 (cập nhật 2026-11-23)
 
 | Câu | Trạng thái | Ghi chú |
 |---|---|---|
-| Q-S01 | **Mở, chặn prod** | Loại hóa đơn `T` hay `M` cho hộ bán lẻ trên 1 tỷ; cần SePay và kế toán |
+| Q-S01 | **Mở, nghiêng về dùng được** (trước đây "chặn prod") | Nguồn thứ cấp (13B) nghiêng về hóa đơn có mã `C..T..` từ phần mềm dùng được cho hộ trên 1 tỷ; chờ kế toán đối chiếu nguyên văn và SePay xác nhận, kể cả `tax_authority_code` ở production |
 | Q-S02 | Mở | Mô hình đối tác; không chặn (A2 đang chạy) |
-| Q-S03 | **Mở, chặn prod** | MST của tài khoản; mã `EINVOICE_TAX_CODE_MISMATCH` chưa được kiểm |
-| Q-S04 | Mở | Quy trình hộ kinh doanh |
-| Q-S05 | Mở | `Failed` bất đồng bộ chưa có mã lỗi; đang so chuỗi `message` |
-| Q-S06 | Một phần | `usage.quota_remaining` là số; hạn ngạch sandbox, giá gói, điều chỉnh/nháp có tốn hạn ngạch không: chưa biết |
-| Q-S07 | Mở | Giới hạn tần suất, `Retry-After`; đang dùng 5 rps và 1 đồng thời `[NHÁP]` |
-| Q-S08 | Mở | Webhook kết quả |
-| Q-S09 | Mở | Lập lùi ngày |
-| Q-S10 | Mở | Lấy token mới có làm token cũ mất hiệu lực không; vẫn lưu token trong bộ nhớ từng tiến trình |
-| Q-S11 | Một phần | Có khóa sandbox; sandbox không có ngày duyệt thuế (mục 5 bảng trên) |
-| Q-S12 | **Xong** | Mục 1 bảng trên |
-| Q-S13 | Một phần | Mục 4 bảng trên |
-| Q-S14 | Một phần | Mục 2 bảng trên; hạn dùng của URL chưa biết |
-| Q-S15 | Mở | Danh sách và liên kết bản gốc, bộ lọc ngày, dấu của điều chỉnh trong danh sách |
-| Q-S16 | Mở | Độ dài tối đa `reference_code` (đang gửi UUID 36 ký tự và sandbox chấp nhận) |
-| Q-S17 | Mở | Giới hạn `notes` (đang cắt 255), mẫu 2 có in `notes` không |
-| Q-S18 | Mở | SePay theo ND254/TT91 chưa |
+| Q-S03 | Một phần | Không có endpoint; MST đọc từ XML của hóa đơn ĐẦU TIÊN đã phát hành (5.5); vẫn hỏi cách chính thức |
+| Q-S04 | Mở | Thời gian cơ quan thuế duyệt với hộ kinh doanh |
+| Q-S05 | Một phần | `Failed` không có mã lỗi, tài liệu khuyên không so `message`; chờ SePay |
+| Q-S06 | Một phần | Mục 19 bảng trên; còn hỏi điều chỉnh/thay thế có trừ hạn ngạch, thời hạn gói |
+| Q-S07 | Một phần | Sandbox không giới hạn (mục 13); hỏi giới hạn production |
+| Q-S08 | **Xong** | Không có webhook; giữ polling |
+| Q-S09 | **Xong** | Mục 14 |
+| Q-S10 | **Xong (sandbox)** | Mục 15 |
+| Q-S11 | Một phần | Có khóa sandbox; sandbox không có ngày duyệt thuế (mục 5) |
+| Q-S12 | **Xong** | Mục 1 và 8 |
+| Q-S13 | **Xong** | Mục 4 và 10 |
+| Q-S14 | Một phần | Mục 2 và 16; thời hạn URL chưa biết |
+| Q-S15 | **Xong (sandbox)** | Mục 11: không có liên kết gốc, tự lưu; dấu dương của điều chỉnh giảm |
+| Q-S16 | **Xong** | Mục 17 |
+| Q-S17 | **Xong, còn `adjust` với dòng 4** | Mục 9 |
+| Q-S18 | Mở | Cập nhật theo ND254/TT91; trang kỹ thuật còn ghi ND123/TT78, trang marketing ghi ND70/2025 |
 
-Danh sách còn phải hỏi SePay: Q-S01, Q-S02, Q-S03, Q-S04, Q-S05, Q-S07, Q-S08, Q-S09, Q-S10, Q-S15, Q-S16, Q-S17, Q-S18, cộng phần còn lại của Q-S06, Q-S11, Q-S13, Q-S14. Hai câu chặn bật prod là Q-S01 và Q-S03.
+**Danh sách còn phải hỏi SePay (7 câu):** Q-S01 (xác nhận `C..T..` dùng được cho hộ bán lẻ trên 1 tỷ theo ND254 và `tax_authority_code` trả ở production), Q-S18 (cập nhật theo ND254/TT91), Q-S03 (có cách chính thức lấy MST của tài khoản không), Q-S02 (một tài khoản nhiều MST, mô hình đối tác), Q-S04 (thời gian cơ quan thuế duyệt với hộ kinh doanh), Q-S06 (điều chỉnh/thay thế có trừ hạn ngạch, thời hạn gói), Q-S07 (giới hạn tần suất ở production). Bản gửi: `frontend/doc/specs/m11-sepay-questions.md`. Chặn bật prod: Q-S01 (cùng câu trả lời của kế toán) và kiểm bộ phân tích MST trên XML thật.
+
+## 13B. Căn cứ pháp lý mới (nguồn thứ cấp, CẦN kế toán đối chiếu nguyên văn)
+
+Tổng hợp từ Sapo, EY, LuatVietnam và công văn 4831/CT-CS của cơ quan thuế; **chưa đọc nguyên văn**, không dùng làm căn cứ cuối cùng. Câu hỏi tương ứng ở `frontend/doc/specs/m11-accountant-questions.md`, mục "9 câu bổ sung về NĐ 254/2026 và TT 91/2026".
+
+- Từ 01/7/2026 Nghị định 254/2026/NĐ-CP và Thông tư 91/2026/TT-BTC thay NĐ 123/2020 và NĐ 70/2025 (và TT 32/2025).
+- Hộ kinh doanh doanh thu trên 1 tỷ bắt buộc dùng hóa đơn điện tử có mã của cơ quan thuế hoặc hóa đơn từ máy tính tiền có kết nối dữ liệu; không bắt buộc riêng một loại máy tính tiền. Bán trực tiếp cho người tiêu dùng mà đã đăng ký hóa đơn điện tử thì không bắt buộc đăng ký loại máy tính tiền (khoản 1 điểm d Điều 6 và Điều 7, theo Sapo/EY/LuatVietnam trích CV 4831/CT-CS).
+- Hóa đơn "có mã" lập từ phần mềm, ký hiệu `C..T..`, khác `C..M..` (loại từ máy tính tiền).
+- Sự cố: lập trong 3 ngày làm việc sau khi khắc phục (CV 4831). Giao dịch ban đêm lập chậm nhất ngày làm việc kế tiếp (khoản 5 Điều 9, theo Sapo).
+- Bán cho người tiêu dùng không lấy hóa đơn vẫn phải lập (ghi "bán cho người tiêu dùng"); không có căn cứ bảng kê cuối ngày cho bán lẻ thông thường.
+- Hóa đơn từ máy tính tiền sai thì THAY THẾ, nhưng hàng bán bị trả lại vẫn là điều chỉnh (hai ý này chờ đọc nguyên văn; PosTax hiện dùng điều chỉnh cho trả hàng).
 
 ---
 

@@ -201,6 +201,7 @@ async def test_pending_three_times_then_success_on_the_schedule(client, shop, se
 
 async def test_the_fast_path_asks_again_right_after_sending(client, shop, session_factory, world):
     await connect(shop, session_factory, world.fake)
+    await db_execute("UPDATE einvoice_provider_configs SET config_json = '{\"tax_code_check\": {\"status\": \"VERIFIED\"}}'::jsonb WHERE store_id = :s", s=shop["store_id"])   # these tests count provider calls: the MST check has its own tests
     await queue(client, shop, session_factory, sales=2)
     waits: list[float] = []
 

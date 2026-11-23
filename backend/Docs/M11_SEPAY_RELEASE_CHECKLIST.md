@@ -11,8 +11,8 @@ Quy ước: `[x]` đã xong và có bằng chứng; `[ ]` chưa xong, ghi rõ ai
 - [ ] Kế toán xác nhận dùng được cho hộ bán lẻ trên 1 tỷ, và trả lời D-0002-10 (mẫu 2), D-0002-11 (gộp số lượng 3 chữ số thập phân), D-0002-12 (ngày lập). **Ai: kế toán, qua chủ dự án.**
 
 ### 2. Cách xác minh MST của tài khoản SePay (5.5) (CHẶN)
-- [ ] Có một trong hai cách: endpoint SePay trả MST (Q-S03), hoặc đọc MST người bán trong XML hóa đơn nháp. Mã hiện chỉ dành sẵn mã lỗi `EINVOICE_TAX_CODE_MISMATCH`, chưa kiểm (`setup.py` ghi "reserved, not raised yet"). **Ai: SePay trả lời Q-S03; sau đó dev làm lát nhỏ.**
-- [ ] Trong lúc chờ: chưa bật cho khách thật. Nếu chủ dự án muốn thử với hộ cụ thể, người vận hành đối chiếu tay MST trên my.sepay.vn với `stores.tax_code` và ghi biên bản. **Ai: chủ dự án quyết.**
+- [x] Đã làm (2026-11-23, `taxcode_check.py`): sau hóa đơn ĐẦU TIÊN đã phát hành, worker đọc MST người bán trong XML và so với MST đăng ký; lệch thì tạm ngưng `TAX_CODE_MISMATCH` + audit `EINVOICE_TAX_CODE_MISMATCH`; không đọc được thì không tạm ngưng, thử lại tối đa 5 lần. Bằng chứng: `tests/tax/einvoice/test_einvoice_taxcode_check.py`, `test_einvoice_taxcode_migration.py`. XML của hóa đơn nháp không có, nên cách "nháp" đã bỏ. **Ai: dev xong; phiên chính kiểm bộ phân tích trên XML sandbox thật.**
+- [ ] Còn lại trước khi mở cho khách: (a) bộ phân tích đã kiểm trên XML thật (hậu tố dạng `-990`), (b) hóa đơn đầu tiên của hộ thử nghiệm ở prod có `config_json->'tax_code_check'->>'status' = 'VERIFIED'`, (c) vận hành biết xử lý `TAX_CODE_MISMATCH` (runbook mục 2A), (d) Q-S03 hỏi SePay cách chính thức. **Ai: chủ dự án, vận hành.**
 
 ### 3. `EINVOICE_SECRET_KEY` riêng cho prod, xoay khóa, sao lưu tách
 - [x] Mã mã hóa AES-256-GCM, id khóa, `KEYS_OLD`, `rotate_all`, prod cấm khóa dev. Bằng chứng: `tests/tax/einvoice/test_einvoice_secrets.py`, commit `2d1bb1e`.

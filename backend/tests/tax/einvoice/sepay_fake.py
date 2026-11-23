@@ -69,6 +69,7 @@ class FakeSepay:
     accounts: list[dict] = field(default_factory=list)
     usage: dict = field(default_factory=lambda: {"quota": 100, "used": 7})
     file_payload: dict[str, Any] = field(default_factory=dict)
+    xml_content: Optional[bytes] = None                           # when set, `download?type=xml` answers it (base64 in data.content)
     created: Counter = field(default_factory=Counter)             # reference_code -> times a document was really created
     dead: set = field(default_factory=set)                        # references SePay failed for good (never issued)
     _valid_tokens: set = field(default_factory=set)
@@ -136,6 +137,9 @@ class FakeSepay:
         if path == "/v1/usage":
             return json_response(200, {"success": True, "data": self.usage})
         if path.startswith("/v1/invoices/") and path.endswith("/download"):
+            if self.xml_content is not None and request.url.params.get("type") == "xml":
+                return json_response(200, {"success": True, "data": {
+                    "content": base64.b64encode(self.xml_content).decode()}})
             return json_response(200, {"success": True, "data": self.file_payload})
         if path == "/v1/invoices":
             return json_response(200, {"success": True, "data": [{"reference_code": "manual-1", "source": "manual"}],
@@ -179,6 +183,10 @@ class FakeSepay:
         reference = (body or {}).get("reference_code")
         if not reference:
             return json_response(400, error_body("REFERENCE_CODE_REQUIRED"))
+        for item in (body or {}).get("items") or ():
+            # verified on the sandbox 2026-11-23: goods (1) and service (2) lines need a non-empty item_code
+            if item.get("line_type") in (1, 2) and not str(item.get("item_code") or "").strip():
+                return json_response(400, error_body("VALIDATION_ERROR", "item_code là bắt buộc đối với line_type = 1|2"))
         if reference in self.documents:
             return json_response(409, error_body("EINVOICE_DOCUMENT_EXISTED", "reference_code đã tồn tại"))
         doc = self._store(operation, body)

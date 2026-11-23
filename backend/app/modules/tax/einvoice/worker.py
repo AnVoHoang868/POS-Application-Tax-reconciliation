@@ -37,7 +37,7 @@ from app.core.config import settings
 from app.db.enum import EinvoiceKind, EinvoiceStatus, OutboxOperation, OutboxState
 from app.core.ids import new_uuid7
 from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
-from app.modules.tax.einvoice import scanner, setup
+from app.modules.tax.einvoice import scanner, setup, taxcode_check
 from app.modules.tax.einvoice.backoff import retry_delay
 from app.modules.tax.einvoice.codes import ALERT_ATTEMPTS, LIVE_STATES, OUTCOME_UNKNOWN
 from app.modules.tax.einvoice.gateway import adapt, build_context
@@ -422,6 +422,14 @@ async def _settle_safely(session_factory, job: _Job, result, now: datetime, rng:
         return "stale"
 
 
+async def _check_tax_code(session_factory, provider, job: _Job, result, outcome: str, now: datetime) -> None:
+    """After an invoice became ISSUED, run the MST ownership check of the store (taxcode_check.py; a no-op once the store is
+    verified). Never raises and never touches the outbox row that was just settled."""
+    if (outcome == "done" and isinstance(result, ProviderOk) and result.status == "ISSUED"
+            and job.operation != OutboxOperation.ERROR_NOTICE):
+        await taxcode_check.verify_after_issue(session_factory, provider, job.store_id, result.provider_ref, now)
+
+
 async def drain_outbox_once(
     session_factory: async_sessionmaker[AsyncSession], provider: EinvoiceProvider, *, now: datetime,
     batch_size: int, store_id: Optional[uuid.UUID] = None, rng: Optional[random.Random] = None,
@@ -455,6 +463,7 @@ async def drain_outbox_once(
         outcome = await _settle_safely(session_factory, job, result,
                                        now + timedelta(seconds=time.monotonic() - started), rng)
         counts[outcome] += 1
+        await _check_tax_code(session_factory, provider, job, result, outcome, now + timedelta(seconds=time.monotonic() - started))
         if outcome == "polling" and not job.polling and isinstance(result, ProviderAccepted) and result.tracking_code:
             accepted.append((job, result))
     if accepted and provider.capabilities.async_issue:
@@ -475,6 +484,8 @@ async def drain_outbox_once(
                 elif outcome != "stale":
                     counts["polling"] -= 1          # it was counted as POLLING when it was accepted
                     counts[outcome] += 1
+                    await _check_tax_code(session_factory, provider, asked, result, outcome,
+                                          now + timedelta(seconds=time.monotonic() - started))
             accepted = waiting
     return DrainResult(sent=len(jobs), done=counts["done"], dead=counts["dead"], retry=counts["retry"],
                        deferred=deferred, polling=counts["polling"], unknown=counts["unknown"],

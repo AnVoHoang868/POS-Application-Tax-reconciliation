@@ -27,7 +27,7 @@ class EinvoiceError(StrEnum):
     EINVOICE_CREDENTIALS_REQUIRED = "EINVOICE_CREDENTIALS_REQUIRED"    # 422: the store has no saved SePay key
     EINVOICE_CREDENTIALS_INVALID = "EINVOICE_CREDENTIALS_INVALID"      # 422: SePay refused client_id/client_secret
     EINVOICE_PROVIDER_ACCOUNT_TAKEN = "EINVOICE_PROVIDER_ACCOUNT_TAKEN"  # 409: the account belongs to another store
-    EINVOICE_TAX_CODE_MISMATCH = "EINVOICE_TAX_CODE_MISMATCH"          # 422: reserved for the MST check (ADR 5.5), not raised yet
+    EINVOICE_TAX_CODE_MISMATCH = "EINVOICE_TAX_CODE_MISMATCH"          # audit action and suspension reason of the MST check (taxcode_check.py); never an HTTP answer
     EINVOICE_PROVIDER_NOT_SEPAY = "EINVOICE_PROVIDER_NOT_SEPAY"        # 422: the server does not run the SePay provider
     EINVOICE_HTTPS_REQUIRED = "EINVOICE_HTTPS_REQUIRED"                # 400: credentials are only accepted over HTTPS (production)
     EINVOICE_FILE_UNAVAILABLE = "EINVOICE_FILE_UNAVAILABLE"            # 409: not ISSUED yet, or a simulated (mock) document

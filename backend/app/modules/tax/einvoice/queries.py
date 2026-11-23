@@ -16,6 +16,7 @@ from app.db.enum import EinvoiceKind, EinvoiceRegistrationStatus, EinvoiceStatus
 from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
 from app.modules.tax.collector import einvoice_source as source
 from app.modules.tax.einvoice import secrets
+from app.modules.tax.einvoice.taxcode_check import MISMATCH_MESSAGE, MISMATCH_REASON
 from app.modules.tax.einvoice.setup import setup_status
 from app.modules.tax.einvoice.codes import (
     ALERT_ATTEMPTS, ALERT_PENDING, OUTCOME_UNKNOWN, VISIBLE_STATES, EinvoiceWarning, MissingReason,
@@ -72,7 +73,8 @@ async def registration_view(db: AsyncSession, store_id: uuid.UUID, today: date) 
         "registration_status": cfg.registration_status if cfg else EinvoiceRegistrationStatus.NONE.value,
         "registered_at": cfg.registered_at if cfg else None,
         "registration_ref": cfg.registration_ref if cfg else None,
-        "message": (cfg.config_json or {}).get("last_message") if cfg and cfg.registration_status == EinvoiceRegistrationStatus.REJECTED else None,
+        "message": MISMATCH_MESSAGE if cfg and cfg.suspended_reason == MISMATCH_REASON else (
+            (cfg.config_json or {}).get("last_message") if cfg and cfg.registration_status == EinvoiceRegistrationStatus.REJECTED else None),
         "tax_code_present": bool(seller.tax_code.strip()),
         "einvoice_status": obligation.status if obligation else None,
         "einvoice_deadline": obligation.deadline if obligation else None,

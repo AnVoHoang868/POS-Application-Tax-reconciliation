@@ -16,8 +16,8 @@ Rules kept here:
 - At most `CREDENTIAL_ATTEMPTS` checks per store per `CREDENTIAL_WINDOW` (429), so the endpoint cannot be used to guess keys.
   The counter is per process, like the reconciliation guard.
 - `decide` is pure (accounts, today, choice -> state), so every transition of ADR 5.1 is tested without a database.
-- [NHÁP] The ownership check of the tax code (ADR 5.5, draft invoice + XML) is NOT implemented: it needs SePay's answer and
-  creates documents at SePay. `EINVOICE_TAX_CODE_MISMATCH` is reserved for it; the prod checklist (ADR 8.3) blocks the launch.
+- The ownership check of the tax code (ADR 5.5) is `taxcode_check.py`: after the FIRST issued invoice the worker reads the
+  XML and compares the seller tax code; a mismatch suspends the store with `TAX_CODE_MISMATCH`, which a refresh never lifts.
 """
 from __future__ import annotations
 
@@ -55,6 +55,7 @@ CREDENTIAL_ATTEMPTS = 5                 # checks allowed per window; the next on
 CREDENTIAL_WINDOW = timedelta(minutes=10)
 REFRESH_INTERVAL = timedelta(minutes=30)
 SWEEP_THRESHOLD = 256
+TAX_CODE_CHECK_KEY = "tax_code_check"   # state of the MST ownership check (taxcode_check.py), kept in `config_json`
 PENDING_REASON = "pending_reason"       # non-secret hint kept in `config_json`: NEEDS_SELECTION | WAITING_TAX_APPROVAL
 SWITCHED = "PROVIDER_SWITCHED"
 UPDATE_ACTION, DELETE_ACTION, SWITCH_ACTION = "EINVOICE_CREDENTIALS_UPDATE", "EINVOICE_CREDENTIALS_DELETE", "EINVOICE_PROVIDER_SWITCH"
@@ -275,9 +276,13 @@ def _apply(
         cfg.registered_tax_code, cfg.registration_ref = code, account.id[:100]
         cfg.provider_account_id, cfg.template_code, cfg.invoice_series = account.id, template.template_code, template.invoice_series
         cfg.seller_store_xid = xid
-        if cfg.suspended_reason is not None and (not stays or resumable(account, snapshot.quota_remaining)):
+        if not stays:
+            config.pop(TAX_CODE_CHECK_KEY, None)      # a new account is checked again at its first issued invoice
+        sticky = cfg.suspended_reason in suspension.STICKY_REASONS and stays   # a person lifts TAX_CODE_MISMATCH, not a refresh
+        if cfg.suspended_reason is not None and not sticky and (not stays or resumable(account, snapshot.quota_remaining)):
             ended, cfg.suspended_reason, cfg.suspended_at = cfg.suspended_reason, None, None
     else:
+        config.pop(TAX_CODE_CHECK_KEY, None)
         cfg.registration_status = EinvoiceRegistrationStatus.PENDING.value
         cfg.registered_at = cfg.registration_ref = cfg.registered_tax_code = cfg.issuing_since = None
         cfg.provider_account_id, cfg.template_code, cfg.invoice_series = (account.id if account else None), None, None
@@ -420,7 +425,7 @@ async def delete_credentials(db: AsyncSession, user: User, provider: Any, device
     await secrets.delete_credentials(db, store_id)
     account_id, was = cfg.provider_account_id, cfg.registration_status
     if was == EinvoiceRegistrationStatus.ACCEPTED:
-        if cfg.suspended_reason != "INVALID_CREDENTIALS":
+        if cfg.suspended_reason != "INVALID_CREDENTIALS" and cfg.suspended_reason not in suspension.STICKY_REASONS:
             cfg.suspended_reason, cfg.suspended_at = "INVALID_CREDENTIALS", now
     else:
         _reset(cfg, cfg.provider_code)

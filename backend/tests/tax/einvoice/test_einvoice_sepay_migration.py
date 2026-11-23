@@ -5,6 +5,7 @@ Alembic to the previous schema; sample rows (mock data) are inserted there, then
 the schema after upgrade equals `create_all` (columns, checks, partial indexes with their predicates), existing rows
 keep their data (`provider_code = 'MOCK'`, `issuing_since = registered_at`), every new constraint rejects bad rows,
 and downgrade refuses to run (changing nothing) while data that needs the new schema exists, then works without it."""
+import re
 import uuid
 from datetime import datetime, timezone
 
@@ -37,6 +38,11 @@ LATER_COLUMNS = {"tracking_path", "unknown_since"}
 T1, T2 = datetime(2026, 11, 1, 3, tzinfo=timezone.utc), datetime(2026, 11, 2, 3, tzinfo=timezone.utc)
 
 
+def _without_later_reason(sqltext: str) -> str:
+    """Revision u5e7a9b1d3f5 (MST check) adds one value to the suspended_reason CHECK; this revision cannot know it."""
+    return re.sub(r",\s*\(?'TAX_CODE_MISMATCH'::character varying\)?(::text)?", "", sqltext)
+
+
 def _signature(sync_conn) -> dict:
     insp = inspect(sync_conn)
     out = {}
@@ -44,7 +50,7 @@ def _signature(sync_conn) -> dict:
         out[table] = {
             "columns": {c["name"]: (str(c["type"]), c["nullable"], str(c["default"])) for c in insp.get_columns(table)
                         if c["name"] not in LATER_COLUMNS},
-            "checks": {c["name"]: c["sqltext"] for c in insp.get_check_constraints(table)},
+            "checks": {c["name"]: _without_later_reason(c["sqltext"]) for c in insp.get_check_constraints(table)},
             "uniques": {u["name"]: u["column_names"] for u in insp.get_unique_constraints(table)},
             "indexes": {i["name"]: (i["column_names"], i["unique"], i.get("dialect_options", {}).get("postgresql_where"))
                         for i in insp.get_indexes(table)},

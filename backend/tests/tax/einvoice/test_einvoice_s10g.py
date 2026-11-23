@@ -63,7 +63,7 @@ def now_vn_text(delta: timedelta = timedelta()) -> str:
 
 
 def manual(ref: str, total: int = 50_000, **extra) -> dict:
-    return {"reference_code": ref, "source": "manual", "document_type": 1, "status": "issued", "total_amount": str(total),
+    return {"reference_code": ref, "source": "manual", "document_type": 2, "status": "issued", "total_amount": str(total),
             "issued_date": now_vn_text(), **extra}
 
 
@@ -82,6 +82,7 @@ async def world(session_factory):
 async def issued_document(client, shop, session_factory, world) -> str:
     """One sale of 100 000 turned into an ISSUED SePay e-invoice. Returns the e-invoice id."""
     await connect(shop, session_factory, world.fake)
+    await db_execute("UPDATE einvoice_provider_configs SET config_json = '{\"tax_code_check\": {\"status\": \"VERIFIED\"}}'::jsonb WHERE store_id = :s", s=shop["store_id"])   # these tests count provider calls: the MST check has its own tests
     await queue(client, shop, session_factory)
     sent = utcnow() + timedelta(seconds=1)
     await drain(world, shop, sent)
@@ -282,6 +283,57 @@ def test_a_manual_document_known_to_the_pos_is_left_to_the_local_count():
     assert total == 20 and [i["provider_ref"] for i in items] == ["b"]
 
 
+@pytest.mark.parametrize("document_type, sepay_total, expected", [
+    (2, 50_000, 50_000), (2, -50_000, 50_000),        # new invoice: positive
+    (4, 50_000, 50_000),                              # replacement: positive (the replaced one is dropped)
+    (6, 50_000, 50_000), (6, -50_000, 50_000),        # increase adjustment: positive
+    (7, 50_000, -50_000), (7, -50_000, -50_000),      # decrease adjustment: NEGATIVE whatever sign SePay lists
+    (8, 50_000, None),                                # information adjustment: no money
+    (9, 50_000, 50_000), (9, -50_000, -50_000),       # increase/decrease: SePay's sign is kept [XÁC MINH]
+    (10, 50_000, 50_000),                             # adjusted original: counts in full
+    (5, 50_000, None), (3, 50_000, None), (1, 50_000, None),    # replaced, deleted, draft: left out
+    (None, -4_000, -4_000), (99, 7_000, 7_000),       # unknown type: the sign SePay gave
+])
+def test_a_hand_made_document_is_signed_by_its_document_type(document_type, sepay_total, expected):
+    assert sepay_provider.mapping.signed_manual_total(document_type, sepay_total) == expected
+
+
+async def test_the_listing_signs_each_document_type_and_still_filters_by_status(session_factory, ctx):
+    fake = ListingSepay(listing=[
+        manual("t2", 100_000, document_type=2),
+        manual("t7", 30_000, document_type=7),                       # decrease: listed with a positive total
+        manual("t10", 80_000, document_type=10),                     # the adjusted original (status issued)
+        manual("t8", 5_000, document_type=8),
+        manual("t5", 40_000, document_type=5, status="issued"),      # replaced, even when the status says issued
+        manual("t3", 10_000, document_type=3),
+        manual("t1", 20_000, document_type=1),
+        manual("t4", 60_000, document_type=4),
+        manual("t10-gone", 1_000, document_type=10, status="cancelled"),
+    ], page_size=20)
+    provider = await seeded_provider(session_factory, fake, ctx.store_id)
+    try:
+        result = await provider.list_manual_documents(ctx, utcnow() - timedelta(days=1), utcnow() + timedelta(days=1))
+    finally:
+        await provider.aclose()
+
+    assert {d["provider_ref"]: d["total_amount"] for d in result.documents} == {
+        "t2": 100_000, "t7": -30_000, "t10": 80_000, "t4": 60_000}
+    assert sum(d["total_amount"] for d in result.documents) == 210_000
+
+
+async def test_a_hand_made_decrease_adjustment_lowers_the_quarter_total(client, shop, session_factory, world, use_provider):
+    use_provider(world.provider)
+    await issued_document(client, shop, session_factory, world)
+    world.fake.listing = [manual("man-sale", 50_000, document_type=2), manual("man-return", 20_000, document_type=7)]
+    world.fake.page_size = 10
+
+    body = (await get_reconciliation(client, shop)).json()
+
+    amounts = {i["provider_ref"]: i["provider_amount"] for i in body["items"] if i["reason"] == "PROVIDER_ONLY"}
+    assert amounts == {"man-sale": 50_000, "man-return": -20_000}
+    assert body["einvoice_total"] == 100_000 + 50_000 - 20_000 and body["difference"] == -30_000
+
+
 @pytest.fixture
 def ctx():
     return ProviderContext(uuid.uuid4(), "SEPAY", "0100109106", provider_account_id="acc-1", sent_at=utcnow())
@@ -314,9 +366,9 @@ async def test_the_listing_stops_on_a_page_that_brings_nothing_new(session_facto
     assert len([s for s in fake.seen if s.path == "/v1/invoices"]) == 2
 
 
-async def test_the_listing_keeps_the_sign_skips_undated_documents_and_falls_back_to_the_id(session_factory, ctx):
+async def test_the_listing_keeps_the_sign_of_an_increase_decrease_adjustment_skips_undated_documents_and_falls_back_to_the_id(session_factory, ctx):
     fake = ListingSepay(listing=[
-        manual("neg", -4000, document_type=6),
+        manual("neg", -4000, document_type=9),
         {"id": 77, "source": "manual", "status": "issued", "total_amount": 9000, "issued_date": now_vn_text()},
         manual("nodate", 1, issued_date=None),
         {"source": "manual", "status": "issued", "total_amount": 1, "issued_date": now_vn_text()},      # no identity at all
@@ -328,7 +380,7 @@ async def test_the_listing_keeps_the_sign_skips_undated_documents_and_falls_back
         await provider.aclose()
 
     by_ref = {d["provider_ref"]: d for d in result.documents}
-    assert set(by_ref) == {"neg", "77"} and by_ref["neg"]["total_amount"] == -4000 and by_ref["neg"]["document_type"] == 6
+    assert set(by_ref) == {"neg", "77"} and by_ref["neg"]["total_amount"] == -4000 and by_ref["neg"]["document_type"] == 9
     assert by_ref["77"]["total_amount"] == 9000
 
 

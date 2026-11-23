@@ -26,6 +26,17 @@ UNREADABLE = "Phản hồi của nhà cung cấp không đọc được"
 NOTES_LIMIT = 255                      # [XÁC MINH] Q-S17: length limit of `notes`
 LINE_TYPE_GOODS = 1
 LINE_TYPE_TRADE_DISCOUNT = 3
+LINE_TYPE_INFO = 4
+# Verified on sandbox 2026-11-23: `notes` of create is internal and NOT printed in the invoice XML; a line_type 4 line (only
+# item_name, no money) is printed and accepted by create. Text that must appear on the invoice (the 20% VAT reduction
+# note, the late-issue note) therefore goes into line_type 4 lines.
+INFO_LINE_LIMIT = 200                  # PosTax cap per info line: the SePay limit of item_name is unknown
+# [XÁC MINH] Q-S17: does `replace` accept line_type 4 lines? The documentation lists the type but says nothing for replace.
+REPLACE_INFO_LINES = True
+# [XÁC MINH] Q-S17: does `adjust` accept line_type 4 lines? (all-zero lines are ignored, at least one non-zero line is needed).
+# Verified on sandbox 2026-11-23: a decrease adjustment with an extra line_type 4 line is accepted and issued.
+ADJUST_INFO_LINES = True
+FALLBACK_CODE = "SP{number:03d}"       # item_code of a goods line whose product has no SKU
 # Verified on sandbox 2026-11-20 (Q-S12): `buyer` is required and {} counts as missing; type+name is accepted. None = omit key.
 RETAIL_BUYER: Optional[dict[str, Any]] = {"type": "personal", "name": "Khách lẻ"}
 # [XÁC MINH] Q-S13: sign of the amounts. Adjustment ("decrease") lines go as positive numbers (the type gives the
@@ -97,6 +108,28 @@ def money(value: Any) -> Optional[int]:
         raise ValueError("money") from None
 
 
+# document_type of the SePay invoice list (verified/documented 2026-11-23): 1 draft, 2 new, 3 deleted, 4 replacement,
+# 5 replaced, 6 increase adjustment, 7 decrease adjustment, 8 information adjustment, 9 increase/decrease adjustment,
+# 10 adjusted original. The list gives a decrease adjustment a POSITIVE total_amount, so the sign comes from the type.
+DOC_EXCLUDED = {1, 3, 5}               # draft, deleted, replaced (its replacement counts)
+DOC_POSITIVE = {2, 4, 6, 10}           # 10: an adjusted original still counts in full; the adjustment counts on its own
+DOC_NEGATIVE = {7}
+DOC_NO_AMOUNT = {8}                    # information-only adjustment: no money
+# [XÁC MINH] type 9 (increase/decrease): the direction is not in the type; the sign SePay gives is kept.
+
+
+def signed_manual_total(document_type: Optional[int], total: int) -> Optional[int]:
+    """Amount a hand-made SePay document adds to the quarter total, or None when it adds nothing / is not counted.
+    An unknown or missing type keeps the sign SePay gave."""
+    if document_type in DOC_EXCLUDED or document_type in DOC_NO_AMOUNT:
+        return None
+    if document_type in DOC_POSITIVE:
+        return abs(total)
+    if document_type in DOC_NEGATIVE:
+        return -abs(total)
+    return total
+
+
 def _text(value: Any) -> str:
     return value if isinstance(value, str) else ""
 
@@ -131,10 +164,19 @@ def _quantity(raw: Any) -> int | float:
     return int(rounded) if rounded == rounded.to_integral_value() else float(rounded)
 
 
+def item_code_of(line: dict[str, Any], number: int) -> str:
+    """SePay rejects an empty `item_code` on goods lines (400, sandbox 2026-11-23). A product without SKU gets
+    `SP<line number>`: the neutral document carries no product id, so a code stable per product is not available here;
+    the line number is stable per document (a resend builds the same body), which is all SePay needs."""
+    code = line.get("item_code")
+    code = code.strip() if isinstance(code, str) else ""
+    return code or FALLBACK_CODE.format(number=number)
+
+
 def _line_item(line: dict[str, Any], number: int, positive: bool) -> dict[str, Any]:
     sign = (lambda n: abs(n)) if positive else (lambda n: n)
     item = {
-        "line_number": number, "line_type": LINE_TYPE_GOODS, "item_code": line.get("item_code") or "",
+        "line_number": number, "line_type": LINE_TYPE_GOODS, "item_code": item_code_of(line, number),
         "item_name": line["name"], "unit": line.get("unit") or "", "quantity": _quantity(abs(Decimal(str(line["quantity"])))),
         "unit_price": abs(int(line["unit_price"])),
         "before_discount_and_tax_amount": sign(int(line["gross_amount"])),
@@ -156,6 +198,28 @@ def _items(doc: dict[str, Any], *, adjust: bool) -> list[dict[str, Any]]:
             "before_discount_and_tax_amount": abs(amount) if DISCOUNT_AMOUNTS_POSITIVE else -abs(amount),
             "discount_amount": 0})
     return items
+
+
+def info_texts(text: Optional[str]) -> list[str]:
+    """Split a note into pieces of at most `INFO_LINE_LIMIT` characters, preferably at a space."""
+    rest = (text or "").strip()
+    pieces: list[str] = []
+    while rest:
+        if len(rest) <= INFO_LINE_LIMIT:
+            pieces.append(rest)
+            break
+        cut = rest.rfind(" ", 0, INFO_LINE_LIMIT + 1)
+        cut = cut if cut > 0 else INFO_LINE_LIMIT
+        pieces.append(rest[:cut].rstrip())
+        rest = rest[cut:].lstrip()
+    return pieces
+
+
+def _info_items(texts: list[Optional[str]], first_number: int) -> list[dict[str, Any]]:
+    """line_type 4 lines (printed text, no money): they change neither `total_amount` nor the sum of the lines."""
+    pieces = [piece for text in texts for piece in info_texts(text)]
+    return [{"line_number": first_number + index, "line_type": LINE_TYPE_INFO, "item_name": piece}
+            for index, piece in enumerate(pieces)]
 
 
 def _notes(parts: list[Optional[str]]) -> str:
@@ -184,8 +248,12 @@ def _require_v2(doc: dict[str, Any]) -> None:
         raise MappingError("PAYLOAD_SCHEMA_UNSUPPORTED")
 
 
-def build_create_body(ctx: ProviderContext, doc: dict[str, Any], reference_code: str) -> dict[str, Any]:
-    """Body of `POST /v1/invoices/create` for an ORIGINAL document."""
+def build_create_body(
+    ctx: ProviderContext, doc: dict[str, Any], reference_code: str, *, info_lines: bool = True,
+) -> dict[str, Any]:
+    """Body of `POST /v1/invoices/create` for an ORIGINAL document. The VAT-reduction and late-issue notes are printed
+    through line_type 4 lines; `notes` (internal) keeps the POS code and the late note. With `info_lines=False` (a
+    replacement where SePay refuses them) the VAT note goes into `notes` instead."""
     _require_v2(doc)
     body = _header(ctx, reference_code)
     if RETAIL_BUYER is not None and doc.get("buyer") is None:
@@ -194,10 +262,12 @@ def build_create_body(ctx: ProviderContext, doc: dict[str, Any], reference_code:
         body["buyer"] = doc["buyer"]
     body["payment_method"] = doc.get("payment_method") or "KHAC"
     body["items"] = _items(doc, adjust=False)
+    late, vat_note = _late_note(doc, ctx), doc.get("vat_reduction_note")
+    if info_lines:
+        body["items"] += _info_items([vat_note, late], len(body["items"]) + 1)
     body["total_amount"] = int(doc["total_amount"])
     pos_code = doc.get("pos_invoice_code")
-    body["notes"] = _notes([doc.get("vat_reduction_note"), _late_note(doc, ctx),
-                            f"Mã giao dịch POS: {pos_code}" if pos_code else None])
+    body["notes"] = _notes([None if info_lines else vat_note, late, f"Mã giao dịch POS: {pos_code}" if pos_code else None])
     return body
 
 
@@ -211,12 +281,15 @@ def build_adjust_body(
     body["original_invoice_reference_code"] = original_ref
     body["adjustment_type"] = "decrease"
     body["items"] = _items(doc, adjust=True)
+    late = _late_note(doc, ctx)
+    if ADJUST_INFO_LINES:
+        body["items"] += _info_items([late], len(body["items"]) + 1)
     total = int(doc["total_amount"])
     body["total_amount"] = abs(total) if ADJUST_AMOUNTS_POSITIVE else total
     return_code = doc.get("pos_return_code")
     reason = doc.get("reason") or "Hàng bán bị trả lại"
     body["notes"] = _notes([f"Điều chỉnh giảm do {reason[:1].lower() + reason[1:]}" + (f", phiếu {return_code}" if return_code else ""),
-                            _late_note(doc, ctx)])
+                            late])
     return body
 
 
@@ -225,7 +298,7 @@ def build_replace_body(
 ) -> dict[str, Any]:
     """Body of `POST /v1/invoices/replace`: the full new content plus the replaced invoice. [XÁC MINH] the name of the
     reference field (taken as `original_invoice_reference_code`, like adjust). Nothing produces REPLACEMENT yet (ADR 4.7)."""
-    body = build_create_body(ctx, doc, reference_code)
+    body = build_create_body(ctx, doc, reference_code, info_lines=REPLACE_INFO_LINES)
     body["original_invoice_reference_code"] = original_ref
     return body
 

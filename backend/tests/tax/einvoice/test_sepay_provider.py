@@ -139,17 +139,94 @@ def test_seller_store_xid_is_sent_only_when_chosen():
     assert body["seller_store_xid"] == "xid-1"
 
 
-def test_notes_carry_the_vat_note_the_late_note_and_the_pos_code_within_255_characters():
+def test_notes_keep_the_pos_code_and_the_late_note_while_the_vat_note_is_printed_on_info_lines():
     next_day = SENT.replace(day=21)
 
     body = mapping.build_create_body(CTX._replace(sent_at=next_day), sale_doc(vat_reduction_note="Đã giảm 20% thuế GTGT"), ref())
 
-    assert body["notes"] == ("Đã giảm 20% thuế GTGT; Lập cho giao dịch ngày 20/11/2026 (HD000123); "
-                             "Mã giao dịch POS: HD000123")
-    assert body["issued_date"] == "2026-11-21 10:00:00"
+    assert body["notes"] == "Lập cho giao dịch ngày 20/11/2026 (HD000123); Mã giao dịch POS: HD000123"
+    info = [item for item in body["items"] if item["line_type"] == 4]
+    assert [i["item_name"] for i in info] == ["Đã giảm 20% thuế GTGT", "Lập cho giao dịch ngày 20/11/2026 (HD000123)"]
+    assert [i["line_number"] for i in body["items"]] == [1, 2, 3, 4, 5]                # numbering continues
+    assert all(set(i) == {"line_number", "line_type", "item_name"} for i in info)        # text only, no money
+    assert body["total_amount"] == 49000 and body["issued_date"] == "2026-11-21 10:00:00"
     long = mapping.build_create_body(CTX, sale_doc(vat_reduction_note="x" * 400), ref())
-    assert len(long["notes"]) == 255
+    assert len(long["notes"]) <= 255
 
+
+def test_a_long_note_is_split_into_info_lines_of_at_most_200_characters():
+    text = " ".join(["từ"] * 150)                                                          # 599 characters
+
+    body = mapping.build_create_body(CTX, sale_doc(vat_reduction_note=text), ref())
+
+    info = [item["item_name"] for item in body["items"] if item["line_type"] == 4]
+    assert len(info) == 3 and all(0 < len(piece) <= 200 for piece in info)
+    assert " ".join(info) == text                                                          # nothing lost, split at spaces
+    assert [piece for piece in mapping.info_texts("y" * 450)] == ["y" * 200, "y" * 200, "y" * 50]    # no space: hard cut
+    assert mapping.info_texts(None) == [] and mapping.info_texts("  ") == []
+
+
+def test_no_info_lines_without_a_note_and_the_replace_body_prints_them_too():
+    assert all(item["line_type"] != 4 for item in mapping.build_create_body(CTX, sale_doc(), ref())["items"])
+
+    replace = mapping.build_replace_body(CTX, ref(), sale_doc(vat_reduction_note="Đã giảm 20%"), ref())
+
+    assert [i["item_name"] for i in replace["items"] if i["line_type"] == 4] == ["Đã giảm 20%"]
+
+
+def test_replace_info_lines_can_be_switched_off_and_the_vat_note_then_goes_to_notes(monkeypatch):
+    monkeypatch.setattr(mapping, "REPLACE_INFO_LINES", False)
+
+    replace = mapping.build_replace_body(CTX, ref(), sale_doc(vat_reduction_note="Đã giảm 20%"), ref())
+
+    assert all(item["line_type"] != 4 for item in replace["items"])
+    assert replace["notes"].startswith("Đã giảm 20%")
+
+
+def test_adjust_prints_its_late_note_as_an_info_line_and_keeps_notes_short(monkeypatch):
+    next_day = SENT.replace(day=21)
+
+    body = mapping.build_adjust_body(CTX._replace(sent_at=next_day), ref(), adjust_doc(), ref())      # verified on sandbox 2026-11-23
+
+    assert [i["line_type"] for i in body["items"]] == [1, 4] and body["total_amount"] == 12000
+    assert "Lập cho giao dịch ngày" in body["notes"] and len(body["notes"]) <= 255
+    monkeypatch.setattr(mapping, "ADJUST_INFO_LINES", False)
+    plain = mapping.build_adjust_body(CTX._replace(sent_at=next_day), ref(), adjust_doc(), ref())
+    assert all(item["line_type"] != 4 for item in plain["items"])
+
+
+def test_a_goods_line_without_sku_gets_a_fallback_item_code_never_empty():
+    doc = sale_doc()
+    doc["lines"][0]["item_code"] = ""
+    doc["lines"][1]["item_code"] = None
+    doc["lines"].append({**doc["lines"][0], "line_no": 3, "item_code": "  "})
+
+    body = mapping.build_create_body(CTX, doc, ref())
+
+    codes = [i["item_code"] for i in body["items"] if i["line_type"] == 1]
+    assert codes == ["SP001", "SP002", "SP003"]
+    missing = sale_doc()
+    del missing["lines"][0]["item_code"]
+    assert mapping.build_create_body(CTX, missing, ref())["items"][0]["item_code"] == "SP001"
+    assert mapping.build_adjust_body(CTX, ref(), {**adjust_doc(), "lines": [{**adjust_doc()["lines"][0], "item_code": ""}]},
+                                     ref())["items"][0]["item_code"] == "SP001"
+    assert mapping.build_create_body(CTX, sale_doc(), ref())["items"][0]["item_code"] == "SKU1"      # a real SKU is kept
+
+
+async def test_sepay_rejects_an_empty_item_code_so_the_fallback_is_what_lets_the_invoice_through():
+    fake = FakeSepay()
+    provider, _ = make(fake)
+    doc = sale_doc()
+    doc["lines"][0]["item_code"] = ""
+
+    accepted = await provider.issue(CTX, doc, ref())
+
+    assert isinstance(accepted, ProviderAccepted)
+    sent = fake.seen[-1].json
+    assert sent["items"][0]["item_code"] == "SP001"
+    # the fake itself refuses what the old mapping sent (item_code "")
+    response = fake._submit("create", {**sent, "reference_code": ref(), "items": [{**sent["items"][0], "item_code": ""}]})
+    assert response.status_code == 400 and b"item_code" in response.content
 
 def test_payment_method_defaults_to_khac_when_the_document_has_none():
     doc = sale_doc()

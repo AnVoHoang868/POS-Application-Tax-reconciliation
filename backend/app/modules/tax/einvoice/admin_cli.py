@@ -2,6 +2,7 @@
 
     python -m app.modules.tax.einvoice.admin_cli rotate-keys [--batch 200]
     python -m app.modules.tax.einvoice.admin_cli list-unknown
+    python -m app.modules.tax.einvoice.admin_cli clear-tax-code-mismatch --store-id UUID --operator "Ten" --reason "Ly do"
     python -m app.modules.tax.einvoice.admin_cli release-tax-code --store-id UUID --tax-code MST \
         --operator "Ten nguoi thuc hien" --reason "Ly do, it nhat 10 ky tu" [--delete-credentials] [--apply]
 
@@ -30,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig
 from app.db.models.store import Store
-from app.modules.tax.einvoice import secrets as secret_store
+from app.modules.tax.einvoice import secrets as secret_store, taxcode_check
 from app.modules.tax.einvoice.codes import LIVE_STATES
 from app.services.audit import audit
 
@@ -118,7 +119,7 @@ async def release_tax_code(
         cfg.registered_at = cfg.registered_tax_code = cfg.registration_ref = cfg.issuing_since = None
         cfg.provider_account_id = cfg.template_code = cfg.invoice_series = cfg.seller_store_xid = None
         cfg.suspended_reason = cfg.suspended_at = None
-        cfg.config_json = {k: v for k, v in (cfg.config_json or {}).items() if k != PENDING_REASON}
+        cfg.config_json = {k: v for k, v in (cfg.config_json or {}).items() if k not in (PENDING_REASON, taxcode_check.CHECK_KEY)}
         if has_secret:
             await secret_store.delete_credentials(db, store_id)
             before["credentials_saved"] = True
@@ -129,6 +130,36 @@ async def release_tax_code(
               before=before, after={"registration_status": "NONE", "registered_tax_code": None, "provider_account_id": None})
         await db.commit()
         return plan
+
+
+# --- clear-tax-code-mismatch -------------------------------------------------------------------------------------------
+
+async def clear_tax_code_mismatch(
+    session_factory: async_sessionmaker[AsyncSession], *, store_id: uuid.UUID, operator: str, reason: str,
+) -> bool:
+    """Lift a `TAX_CODE_MISMATCH` suspension after a person confirmed the account is right (or fixed it). The MST check
+    state is reset, so the NEXT issued invoice is checked again (and suspends again when it still differs). True when the
+    store was suspended for this reason. Audited with the operator and reason."""
+    operator, reason = (operator or "").strip(), (reason or "").strip()
+    if not operator or len(operator) > 100:
+        raise AdminError("OPERATOR_REQUIRED", "Cần --operator (tên người thực hiện, tối đa 100 ký tự)")
+    if len(reason) < MIN_REASON_LENGTH:
+        raise AdminError("REASON_REQUIRED", f"Cần --reason ghi rõ lý do (ít nhất {MIN_REASON_LENGTH} ký tự)")
+    async with session_factory() as db:
+        cfg = await db.get(EinvoiceProviderConfig, store_id, with_for_update=True)
+        if cfg is None:
+            raise AdminError("STORE_NOT_FOUND", "Không tìm thấy cấu hình hóa đơn điện tử của cửa hàng này")
+        if cfg.suspended_reason != taxcode_check.MISMATCH_REASON:
+            await db.rollback()
+            return False
+        cfg.suspended_reason = cfg.suspended_at = None
+        cfg.config_json = taxcode_check.reset_state(cfg.config_json)
+        audit(db, store_id=store_id, user_id=None, module="TAX", action="EINVOICE_TAX_CODE_MISMATCH_CLEAR",
+              entity="einvoice_provider_configs", entity_id=store_id,
+              summary=f"Mở lại sau TAX_CODE_MISMATCH. Người thực hiện: {operator}. Lý do: {reason}"[:500],
+              before={"suspended_reason": taxcode_check.MISMATCH_REASON}, after={"suspended_reason": None})
+        await db.commit()
+        return True
 
 
 # --- rotate-keys -------------------------------------------------------------------------------------------------------
@@ -181,6 +212,10 @@ def _parser() -> argparse.ArgumentParser:
     rotate = sub.add_parser("rotate-keys", help="mã hóa lại khóa SePay đã lưu bằng EINVOICE_SECRET_KEY hiện tại")
     rotate.add_argument("--batch", type=int, default=200)
     sub.add_parser("list-unknown", help="liệt kê chứng từ UNKNOWN (chỉ đọc)")
+    clear = sub.add_parser("clear-tax-code-mismatch", help="mở lại cửa hàng bị tạm ngưng TAX_CODE_MISMATCH (kiểm tra lại ở hóa đơn sau)")
+    clear.add_argument("--store-id", required=True, type=uuid.UUID)
+    clear.add_argument("--operator", required=True)
+    clear.add_argument("--reason", required=True)
     release = sub.add_parser("release-tax-code", help="giải phóng MST của một cửa hàng (mặc định chạy thử, không ghi)")
     release.add_argument("--store-id", required=True, type=uuid.UUID)
     release.add_argument("--tax-code", required=True)
@@ -209,6 +244,10 @@ async def _run(args: argparse.Namespace) -> int:
             except secret_store.SecretError as exc:
                 raise AdminError("KEY_UNUSABLE", f"{exc}. Đặt khóa cũ vào EINVOICE_SECRET_KEYS_OLD rồi chạy lại") from None
             print(f"Đã xoay {done} bản ghi. {'Chạy lại cho tới khi còn 0 bản ghi cần xoay.' if done else 'Không còn bản ghi nào dùng khóa cũ: có thể gỡ khóa cũ.'}")
+        elif args.command == "clear-tax-code-mismatch":
+            cleared = await clear_tax_code_mismatch(factory, store_id=args.store_id, operator=args.operator, reason=args.reason)
+            print("Đã mở lại cửa hàng; hóa đơn kế tiếp sẽ được kiểm tra mã số thuế lại." if cleared
+                  else "Cửa hàng không bị tạm ngưng vì TAX_CODE_MISMATCH: không đổi gì.")
         elif args.command == "list-unknown":
             rows = await list_unknown(factory, datetime.now(timezone.utc))
             print(f"{len(rows)} chứng từ UNKNOWN")
