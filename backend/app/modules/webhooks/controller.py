@@ -2,8 +2,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
-from app.core.security import verify_sepay_token
+from app.core.security import sepay_webhook_auth_required, verify_sepay_token
 from app.dependencies.db import get_db
 from app.modules.webhooks.schemas import SePayWebhookPayload
 from app.modules.reconciliation.service import ReconciliationService
@@ -21,12 +20,11 @@ async def receive_sepay_webhook(
     SePay Webhook Receiver:
     Called automatically when a bank transfer occurs.
     """
-    if settings.SEPAY_API_KEY and settings.SEPAY_API_KEY != "test_sepay_api_key":
-        if not verify_sepay_token(authorization):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Xác thực SePay Webhook không hợp lệ.",
-            )
+    if sepay_webhook_auth_required() and not verify_sepay_token(authorization):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Xác thực SePay Webhook không hợp lệ.",
+        )
 
     bank_tx, order, settlement, exception = await ReconciliationService.process_sepay_webhook(
         db, payload

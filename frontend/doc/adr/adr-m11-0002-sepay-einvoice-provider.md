@@ -1,6 +1,6 @@
 # ADR-M11-0002: Thay `einvoice-mock` bằng nhà cung cấp thật SePay eInvoice API v1
 
-- Trạng thái: **Đề xuất**. Chờ chủ dự án chốt các mục ở phần 14 và SePay trả lời các câu ở phần 13. Mỗi điểm chưa chốt đều có phương án mặc định để dev bắt đầu được lát S10a, S10b, S10c.
+- Trạng thái: **Đề xuất** (cập nhật 2026-11-23: S10a đến S10g đã làm, S10h đã làm phần mã và tài liệu; xem mục 13A và `backend/Docs/M11_SEPAY_RELEASE_CHECKLIST.md`). Chờ chủ dự án chốt các mục ở phần 14 và SePay trả lời các câu còn mở ở phần 13A. Mỗi điểm chưa chốt đều có phương án mặc định để dev làm tiếp.
 - Ngày: 2026-11-20. Tác giả: Solution Architect. Nhánh đã đọc: `feature/m11` (commit `1f0f901`). Migration head lúc đọc: `q1a3c5e7f9b1`.
 - Thay thế một phần: ADR-M11-0001 quyết định D-08 (mock là provider duy nhất), mục 3.4 (CHECK `provider_code IN ('MOCK')`, `ck_invoice_einvoices_issued`), mục 9.1 (Protocol và cách ánh xạ lỗi), 9.3 (worker giả định phản hồi tức thì), 9.6 (vai trò của mock), 9.7 (đăng ký đồng bộ). Các phần khác của ADR-M11-0001 giữ nguyên.
 - Quyết định của chủ dự án đầu vào (2026-11-20): khi vận hành thật, hộ kinh doanh vẫn phải dùng dịch vụ hóa đơn điện tử của bên thứ ba, nên tự giả lập nhà cung cấp không hợp lý. Quyết định này **thay** ý kiến trước đó "giữ mock như hiện tại".
@@ -24,7 +24,7 @@
 10. Ranh giới giao dịch và khóa
 11. Yêu cầu phi chức năng
 12. Rủi ro
-13. Câu hỏi gửi SePay
+13. Câu hỏi gửi SePay (13A: sự thật đã xác minh và trạng thái)
 14. Quyết định chờ chủ dự án
 15. Hệ quả
 
@@ -240,7 +240,7 @@ class EinvoiceProvider(Protocol):
   - Kiểm môi trường: base URL chứa `sandbox` mà `ENVIRONMENT=production`, hoặc ngược lại, thì ứng dụng không khởi động (tránh gửi dữ liệu thật vào sandbox và dữ liệu thử vào prod).
 - `mapping.py`: chuyển `einvoice.v2` sang body SePay (4.4) và ánh xạ phản hồi (bảng 3.4).
 - `provider.py`: cài đặt Protocol với `capabilities = (async_issue=True, error_notice=False, replace=True, sync_registration=False, files=True)`.
-- `check()`: dùng `tracking_url` mà SePay trả về **chỉ khi** host trùng `EINVOICE_SEPAY_BASE_URL` (chống SSRF). Nếu không trùng thì tự ghép `/v1/invoices/{create|adjust|replace}/check/{tracking_code}` theo thao tác. Lý do: tài liệu SePay tự mâu thuẫn về đường dẫn kiểm tra của adjust và replace.
+- `check()`: dùng `tracking_url` mà SePay trả về **chỉ khi** host trùng `EINVOICE_SEPAY_BASE_URL` (chống SSRF). Nếu không trùng thì tự ghép `/v1/invoices/{create|adjust|replace}/check/{tracking_code}` theo thao tác. Lý do: tài liệu SePay tự mâu thuẫn về đường dẫn kiểm tra của adjust và replace. **Đã xác minh sandbox 2026-11-23:** `check` của adjust dùng `/v1/invoices/create/check/{tracking}` (cùng đường dẫn với create), không phải `/v1/invoices/adjust/check/...`; mã đi theo `tracking_url`/`tracking_path` mà SePay trả (lưu ở `einvoice_outbox.tracking_path`) và chỉ ghép tay khi thiếu.
 - Mọi số tiền SePay trả dạng chuỗi được đọc bằng `int(Decimal(s))`. Chuỗi không đọc được thì trả `ProviderTransient(_UNREADABLE)`, như mock.
 
 ### 3.4. Ánh xạ kết quả SePay
@@ -291,7 +291,7 @@ class EinvoiceProvider(Protocol):
   | ≥ 10 phút | 2 phút |
 
   `next_attempt_at = max(lịch trên, retry.next_retry_at của SePay)`. `[NHÁP]`
-- Vòng worker hiện chạy 15 s một lần (`EINVOICE_WORKER_SECONDS`). Đường nhanh: ngay sau khi gửi thành công, job hỏi lại tối đa 2 lần, cách nhau 2–3 s, vẫn trong khóa của job và ngoài giao dịch, rồi mới trả dòng về `POLLING`. `SEND_BUDGET_SECONDS` cộng thêm 6 s. Nhờ vậy phần lớn hóa đơn có kết quả trong dưới 10 s mà không phải giảm chu kỳ worker.
+- Vòng worker hiện chạy 15 s một lần (`EINVOICE_WORKER_SECONDS`). **Đường nhanh chạy theo lô, không nằm trong khóa của job** (đã làm ở S10e, `worker.drain_outbox_once`, `FAST_CHECKS = 2`, `FAST_CHECK_SECONDS = 2.5`): gửi hết lô trước, mỗi dòng được SePay nhận đã ghi kết quả và về `POLLING` (khóa job đã nhả); sau đó cả lô được hỏi lại tối đa 2 vòng, **mỗi vòng chờ 2,5 s một lần cho cả lô** (không chờ từng chứng từ, nên lô lớn không kéo dài). Mỗi câu trả lời đi qua đúng bước ghi kết quả của lần hỏi theo lịch, ngoài giao dịch HTTP. Nhờ vậy phần lớn hóa đơn có kết quả trong dưới 10 s mà không phải giảm chu kỳ worker. (Bản đề xuất đầu tiên hỏi lại trong khóa của job và cộng `SEND_BUDGET_SECONDS` thêm 6 s; đã đổi sang theo lô ở S10e.)
 - Lấy dòng `POLLING` dùng cùng cơ chế `FOR UPDATE SKIP LOCKED` và `locked_until`, **không tăng `attempt`** (`attempt` chỉ đếm lần gửi). Dòng vẫn giữ `state = POLLING` trong lúc bị khóa.
 - Cửa hàng đang bị tạm ngưng: worker không lấy dòng `PENDING` của cửa hàng đó. Dòng `POLLING` vẫn được hỏi, vì SePay đã nhận chứng từ.
 - Tạm ngưng hết khi bước `refresh_accounts_once` (30 phút một lần cho mỗi cửa hàng đang tạm ngưng, hoặc khi người dùng bấm "kiểm tra lại") thấy tài khoản `active`, có ngày duyệt, và `usage > 0`.
@@ -333,7 +333,7 @@ Tất cả thay đổi là **thêm vào**. Dữ liệu cũ hợp lệ ngay sau m
 | `provider_account_id` VARCHAR(64) NULL | id của SePay `provider-accounts`. Unique từng phần `uq_einvoice_provider_configs_account (provider_code, provider_account_id) WHERE provider_account_id IS NOT NULL` |
 | `template_code` VARCHAR(4) NULL, `invoice_series` VARCHAR(10) NULL, `seller_store_xid` VARCHAR(64) NULL | Cửa hàng chọn từ `provider-accounts/{id}`. CHECK `provider_code <> 'SEPAY' OR registration_status <> 'ACCEPTED' OR (provider_account_id, template_code, invoice_series đều NOT NULL)` |
 | `suspended_reason` VARCHAR(30) NULL, `suspended_at` TIMESTAMPTZ NULL | CHECK `(suspended_reason IS NULL) = (suspended_at IS NULL)`. Mỗi thời điểm chỉ lưu lý do mới nhất. Lịch sử thay đổi ghi vào audit |
-| `config_json` | Vẫn **không chứa bí mật** (giữ quy tắc ADR-0001 3.4). Không thêm khóa nào vào đây |
+| `config_json` | Vẫn **không chứa bí mật** (giữ quy tắc ADR-0001 3.4). Chỉ có một khóa mới, `pending_reason` (`NEEDS_SELECTION` \| `WAITING_TAX_APPROVAL`): gợi ý không bí mật để tính `setup_status` khi `registration_status = PENDING`; xóa khi chuyển `ACCEPTED`, khi xóa khóa và khi giải phóng MST. Không thêm khóa nào khác (đã làm ở S10d, `setup.PENDING_REASON`) |
 
 Không lưu `active` và `quota_remaining` của SePay: các giá trị này thay đổi bên SePay, đọc trực tiếp khi cần, chỉ cache 60 s trong bộ nhớ.
 
@@ -400,7 +400,7 @@ Kế hoạch migration:
 | `currency` | `"VND"` |
 | `is_draft` | `false` (kiểu boolean thật) |
 | `payment_method` | Xem 4.6 |
-| `buyer` | v1: không gửi, hoặc gửi `{"type":"personal","name":"Người mua không lấy hóa đơn"}` nếu SePay bắt buộc có `buyer` `[XÁC MINH]` Q-S12 |
+| `buyer` | **Đã xác minh sandbox 2026-11-20 (Q-S12):** `buyer` bắt buộc; `{}` bị 400 "Trường buyer bắt buộc". v1 luôn gửi `{"type":"personal","name":"Khách lẻ"}` cho khách lẻ |
 | `items[]` | Mỗi dòng `GOODS` thành `line_type = 1`, `line_number`, `item_code`, `item_name`, `unit`, `quantity` (4.4), `unit_price`, `before_discount_and_tax_amount = gross_amount`, `discount_amount`. Mỗi `invoice_discounts` thành một dòng `line_type = 3` (chiết khấu thương mại). Dấu của số tiền ở dòng này `[XÁC MINH]` Q-S13 |
 | `tax_rate`, `tax_amount` | Mẫu 2 bỏ qua hai trường này nên không gửi. Nếu SePay bắt buộc thì gửi `-2` `[XÁC MINH]` |
 | `notes` | Ghép theo thứ tự: ghi chú giảm VAT 20% (`VAT_REDUCTION_NOTE`), ghi chú lập trễ (4.5), "Mã giao dịch POS: HD…". Cắt ở 255 ký tự `[XÁC MINH]` giới hạn của `create` |
@@ -445,7 +445,7 @@ Hóa đơn điều chỉnh không gửi `payment_method`, để SePay lấy theo
   - `notes` = "Điều chỉnh giảm do hàng bán bị trả lại, phiếu TH…".
 
   Dấu của số tiền khi điều chỉnh giảm `[XÁC MINH]` Q-S13. Payload v2 lưu số âm như hiện nay (`amount_total` âm). Adapter đổi dấu nếu SePay yêu cầu số dương kèm `decrease`.
-- Một hóa đơn có thể có nhiều lần trả. SePay cho điều chỉnh tiếp một hóa đơn đã điều chỉnh, nên việc mỗi phiếu trả tạo một `ADJUSTMENT` vẫn giữ nguyên. Worker vẫn hoãn `ADJUST` cho tới khi bản gốc `ISSUED`.
+- Một hóa đơn có thể có nhiều lần trả. SePay cho điều chỉnh tiếp một hóa đơn đã điều chỉnh, nên việc mỗi phiếu trả tạo một `ADJUSTMENT` vẫn giữ nguyên. Worker vẫn hoãn `ADJUST` cho tới khi bản gốc `ISSUED`. **Đã xác minh sandbox 2026-11-23:** hai lần `adjust` giảm (`decrease`, số tiền dương) liên tiếp cho cùng một hóa đơn gốc đều được chấp nhận và hóa đơn gốc vẫn ở trạng thái `issued`.
 - Bản gốc đã bị thay thế thì không điều chỉnh được (chuỗi: hóa đơn đã thay thế chỉ thay thế tiếp được). v1 không tự tạo `REPLACEMENT`, nên trường hợp này chỉ xảy ra khi hộ tự thay thế trên web SePay. Khi đó SePay trả `INVALID_ORIGIN_INVOICE`, chứng từ `FAILED` với thông báo hướng dẫn xử lý trên web.
 - **Thay thế:** mỗi hóa đơn chỉ thay thế được một lần, và phải gửi đủ nội dung mới cùng `buyer`. v1 không mở API thay thế cho app (vẫn như ADR-0001: không có nguồn sinh `REPLACEMENT`). `capabilities.replace = true` để sau này làm.
 - **Không có hủy, không có Mẫu 04/SS-HĐĐT qua API:**
@@ -509,7 +509,7 @@ stateDiagram-v2
    - mã hóa khóa rồi ghi (khóa theo thứ tự ở mục 10);
    - suy ra trạng thái theo bảng 5.1.
 
-   Có đúng một tài khoản `active` có ngày duyệt, và đúng một cặp mẫu 2 + ký hiệu của năm hiện tại, thì chọn tự động. Ngày duyệt sau ngày hôm nay (theo giờ Việt Nam) thì vẫn ở `WAITING_TAX_APPROVAL`.
+   Có đúng một tài khoản `active` có ngày duyệt, và đúng một cặp mẫu 2 + ký hiệu của năm hiện tại, thì chọn tự động. Ngày duyệt sau ngày hôm nay (theo giờ Việt Nam) thì vẫn ở `WAITING_TAX_APPROVAL`. **Sandbox không có `tax_authority_approved_date`** (đã xác minh 2026-11-23): provider coi tài khoản `active` không có ngày duyệt trên sandbox là đã duyệt vào hôm nay (commit `9ccf0df`). Hành vi này chỉ dành cho sandbox; production giữ nguyên: thiếu ngày duyệt thì ở `WAITING_TAX_APPROVAL`.
 3. Khi chuyển sang `ACCEPTED`:
    - `registered_at` = ngày duyệt;
    - `registered_tax_code` = MST đã chuẩn hóa của cửa hàng (5.5);
@@ -576,7 +576,7 @@ Mọi endpoint dưới `/api/v1/tax/einvoices`, phản hồi bọc envelope, `sn
 
 | Phương thức, đường dẫn | Quyền | Body / phản hồi | Lỗi |
 |---|---|---|---|
-| `PUT /registration/credentials` | `tax.manage` + cửa hàng ghi được (O-06) | `{client_id, client_secret}` → `RegistrationOut` (kèm `accounts[]` khi `NEEDS_SELECTION`) | 400 `VALIDATION_FAILED`; 422 `EINVOICE_CREDENTIALS_INVALID`, `TAX_CODE_REQUIRED`, `EINVOICE_TAX_CODE_MISMATCH`; 409 `TAX_CODE_TAKEN`, `EINVOICE_PROVIDER_ACCOUNT_TAKEN`; 429 `RATE_LIMITED` (5 lần/10 phút/cửa hàng, để backend không thành công cụ dò khóa); 503 `EINVOICE_PROVIDER_UNAVAILABLE`; 422 `EINVOICE_PROVIDER_NOT_SEPAY` khi máy chủ không chạy SePay |
+| `PUT /registration/credentials` | `tax.manage` + cửa hàng ghi được (O-06) | `{client_id, client_secret}` → `RegistrationOut` (kèm `accounts[]` khi `NEEDS_SELECTION`) | 400 `VALIDATION_FAILED`; 422 `EINVOICE_CREDENTIALS_INVALID`, `TAX_CODE_REQUIRED`, `EINVOICE_TAX_CODE_MISMATCH`; 409 `TAX_CODE_TAKEN`, `EINVOICE_PROVIDER_ACCOUNT_TAKEN`; 429 `RATE_LIMITED` (**tối đa 5 lần nhập khóa trong 10 phút cho mỗi cửa hàng; lần thứ 6 trong cửa sổ bị 429**, để backend không thành công cụ dò khóa; `setup.CREDENTIAL_ATTEMPTS = 5`, `CREDENTIAL_WINDOW = 10 phút`); 503 `EINVOICE_PROVIDER_UNAVAILABLE`; 422 `EINVOICE_PROVIDER_NOT_SEPAY` khi máy chủ không chạy SePay |
 | `DELETE /registration/credentials` | như trên | → `RegistrationOut` | 404 khi chưa có khóa |
 | `GET /registration/provider-accounts` | `tax.manage` | `[{id, provider, active, tax_authority_approved_date, templates:[{template_code, invoice_series, invoice_label}]}]` | 422 `EINVOICE_CREDENTIALS_REQUIRED`; 503 |
 | `GET /usage` | `tax.view` hoặc `tax.manage` | `{quota_remaining: int, checked_at}` (cache 60 s) | 422 `EINVOICE_CREDENTIALS_REQUIRED`; 503; 429 |
@@ -642,7 +642,8 @@ Mọi endpoint dưới `/api/v1/tax/einvoices`, phản hồi bọc envelope, `sn
 - `docker-compose.yml`: backend nhận thêm `EINVOICE_SEPAY_BASE_URL`, `EINVOICE_SECRET_KEY: ${EINVOICE_SECRET_KEY:-}`. Service mock giữ nguyên.
 - `docker-compose.prod.yml`: thêm `EINVOICE_SECRET_KEY: ${EINVOICE_SECRET_KEY:?…}` khi `EINVOICE_PROVIDER=SEPAY` (compose không làm được điều kiện, nên phần kiểm do factory đảm nhận). Bỏ ghi chú cho phép `MOCK` ở prod.
 - **Không ghi khóa vào repo:** không ghi `client_id`/`client_secret` sandbox, `EINVOICE_SECRET_KEY` hay token vào `.env.example`, test fixture, log mẫu, tài liệu. Phản hồi đã ghi để phát lại phải được lọc (`Authorization`, `access_token`, MST, tên người mua) trước khi commit. Test kiểm fixture không chứa chuỗi giống token.
-- Rủi ro cũ còn sống, cùng nhà cung cấp: `SEPAY_API_KEY = "test_sepay_api_key"` và `SEPAY_WEBHOOK_TOKEN = "test_sepay_token"` đang có giá trị mặc định trong `config.py`, vi phạm BR-SEC-04 nếu lên prod. Không thuộc ADR này nhưng phải sửa trước khi lên prod với SePay; ghi vào checklist S10h.
+- Rủi ro cũ, **đã xử lý ở S10h (2026-11-23):** `SEPAY_API_KEY`/`SEPAY_WEBHOOK_TOKEN` không còn giá trị mặc định; `JWT_SECRET_KEY` chỉ có mặc định ở development/test. Ngoài development/test, thiếu hoặc còn mặc định thì ứng dụng không khởi động (`core/config.py`, lỗi không in giá trị); webhook so token bằng `hmac.compare_digest` và ngoài development luôn bắt buộc token. Test: `tests/core/test_config_secrets.py`.
+- Cấu hình đã cập nhật ở S10h: `docker-compose.yml` và `docker-compose.prod.yml` (thêm `EINVOICE_SEPAY_BASE_URL`, `EINVOICE_SECRET_KEY`, `EINVOICE_SECRET_KEY_ID`, `EINVOICE_SECRET_KEYS_OLD`, `EINVOICE_SETUP_URL`; prod bắt buộc `JWT_SECRET_KEY`, `SEPAY_API_KEY`, `SEPAY_WEBHOOK_TOKEN`; `EINVOICE_SECRET_KEY` không dùng `:?` vì compose không kiểm được điều kiện, factory fail-fast thay), `/.env.example`, `backend/.env.example`.
 
 ---
 
@@ -655,11 +656,11 @@ Mọi endpoint dưới `/api/v1/tax/einvoices`, phản hồi bọc envelope, `sn
 | **S10a** | Migration 4.1 (lược đồ và CHECK, chưa có hành vi SePay); `provider.py` mở rộng (3.2); `gateway.py` dựng `ProviderContext`; `documents.py` dựng `einvoice.v2` và sửa bất biến chiết khấu cấp hóa đơn; `mock_adapter.py`; worker xử lý được `ProviderAccepted`/`POLLING`/`UNKNOWN`/`AccountBlocked` (chạy với `FakeProvider` bất đồng bộ) | — | Toàn bộ test `tests/tax/einvoice` cũ xanh, mock vẫn qua 8A.7. `alembic upgrade`/`downgrade -1` chạy được trên bản sao. Test mới: hóa đơn có voucher thì `Σ lines − Σ discounts = total_amount = payment_amount`. `FakeProvider(async_mode)`: `Accepted` → `POLLING` → `Success` → `ISSUED`; `Unknown` → `UNKNOWN`, retry 409; `AccountBlocked` → `attempt` không tăng, cửa hàng có `suspended_reason`, dòng `PENDING` của cửa hàng không được lấy, dòng `POLLING` vẫn được hỏi |
 | **S10b** | `secrets.py` (AES-GCM, `key_id`, xoay khóa); bảng `einvoice_provider_secrets`; kiểm cấu hình ở factory (prod cấm `MOCK`, bắt buộc khóa, kiểm base URL) | S10a | Mã hóa rồi giải mã đúng; AAD sai `store_id` thì giải mã lỗi; giải mã được bằng khóa cũ trong `KEYS_OLD`. `ENVIRONMENT=production` + `MOCK` thì `build_provider` raise; `SEPAY` thiếu khóa thì raise; prod + base URL sandbox thì raise. Chỉ `secrets.py` import model bí mật (test grep) |
 | **S10c** | `sepay/client.py` (token, throttle, 401 làm mới một lần), `sepay/mapping.py`, `sepay/provider.py`; `FakeSepayTransport` + fixture JSON lấy từ tài liệu (sau thay bằng phản hồi sandbox đã lọc) | S10a | Từng dòng của bảng 3.4 có test. Hai tác vụ đồng thời gặp token hết hạn thì chỉ lấy token một lần. 401 → lấy token mới → gửi lại một lần, lấy token vẫn 401 thì `AccountBlocked(INVALID_CREDENTIALS)`. `tracking_url` khác host thì không gọi. 429 + `Retry-After`. Log không chứa token hay khóa (caplog). Ánh xạ 4.3, 4.4, 4.6 đúng từng trường |
-| **S10d** | Thiết lập: `setup.py`, `PUT/DELETE /registration/credentials`, `GET /registration/provider-accounts`, `POST /registration` cho SePay, `registration_view` mở rộng, `refresh_accounts_once`, scanner dùng mốc `max(registered_at, issuing_since)`, xác minh MST (5.5, sau khi SePay xác nhận) | S10b, S10c | Mỗi chuyển trạng thái ở 5.1 có test. `TAX_CODE_TAKEN`; hai cửa hàng nhập cùng `provider_account_id` thì cửa hàng sau nhận 409. Khóa sai thì 422 và không lưu gì. 6 lần trong 10 phút thì 429. Audit không chứa khóa. Bán trước `issuing_since` thì không tạo bản ghi và hiện ở `missing`. App cũ gọi `POST /registration` không có body thì đồng bộ được |
+| **S10d** | Thiết lập: `setup.py`, `PUT/DELETE /registration/credentials`, `GET /registration/provider-accounts`, `POST /registration` cho SePay, `registration_view` mở rộng, `refresh_accounts_once`, scanner dùng mốc `max(registered_at, issuing_since)`, xác minh MST (5.5, sau khi SePay xác nhận) | S10b, S10c | Mỗi chuyển trạng thái ở 5.1 có test. `TAX_CODE_TAKEN`; hai cửa hàng nhập cùng `provider_account_id` thì cửa hàng sau nhận 409. Khóa sai thì 422 và không lưu gì. Tối đa 5 lần nhập khóa trong 10 phút, lần thứ 6 thì 429 (thống nhất với 6.2). Audit không chứa khóa. Bán trước `issuing_since` thì không tạo bản ghi và hiện ở `missing`. App cũ gọi `POST /registration` không có body thì đồng bộ được |
 | **S10e** | Worker với SePay: gửi, đường nhanh, `POLLING` theo lịch, 409 → lookup, `resolve_unknown_once`, lookup trước khi gửi lại sau `FAILED`, tạm ngưng và hết tạm ngưng | S10c, S10d | Kịch bản với `FakeSepayTransport`: (1) mất phản hồi sau khi SePay đã nhận → gửi lại → 409 → lookup → `ISSUED`, SePay chỉ có một hóa đơn; (2) `Pending` 3 lần rồi `Success`; (3) `Failed` với câu "chưa xác nhận" → `UNKNOWN`, không gửi lại, `resolve` thấy `issued` → `ISSUED`; (4) quá 2 h → `UNKNOWN`; (5) `QUOTA_HAS_BEEN_USERD_UP` → tạm ngưng, mọi chứng từ của cửa hàng giữ `PENDING`, cửa hàng khác vẫn gửi; (6) retry sau `FAILED` khi lookup báo `issued` → ghi nhận, không tạo outbox; (7) nửa đêm: payload dựng 23:59, gửi 00:01 thì `issued_date` là ngày mới và `notes` có ngày bán. Bán hàng vẫn 201 khi SePay sập (giữ 8A.7.1) |
 | **S10f** | Điều chỉnh qua SePay (trả hàng); chặn `ERROR_NOTICE`; `find_returns_to_adjust` lọc theo `provider_code` | S10e | Trả hàng → `ADJUST` với `original_invoice_reference_code` đúng, `adjustment_type = decrease`, dấu đúng theo câu trả lời Q-S13. Hai lần trả của một hóa đơn đều phát hành. Bản gốc là mock thì không tạo điều chỉnh SePay. `INVALID_ORIGIN_INVOICE` → `FAILED` có thông báo hướng dẫn |
 | **S10g** | Đối chiếu (D-0002-17, lý do `LATE_ISSUED`); tải tệp qua proxy (`files.py`); `GET /usage` | S10e | `AMOUNT_MISMATCH` lấy từ `provider_total_amount`. Chứng từ `source=manual` trong quý thì ra `PROVIDER_ONLY`. Tệp > 5 MB thì 503 và không đọc hết vào bộ nhớ. Hóa đơn cửa hàng khác thì 404. Chứng từ mock thì 409 `EINVOICE_FILE_UNAVAILABLE`. `Cache-Control: no-store` |
-| **S10h** | Kiểm thử hợp đồng sandbox; runbook (xoay khóa, xử lý `UNKNOWN`, tạm ngưng); thay đổi docker compose và env; script chuyển đổi và kiểm tra trước khi lên prod (mục 9); checklist phát hành | S10d–S10g | Bộ `sepay_sandbox` xanh ít nhất một lần trên sandbox (lấy token, provider-accounts, tạo → kiểm tra → `Success`, gửi trùng `reference_code` → 409, điều chỉnh giảm, tải PDF/XML, usage). Checklist ở 8.3 đủ |
+| **S10h** | Kiểm thử hợp đồng sandbox; runbook (xoay khóa, xử lý `UNKNOWN`, tạm ngưng); thay đổi docker compose và env; script chuyển đổi và kiểm tra trước khi lên prod (mục 9); checklist phát hành | S10d–S10g | Bộ `sepay_sandbox` xanh ít nhất một lần trên sandbox (lấy token, provider-accounts, tạo → kiểm tra → `Success`, gửi trùng `reference_code` → 409, điều chỉnh giảm, tải PDF/XML, usage). Checklist ở 8.3 đủ. **Trạng thái 2026-11-23:** phần mã và tài liệu xong (`backend/Docs/M11_SEPAY_RUNBOOK.md`, `backend/Docs/M11_SEPAY_RELEASE_CHECKLIST.md`, `app/scripts/einvoice_precheck.py`, `app/modules/tax/einvoice/admin_cli.py`, compose, env mẫu); bộ sandbox 5/5 xanh ngày 2026-11-23. Các mục chờ người ghi trong checklist; lệnh chốt tay `UNKNOWN` (`einvoice-resolve`) chưa làm |
 | S10i (chờ duyệt) | Thông tin người mua (4.8): bảng `einvoice_buyer_requests`, service công khai, sửa checkout M5, Android | S10e, O-03 | Hóa đơn có người mua là công ty thì payload `buyer.type = company`, có MST hợp lệ; checkout không có `einvoice_buyer` thì như cũ |
 
 Thứ tự: S10a, rồi S10b song song với S10c (hai dev, không đụng file của nhau: `secrets.py`/factory so với `sepay/*`), rồi S10d, S10e, rồi S10f song song với S10g, cuối cùng S10h. S10i độc lập sau S10e.
@@ -674,6 +675,8 @@ Thứ tự: S10a, rồi S10b song song với S10c (hai dev, không đụng file 
 - **Khóa đồng thời:** hai worker (hai session) cùng chạy `drain_outbox_once` trên cùng dữ liệu thì mỗi dòng chỉ gửi một lần (`SKIP LOCKED`), như test hiện có.
 
 ### 8.3. Checklist trước khi bật SePay prod
+
+Bản có ô tick, bằng chứng và người phụ trách từng mục: `backend/Docs/M11_SEPAY_RELEASE_CHECKLIST.md` (nguồn sự thật; danh sách dưới đây giữ làm tiêu chí).
 
 1. SePay đã trả lời Q-S01 (loại hóa đơn) và kế toán xác nhận dùng được cho hộ bán lẻ trên 1 tỷ.
 2. Đã có cách xác minh MST (5.5).
@@ -790,6 +793,47 @@ Thứ tự khóa chung, bổ sung cho ADR-0001 8: `stores` → `einvoice_provide
 | Q-S16 | Độ dài tối đa và ký tự được phép của `reference_code` (PosTax dùng UUID 36 ký tự)? `reference_code` unique theo tài khoản hay toàn hệ thống? | D-0002-06 |
 | Q-S17 | Giới hạn độ dài `notes` của `create`; mẫu 2 có in `notes` trên hóa đơn không (để ghi chú giảm VAT 20%)? | 4.3, 4.9 |
 | Q-S18 | SePay đã cập nhật theo ND254 (và TT91) chưa, hay vẫn theo ND123/TT78? | R1 |
+
+---
+
+## 13A. Sự thật đã xác minh trên sandbox và trạng thái các câu hỏi (cập nhật 2026-11-23)
+
+Các điều dưới đây đã chạy thật trên sandbox SePay ngày 2026-11-20 và 2026-11-23 (bộ `tests/tax/einvoice/test_sepay_sandbox.py`, 5/5 xanh ngày 2026-11-23) và đã vào mã. Sandbox có thể khác prod: mỗi điều ghi rõ nó chỉ đúng với sandbox hay không biết.
+
+| # | Sự thật | Nơi trong mã | Câu hỏi liên quan |
+|---|---|---|---|
+| 1 | `buyer` bắt buộc khi `create`; `buyer: {}` bị 400 "Trường buyer bắt buộc". `{"type":"personal","name":"Khách lẻ"}` được chấp nhận | `sepay/mapping.RETAIL_BUYER` | Q-S12 xong |
+| 2 | Tải tệp: `GET /v1/invoices/{tracking_code \| reference_code}/download?type=pdf\|xml`, tải được theo cả hai mã | `sepay/provider` (`PATH_DOWNLOAD`), `files.py` | Q-S14: đường dẫn xong; thời hạn `pdf_url`/`xml_url` chưa biết |
+| 3 | `check` của `adjust` dùng `/v1/invoices/create/check/{tracking}` | `sepay/provider`, cột `einvoice_outbox.tracking_path` | Bổ sung cho 3.3 |
+| 4 | `adjust` giảm với số tiền dương, hai lần liên tiếp cho cùng hóa đơn gốc, đều được chấp nhận; hóa đơn gốc vẫn `issued` | `mapping.ADJUST_AMOUNTS_POSITIVE` | Q-S13 một phần: dấu của dòng `line_type = 3` và `tax_rate` của mẫu 2 chưa xác minh |
+| 5 | Sandbox không trả `tax_authority_approved_date`. Provider coi tài khoản `active` thiếu ngày duyệt trên sandbox là đã duyệt hôm nay | `setup.py`, commit `9ccf0df` | Q-S11: có tài khoản sandbox đủ luồng không; production không đổi (thiếu ngày duyệt thì chờ) |
+| 6 | `GET /v1/provider-accounts/{id}` không có ngày duyệt; `GET /v1/usage` có `quota_remaining` là số | `sepay/provider.account_snapshot`, `usage.py` | Q-S06 một phần: hạn ngạch sandbox chưa biết, giá gói chưa biết |
+| 7 | Gửi trùng `reference_code` → 409 `EINVOICE_DOCUMENT_EXISTED` rồi tra cứu | `sepay/provider` | D-0002-06 |
+
+Trạng thái từng câu ở mục 13 (cập nhật 2026-11-23):
+
+| Câu | Trạng thái | Ghi chú |
+|---|---|---|
+| Q-S01 | **Mở, chặn prod** | Loại hóa đơn `T` hay `M` cho hộ bán lẻ trên 1 tỷ; cần SePay và kế toán |
+| Q-S02 | Mở | Mô hình đối tác; không chặn (A2 đang chạy) |
+| Q-S03 | **Mở, chặn prod** | MST của tài khoản; mã `EINVOICE_TAX_CODE_MISMATCH` chưa được kiểm |
+| Q-S04 | Mở | Quy trình hộ kinh doanh |
+| Q-S05 | Mở | `Failed` bất đồng bộ chưa có mã lỗi; đang so chuỗi `message` |
+| Q-S06 | Một phần | `usage.quota_remaining` là số; hạn ngạch sandbox, giá gói, điều chỉnh/nháp có tốn hạn ngạch không: chưa biết |
+| Q-S07 | Mở | Giới hạn tần suất, `Retry-After`; đang dùng 5 rps và 1 đồng thời `[NHÁP]` |
+| Q-S08 | Mở | Webhook kết quả |
+| Q-S09 | Mở | Lập lùi ngày |
+| Q-S10 | Mở | Lấy token mới có làm token cũ mất hiệu lực không; vẫn lưu token trong bộ nhớ từng tiến trình |
+| Q-S11 | Một phần | Có khóa sandbox; sandbox không có ngày duyệt thuế (mục 5 bảng trên) |
+| Q-S12 | **Xong** | Mục 1 bảng trên |
+| Q-S13 | Một phần | Mục 4 bảng trên |
+| Q-S14 | Một phần | Mục 2 bảng trên; hạn dùng của URL chưa biết |
+| Q-S15 | Mở | Danh sách và liên kết bản gốc, bộ lọc ngày, dấu của điều chỉnh trong danh sách |
+| Q-S16 | Mở | Độ dài tối đa `reference_code` (đang gửi UUID 36 ký tự và sandbox chấp nhận) |
+| Q-S17 | Mở | Giới hạn `notes` (đang cắt 255), mẫu 2 có in `notes` không |
+| Q-S18 | Mở | SePay theo ND254/TT91 chưa |
+
+Danh sách còn phải hỏi SePay: Q-S01, Q-S02, Q-S03, Q-S04, Q-S05, Q-S07, Q-S08, Q-S09, Q-S10, Q-S15, Q-S16, Q-S17, Q-S18, cộng phần còn lại của Q-S06, Q-S11, Q-S13, Q-S14. Hai câu chặn bật prod là Q-S01 và Q-S03.
 
 ---
 

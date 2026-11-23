@@ -265,3 +265,26 @@ def credentials_loader(session_factory: async_sessionmaker[AsyncSession], keyrin
         async with session_factory() as db:
             return await load_credentials(db, store_id, keyring)
     return load
+
+
+@dataclass(frozen=True, slots=True)
+class KeyAudit:
+    """Read-only health of the stored credentials against a keyring (counts only, no store ids, no secrets)."""
+    total: int
+    not_current: int       # still encrypted under an older key id: `rotate_all` has work to do
+    undecryptable: int     # cannot be decrypted with this keyring: the key was lost or is wrong
+
+
+async def audit_keys(db: AsyncSession, keyring: Optional[Keyring] = None) -> KeyAudit:
+    """Try to decrypt every stored credential and count the problems. Writes nothing; plain text is dropped at once."""
+    ring = keyring or keyring_from_settings()
+    rows = (await db.execute(select(
+        EinvoiceProviderSecret.store_id, EinvoiceProviderSecret.client_secret_enc, EinvoiceProviderSecret.key_id))).all()
+    not_current = bad = 0
+    for store_id, blob, key_id in rows:
+        not_current += key_id != ring.current_id
+        try:
+            decrypt(blob, key_id, store_id, ring)
+        except SecretError:
+            bad += 1
+    return KeyAudit(len(rows), not_current, bad)

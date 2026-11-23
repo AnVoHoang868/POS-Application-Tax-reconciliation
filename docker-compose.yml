@@ -53,9 +53,17 @@ services:
       AI_RETRIEVER: pgvector
       AI_EMBEDDING_URL: http://embedding:80
       # M11 hóa đơn điện tử: backend KHÔNG depends_on mock; mock sập thì hóa đơn chờ trong outbox.
+      # Mặc định MOCK chỉ cho dev. einvoice-mock bị đóng băng (ADR-M11-0002 O-02): chỉ demo offline và kịch bản 8A.7.
       EINVOICE_PROVIDER: ${EINVOICE_PROVIDER:-MOCK}
       EINVOICE_MOCK_BASE_URL: http://einvoice-mock:8000
       EINVOICE_MOCK_API_KEY: ${EINVOICE_MOCK_API_KEY:-dev-einvoice-mock-key}
+      # SePay (ADR-M11-0002): chỉ dùng khi EINVOICE_PROVIDER=SEPAY. Dev: để trống thì dùng sandbox và khóa phát triển.
+      # Khóa thật KHÔNG ghi vào file này: đặt trong .env cục bộ (đã gitignore).
+      EINVOICE_SEPAY_BASE_URL: ${EINVOICE_SEPAY_BASE_URL:-}
+      EINVOICE_SECRET_KEY: ${EINVOICE_SECRET_KEY:-}
+      EINVOICE_SECRET_KEY_ID: ${EINVOICE_SECRET_KEY_ID:-k1}
+      EINVOICE_SECRET_KEYS_OLD: ${EINVOICE_SECRET_KEYS_OLD:-}
+      EINVOICE_SETUP_URL: ${EINVOICE_SETUP_URL:-https://my.sepay.vn}
     volumes:
       - ./backend:/app
     ports:

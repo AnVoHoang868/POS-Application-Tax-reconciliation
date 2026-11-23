@@ -2,7 +2,7 @@
 
     SEPAY_SANDBOX_TESTS=1  SEPAY_SANDBOX_CLIENT_ID=...  SEPAY_SANDBOX_CLIENT_SECRET=...
 
-are in the environment (never commit keys; `scripts/run_tests.sh` does not forward them, run pytest directly). Optional:
+are in the environment (never commit keys; `scripts/run_tests.sh` forwards them to the test container). Optional:
 SEPAY_SANDBOX_BASE_URL (default: the sandbox URL), SEPAY_SANDBOX_ACCOUNT_ID, SEPAY_SANDBOX_TEMPLATE_CODE,
 SEPAY_SANDBOX_INVOICE_SERIES. The tests create invoices in the sandbox only.
 Flow: token, provider accounts, create -> poll -> Success, the same reference_code again (409 -> lookup), decrease
