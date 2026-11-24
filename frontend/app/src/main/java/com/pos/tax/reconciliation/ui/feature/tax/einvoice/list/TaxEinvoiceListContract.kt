@@ -71,6 +71,8 @@ sealed interface TaxEinvoiceListUiEvent {
     data object OnRetryLoadMore : TaxEinvoiceListUiEvent
     data class OnOpenItem(val item: Einvoice) : TaxEinvoiceListUiEvent
     data object OnOpenMissing : TaxEinvoiceListUiEvent
+    data object OnOpenSetup : TaxEinvoiceListUiEvent
+    data object OnOpenReconcile : TaxEinvoiceListUiEvent
     data object OnRetryRegistration : TaxEinvoiceListUiEvent
     data object OnOpenRegisterDialog : TaxEinvoiceListUiEvent
     data object OnDismissRegisterDialog : TaxEinvoiceListUiEvent
@@ -81,6 +83,8 @@ sealed interface TaxEinvoiceListUiEffect {
     data class ShowMessage(@StringRes val messageRes: Int) : TaxEinvoiceListUiEffect
     data class NavigateToEinvoice(val id: String) : TaxEinvoiceListUiEffect
     data object NavigateToMissing : TaxEinvoiceListUiEffect
+    data object NavigateToSetup : TaxEinvoiceListUiEffect
+    data object NavigateToReconcile : TaxEinvoiceListUiEffect
 }
 
 /** Giá trị hợp lệ của tham số `status` trên route; giá trị lạ hoặc rỗng là "tất cả". */

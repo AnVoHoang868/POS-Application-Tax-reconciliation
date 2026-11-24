@@ -107,6 +107,8 @@ class TaxEinvoiceListViewModel @Inject constructor(
                 viewModelScope.launch { _uiEffect.send(TaxEinvoiceListUiEffect.NavigateToEinvoice(event.item.id)) }
             }
             TaxEinvoiceListUiEvent.OnOpenMissing -> viewModelScope.launch { _uiEffect.send(TaxEinvoiceListUiEffect.NavigateToMissing) }
+            TaxEinvoiceListUiEvent.OnOpenSetup -> viewModelScope.launch { _uiEffect.send(TaxEinvoiceListUiEffect.NavigateToSetup) }
+            TaxEinvoiceListUiEvent.OnOpenReconcile -> viewModelScope.launch { _uiEffect.send(TaxEinvoiceListUiEffect.NavigateToReconcile) }
             TaxEinvoiceListUiEvent.OnRetryRegistration -> loadRegistration()
             TaxEinvoiceListUiEvent.OnOpenRegisterDialog -> if (_uiState.value.writeEnabled) _uiState.update { it.copy(registerDialog = RegisterDialogState()) }
             TaxEinvoiceListUiEvent.OnDismissRegisterDialog -> _uiState.update { s -> if (s.registerDialog?.loading == true) s else s.copy(registerDialog = null) }

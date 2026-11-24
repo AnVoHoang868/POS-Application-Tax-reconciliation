@@ -1,7 +1,13 @@
 package com.pos.tax.reconciliation.domain.repository
 
 import com.pos.tax.reconciliation.core.result.AppResult
+import com.pos.tax.reconciliation.domain.model.tax.AccountSelection
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationFilter
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFile
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFileKind
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceUsage
+import com.pos.tax.reconciliation.domain.model.tax.ProviderAccounts
+import com.pos.tax.reconciliation.domain.model.tax.ReconciliationReport
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationPage
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
 import com.pos.tax.reconciliation.domain.model.tax.DraftResult
@@ -64,4 +70,21 @@ interface TaxRepository {
 
     /** Đăng ký hóa đơn điện tử với nhà cung cấp; cần tax.manage. */
     suspend fun registerEinvoice(): AppResult<EinvoiceRegistration>
+
+    /** SePay: nhập khóa (cần tax.manage). Khóa chỉ đi qua lời gọi này, không lưu ở đâu. */
+    suspend fun saveEinvoiceCredentials(clientId: String, clientSecret: String): AppResult<EinvoiceRegistration>
+
+    suspend fun deleteEinvoiceCredentials(): AppResult<EinvoiceRegistration>
+
+    /** SePay: chọn tài khoản, mẫu và ký hiệu. */
+    suspend fun selectEinvoiceAccount(selection: AccountSelection): AppResult<EinvoiceRegistration>
+
+    suspend fun einvoiceProviderAccounts(): AppResult<ProviderAccounts>
+
+    suspend fun einvoiceUsage(): AppResult<EinvoiceUsage>
+
+    suspend fun einvoiceReconciliation(taxYear: Int, quarter: Int): AppResult<ReconciliationReport>
+
+    /** Tải PDF hoặc XML của hóa đơn đã phát hành. */
+    suspend fun downloadEinvoiceFile(id: String, kind: EinvoiceFileKind): AppResult<EinvoiceFile>
 }

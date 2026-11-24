@@ -3,6 +3,7 @@ package com.pos.tax.reconciliation.core.di
 import android.content.Context
 import com.pos.tax.reconciliation.BuildConfig
 import com.pos.tax.reconciliation.core.network.AuthInterceptor
+import com.pos.tax.reconciliation.core.network.LongTimeoutInterceptor
 import com.pos.tax.reconciliation.core.network.SessionEventBus
 import com.pos.tax.reconciliation.data.local.datastore.TokenManager
 import com.pos.tax.reconciliation.data.remote.api.AuthApiService
@@ -49,6 +50,7 @@ object NetworkModule {
         }
 
         return OkHttpClient.Builder()
+            .addInterceptor(LongTimeoutInterceptor())
             .addInterceptor(authInterceptor)
             .addInterceptor(loggingInterceptor)
             .connectTimeout(15, TimeUnit.SECONDS)

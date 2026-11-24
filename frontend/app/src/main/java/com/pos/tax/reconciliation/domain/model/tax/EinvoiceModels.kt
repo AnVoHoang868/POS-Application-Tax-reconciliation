@@ -32,10 +32,23 @@ enum class EinvoiceKind(val code: String) {
     }
 }
 
-/** `outbox_state` của hóa đơn: PENDING đang chờ, SENDING đang gửi, null là không có lượt gửi nào đang chạy. */
+/**
+ * `outbox_state` của hóa đơn: PENDING đang chờ, SENDING đang gửi, POLLING đã gửi và đang chờ SePay trả kết quả,
+ * UNKNOWN chưa xác nhận được kết quả, DONE xong, DEAD hết lượt; null là không có lượt gửi nào.
+ */
 object OutboxState {
     const val PENDING = "PENDING"
     const val SENDING = "SENDING"
+    const val POLLING = "POLLING"
+    const val UNKNOWN = "UNKNOWN"
+    const val DONE = "DONE"
+    const val DEAD = "DEAD"
+}
+
+/** Mã `error_code` của hóa đơn mà giao diện cần phân biệt. */
+object EinvoiceIssueErrorCode {
+    const val OUTCOME_UNKNOWN = "OUTCOME_UNKNOWN"
+    const val PROVIDER_FAILED = "PROVIDER_FAILED"
 }
 
 /** Mã cảnh báo trên một hóa đơn điện tử (`warning`). */
@@ -73,10 +86,28 @@ data class Einvoice(
     val outboxState: String?,
     val lastError: String?,
     val needsAdjustment: Boolean,
-    val warning: String?
+    val warning: String?,
+    val providerCode: String = "",
+    /** true khi hóa đơn do nhà cung cấp giả lập (MOCK): không có tệp thật. */
+    val isSimulated: Boolean = false,
+    /** true khi tải được PDF/XML qua máy chủ. */
+    val filesAvailable: Boolean = false
 ) {
     val isOverdueIssue: Boolean get() = warning == EinvoiceWarningCode.EINVOICE_MISSING
     val isSending: Boolean get() = outboxState == OutboxState.SENDING
+
+    private val isOpen: Boolean get() = status == EinvoiceDocStatus.PENDING || status == EinvoiceDocStatus.FAILED
+
+    /** Đã gửi, đang chờ SePay phát hành. `status` vẫn là nguồn sự thật; đây chỉ là chi tiết hiển thị. */
+    val isPolling: Boolean get() = status == EinvoiceDocStatus.PENDING && outboxState == OutboxState.POLLING
+
+    /** Chưa xác nhận được kết quả: máy chủ không tự gửi lại và từ chối nút Gửi lại. */
+    val isOutcomeUnknown: Boolean
+        get() = isOpen && (outboxState == OutboxState.UNKNOWN || errorCode == EinvoiceIssueErrorCode.OUTCOME_UNKNOWN)
+
+    /** SePay đã nhận nhưng báo lỗi. */
+    val isProviderFailed: Boolean
+        get() = status == EinvoiceDocStatus.FAILED && errorCode == EinvoiceIssueErrorCode.PROVIDER_FAILED
 }
 
 /** Một dòng lịch sử gửi; [operation] và [state] là mã máy chủ, mã lạ vẫn hiện nguyên. */
@@ -102,7 +133,10 @@ data class EinvoiceFilter(val status: EinvoiceDocStatus? = null, val kind: Einvo
 enum class RetryAction(val code: String) {
     NONE("NONE"),
     DUE_NOW("DUE_NOW"),
-    REQUEUED("REQUEUED");
+    REQUEUED("REQUEUED"),
+
+    /** Tra cứu thấy SePay đã phát hành: chỉ ghi nhận, không gửi lại. */
+    RECOVERED("RECOVERED");
 
     companion object {
         /** Mã lạ coi như [NONE]: không đổi gì ở giao diện ngoài lời giải thích chung. */
@@ -112,6 +146,7 @@ enum class RetryAction(val code: String) {
 
 enum class RegistrationStatus(val code: String) {
     NONE("NONE"),
+    PENDING("PENDING"),
     ACCEPTED("ACCEPTED"),
     REJECTED("REJECTED"),
     UNKNOWN("UNKNOWN");
@@ -130,7 +165,9 @@ data class EinvoiceRegistration(
     val taxCodePresent: Boolean,
     val obligation: EinvoiceStatus?,
     val deadline: VnDate?,
-    val overdue: Boolean
+    val overdue: Boolean,
+    /** Phần kết nối SePay; mặc định "chưa kết nối" cho bản MOCK hoặc máy chủ cũ. */
+    val setup: SepaySetup = SepaySetup()
 )
 
 /** Lý do một hóa đơn bán đang thiếu hóa đơn điện tử. Mã lạ giữ nguyên ở [MissingEinvoice.reasonCode]. */
@@ -139,6 +176,7 @@ enum class MissingReason(val code: String) {
     PENDING("PENDING"),
     FAILED("FAILED"),
     CANCELLED("CANCELLED"),
+    OUTCOME_UNKNOWN("OUTCOME_UNKNOWN"),
     UNKNOWN("UNKNOWN");
 
     companion object {
@@ -173,6 +211,13 @@ object EinvoiceErrorCode {
     const val EINVOICE_NOT_REGISTERED = "EINVOICE_NOT_REGISTERED"
     const val EINVOICE_RETRY_NOT_ALLOWED = "EINVOICE_RETRY_NOT_ALLOWED"
     const val EINVOICE_PROVIDER_UNAVAILABLE = "EINVOICE_PROVIDER_UNAVAILABLE"
+    const val EINVOICE_OUTCOME_UNKNOWN = "EINVOICE_OUTCOME_UNKNOWN"
+    const val EINVOICE_FILE_UNAVAILABLE = "EINVOICE_FILE_UNAVAILABLE"
+    const val EINVOICE_CREDENTIALS_INVALID = "EINVOICE_CREDENTIALS_INVALID"
+    const val EINVOICE_PROVIDER_ACCOUNT_TAKEN = "EINVOICE_PROVIDER_ACCOUNT_TAKEN"
+    const val EINVOICE_CREDENTIALS_REQUIRED = "EINVOICE_CREDENTIALS_REQUIRED"
+    const val EINVOICE_PROVIDER_NOT_SEPAY = "EINVOICE_PROVIDER_NOT_SEPAY"
+    const val EINVOICE_HTTPS_REQUIRED = "EINVOICE_HTTPS_REQUIRED"
     const val TAX_CODE_REQUIRED = "TAX_CODE_REQUIRED"
     const val TAX_CODE_TAKEN = "TAX_CODE_TAKEN"
     const val NOT_FOUND = "NOT_FOUND"

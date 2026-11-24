@@ -14,6 +14,9 @@ import com.pos.tax.reconciliation.domain.model.tax.MissingReason
 import com.pos.tax.reconciliation.domain.model.tax.MissingReport
 import com.pos.tax.reconciliation.domain.model.tax.RegistrationStatus
 import com.pos.tax.reconciliation.domain.model.tax.RetryAction
+import com.pos.tax.reconciliation.domain.model.tax.SepaySetup
+import com.pos.tax.reconciliation.domain.model.tax.SetupStatus
+import com.pos.tax.reconciliation.domain.model.tax.SuspendedReason
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 
@@ -46,7 +49,10 @@ data class EinvoiceDto(
     @Json(name = "outbox_state") val outboxState: String? = null,
     @Json(name = "last_error") val lastError: String? = null,
     @Json(name = "needs_adjustment") val needsAdjustment: Boolean = false,
-    @Json(name = "warning") val warning: String? = null
+    @Json(name = "warning") val warning: String? = null,
+    @Json(name = "provider_code") val providerCode: String = "",
+    @Json(name = "is_simulated") val isSimulated: Boolean = false,
+    @Json(name = "files_available") val filesAvailable: Boolean = false
 ) {
     fun toDomain() = Einvoice(
         id = id, invoiceId = invoiceId, invoiceCode = invoiceCode?.takeIf { it.isNotBlank() },
@@ -58,7 +64,8 @@ data class EinvoiceDto(
         taxAuthorityCode = taxAuthorityCode?.takeIf { it.isNotBlank() }, providerRef = providerRef?.takeIf { it.isNotBlank() },
         issuedAt = issuedAt, errorCode = errorCode, errorMessage = errorMessage, firstFailedAt = firstFailedAt,
         createdAt = createdAt, attempt = attempt, nextAttemptAt = nextAttemptAt, outboxState = outboxState,
-        lastError = lastError, needsAdjustment = needsAdjustment, warning = warning
+        lastError = lastError, needsAdjustment = needsAdjustment, warning = warning,
+        providerCode = providerCode, isSimulated = isSimulated, filesAvailable = filesAvailable
     )
 }
 
@@ -110,13 +117,16 @@ data class EinvoiceDetailDto(
     @Json(name = "last_error") val lastError: String? = null,
     @Json(name = "needs_adjustment") val needsAdjustment: Boolean = false,
     @Json(name = "warning") val warning: String? = null,
+    @Json(name = "provider_code") val providerCode: String = "",
+    @Json(name = "is_simulated") val isSimulated: Boolean = false,
+    @Json(name = "files_available") val filesAvailable: Boolean = false,
     @Json(name = "outbox") val outbox: List<OutboxDto> = emptyList()
 ) {
     fun toDomain() = EinvoiceDetail(
         einvoice = EinvoiceDto(
             id, invoiceId, invoiceCode, kind, returnOrderId, originalId, status, amountTotal, vatReductionNoted, series, number,
             taxAuthorityCode, providerRef, issuedAt, errorCode, errorMessage, firstFailedAt, createdAt, attempt, nextAttemptAt,
-            outboxState, lastError, needsAdjustment, warning
+            outboxState, lastError, needsAdjustment, warning, providerCode, isSimulated, filesAvailable
         ).toDomain(),
         // Lịch sử hiển thị tăng dần theo thời gian tạo; máy chủ có thể trả thứ tự khác.
         outbox = outbox.map { it.toDomain() }.sortedBy { it.createdAt.orEmpty() }
@@ -141,7 +151,18 @@ data class RegistrationDto(
     @Json(name = "tax_code_present") val taxCodePresent: Boolean = false,
     @Json(name = "einvoice_status") val einvoiceStatus: String? = null,
     @Json(name = "einvoice_deadline") val einvoiceDeadline: String? = null,
-    @Json(name = "overdue") val overdue: Boolean = false
+    @Json(name = "overdue") val overdue: Boolean = false,
+    @Json(name = "setup_status") val setupStatus: String = "",
+    @Json(name = "suspended_reason") val suspendedReason: String? = null,
+    @Json(name = "suspended_at") val suspendedAt: String? = null,
+    @Json(name = "credentials_saved") val credentialsSaved: Boolean = false,
+    @Json(name = "client_id_masked") val clientIdMasked: String? = null,
+    @Json(name = "provider_account_id") val providerAccountId: String? = null,
+    @Json(name = "template_code") val templateCode: String? = null,
+    @Json(name = "invoice_series") val invoiceSeries: String? = null,
+    @Json(name = "seller_store_xid") val sellerStoreXid: String? = null,
+    @Json(name = "setup_url") val setupUrl: String? = null,
+    @Json(name = "accounts") val accounts: List<ProviderAccountDto> = emptyList()
 ) {
     /** Không đưa `registration_ref` vào model: là mã nhà cung cấp, không cần hiển thị và không được ghi log. */
     fun toDomain() = EinvoiceRegistration(
@@ -152,7 +173,17 @@ data class RegistrationDto(
         taxCodePresent = taxCodePresent,
         obligation = einvoiceStatus?.let { EinvoiceStatus.fromCode(it) },
         deadline = VnDate.parse(einvoiceDeadline),
-        overdue = overdue
+        overdue = overdue,
+        setup = SepaySetup(
+            // Thiếu hoặc mã lạ coi như chưa kết nối (bản MOCK, máy chủ cũ); không đoán trạng thái.
+            status = if (setupStatus.isBlank()) SetupStatus.NOT_CONNECTED else SetupStatus.fromCode(setupStatus),
+            suspendedReason = suspendedReason?.let { SuspendedReason.fromCode(it) },
+            suspendedAt = suspendedAt, credentialsSaved = credentialsSaved,
+            clientIdMasked = clientIdMasked?.takeIf { it.isNotBlank() },
+            providerAccountId = providerAccountId, templateCode = templateCode, invoiceSeries = invoiceSeries,
+            sellerStoreXid = sellerStoreXid, setupUrl = setupUrl?.takeIf { it.isNotBlank() },
+            accounts = accounts.map { it.toDomain() }
+        )
     )
 }
 

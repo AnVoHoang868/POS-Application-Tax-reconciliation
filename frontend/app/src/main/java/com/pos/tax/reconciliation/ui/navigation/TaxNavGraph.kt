@@ -18,6 +18,8 @@ import com.pos.tax.reconciliation.ui.feature.tax.einvoice.ARG_EINVOICE_STATUS
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.TaxEinvoiceScreen
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.list.TaxEinvoiceListScreen
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.missing.TaxEinvoiceMissingScreen
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.reconcile.TaxEinvoiceReconcileScreen
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.setup.TaxEinvoiceSetupScreen
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.TaxDeclarationScreen
 import com.pos.tax.reconciliation.ui.feature.tax.declarations.DeclarationNotice
 import com.pos.tax.reconciliation.ui.feature.tax.declarations.TaxDeclarationListScreen
@@ -102,7 +104,9 @@ fun NavGraphBuilder.taxGraph(navController: NavHostController) {
         TaxEinvoiceListScreen(
             onNavigateBack = { navController.popBackStackSafely() },
             onOpenEinvoice = { id -> navController.navigateSafely(ScreenDestination.TaxEinvoice.createRoute(id)) },
-            onOpenMissing = { navController.navigateSafely(ScreenDestination.TaxEinvoiceMissing.createRoute()) }
+            onOpenMissing = { navController.navigateSafely(ScreenDestination.TaxEinvoiceMissing.createRoute()) },
+            onOpenSetup = { navController.navigateSafely(ScreenDestination.TaxEinvoiceSetup.route) },
+            onOpenReconcile = { navController.navigateSafely(ScreenDestination.TaxEinvoiceReconcile.route) }
         )
     }
 
@@ -128,6 +132,14 @@ fun NavGraphBuilder.taxGraph(navController: NavHostController) {
             onNavigateBack = { navController.popBackStackSafely() },
             onOpenEinvoice = { id -> navController.navigateSafely(ScreenDestination.TaxEinvoice.createRoute(id)) }
         )
+    }
+
+    // M11 SePay: kết nối hóa đơn điện tử (nhập khóa, chọn tài khoản) và đối chiếu theo quý.
+    composable(route = ScreenDestination.TaxEinvoiceSetup.route) {
+        TaxEinvoiceSetupScreen(onNavigateBack = { navController.popBackStackSafely() })
+    }
+    composable(route = ScreenDestination.TaxEinvoiceReconcile.route) {
+        TaxEinvoiceReconcileScreen(onNavigateBack = { navController.popBackStackSafely() })
     }
 
 }

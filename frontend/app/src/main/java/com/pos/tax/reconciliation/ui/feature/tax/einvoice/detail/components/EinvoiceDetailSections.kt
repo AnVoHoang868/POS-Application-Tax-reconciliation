@@ -47,6 +47,11 @@ import com.pos.tax.reconciliation.ui.feature.tax.einvoice.components.einvoiceTim
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.TaxEinvoiceUiEvent
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.TaxEinvoiceUiState
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.nextAttemptOf
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.outboxHistoryStateRes
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.outboxOperationRes
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.outboxStateRes
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.displayAttemptOf
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.retryNoticesOf
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.shortenMiddle
 import com.pos.tax.reconciliation.ui.theme.PosSize
 import com.pos.tax.reconciliation.ui.theme.PosSpacing
@@ -73,22 +78,20 @@ fun EinvoiceAmountCard(e: Einvoice, modifier: Modifier = Modifier) {
 @Composable
 fun RetryCard(uiState: TaxEinvoiceUiState, e: Einvoice, modifier: Modifier = Modifier) {
     AppSectionCard(title = stringResource(R.string.m11_einv_retry_card), icon = Icons.Default.Replay, modifier = modifier, tonal = true) {
-        InfoRow(stringResource(R.string.m11_einv_attempt), e.attempt.toString())
+        InfoRow(stringResource(R.string.m11_einv_attempt), displayAttemptOf(e, uiState.detail?.outbox.orEmpty()).toString())
         InfoRow(stringResource(R.string.m11_einv_next_attempt), nextAttemptText(e, uiState.nowMillis))
         InfoRow(
             stringResource(R.string.m11_einv_outbox_state),
-            stringResource(
-                when (e.outboxState) {
-                    OutboxState.PENDING -> R.string.m11_einv_outbox_pending
-                    OutboxState.SENDING -> R.string.m11_einv_outbox_sending
-                    else -> R.string.m11_einv_outbox_none
-                }
-            )
+            stringResource(outboxStateRes(e.outboxState))
         )
         val lastError = (e.lastError ?: e.errorMessage)?.takeIf { it.isNotBlank() }
         if (lastError != null) LongText(stringResource(R.string.m11_einv_last_error), lastError)
-        Text(stringResource(R.string.m11_einv_retry_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (e.isOverdueIssue) {
+        val notices = retryNoticesOf(e, uiState.nowMillis)
+        if (notices.autoRetryHint) Text(stringResource(R.string.m11_einv_retry_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (notices.outcomeUnknown) {
+            TaxAlertCard(ChipTone.Warning, Icons.Default.WarningAmber, stringResource(R.string.m11_einv_outcome_unknown_msg), modifier = Modifier.testTag("einv_outcome_unknown"))
+        }
+        if (notices.overdue) {
             TaxAlertCard(ChipTone.Error, Icons.Default.ErrorOutline, stringResource(R.string.m11_einv_missing_alert), modifier = Modifier.testTag("einv_missing_alert"))
         }
         if (uiState.retryNone) {
@@ -195,8 +198,10 @@ fun OutboxHistoryCard(uiState: TaxEinvoiceUiState, onEvent: (TaxEinvoiceUiEvent)
 private fun OutboxRow(row: EinvoiceOutbox) {
     Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs), modifier = Modifier.fillMaxWidth().padding(vertical = PosSpacing.xs)) {
         Row(horizontalArrangement = Arrangement.spacedBy(PosSpacing.s), verticalAlignment = Alignment.CenterVertically) {
+            val operation = outboxOperationRes(row.operation)?.let { stringResource(it) } ?: row.operation
+            val state = outboxHistoryStateRes(row.state)?.let { stringResource(it) } ?: row.state
             Text(
-                stringResource(R.string.m11_einv_history_row, row.attempt, "${row.operation} · ${row.state}"),
+                stringResource(R.string.m11_einv_history_row, row.attempt, "$operation · $state"),
                 style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
             )
             Text(einvoiceTime(row.createdAt), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

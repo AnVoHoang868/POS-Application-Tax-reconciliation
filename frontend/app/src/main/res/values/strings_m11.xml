@@ -13,6 +13,7 @@
     <string name="m11_entitlement_message">Gói dịch vụ hiện tại chưa gồm tính năng này. Hãy liên hệ chủ cửa hàng để nâng cấp gói.</string>
     <string name="m11_retry">Thử lại</string>
     <string name="m11_err_network">Không có kết nối mạng. Hãy kiểm tra Internet rồi thử lại.</string>
+    <string name="m11_err_timeout">Máy chủ phản hồi chậm, hãy thử lại sau</string>
     <string name="m11_err_generic">Đã xảy ra lỗi. Hãy thử lại.</string>
     <string name="m11_err_rule_set_missing">Hệ thống thiếu bộ luật thuế cho kỳ này. Hãy liên hệ hỗ trợ.</string>
     <string name="m11_year_chip">%1$d</string>
@@ -509,7 +510,7 @@
     <string name="m11_einv_outbox_none">Không có lượt gửi đang chạy</string>
     <string name="m11_einv_last_error">Lỗi gần nhất</string>
     <string name="m11_einv_retry_hint">Hệ thống tự thử lại theo lịch. Bạn có thể bấm Thử lại nếu cần gửi sớm hơn.</string>
-    <string name="m11_einv_missing_alert">Hóa đơn này chưa phát hành được sau nhiều lần thử hoặc bị từ chối. Hãy kiểm tra lỗi bên dưới.</string>
+    <string name="m11_einv_missing_alert">Hóa đơn này chưa phát hành được hoặc bị từ chối. Hãy kiểm tra lỗi bên dưới.</string>
     <string name="m11_einv_links">Liên kết</string>
     <string name="m11_einv_adjusts_original">Điều chỉnh cho hóa đơn gốc</string>
     <string name="m11_einv_open_original">Xem hóa đơn gốc</string>
@@ -546,6 +547,7 @@
     <string name="m11_einv_err_not_found">Không tìm thấy hóa đơn điện tử</string>
     <string name="m11_einv_back">Quay lại</string>
     <string name="m11_einv_err_network">Không có kết nối mạng</string>
+    <string name="m11_einv_err_timeout">Máy chủ phản hồi chậm, hãy thử lại sau</string>
     <string name="m11_einv_miss_title">Thiếu hóa đơn điện tử</string>
     <string name="m11_einv_miss_subtitle">%1$s - %2$s</string>
     <string name="m11_einv_miss_period">Khoảng ngày: %1$s - %2$s</string>

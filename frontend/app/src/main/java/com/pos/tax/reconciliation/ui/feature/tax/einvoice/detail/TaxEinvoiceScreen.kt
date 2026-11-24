@@ -3,6 +3,7 @@ package com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.core.share.ReceiptFile
+import com.pos.tax.reconciliation.core.share.shareChooser
 import com.pos.tax.reconciliation.domain.model.tax.Einvoice
 import com.pos.tax.reconciliation.ui.common.AppBottomActionBar
 import com.pos.tax.reconciliation.ui.common.AppHero
@@ -47,6 +50,7 @@ import com.pos.tax.reconciliation.ui.feature.tax.einvoice.components.EinvoiceExt
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.components.EinvoiceKindChip
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.components.EinvoiceStatusChip
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.EinvoiceAmountCard
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.EinvoiceFilesCard
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.IssueInfoCard
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.LinksCard
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.OutboxHistoryCard
@@ -84,6 +88,9 @@ fun TaxEinvoiceScreen(
                     snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar(context.getString(R.string.m11_einv_copied))
                 }
+                is TaxEinvoiceUiEffect.ShareFile -> context.startActivity(
+                    shareChooser(ReceiptFile(Uri.parse(effect.file.uriString), effect.file.mime), context.getString(R.string.m11_einv_files_share_title))
+                )
                 is TaxEinvoiceUiEffect.NavigateToEinvoice -> onOpenEinvoice(effect.id)
                 is TaxEinvoiceUiEffect.NavigateToInvoice -> onOpenInvoice(effect.invoiceId)
                 is TaxEinvoiceUiEffect.NavigateToReturn -> onOpenReturn(effect.returnId)
@@ -139,6 +146,7 @@ private fun Body(uiState: TaxEinvoiceUiState, e: Einvoice?, onEvent: (TaxEinvoic
             StatusStrip(e)
             EinvoiceAmountCard(e)
             if (e.status.canRetry) RetryCard(uiState, e)
+            EinvoiceFilesCard(uiState, onEvent)
             LinksCard(e, onEvent)
             IssueInfoCard(e, onEvent)
             OutboxHistoryCard(uiState, onEvent)
@@ -180,6 +188,7 @@ private fun RetryBar(uiState: TaxEinvoiceUiState, onEvent: (TaxEinvoiceUiEvent) 
                     when (why) {
                         RetryWhy.ReadOnly -> R.string.m11_einv_why_read_only
                         RetryWhy.Offline -> R.string.m11_einv_why_offline
+                        RetryWhy.OutcomeUnknown -> R.string.m11_einv_why_unknown
                         RetryWhy.Sending -> R.string.m11_einv_why_sending
                     }
                 ),

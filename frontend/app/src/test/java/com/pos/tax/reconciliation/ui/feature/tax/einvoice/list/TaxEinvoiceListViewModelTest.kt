@@ -189,6 +189,10 @@ class TaxEinvoiceListViewModelTest {
             assertEquals(TaxEinvoiceListUiEffect.NavigateToEinvoice("b"), awaitItem())
             v.onEvent(TaxEinvoiceListUiEvent.OnOpenMissing)
             assertEquals(TaxEinvoiceListUiEffect.NavigateToMissing, awaitItem())
+            v.onEvent(TaxEinvoiceListUiEvent.OnOpenSetup)
+            assertEquals(TaxEinvoiceListUiEffect.NavigateToSetup, awaitItem())
+            v.onEvent(TaxEinvoiceListUiEvent.OnOpenReconcile)
+            assertEquals(TaxEinvoiceListUiEffect.NavigateToReconcile, awaitItem())
         }
     }
 

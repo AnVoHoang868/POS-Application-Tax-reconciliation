@@ -48,6 +48,7 @@ fun TaxLoadError.messageRes(): Int = when (this) {
 /** Lỗi nhẹ (Snackbar) khi thao tác thất bại, theo mã/loại lỗi. */
 @StringRes
 fun AppError.toTaxMessageRes(): Int = when {
+    this is AppError.Network && isTimeout -> R.string.m11_err_timeout
     this is AppError.Network -> R.string.m11_err_network
     this is AppError.Api && code == TaxErrorCode.PERMISSION_DENIED -> R.string.m11_permission_denied_snack
     else -> toTaxLoadError().messageRes()

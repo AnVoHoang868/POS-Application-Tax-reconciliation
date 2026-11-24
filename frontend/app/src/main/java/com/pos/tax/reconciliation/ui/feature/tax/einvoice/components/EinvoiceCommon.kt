@@ -39,10 +39,14 @@ import com.pos.tax.reconciliation.ui.feature.tax.components.TaxAlertCard
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxSkeletonBlock
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.RegistrationNotice
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.einvoiceKindRes
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.einvoiceStageOf
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.einvoiceStatusRes
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.labelRes
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.tone
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.einvoiceTone
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.needsAction
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.registrationNoticeOf
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.showOverdueChip
 import com.pos.tax.reconciliation.ui.theme.PosRadius
 import com.pos.tax.reconciliation.ui.theme.PosSize
 import com.pos.tax.reconciliation.ui.theme.PosSpacing
@@ -71,17 +75,21 @@ fun EinvoiceKindChip(kind: EinvoiceKind, rawCode: String, modifier: Modifier = M
     }
 }
 
-/** Chip phụ theo thứ tự ưu tiên: quá hạn phát hành, rồi cần hóa đơn điều chỉnh (tối đa hai chip). */
+/** Chip phụ: giai đoạn qua SePay (đang chờ, chưa xác nhận, SePay báo lỗi), bản giả lập, quá hạn phát hành, cần hóa đơn điều chỉnh. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EinvoiceExtraChips(e: Einvoice, modifier: Modifier = Modifier) {
-    if (!e.isOverdueIssue && !e.needsAdjustment) return
+    val stage = einvoiceStageOf(e)
+    val overdue = showOverdueChip(e)
+    if (!overdue && !e.needsAdjustment && stage == null && !e.isSimulated) return
     FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(PosSpacing.s),
         verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)
     ) {
-        if (e.isOverdueIssue) AppStatusChip(stringResource(R.string.m11_einv_chip_overdue), ChipTone.Error, icon = Icons.Default.ErrorOutline, accessible = true)
+        if (stage != null) AppStatusChip(stringResource(stage.labelRes()), stage.tone(), icon = Icons.Default.Schedule, accessible = true, modifier = Modifier.testTag("einv_stage"))
+        if (e.isSimulated) AppStatusChip(stringResource(R.string.m11_einv_chip_simulated), ChipTone.Neutral, icon = Icons.Default.Block, accessible = true)
+        if (overdue) AppStatusChip(stringResource(R.string.m11_einv_chip_overdue), ChipTone.Error, icon = Icons.Default.ErrorOutline, accessible = true)
         if (e.needsAdjustment) AppStatusChip(stringResource(R.string.m11_einv_chip_needs_adjust), ChipTone.Warning, icon = Icons.Default.ReceiptLong, accessible = true)
     }
 }

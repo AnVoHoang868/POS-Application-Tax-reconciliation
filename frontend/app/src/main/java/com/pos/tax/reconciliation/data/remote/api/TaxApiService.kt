@@ -1,7 +1,13 @@
 package com.pos.tax.reconciliation.data.remote.api
 
+import com.pos.tax.reconciliation.core.network.LongTimeout
 import com.pos.tax.reconciliation.core.result.ApiEnvelope
+import com.pos.tax.reconciliation.data.remote.dto.tax.AccountSelectionRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.CredentialsRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.EinvoiceDetailDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.ProviderAccountsDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.ReconciliationDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.UsageDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.EinvoicePageDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.FinalizeRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.MissingDto
@@ -17,11 +23,13 @@ import com.pos.tax.reconciliation.data.remote.dto.tax.TaxSummaryDto
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Streaming
 
 /** M11 thuế hộ kinh doanh (backend `/api/v1/tax`). Lát F1: tổng quan, hồ sơ, danh sách và lập tờ khai. */
 interface TaxApiService {
@@ -108,4 +116,33 @@ interface TaxApiService {
     /** Đăng ký hóa đơn điện tử với nhà cung cấp (cần tax.manage). */
     @POST("tax/einvoices/registration")
     suspend fun registerEinvoice(): Response<ApiEnvelope<RegistrationDto>>
+
+    /** SePay: nhập khóa; máy chủ kiểm với SePay trước khi lưu và không bao giờ trả lại khóa bí mật. */
+    @PUT("tax/einvoices/registration/credentials")
+    suspend fun saveEinvoiceCredentials(@Body body: CredentialsRequestDto): Response<ApiEnvelope<RegistrationDto>>
+
+    @DELETE("tax/einvoices/registration/credentials")
+    suspend fun deleteEinvoiceCredentials(): Response<ApiEnvelope<RegistrationDto>>
+
+    /** SePay: chọn tài khoản, mẫu và ký hiệu khi `setup_status = NEEDS_SELECTION`. */
+    @POST("tax/einvoices/registration")
+    suspend fun selectEinvoiceAccount(@Body body: AccountSelectionRequestDto): Response<ApiEnvelope<RegistrationDto>>
+
+    @GET("tax/einvoices/registration/provider-accounts")
+    suspend fun einvoiceProviderAccounts(): Response<ApiEnvelope<ProviderAccountsDto>>
+
+    @GET("tax/einvoices/usage")
+    suspend fun einvoiceUsage(): Response<ApiEnvelope<UsageDto>>
+
+    @GET("tax/einvoices/reconciliation")
+    suspend fun einvoiceReconciliation(
+        @Query("tax_year") taxYear: Int,
+        @Query("quarter") quarter: Int
+    ): Response<ApiEnvelope<ReconciliationDto>>
+
+    /** Tải PDF hoặc XML qua máy chủ (kind = pdf | xml), cùng token như mọi API; không mở link SePay trực tiếp. */
+    @LongTimeout
+    @Streaming
+    @GET("tax/einvoices/{id}/files/{kind}")
+    suspend fun einvoiceFile(@Path("id") id: String, @Path("kind") kind: String): Response<ResponseBody>
 }

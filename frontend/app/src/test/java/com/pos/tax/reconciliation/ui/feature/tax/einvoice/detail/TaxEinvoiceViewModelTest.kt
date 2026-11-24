@@ -6,10 +6,15 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.result.AppError
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.share.EinvoiceFileSharer
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceDocStatus
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFile
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFileKind
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceKind
 import com.pos.tax.reconciliation.domain.model.tax.OutboxState
 import com.pos.tax.reconciliation.domain.model.tax.RetryAction
+import com.pos.tax.reconciliation.domain.model.tax.SharedTaxFile
+import com.pos.tax.reconciliation.domain.usecase.tax.DownloadEinvoiceFileUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetEinvoiceUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.RetryEinvoiceUseCase
 import com.pos.tax.reconciliation.ui.feature.cashbook.apiError
@@ -45,6 +50,8 @@ class TaxEinvoiceViewModelTest {
 
     private val getOne = mockk<GetEinvoiceUseCase>()
     private val retry = mockk<RetryEinvoiceUseCase>()
+    private val download = mockk<DownloadEinvoiceFileUseCase>()
+    private val sharer = mockk<EinvoiceFileSharer>()
 
     @Before
     fun setUp() {
@@ -56,7 +63,7 @@ class TaxEinvoiceViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun vm(checker: PermissionChecker = taxChecker(manage = true), id: String = "e1") =
-        TaxEinvoiceViewModel(SavedStateHandle(mapOf("einvoiceId" to id)), checker, fakeClock(), getOne, retry)
+        TaxEinvoiceViewModel(SavedStateHandle(mapOf("einvoiceId" to id)), checker, fakeClock(), getOne, retry, download, sharer)
 
     @Test
     fun `khong co co thue thi khong goi API`() {
@@ -245,5 +252,129 @@ class TaxEinvoiceViewModelTest {
             v.onEvent(TaxEinvoiceUiEvent.OnBack)
             assertEquals(TaxEinvoiceUiEffect.NavigateBack, awaitItem())
         }
+    }
+
+    // ---- M11 SePay ----
+
+    private val issuedWithFiles = einvoiceDetail(
+        einvoice(status = EinvoiceDocStatus.ISSUED, outboxState = null).copy(filesAvailable = true, providerCode = "SEPAY")
+    )
+
+    @Test
+    fun `RECOVERED bao Da phat hanh va tai lai chi tiet`() = runTest {
+        coEvery { retry("e1") } returns AppResult.Success(RetryAction.RECOVERED)
+        val v = vm()
+        coEvery { getOne("e1") } returns AppResult.Success(einvoiceDetail(einvoice(status = EinvoiceDocStatus.ISSUED, outboxState = null)))
+        v.uiEffect.test {
+            v.onEvent(TaxEinvoiceUiEvent.OnRetrySend)
+            assertEquals(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_retry_recovered), awaitItem())
+        }
+        assertEquals(EinvoiceDocStatus.ISSUED, v.uiState.value.detail!!.einvoice.status)
+        assertFalse(v.uiState.value.showRetryBar)
+    }
+
+    @Test
+    fun `chua xac nhan ket qua thi nut gui lai mo voi ly do rieng va khong goi API`() {
+        coEvery { getOne("e1") } returns AppResult.Success(einvoiceDetail(einvoice(outboxState = OutboxState.UNKNOWN)))
+        val v = vm()
+        assertEquals(RetryWhy.OutcomeUnknown, v.uiState.value.retryWhy)
+        assertFalse(v.uiState.value.retryEnabled)
+        v.onEvent(TaxEinvoiceUiEvent.OnRetrySend)
+        coVerify(exactly = 0) { retry(any()) }
+    }
+
+    @Test
+    fun `409 EINVOICE_OUTCOME_UNKNOWN bao va tai lai`() = runTest {
+        coEvery { retry("e1") } returns AppResult.Failure(apiError("EINVOICE_OUTCOME_UNKNOWN", 409))
+        val v = vm()
+        v.uiEffect.test {
+            v.onEvent(TaxEinvoiceUiEvent.OnRetrySend)
+            assertEquals(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_err_outcome_unknown), awaitItem())
+        }
+        coVerify(exactly = 2) { getOne("e1") }
+        assertFalse(v.uiState.value.isRetrying)
+    }
+
+    @Test
+    fun `503 EINVOICE_PROVIDER_UNAVAILABLE bao SePay chua phan hoi va cho bam lai`() = runTest {
+        coEvery { retry("e1") } returns AppResult.Failure(apiError("EINVOICE_PROVIDER_UNAVAILABLE", 503))
+        val v = vm()
+        v.uiEffect.test {
+            v.onEvent(TaxEinvoiceUiEvent.OnRetrySend)
+            assertEquals(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_err_provider_unavailable), awaitItem())
+        }
+        assertTrue(v.uiState.value.retryEnabled)
+    }
+
+    @Test
+    fun `nut tai tep chi hien khi files_available`() {
+        assertFalse(vm().uiState.value.showFiles)
+        coEvery { getOne("e1") } returns AppResult.Success(issuedWithFiles)
+        assertTrue(vm().uiState.value.showFiles)
+        assertFalse(vm(taxChecker()).uiState.value.showFiles)
+    }
+
+    @Test
+    fun `tai PDF thanh cong ghi tep roi phat effect chia se`() = runTest {
+        coEvery { getOne("e1") } returns AppResult.Success(issuedWithFiles)
+        val file = EinvoiceFile(EinvoiceFileKind.PDF, "HD-001.pdf", byteArrayOf(1, 2, 3))
+        val shared = SharedTaxFile("content://x/HD-001.pdf", "application/pdf")
+        coEvery { download("e1", EinvoiceFileKind.PDF) } returns AppResult.Success(file)
+        coEvery { sharer.save(file) } returns shared
+        val v = vm()
+        v.uiEffect.test {
+            v.onEvent(TaxEinvoiceUiEvent.OnDownloadFile(EinvoiceFileKind.PDF))
+            assertEquals(TaxEinvoiceUiEffect.ShareFile(shared), awaitItem())
+        }
+        assertNull(v.uiState.value.downloadingKind)
+    }
+
+    @Test
+    fun `dang tai thi bam them khong goi lan hai, mat mang thi khong tai`() = runTest {
+        coEvery { getOne("e1") } returns AppResult.Success(issuedWithFiles)
+        val gate = CompletableDeferred<AppResult<EinvoiceFile>>()
+        coEvery { download("e1", any()) } coAnswers { gate.await() }
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnDownloadFile(EinvoiceFileKind.PDF))
+        assertEquals(EinvoiceFileKind.PDF, v.uiState.value.downloadingKind)
+        v.onEvent(TaxEinvoiceUiEvent.OnDownloadFile(EinvoiceFileKind.XML))
+        coVerify(exactly = 1) { download("e1", any()) }
+        gate.complete(AppResult.Failure(AppError.Network()))
+        val offline = vm().also { it.onEvent(TaxEinvoiceUiEvent.OnConnectivityChanged(false)) }
+        offline.onEvent(TaxEinvoiceUiEvent.OnDownloadFile(EinvoiceFileKind.XML))
+        coVerify(exactly = 1) { download(any(), any()) }
+    }
+
+    @Test
+    fun `EINVOICE_FILE_UNAVAILABLE bao loi va tai lai de nut bien mat`() = runTest {
+        coEvery { getOne("e1") } returns AppResult.Success(issuedWithFiles)
+        coEvery { download("e1", EinvoiceFileKind.XML) } returns AppResult.Failure(apiError("EINVOICE_FILE_UNAVAILABLE", 409))
+        val v = vm()
+        coEvery { getOne("e1") } returns AppResult.Success(einvoiceDetail(einvoice(status = EinvoiceDocStatus.ISSUED, outboxState = null)))
+        v.uiEffect.test {
+            v.onEvent(TaxEinvoiceUiEvent.OnDownloadFile(EinvoiceFileKind.XML))
+            assertEquals(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_file_err_unavailable), awaitItem())
+        }
+        assertFalse(v.uiState.value.showFiles)
+        assertNull(v.uiState.value.downloadingKind)
+    }
+
+    @Test
+    fun `tai tep loi mang hoac khong ghi duoc tep thi bao loi nhe`() = runTest {
+        coEvery { getOne("e1") } returns AppResult.Success(issuedWithFiles)
+        coEvery { download("e1", EinvoiceFileKind.PDF) } returns AppResult.Failure(AppError.Network())
+        val v = vm()
+        v.uiEffect.test {
+            v.onEvent(TaxEinvoiceUiEvent.OnDownloadFile(EinvoiceFileKind.PDF))
+            assertEquals(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_err_network), awaitItem())
+        }
+        val file = EinvoiceFile(EinvoiceFileKind.PDF, null, byteArrayOf(1))
+        coEvery { download("e1", EinvoiceFileKind.PDF) } returns AppResult.Success(file)
+        coEvery { sharer.save(file) } throws java.io.IOException("disk full")
+        v.uiEffect.test {
+            v.onEvent(TaxEinvoiceUiEvent.OnDownloadFile(EinvoiceFileKind.PDF))
+            assertEquals(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_file_err_generic), awaitItem())
+        }
+        assertNull(v.uiState.value.downloadingKind)
     }
 }

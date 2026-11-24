@@ -10,7 +10,15 @@ import com.pos.tax.reconciliation.data.remote.dto.tax.FinalizeRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.ManualInputsDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.SubmittedRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.TaxProfileUpdateRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.AccountSelectionRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.CredentialsRequestDto
+import com.pos.tax.reconciliation.domain.model.tax.AccountSelection
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationFilter
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFile
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFileKind
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceUsage
+import com.pos.tax.reconciliation.domain.model.tax.ProviderAccounts
+import com.pos.tax.reconciliation.domain.model.tax.ReconciliationReport
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationPage
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
 import com.pos.tax.reconciliation.domain.model.tax.DraftResult
@@ -112,6 +120,27 @@ class TaxRepositoryImpl @Inject constructor(
 
     override suspend fun registerEinvoice(): AppResult<EinvoiceRegistration> =
         safeApiCall { api.registerEinvoice() }.map { it.toDomain() }
+
+    override suspend fun saveEinvoiceCredentials(clientId: String, clientSecret: String): AppResult<EinvoiceRegistration> =
+        safeApiCall { api.saveEinvoiceCredentials(CredentialsRequestDto(clientId, clientSecret)) }.map { it.toDomain() }
+
+    override suspend fun deleteEinvoiceCredentials(): AppResult<EinvoiceRegistration> =
+        safeApiCall { api.deleteEinvoiceCredentials() }.map { it.toDomain() }
+
+    override suspend fun selectEinvoiceAccount(selection: AccountSelection): AppResult<EinvoiceRegistration> =
+        safeApiCall { api.selectEinvoiceAccount(AccountSelectionRequestDto.from(selection)) }.map { it.toDomain() }
+
+    override suspend fun einvoiceProviderAccounts(): AppResult<ProviderAccounts> =
+        safeApiCall { api.einvoiceProviderAccounts() }.map { it.toDomain() }
+
+    override suspend fun einvoiceUsage(): AppResult<EinvoiceUsage> =
+        safeApiCall { api.einvoiceUsage() }.map { it.toDomain() }
+
+    override suspend fun einvoiceReconciliation(taxYear: Int, quarter: Int): AppResult<ReconciliationReport> =
+        safeApiCall { api.einvoiceReconciliation(taxYear, quarter) }.map { it.toDomain() }
+
+    override suspend fun downloadEinvoiceFile(id: String, kind: EinvoiceFileKind): AppResult<EinvoiceFile> =
+        safeApiCallBinary { api.einvoiceFile(id, kind.code) }.map { EinvoiceFile(kind, it.fileName, it.bytes) }
 
     /** `manual_inputs` chỉ gửi khi có (quyết toán); loại khác máy chủ từ chối. */
     private fun DeclarationSpecParams.toRequest(manual: ManualInputs?) = DeclarationRequestDto(

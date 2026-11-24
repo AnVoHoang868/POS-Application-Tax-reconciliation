@@ -316,6 +316,7 @@ private fun reasonChip(row: MissingEinvoice): Pair<String, ChipTone> = when (row
     MissingReason.PENDING -> stringResource(R.string.m11_einv_status_pending) to ChipTone.Warning
     MissingReason.FAILED -> stringResource(R.string.m11_einv_status_failed) to ChipTone.Error
     MissingReason.CANCELLED -> stringResource(R.string.m11_einv_status_cancelled) to ChipTone.Neutral
+    MissingReason.OUTCOME_UNKNOWN -> stringResource(R.string.m11_einv_stage_unknown) to ChipTone.Warning
     MissingReason.UNKNOWN -> row.reasonCode to ChipTone.Neutral
 }
 
@@ -325,6 +326,7 @@ private fun reasonMessage(row: MissingEinvoice): String = when (row.reason) {
     MissingReason.PENDING -> stringResource(R.string.m11_einv_miss_msg_pending, row.attempt)
     MissingReason.FAILED -> row.errorMessage?.takeIf { it.isNotBlank() } ?: stringResource(R.string.m11_einv_status_failed)
     MissingReason.CANCELLED -> stringResource(R.string.m11_einv_miss_msg_cancelled)
+    MissingReason.OUTCOME_UNKNOWN -> stringResource(R.string.m11_einv_miss_msg_unknown)
     MissingReason.UNKNOWN -> row.errorMessage.orEmpty()
 }
 

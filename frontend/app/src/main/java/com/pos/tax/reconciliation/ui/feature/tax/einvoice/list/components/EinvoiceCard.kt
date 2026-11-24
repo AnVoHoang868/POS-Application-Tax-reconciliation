@@ -99,7 +99,7 @@ private fun issuedMeta(item: Einvoice): String? {
 @Composable
 private fun StatusLine(item: Einvoice, nowMillis: Long) {
     val text = when (item.status) {
-        EinvoiceDocStatus.PENDING -> when (val next = nextAttemptOf(item, nowMillis)) {
+        EinvoiceDocStatus.PENDING -> if (item.isOutcomeUnknown) null else when (val next = nextAttemptOf(item, nowMillis)) {
             is NextAttempt.At -> stringResource(R.string.m11_einv_row_attempt, item.attempt, einvoiceTime(next.iso))
             NextAttempt.Sending -> stringResource(R.string.m11_einv_row_sending)
             NextAttempt.Soon, NextAttempt.None -> stringResource(R.string.m11_einv_row_attempt_now, item.attempt)

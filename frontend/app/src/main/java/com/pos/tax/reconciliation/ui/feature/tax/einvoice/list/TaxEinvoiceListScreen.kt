@@ -65,6 +65,7 @@ import com.pos.tax.reconciliation.ui.feature.tax.components.TaxNoPermission
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.RegisterError
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.components.EinvoiceSkeleton
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.components.RegistrationCard
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.list.components.SepayLinkButtons
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.einvoiceKindRes
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.list.components.EinvoiceCard
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.messageRes
@@ -78,6 +79,8 @@ fun TaxEinvoiceListScreen(
     onNavigateBack: () -> Unit,
     onOpenEinvoice: (String) -> Unit,
     onOpenMissing: () -> Unit,
+    onOpenSetup: () -> Unit,
+    onOpenReconcile: () -> Unit,
     viewModel: TaxEinvoiceListViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -96,6 +99,8 @@ fun TaxEinvoiceListScreen(
                 }
                 is TaxEinvoiceListUiEffect.NavigateToEinvoice -> onOpenEinvoice(effect.id)
                 TaxEinvoiceListUiEffect.NavigateToMissing -> onOpenMissing()
+                TaxEinvoiceListUiEffect.NavigateToSetup -> onOpenSetup()
+                TaxEinvoiceListUiEffect.NavigateToReconcile -> onOpenReconcile()
             }
         }
     }
@@ -181,6 +186,7 @@ private fun EinvoiceList(uiState: TaxEinvoiceListUiState, onEvent: (TaxEinvoiceL
                 }
             }
             item(key = "missing") { MissingButton(onEvent) }
+            item(key = "sepay_links") { SepayLinkButtons(uiState.canManage, onEvent) }
             when {
                 !uiState.loaded -> item(key = "skeleton") { EinvoiceSkeleton(Modifier.padding(horizontal = PosSpacing.l).testTag("einv_loading")) }
                 uiState.isEmptyUnfiltered -> item(key = "empty") { EmptyBlock(R.string.m11_einv_empty_title, R.string.m11_einv_empty_msg, "einv_empty") }

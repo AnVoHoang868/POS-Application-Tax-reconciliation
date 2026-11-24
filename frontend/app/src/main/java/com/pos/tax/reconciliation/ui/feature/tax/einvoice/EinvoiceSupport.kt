@@ -73,6 +73,8 @@ sealed interface NextAttempt {
 fun nextAttemptOf(e: Einvoice, nowMillis: Long): NextAttempt {
     val state = e.outboxState ?: return NextAttempt.None
     if (state == OutboxState.SENDING) return NextAttempt.Sending
+    // Đã xong, hết lượt hoặc chưa xác nhận được kết quả: không có lần thử nào được lên lịch.
+    if (state == OutboxState.DONE || state == OutboxState.DEAD || state == OutboxState.UNKNOWN) return NextAttempt.None
     val at = IsoDate.toMillis(e.nextAttemptAt)
     return if (at != null && at > nowMillis) NextAttempt.At(e.nextAttemptAt!!) else NextAttempt.Soon
 }
@@ -106,6 +108,10 @@ sealed interface RetryError {
     /** 409 EINVOICE_RETRY_NOT_ALLOWED: toast rồi tải lại chi tiết. */
     data object NotAllowed : RetryError
     data object NotFound : RetryError
+    /** 409 EINVOICE_OUTCOME_UNKNOWN: chưa xác nhận được kết quả, không gửi lại để tránh phát hành trùng. */
+    data object OutcomeUnknown : RetryError
+    /** 503 EINVOICE_PROVIDER_UNAVAILABLE: SePay chưa phản hồi. */
+    data object ProviderUnavailable : RetryError
     data object Network : RetryError
     data object PermissionDenied : RetryError
     data object Generic : RetryError
@@ -116,6 +122,8 @@ fun AppError.toRetryError(): RetryError = when {
     this is AppError.Api && httpStatus == HTTP_NOT_FOUND -> RetryError.NotFound
     this is AppError.Api && code == EinvoiceErrorCode.EINVOICE_NOT_REGISTERED -> RetryError.NotRegistered
     this is AppError.Api && code == EinvoiceErrorCode.EINVOICE_RETRY_NOT_ALLOWED -> RetryError.NotAllowed
+    this is AppError.Api && code == EinvoiceErrorCode.EINVOICE_OUTCOME_UNKNOWN -> RetryError.OutcomeUnknown
+    this is AppError.Api && code == EinvoiceErrorCode.EINVOICE_PROVIDER_UNAVAILABLE -> RetryError.ProviderUnavailable
     this is AppError.Api && code == TaxErrorCode.PERMISSION_DENIED -> RetryError.PermissionDenied
     else -> RetryError.Generic
 }

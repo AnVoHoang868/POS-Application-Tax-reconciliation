@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,5 +76,34 @@ class SafeApiCallTest {
     fun `ApiErrorParser tra null voi chuoi rong`() {
         assertNull(ApiErrorParser.parse(""))
         assertNull(ApiErrorParser.parse(null))
+    }
+
+    private fun networkErrorOf(throwable: IOException): AppError {
+        val binary = kotlinx.coroutines.runBlocking { safeApiCallBinary { throw throwable } }
+        return (binary as AppResult.Failure).error
+    }
+
+    @Test
+    fun `SocketTimeoutException la Network isTimeout`() {
+        val error = networkErrorOf(java.net.SocketTimeoutException("timeout")) as AppError.Network
+        assertTrue(error.isTimeout)
+        assertEquals("Máy chủ phản hồi chậm, hãy thử lại sau.", error.message)
+    }
+
+    @Test
+    fun `UnknownHost va Connect van la mat mang khong phai timeout`() {
+        listOf(java.net.UnknownHostException("h"), java.net.ConnectException("c")).forEach {
+            val error = networkErrorOf(it) as AppError.Network
+            assertFalse(error.isTimeout)
+            assertEquals(AppError.Network().message, error.message)
+        }
+    }
+
+    @Test
+    fun `safeApiCall va NoContent cung phan biet timeout`() = runTest {
+        val a = safeApiCall<String> { throw java.net.SocketTimeoutException() }
+        assertTrue(((a as AppResult.Failure).error as AppError.Network).isTimeout)
+        val b = safeApiCallNoContent { throw java.net.UnknownHostException() }
+        assertFalse(((b as AppResult.Failure).error as AppError.Network).isTimeout)
     }
 }

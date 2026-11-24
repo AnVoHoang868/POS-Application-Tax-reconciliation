@@ -7,9 +7,15 @@ import com.squareup.moshi.JsonEncodingException
 import kotlinx.coroutines.CancellationException
 import retrofit2.Response
 import java.io.IOException
+import java.net.SocketTimeoutException
 
 private const val UNKNOWN_CODE = "UNKNOWN"
 private const val DEFAULT_ERROR_MESSAGE = "Đã xảy ra lỗi. Vui lòng thử lại."
+private const val TIMEOUT_MESSAGE = "Máy chủ phản hồi chậm, hãy thử lại sau."
+
+/** Hết thời gian chờ (SocketTimeoutException) khác mất mạng (UnknownHost, Connect...). */
+internal fun IOException.toNetworkError(): AppError.Network =
+    if (this is SocketTimeoutException) AppError.Network(TIMEOUT_MESSAGE, isTimeout = true) else AppError.Network()
 
 /** Bọc lời gọi Retrofit trả về [ApiEnvelope] thành [AppResult]; lỗi giữ nguyên error.code. */
 suspend fun <T : Any> safeApiCall(call: suspend () -> Response<ApiEnvelope<T>>): AppResult<T> {
@@ -49,7 +55,7 @@ suspend fun safeApiCallNoContent(call: suspend () -> Response<Unit>): AppResult<
     } catch (e: CancellationException) {
         throw e
     } catch (e: IOException) {
-        AppResult.Failure(AppError.Network())
+        AppResult.Failure(e.toNetworkError())
     } catch (e: Exception) {
         AppResult.Failure(AppError.Unknown(e))
     }
@@ -82,7 +88,7 @@ private suspend fun <T, R> execute(
     } catch (e: JsonEncodingException) {
         AppResult.Failure(AppError.Unknown(e))
     } catch (e: IOException) {
-        AppResult.Failure(AppError.Network())
+        AppResult.Failure(e.toNetworkError())
     } catch (e: Exception) {
         AppResult.Failure(AppError.Unknown(e))
     }
@@ -124,7 +130,7 @@ suspend fun safeApiCallBinary(call: suspend () -> Response<okhttp3.ResponseBody>
     } catch (e: CancellationException) {
         throw e
     } catch (e: IOException) {
-        AppResult.Failure(AppError.Network())
+        AppResult.Failure(e.toNetworkError())
     } catch (e: Exception) {
         AppResult.Failure(AppError.Unknown(e))
     }

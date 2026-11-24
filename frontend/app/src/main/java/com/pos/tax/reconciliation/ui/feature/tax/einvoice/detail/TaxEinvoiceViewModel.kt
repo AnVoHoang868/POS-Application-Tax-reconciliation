@@ -7,15 +7,21 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.result.AppError
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.share.EinvoiceFileSharer
 import com.pos.tax.reconciliation.core.util.AppClock
+import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFileKind
 import com.pos.tax.reconciliation.domain.model.tax.RetryAction
+import com.pos.tax.reconciliation.domain.usecase.tax.DownloadEinvoiceFileUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetEinvoiceUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.RetryEinvoiceUseCase
 import com.pos.tax.reconciliation.ui.feature.tax.TaxAccess
 import com.pos.tax.reconciliation.ui.feature.tax.currentTaxAccess
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.ARG_EINVOICE_ID
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.FileError
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.RetryError
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.messageRes
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.toRetryError
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.toFileError
 import com.pos.tax.reconciliation.ui.feature.tax.taxAccessFlow
 import com.pos.tax.reconciliation.ui.feature.tax.toTaxLoadError
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -37,7 +43,9 @@ class TaxEinvoiceViewModel @Inject constructor(
     private val permissionChecker: PermissionChecker,
     private val clock: AppClock,
     private val getEinvoice: GetEinvoiceUseCase,
-    private val retryEinvoice: RetryEinvoiceUseCase
+    private val retryEinvoice: RetryEinvoiceUseCase,
+    private val downloadFile: DownloadEinvoiceFileUseCase,
+    private val fileSharer: EinvoiceFileSharer
 ) : ViewModel() {
 
     private val einvoiceId: String = savedStateHandle.get<String>(ARG_EINVOICE_ID).orEmpty()
@@ -75,6 +83,7 @@ class TaxEinvoiceViewModel @Inject constructor(
             TaxEinvoiceUiEvent.OnRetrySend -> retry()
             is TaxEinvoiceUiEvent.OnConnectivityChanged -> _uiState.update { it.copy(isOnline = event.online) }
             TaxEinvoiceUiEvent.OnToggleHistory -> _uiState.update { it.copy(historyExpanded = !it.historyExpanded) }
+            is TaxEinvoiceUiEvent.OnDownloadFile -> download(event.kind)
             TaxEinvoiceUiEvent.OnOpenOriginal -> _uiState.value.detail?.einvoice?.originalId?.let { emit(TaxEinvoiceUiEffect.NavigateToEinvoice(it)) }
             TaxEinvoiceUiEvent.OnOpenInvoice -> _uiState.value.detail?.einvoice?.invoiceId?.takeIf { it.isNotBlank() }
                 ?.let { emit(TaxEinvoiceUiEffect.NavigateToInvoice(it)) }
@@ -134,6 +143,11 @@ class TaxEinvoiceViewModel @Inject constructor(
                 _uiEffect.send(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_retry_requeued))
                 load(silent = true)
             }
+            RetryAction.RECOVERED -> {
+                // SePay đã phát hành rồi: chỉ ghi nhận, không gửi lại.
+                _uiEffect.send(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_retry_recovered))
+                load(silent = true)
+            }
             RetryAction.DUE_NOW -> {
                 _uiEffect.send(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_retry_due_now))
                 load(silent = true)
@@ -158,10 +172,42 @@ class TaxEinvoiceViewModel @Inject constructor(
                 load(silent = true)
             }
             RetryError.NotFound -> _uiState.update { it.copy(notFound = true, detail = null) }
+            RetryError.OutcomeUnknown -> {
+                _uiEffect.send(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_err_outcome_unknown))
+                load(silent = true)
+            }
+            RetryError.ProviderUnavailable -> _uiEffect.send(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_err_provider_unavailable))
             RetryError.Network -> _uiEffect.send(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_err_network))
             RetryError.PermissionDenied -> _uiEffect.send(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_permission_denied_snack))
             RetryError.Generic -> _uiEffect.send(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_retry_failed))
         }
+    }
+
+    /**
+     * Tải PDF/XML qua máy chủ rồi mở bảng chia sẻ. Chặn bấm đúp bằng [TaxEinvoiceUiState.downloadingKind]; nội dung
+     * tệp không được ghi log. Lỗi `EINVOICE_FILE_UNAVAILABLE` tải lại chi tiết để nút biến mất.
+     */
+    private fun download(kind: EinvoiceFileKind) {
+        if (!_uiState.value.downloadEnabled) return
+        _uiState.update { it.copy(downloadingKind = kind) }
+        viewModelScope.launch {
+            when (val result = downloadFile(einvoiceId, kind)) {
+                is AppResult.Success -> {
+                    val shared = runCatching { fileSharer.save(result.data) }.getOrNull()
+                    _uiState.update { it.copy(downloadingKind = null) }
+                    if (shared != null) _uiEffect.send(TaxEinvoiceUiEffect.ShareFile(shared))
+                    else _uiEffect.send(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_file_err_generic))
+                }
+                is AppResult.Failure -> onDownloadFailed(result.error.toFileError())
+                AppResult.Loading -> Unit
+            }
+        }
+    }
+
+    private suspend fun onDownloadFailed(error: FileError) {
+        _uiState.update { it.copy(downloadingKind = null) }
+        _uiEffect.send(TaxEinvoiceUiEffect.ShowMessage(error.messageRes()))
+        if (error == FileError.Unavailable) load(silent = true)
     }
 
     private fun AppError.isNotFound(): Boolean = this is AppError.Api && httpStatus == HTTP_NOT_FOUND

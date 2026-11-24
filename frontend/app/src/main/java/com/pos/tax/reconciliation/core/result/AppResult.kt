@@ -16,8 +16,13 @@ sealed class AppError(open val message: String) {
         val requestId: String? = null
     ) : AppError(message)
 
+    /**
+     * Lỗi đường truyền. [isTimeout] = true khi máy chủ phản hồi quá chậm (SocketTimeoutException), tách khỏi mất mạng
+     * thật (UnknownHost/Connect...) để UI hiện đúng thông báo; mọi chỗ kiểm `is AppError.Network` vẫn đúng.
+     */
     data class Network(
-        override val message: String = "Không có kết nối mạng. Vui lòng kiểm tra Internet."
+        override val message: String = "Không có kết nối mạng. Vui lòng kiểm tra Internet.",
+        val isTimeout: Boolean = false
     ) : AppError(message)
 
     data class Unknown(val throwable: Throwable) :

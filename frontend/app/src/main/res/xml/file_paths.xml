@@ -4,4 +4,5 @@
     <cache-path name="receipts" path="receipts/" />
     <cache-path name="warranty" path="warranty/" />
     <cache-path name="tax_export" path="tax_export/" />
+    <cache-path name="einvoice_files" path="einvoice_files/" />
 </paths>
