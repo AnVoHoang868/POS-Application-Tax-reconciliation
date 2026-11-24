@@ -504,3 +504,38 @@ Hiện tượng: "tôi sắp đến kỳ nộp thuế chưa", "Hộ kinh doanh c
 **Nguyên nhân 2, bước trả lời (flash-lite):** khi đoạn đúng đã nằm trong bằng chứng, model vẫn chọn sai câu hoặc trả "không tìm thấy". Chạy lặp 3 lần mỗi câu: ngưỡng 1 tỷ đúng 1/3, hạn nộp 0/3 (chỉ nêu câu chung, không nêu ngày), nhóm thuế 1/3. Đã thêm quy tắc: câu hỏi về cửa hàng mà bằng chứng có quy định chung thì nêu quy định chung. Thử `gemini-flash-latest` để so sánh: lỗi ServerError cả 9 lần (quá tải hoặc không có ở gói miễn phí), chưa so được.
 
 Việc tiếp: eval mức câu trả lời (mỗi câu có dữ kiện bắt buộc như "01 tỷ", "tháng đầu", chạy N lần, tính tỉ lệ đúng) để chỉnh prompt và chọn model bằng số đo, thay cho thử tay.
+
+### Mở rộng công cụ số liệu: 8 → 12 công cụ (15/11/2026)
+
+**Vì sao:** chạy bộ câu hỏi trên dữ liệu sinh của cửa hàng A (`tools/seedgen`, DB `postax_seed`) cho thấy câu đơn trả lời đúng, nhưng agent không trả lời được: hàng ế, tồn kho theo món, lãi gộp theo kỳ, hạn từng khoản nợ, quý hoặc khoảng ngày bất kỳ, "tháng nào cao nhất". Hai ràng buộc có sẵn quyết định cách sửa: node `answer` không được tự tính số, và node `plan` lập kế hoạch một lần với tối đa 4 lời gọi.
+
+| Mã | Quyết định | Lý do |
+|---|---|---|
+| **D-M13-07** | **Công cụ tính sẵn mọi số dẫn xuất** (trung bình đơn, trung bình ngày, phần trăm thay đổi, mốc cao nhất và thấp nhất, xếp hạng, tồn còn hạn). LLM chỉ diễn đạt. Một câu hỏi phải giải được bằng 1–2 lời gọi | Giữ quy tắc "không tự tính" và giới hạn 4 bước; "tháng nào cao nhất năm" trước đây cần 12 lời gọi |
+| **D-M13-08** | "Ế" = bán ít nhất trong kỳ theo tiêu chí xếp hạng, **tính cả món không bán được đơn nào**; không loại hàng mùa vụ hay hàng mới tạo. Kết quả kèm tồn kho để chủ hộ tự đánh giá | Chủ dự án chốt 15/11/2026 |
+| **D-M13-09** | `period = custom` (kèm `date_from`, `date_to`) **chỉ dùng khi người dùng nêu rõ ngày**. Cách nói tương đối ("cuối tuần vừa rồi") không được đổi thành ngày; node `plan` lấy mã kỳ có sẵn gần nghĩa nhất và câu trả lời nêu đúng nhãn kỳ đó | Giữ nguyên tắc "LLM không tính ngày" của `PeriodParams` |
+| **D-M13-10** | Kỳ chưa trọn (`is_partial`: đang diễn ra, hoặc bắt đầu trước ngày bán đầu tiên) được so bằng **trung bình ngày trên số ngày có hiệu lực** (`active_days`); `comparable = false` thì câu trả lời không kết luận bằng tổng | Tránh kết luận sai kiểu "tháng này giảm 62%" khi mới qua 12 ngày, hay "năm nay tăng 182%" khi năm trước chỉ bán 4 tháng |
+| **D-M13-11** | Node `answer` không biết ngày hôm nay, nên công cụ tự đánh dấu hàng hết hạn (`is_expired`, `expired_quantity`, `sellable_stock`) và nợ quá hạn (`days_overdue`) | Thử thật: mô hình báo "còn bán được" cho lô đã quá hạn 4 ngày |
+| **D-M13-12** | Câu trả lời gọi số liệu là của "cửa hàng của bạn", không gắn với tên cửa hàng trong câu hỏi | Thử thật: hỏi doanh thu "cửa hàng Bình Minh" thì agent gán số của cửa hàng đang đăng nhập cho tên đó |
+
+**Công cụ sau thay đổi** (tham số và mô tả đầy đủ trong `app/modules/ai/tools.py`):
+
+| Công cụ | Thay đổi |
+|---|---|
+| Kỳ dùng chung (`PeriodParams`) | Thêm `this_quarter`, `last_quarter`, `quarter` + `quarter = "YYYY-Qn"`, `custom` + `date_from`/`date_to` (tối đa 366 ngày) |
+| `get_revenue_by_period` | Thêm lãi gộp, trung bình mỗi hóa đơn, trung bình mỗi ngày, `active_days`, `is_partial`, tiền hoàn, số phiếu trả, số đơn hủy |
+| `compare_revenue_periods` (mới) | Một kỳ so với kỳ liền trước hoặc cùng kỳ năm trước: số hai kỳ, mức chênh, phần trăm, phần trăm theo trung bình ngày, `comparable` |
+| `get_revenue_breakdown` (mới) | Doanh thu theo ngày, tuần hoặc tháng trong kỳ, kèm mốc cao nhất, thấp nhất, trung bình; không liệt kê mốc trước ngày khai trương; tối đa 31 dòng |
+| `get_top_products` | Thêm `sort_by` (số lượng, doanh thu, lãi gộp) và `order` (`top`, `bottom` = hàng ế); mỗi dòng thêm lãi gộp và tồn kho |
+| `get_inventory_overview` (mới) | Tổng giá trị tồn theo giá vốn bình quân, số mặt hàng, số món hết hàng, món tồn nhiều nhất theo số lượng hoặc giá trị, hàng hết hạn còn tồn |
+| `get_product_status` (mới) | Tra một mặt hàng theo tên (mọi từ phải có trong tên, không phân biệt hoa thường; **chưa** bỏ dấu): giá bán, tồn, tồn còn hạn, số đã hết hạn, lượng và doanh thu bán trong kỳ, hạn gần nhất |
+| `get_low_stock_and_near_expiry` | Mỗi lô thêm `is_expired`, `days_to_expiry` |
+| `get_supplier_debt` | Thêm `due_within_days` (mặc định 7), số khoản quá hạn, tổng nợ đến hạn trong khoảng, danh sách từng khoản quá hạn hoặc sắp đến hạn (mã phiếu nhập, hạn, số ngày quá hạn) |
+
+**Hoãn** (chủ dự án quyết định 15/11/2026): lãi ròng và công cụ chi phí (chưa chốt công thức), dự báo và gợi ý (kể cả "còn đủ bán mấy ngày"), phân tích theo giờ. `get_current_tax_preview` vẫn trả rỗng, chờ M11.
+
+**Việc kèm theo:** tham số kế hoạch được ghi nhật ký ở dạng JSON (`PlannedCall.args()` dùng `mode="json"`) vì giờ có kiểu ngày; 45 khóa tham số và kết quả mới vào `pii.ALLOWED_KEYS`; mô tả tham số (`Field(description=…)`) hiện trong danh mục công cụ của prompt `plan`; `chat-ui` cập nhật danh sách 12 công cụ.
+
+**Đo:** `evals/ai/seed_a.jsonl` (66 câu có đáp án số trên cửa hàng A, "hôm nay" ghim 12/11/2026) chạy bằng `python -m evals.ai.run_seed_eval --delay 9` (gói Gemini miễn phí giới hạn 15 lượt gọi/phút, mỗi câu 2 lượt). `evals/ai/data.jsonl` thêm 16 câu định tuyến cho công cụ mới (76 câu). 110/110 test AI đạt.
+
+**Giới hạn còn lại:** (1) câu cần giao hai danh sách ("hàng nào vừa cận hạn vừa bán chạy") trả "không tìm thấy" khi món đó nằm ngoài top 5 mặc định; (2) tra tên chưa bỏ dấu; (3) câu hỏi cần tự cộng trừ hai kết quả (thiếu bao nhiêu tiền để trả nợ) chỉ được nêu hai số, không nêu hiệu.

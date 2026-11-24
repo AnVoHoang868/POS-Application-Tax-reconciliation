@@ -51,7 +51,16 @@ class LLMClient(Protocol):
 class PlanArgs(BaseModel):
     period: Optional[Period]
     month: Optional[str]
+    quarter: Optional[str]
+    date_from: Optional[str]
+    date_to: Optional[str]
     limit: Optional[int]
+    sort_by: Optional[str]
+    order: Optional[str]
+    compare_to: Optional[str]
+    group_by: Optional[str]
+    product_query: Optional[str]
+    due_within_days: Optional[int]
 
 
 class PlanStep(BaseModel):
