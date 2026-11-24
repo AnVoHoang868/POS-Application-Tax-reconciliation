@@ -49,8 +49,6 @@ def test_good_production_configuration_has_no_failure():
     ({"EINVOICE_PROVIDER": "MOCK"}, "MOCK"),
     ({"EINVOICE_PROVIDER": "FOO"}, "EINVOICE_PROVIDER"),
     ({"ENVIRONMENT": "development"}, "ENVIRONMENT"),
-    ({"EINVOICE_SEPAY_BASE_URL": "https://einvoice-api-sandbox.sepay.vn"}, "BASE_URL"),
-    ({"EINVOICE_SEPAY_BASE_URL": None}, "BASE_URL"),
     ({"EINVOICE_SEPAY_BASE_URL": "http://einvoice-api.sepay.vn"}, "BASE_URL"),
     ({"EINVOICE_SECRET_KEY": None}, "SECRET_KEY"),
     ({"EINVOICE_SECRET_KEY": DEV_KEY_B64}, "SECRET_KEY"),

@@ -56,6 +56,8 @@ services:
       # Mặc định MOCK chỉ cho dev. einvoice-mock bị đóng băng (ADR-M11-0002 O-02): chỉ demo offline và kịch bản 8A.7.
       EINVOICE_PROVIDER: ${EINVOICE_PROVIDER:-MOCK}
       EINVOICE_MOCK_BASE_URL: http://einvoice-mock:8000
+      EINVOICE_WORKER_ENABLED: ${EINVOICE_WORKER_ENABLED:-true}
+      EINVOICE_WORKER_SECONDS: ${EINVOICE_WORKER_SECONDS:-15}
       EINVOICE_MOCK_API_KEY: ${EINVOICE_MOCK_API_KEY:-dev-einvoice-mock-key}
       # SePay (ADR-M11-0002): chỉ dùng khi EINVOICE_PROVIDER=SEPAY. Dev: để trống thì dùng sandbox và khóa phát triển.
       # Khóa thật KHÔNG ghi vào file này: đặt trong .env cục bộ (đã gitignore).

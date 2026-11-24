@@ -78,7 +78,7 @@ def config_checks(cfg: Any, *, require_production: bool = True) -> list[Check]:
         out.append(Check("EINVOICE_PROVIDER không phải MOCK", OK, kind))
 
     if kind == "SEPAY":
-        name = "EINVOICE_SEPAY_BASE_URL (prod, https, không sandbox)"
+        name = "EINVOICE_SEPAY_BASE_URL (https)"
         try:
             out.append(Check(name, OK, sepay_base_url("production", cfg.EINVOICE_SEPAY_BASE_URL)))
         except RuntimeError as exc:

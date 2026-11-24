@@ -143,7 +143,7 @@ Mất khóa thì mọi cửa hàng phải nhập lại khóa SePay (R13); lộ k
 ## 6. Cấu hình, môi trường và liên hệ
 
 - Biến môi trường: xem `/.env.example` (compose) và `backend/.env.example`. Không ghi khóa thật vào repo.
-- **Production cấm `EINVOICE_PROVIDER=MOCK`**: ứng dụng không khởi động. Prod chỉ `NONE` hoặc `SEPAY`; với `SEPAY` bắt buộc `EINVOICE_SEPAY_BASE_URL=https://einvoice-api.sepay.vn` (không chứa `sandbox`) và `EINVOICE_SECRET_KEY` (không phải khóa dev).
+- **Production cấm `EINVOICE_PROVIDER=MOCK`**: ứng dụng không khởi động. Prod chỉ `NONE` hoặc `SEPAY`; với `SEPAY` bắt buộc `EINVOICE_SECRET_KEY` (không phải khóa dev). URL SePay để trống hoặc dùng sandbox đều được (đồ án chạy hóa đơn với sandbox); nếu đặt thì phải là https.
 - `JWT_SECRET_KEY`, `SEPAY_API_KEY`, `SEPAY_WEBHOOK_TOKEN` bắt buộc ở mọi môi trường khác `development`/`test`, thiếu hoặc còn mặc định thì ứng dụng không khởi động (BR-SEC-04).
 - `einvoice-mock` đóng băng (O-02): chỉ dùng demo offline (`--profile demo`) và kịch bản 8A.7 trong CI. Không thêm tính năng; xóa sau một bản phát hành khi demo chạy được trên sandbox.
 - Đầu mối hỗ trợ SePay: **chưa có, chủ dự án cần điền** (kênh, tên người, thời gian phản hồi) trước khi bật prod: `____________________`.

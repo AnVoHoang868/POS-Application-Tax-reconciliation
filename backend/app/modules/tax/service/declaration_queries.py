@@ -37,9 +37,10 @@ def _int(value: Any) -> Optional[int]:
     return None if value is None else int(value)
 
 
-def is_overdue(row: TaxDeclaration, today: date) -> bool:
-    """Past the due date (Vietnam calendar day `today`) and not yet SUBMITTED. The due day itself is not overdue."""
-    return row.status != DeclarationStatus.SUBMITTED.value and today > row.due_date
+def is_overdue(row: TaxDeclaration, today: date, is_latest: bool = True) -> bool:
+    """Past the due date (Vietnam calendar day `today`), not yet SUBMITTED, and the latest version of its period (a
+    replaced amendment is never overdue). The due day itself is not overdue."""
+    return is_latest and row.status != DeclarationStatus.SUBMITTED.value and today > row.due_date
 
 
 def item_view(row: TaxDeclaration, today: date, is_latest: bool) -> dict[str, Any]:
@@ -49,7 +50,7 @@ def item_view(row: TaxDeclaration, today: date, is_latest: bool) -> dict[str, An
         "form_code": row.form_code, "amendment_no": row.amendment_no, "supersedes_id": row.supersedes_id,
         "status": row.status, "due_date": row.due_date, "finalized_at": row.finalized_at,
         "submitted_at": row.submitted_at, "submission_ref": row.submission_ref, "inputs_hash": row.inputs_hash,
-        "is_latest": is_latest, "is_overdue": is_overdue(row, today),
+        "is_latest": is_latest, "is_overdue": is_overdue(row, today, is_latest),
         **{name: _int(getattr(row, name)) for name in TOTAL_COLUMNS},
         "total_payable": payable_total(int(row.vat_payable), int(row.pit_payable)),
     }

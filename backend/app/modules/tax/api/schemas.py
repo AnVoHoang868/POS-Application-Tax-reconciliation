@@ -268,7 +268,7 @@ class DeclarationItemOut(BaseModel):
     pit_provisional_paid: Optional[int]
     pit_overpaid: Optional[int]
     is_latest: Optional[bool] = None   # highest amendment_no of the period; null in a preview
-    is_overdue: Optional[bool] = None  # not SUBMITTED and past due_date (Vietnam time); null in a preview
+    is_overdue: Optional[bool] = None  # latest version, not SUBMITTED and past due_date (Vietnam time); null in a preview
 
 
 class DeclarationOut(DeclarationItemOut):

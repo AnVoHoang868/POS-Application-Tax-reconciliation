@@ -5,8 +5,8 @@ application does not start) when
 - `ENVIRONMENT=production` and the provider is MOCK;
 - the provider is SEPAY and the master key `EINVOICE_SECRET_KEY` is missing (outside `development`), malformed, or the
   development key in production;
-- the SePay base URL is missing in production, is a sandbox URL in production, or is not a sandbox URL outside production
-  (real data must never go to the sandbox and test data never to production); production needs https.
+- the SePay base URL is not a sandbox URL outside production (test data must never go to production); production may use
+  the sandbox (course project) and needs https. An empty URL means the sandbox in every environment.
 SePay credentials are read per store from `einvoice_provider_secrets` (never from a global key).
 """
 from __future__ import annotations
@@ -29,12 +29,10 @@ _built = False
 
 
 def sepay_base_url(environment: str, configured: Optional[str]) -> str:
-    """Validated SePay base URL (no trailing slash). Empty means the sandbox outside production."""
+    """Validated SePay base URL (no trailing slash). Empty means the sandbox."""
     production = environment.lower() == "production"
     url = (configured or "").strip().rstrip("/")
     if not url:
-        if production:
-            raise RuntimeError("EINVOICE_SEPAY_BASE_URL bắt buộc khi ENVIRONMENT=production")
         return SEPAY_SANDBOX_URL
     parts = urlparse(url)
     host = (parts.hostname or "").lower()
@@ -42,8 +40,7 @@ def sepay_base_url(environment: str, configured: Optional[str]) -> str:
         raise RuntimeError("EINVOICE_SEPAY_BASE_URL không hợp lệ (cần dạng https://host)")
     sandbox = "sandbox" in host
     if production:
-        if sandbox:
-            raise RuntimeError("Production không được dùng EINVOICE_SEPAY_BASE_URL của sandbox")
+        # Course project: "production" is only the name of the deployed environment, so the sandbox URL is allowed.
         if parts.scheme != "https":
             raise RuntimeError("EINVOICE_SEPAY_BASE_URL phải dùng https khi ENVIRONMENT=production")
     elif not sandbox and host not in _LOCAL_HOSTS:

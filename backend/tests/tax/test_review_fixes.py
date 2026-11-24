@@ -400,7 +400,7 @@ async def test_pending_closed_annual_declaration_also_locks_the_opening_inventor
     assert res.status_code == 409 and res.json()["code"] == "TAX_PERIOD_FINALIZED"
 
 
-async def test_pending_is_overdue_counts_superseded_and_amended_versions(client, monkeypatch):
+async def test_is_overdue_applies_only_to_the_latest_version(client, monkeypatch):
     shop = await shop_with_cash(client)
     first = await insert_declaration(shop, status="FINALIZED", period_no=1)
     amendment = await insert_declaration(shop, status="DRAFT", period_no=1, amendment_no=1, supersedes_id=first)
@@ -409,4 +409,4 @@ async def test_pending_is_overdue_counts_superseded_and_amended_versions(client,
     res = await client.get(DECL, headers=shop["admin"])
 
     flags = {i["id"]: (i["is_latest"], i["is_overdue"]) for i in res.json()["items"]}
-    assert flags == {first: (False, True), amendment: (True, True)}        # the replaced version is still "overdue"
+    assert flags == {first: (False, False), amendment: (True, True)}       # the replaced version is not overdue

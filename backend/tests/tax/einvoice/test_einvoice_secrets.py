@@ -329,8 +329,6 @@ async def test_production_refuses_the_development_key_and_a_broken_key(monkeypat
 
 
 @pytest.mark.parametrize("environment, url, message", [
-    ("production", None, "bắt buộc"),
-    ("production", "https://einvoice-api-sandbox.sepay.vn", "sandbox"),
     ("production", "http://einvoice-api.sepay.vn", "https"),
     ("production", "https://einvoice-api.sepay.vn/v1", "không hợp lệ"),
     ("production", "ftp://einvoice-api.sepay.vn", "không hợp lệ"),
@@ -343,6 +341,15 @@ async def test_the_sepay_base_url_must_match_the_environment(monkeypatch, enviro
 
     with pytest.raises(RuntimeError, match=message):
         factory.build_provider()
+
+
+async def test_production_may_use_the_sandbox_url_or_leave_it_empty(monkeypatch):
+    """Course project: the deployed environment is called production but talks to the SePay sandbox."""
+    for url in (None, "https://einvoice-api-sandbox.sepay.vn"):
+        configure(monkeypatch, EINVOICE_SEPAY_BASE_URL=url, EINVOICE_SECRET_KEY=key_b64())
+        provider = factory.build_provider()
+        assert provider._client.base_url == factory.SEPAY_SANDBOX_URL
+        await provider.aclose()
 
 
 async def test_sepay_builds_with_valid_production_and_development_settings(monkeypatch):
