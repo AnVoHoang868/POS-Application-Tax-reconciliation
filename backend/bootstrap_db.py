@@ -39,6 +39,7 @@ async def _create_all() -> None:
     try:
         async with engine.begin() as conn:
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))  # ai_chunks.embedding
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent"))  # name lookups (core/search.py)
             await conn.run_sync(Base.metadata.create_all)
     finally:
         await engine.dispose()

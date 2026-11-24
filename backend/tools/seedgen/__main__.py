@@ -66,6 +66,7 @@ async def prepare_schema(reset: bool) -> None:
             has_vector = (await conn.execute(text(
                 "SELECT count(*) FROM pg_available_extensions WHERE name = 'vector'"))).scalar()
             tables = list(Base.metadata.sorted_tables)
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent"))  # name lookups (core/search.py)
             if has_vector:
                 await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
             else:

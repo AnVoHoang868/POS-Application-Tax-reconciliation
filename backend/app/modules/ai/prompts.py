@@ -32,6 +32,7 @@ Quy tắc:
 - Câu hỏi cần cả số liệu lẫn quy định: chọn data.
 - Mục "Không dùng khi" của mỗi công cụ chỉ ra công cụ hoặc nhánh đúng; làm theo đó. Ví dụ chỉ để minh họa cách hỏi, không phải danh sách đầy đủ.
 - Dùng lịch sử hội thoại để hiểu câu hỏi nối tiếp, ví dụ "còn tháng trước thì sao?".
+- Người dùng có thể gõ tiếng Việt không dấu ("doanh thu thang nay", "ke khai thue theo quy"): hiểu như câu có dấu và chọn nhánh, công cụ, kỳ như bình thường. search_query luôn viết tiếng Việt có dấu đầy đủ, kể cả khi câu hỏi không dấu. product_query thì chép đúng chữ người dùng gõ, không tự thêm dấu.
 
 Công cụ:
 {catalog}"""

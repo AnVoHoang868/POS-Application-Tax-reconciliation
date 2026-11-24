@@ -102,7 +102,7 @@ class InventoryParams(BaseModel):
 class ProductStatusParams(PeriodParams):
     period: Period = "this_month"
     product_query: str = Field(..., min_length=2, max_length=60,
-                               description="tên hoặc một phần tên mặt hàng, chép đúng như người dùng viết")
+                               description="tên hoặc một phần tên mặt hàng, chép đúng như người dùng viết, có dấu hay không dấu đều được")
 
 
 class SupplierDebtParams(BaseModel):
