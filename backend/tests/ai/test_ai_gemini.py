@@ -75,10 +75,10 @@ async def test_plan_failures_become_llm_unavailable(result):
 
 async def test_answer_returns_text_and_rejects_empty_or_blocked():
     llm, _ = gemini(response("Hôm nay bán được 357.000đ."))
-    text, usage = await llm.answer(question="?", history=[], route="data", evidence=[{"tool": "x"}])
+    text, usage = await llm.answer(question="?", history=[], evidence=[{"tool": "x"}])
     assert text == "Hôm nay bán được 357.000đ." and usage.call == "answer"
 
     for bad in (response(""), response("Một phần", finish="SAFETY")):
         llm, _ = gemini(bad)
         with pytest.raises(LLMUnavailable):
-            await llm.answer(question="?", history=[], route="data", evidence=[{"tool": "x"}])
+            await llm.answer(question="?", history=[], evidence=[{"tool": "x"}])

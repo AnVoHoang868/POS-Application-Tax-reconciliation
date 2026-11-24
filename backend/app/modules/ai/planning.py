@@ -32,7 +32,12 @@ class PlannedCall:
 class ExecutionPlan:
     route: str
     calls: tuple[PlannedCall, ...] = ()
-    search_query: Optional[str] = None
+    search_query: Optional[str] = None  # docs route: what to search; data route: also look up the regulation (D-M13-14)
+
+
+def _search_query(raw: dict) -> Optional[str]:
+    query = raw.get("search_query")
+    return (query.strip() or None) if isinstance(query, str) else None
 
 
 def parse_plan(raw: Any, tools: ToolRegistry, max_steps: int) -> ExecutionPlan:
@@ -63,11 +68,9 @@ def parse_plan(raw: Any, tools: ToolRegistry, max_steps: int) -> ExecutionPlan:
             call = PlannedCall(spec.name, params)
             if call not in calls:  # drop duplicate calls
                 calls.append(call)
-        return ExecutionPlan("data", tuple(calls))
+        return ExecutionPlan("data", tuple(calls), _search_query(raw))
 
     if route == "docs":
-        query = raw.get("search_query")
-        query = query.strip() if isinstance(query, str) else ""
-        return ExecutionPlan("docs", search_query=query or None)  # None → search with the question itself
+        return ExecutionPlan("docs", search_query=_search_query(raw))  # None → search with the question itself
 
     return ExecutionPlan(route)

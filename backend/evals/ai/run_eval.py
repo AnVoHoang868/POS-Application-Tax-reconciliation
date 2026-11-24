@@ -57,6 +57,8 @@ async def grade(row: dict, runtime) -> dict:
         result["got_route"] = f"{route}, search_query={query!r}"
     if row["route"] == "data":
         tools = sorted({c.tool for c in plan.calls}) if plan and route == "data" else []
+        if tools and plan.search_query:  # mixed question (D-M13-14); a pure data question must not search
+            tools.append("search_tax_documents")
         result["tools_ok"] = tools == sorted(row["tools"])
         result["args_ok"] = bool(plan) and route == "data" and check_args(row.get("args", {}), plan)
         result["got_tools"] = tools

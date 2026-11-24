@@ -31,8 +31,8 @@ class ScriptedLLM:
             raise LLMUnavailable("scripted plan failure")
         return self._plan, LLMUsage("plan", self.model, 10, 5)
 
-    async def answer(self, *, question, history, route, evidence):
-        self.answer_calls.append({"question": question, "history": history, "route": route, "evidence": evidence})
+    async def answer(self, *, question, history, evidence):
+        self.answer_calls.append({"question": question, "history": history, "evidence": evidence})
         if self._fail_on == "answer":
             raise LLMUnavailable("scripted answer failure")
         return self._answer, LLMUsage("answer", self.model, 20, 8)

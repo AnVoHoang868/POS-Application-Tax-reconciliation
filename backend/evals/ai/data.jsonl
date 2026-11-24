@@ -55,7 +55,7 @@
 {"id": "D55", "question": "Thuế tạm tính quý này là bao nhiêu?", "route": "data", "tools": ["get_current_tax_preview"]}
 {"id": "D56", "question": "Tháng này phải đóng thuế bao nhiêu?", "route": "data", "tools": ["get_current_tax_preview"]}
 {"id": "D57", "question": "Doanh thu tính thuế kỳ này bao nhiêu?", "route": "data", "tools": ["get_current_tax_preview"]}
-{"id": "D58", "question": "Tháng này tôi nộp bao nhiêu thuế, theo quy định nào?", "route": "data", "tools": ["get_current_tax_preview"], "note": "vừa số liệu vừa quy định → data"}
+{"id": "D58", "question": "Tháng này tôi nộp bao nhiêu thuế, theo quy định nào?", "route": "data", "tools": ["get_current_tax_preview", "search_tax_documents"], "note": "vừa số liệu vừa quy định → data kèm search_query (D-M13-14)"}
 {"id": "D59", "question": "Hôm nay bán bao nhiêu và còn nợ nhà cung cấp bao nhiêu?", "route": "data", "tools": ["get_today_overview", "get_supplier_debt"]}
 {"id": "D60", "question": "Tháng này bán được bao nhiêu và mặt hàng nào bán chạy nhất?", "route": "data", "tools": ["get_revenue_by_period", "get_top_products"], "args": {"get_revenue_by_period": {"period": "this_month"}, "get_top_products": {"period": "this_month"}}}
 {"id": "D61", "question": "Doanh thu quý này là bao nhiêu?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "this_quarter"}}}
@@ -74,3 +74,5 @@
 {"id": "D74", "question": "Nước suối tháng trước bán được bao nhiêu chai?", "route": "data", "tools": ["get_product_status"], "args": {"get_product_status": {"period": "last_month"}}}
 {"id": "D75", "question": "Tuần tới phải trả những khoản nợ nào?", "route": "data", "tools": ["get_supplier_debt"], "args": {"get_supplier_debt": {"due_within_days": 7}}}
 {"id": "D76", "question": "Cuối tuần vừa rồi bán được bao nhiêu?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "last_week"}}, "note": "cách nói tương đối: không dùng custom, lấy mã kỳ có sẵn gần nghĩa nhất"}
+{"id": "D77", "question": "Tháng trước cửa hàng lãi gộp bao nhiêu, và hộ kinh doanh phải kê khai thuế theo tháng hay theo quý?", "route": "data", "tools": ["get_revenue_by_period", "search_tax_documents"], "args": {"get_revenue_by_period": {"period": "last_month"}}, "note": "số liệu + quy định (D-M13-14)"}
+{"id": "D78", "question": "Quý này tôi tạm tính phải nộp bao nhiêu thuế và hạn nộp là ngày nào?", "route": "data", "tools": ["get_current_tax_preview", "search_tax_documents"], "note": "số liệu + quy định (D-M13-14)"}

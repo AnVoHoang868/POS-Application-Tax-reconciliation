@@ -88,12 +88,13 @@ flowchart LR
     plan -- "outcome = retrieve" --> retrieve["retrieve<br/>(tìm vector + từ khóa, gộp RRF, top-k)"]
     plan -- "outcome = refuse" --> refuse["refuse<br/>(câu hỏi cá nhân / ngoài phạm vi)"]
     execute -- "outcome = answer" --> answer["answer<br/>(rỗng → câu cố định; còn lại LLM lần 2)"]
+    execute -- "outcome = retrieve<br/>(kế hoạch data có search_query)" --> retrieve
     retrieve -- "outcome = answer" --> answer
     answer --> END((Kết thúc))
     refuse --> END
 ```
 
-Node `answer` dùng chung cho hai nhánh: bằng chứng (`evidence`) là kết quả công cụ hoặc các đoạn văn bản. Bằng chứng rỗng thì code trả câu cố định, không gọi LLM. Câu hỏi cần cả số liệu lẫn quy định (ví dụ "Tháng này tôi nộp bao nhiêu thuế, theo quy định nào?") để sau V1: lúc đầu `plan` chọn một nhánh, người dùng hỏi tách hai câu.
+Node `answer` dùng chung cho hai nhánh: bằng chứng (`evidence`) là kết quả công cụ hoặc các đoạn văn bản. Bằng chứng rỗng thì code trả câu cố định, không gọi LLM. Câu hỏi cần cả số liệu lẫn quy định (ví dụ "Tháng này tôi nộp bao nhiêu thuế, theo quy định nào?") ~~để sau V1: lúc đầu `plan` chọn một nhánh, người dùng hỏi tách hai câu~~ đã làm ngày 15/11/2026: `plan` chọn `data` kèm `search_query`, graph đi `execute → retrieve → answer` (D-M13-14, mục 9).
 
 ### 3.2. Chín công cụ V1 và nguồn dữ liệu
 | Công cụ | Gọi vào | Hiện trạng (25/10/2026) |
@@ -555,3 +556,21 @@ Extension cũng được tạo ở ba chỗ dựng schema từ model (không ch�
 **Đo (Gemini flash-lite):** `evals/ai/unaccented.jsonl` (15 câu không dấu, đủ 5 nhánh): đúng nhánh **15/15**, đúng công cụ và tham số **8/8**, 4/4 `search_query` có dấu. `seed_a.jsonl` thêm S67–S71 (5 câu không dấu có đáp án số): **5/5**. Test `test_product_lookup_matches_names_typed_without_diacritics` phủ không dấu, sai dấu, NFD và độ chính xác. `run_eval` thêm `--delay` cho khóa bị giới hạn tốc độ.
 
 **Chưa phủ:** (1) khi `plan` không trả `search_query`, câu hỏi gốc (có thể không dấu) được dùng để tìm; lúc đó chỉ còn nhánh vector, chưa đo vì dịch vụ embedding không chạy trên máy này; (2) tên gọi khác và lỗi chính tả ("coca", "hảo hảo") chưa xử lý, hướng tiếp theo là `pg_trgm` hoặc cột tên gọi khác; (3) tìm kiếm ở màn hình bán hàng và nhà cung cấp (`pos/repository.py`, `suppliers/service.py`) vẫn phân biệt dấu, có thể dùng lại `unaccent_word_match`.
+
+### Ba thay đổi rút từ paper "Harness Engineering" (15/11/2026)
+
+Nguồn: arXiv 2609.00006 (khảo sát mã nguồn 11 coding agent). Phần lớn paper không áp dụng cho chatbot nghiệp vụ; ba ý dưới đây áp dụng được và đã làm. Không đổi hợp đồng API, không thêm lần gọi LLM (vẫn tối đa 2 lần mỗi câu).
+
+| Mã | Quyết định | Lý do |
+|---|---|---|
+| **D-M13-14** | **Câu hỏi cần cả số liệu lẫn quy định**: `plan` chọn nhánh `data`, chọn công cụ như thường và điền thêm `search_query`. Graph đi `execute → retrieve → answer`; bằng chứng gồm kết quả công cụ (JSON) và đoạn trích đánh số. Trích dẫn `[n]` phải thuộc đoạn đã cấp, sai thì trả câu cố định như nhánh `docs`; nhưng câu trả lời **được phép không trích dẫn** (chỉ dùng số liệu). Có trích dẫn thì kèm `citations` và dòng "không thay cho tư vấn thuế" | Trước đây câu "tháng này tôi nộp bao nhiêu thuế, theo quy định nào?" mất hẳn phần quy định. Không bắt buộc trích dẫn vì nếu đoạn tìm được không liên quan mà vẫn bắt trích, câu trả lời đúng về số liệu sẽ bị thay bằng "Không tìm thấy dữ liệu" |
+| | Giữ `retrieve` là node, **không** đưa `search_tax_documents` vào `ToolRegistry` | Tham số công cụ được ghi vào nhật ký (`TOOL_CALL`); câu tìm kiếm là nội dung hội thoại, không được ghi (M13-R5). Lược đồ `PlanOutput` cũng không phải đổi vì `search_query` đã có sẵn |
+| | Câu trả lời hỗn hợp nêu số liệu rồi nêu quy định để chủ hộ tự đối chiếu, **không kết luận** cửa hàng có hay không có nghĩa vụ thuế `[NHÁP]` | Cùng hướng với quy tắc sẵn có "chỉ nêu quy định, không tư vấn cho trường hợp riêng". Cần chủ dự án chốt: có cho trợ lý nói "doanh thu của bạn chưa tới ngưỡng" hay không |
+| **D-M13-15** | **Kiểm tra con số bằng code** (`graph.unsupported_numbers`): mỗi số trong câu trả lời phải có trong bằng chứng đã gửi cho mô hình, trong câu hỏi hoặc lịch sử. So theo giá trị, hiểu `3.450.000`, `1,5`, `68,2 triệu`, `01 tỷ`, ngày `30/10/2026`. Bỏ qua số một chữ số và ký hiệu `[n]`. **Chỉ ghi cảnh báo** vào log (số lượng, không ghi nội dung), chưa chặn câu trả lời | Quy tắc "không tự thêm, tự tính con số" trước đây chỉ nằm trong prompt, tức là mong muốn chứ chưa phải cơ chế. Chưa chặn vì chưa đo tỉ lệ báo nhầm; `run_seed_eval` giờ in các số bị bắt và tổng số câu bị bắt |
+| **D-M13-16** | **Rào bằng chứng**: mọi bằng chứng gửi cho bước `answer` nằm trong thẻ `<bang_chung>`; prompt nói rõ nội dung trong thẻ là dữ liệu, không phải chỉ dẫn. Chuỗi `bang_chung` xuất hiện trong dữ liệu bị đổi thành `bang-chung` để dữ liệu không tự đóng thẻ được | Tên hàng, tên nhà cung cấp do người dùng nhập đi thẳng vào prompt. Hiện công cụ chỉ đọc nên rủi ro thấp, nhưng cần có trước khi V3 thêm thao tác ghi |
+
+**Việc kèm theo:** `LLMClient.answer` và `answer_user_message` bỏ tham số `route` (cách trình bày bằng chứng giờ suy ra từ chính bằng chứng); mô hình giả lập kế hoạch hỗn hợp khi câu hỏi số liệu có chữ "quy định"; `run_eval` tính `search_tax_documents` như một công cụ, nên câu số liệu thuần mà bị điền `search_query` sẽ trượt mục "đúng bộ công cụ"; `data.jsonl` sửa D58 và thêm D77, D78 (78 câu).
+
+**Đo:** 122/122 test AI đạt. **Chưa đo với mô hình thật:** lần chạy `run_eval --only data` với Gemini bị dừng giữa chừng vì gói miễn phí hết hạn mức (15 lượt/phút, 500 lượt/ngày), không thu được kết quả. Khi còn hạn mức, chạy `python -m evals.ai.run_eval --only data --delay 4.5` (78 lượt gọi) và xem mục "đúng bộ công cụ": câu số liệu thuần bị điền `search_query` sẽ hiện ở đó.
+
+**Giới hạn còn lại:** (1) câu trả lời hỗn hợp nêu quy định mà không ghi `[n]` thì code không phát hiện được; (2) kiểm tra con số không bắt được số một chữ số, và sẽ báo nhầm khi mô hình tự làm tròn ("khoảng 11%") hoặc tự đếm ("15 mặt hàng"); (3) chưa chạy `run_seed_eval` với mô hình thật sau thay đổi, nên chưa biết tỉ lệ báo nhầm và chưa biết S36 ("sát ngưỡng 1 tỷ chưa") có bị gọi thêm tìm văn bản hay không; (4) nhánh hỗn hợp chưa thử với kho pgvector thật.
