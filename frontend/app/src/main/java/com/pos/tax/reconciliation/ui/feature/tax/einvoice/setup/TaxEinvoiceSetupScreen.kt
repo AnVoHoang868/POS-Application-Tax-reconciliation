@@ -36,6 +36,9 @@ import com.pos.tax.reconciliation.ui.feature.tax.components.TaxLoadErrorState
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxNoPermission
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.setup.components.CredentialsCard
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.setup.components.DeleteCredentialsButton
+import com.pos.tax.reconciliation.domain.model.tax.SetupStatus
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.safeSetupUrl
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.setup.components.SepayGuide
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.setup.components.SelectionCard
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.setup.components.SetupStatusCard
 import com.pos.tax.reconciliation.ui.theme.PosSpacing
@@ -123,6 +126,12 @@ private fun Body(uiState: TaxEinvoiceSetupUiState, onEvent: (TaxEinvoiceSetupUiE
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PosSpacing.l).testTag("sepay_setup")
         ) {
             SetupStatusCard(uiState, onEvent)
+            if (uiState.status == SetupStatus.NOT_CONNECTED && uiState.canManage) {
+                SepayGuide(
+                    canOpenSepay = safeSetupUrl(uiState.setup?.setupUrl) != null,
+                    onOpenSepay = { onEvent(TaxEinvoiceSetupUiEvent.OnOpenSetupUrl) }
+                )
+            }
             if (uiState.showSelection) SelectionCard(uiState, onEvent)
             if (uiState.showCredentialForm) CredentialsCard(uiState, onEvent)
             DeleteCredentialsButton(uiState, onEvent)

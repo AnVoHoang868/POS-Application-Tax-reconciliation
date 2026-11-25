@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +107,7 @@ private fun statusIcon(status: SetupStatus) = when (status) {
 fun CredentialsCard(uiState: TaxEinvoiceSetupUiState, onEvent: (TaxEinvoiceSetupUiEvent) -> Unit, modifier: Modifier = Modifier) {
     AppSectionCard(title = stringResource(R.string.m11_sepay_card_credentials), icon = Icons.Default.VpnKey, modifier = modifier, tonal = true) {
         Text(stringResource(R.string.m11_sepay_credentials_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val clipboard = LocalClipboardManager.current
         AppTextField(
             value = uiState.clientId,
             onValueChange = { onEvent(TaxEinvoiceSetupUiEvent.OnClientIdChanged(it)) },
@@ -115,6 +117,9 @@ fun CredentialsCard(uiState: TaxEinvoiceSetupUiState, onEvent: (TaxEinvoiceSetup
             keyboardType = KeyboardType.Ascii,
             modifier = Modifier.testTag("sepay_client_id")
         )
+        PasteButton(enabled = !uiState.isBusy, tag = "sepay_paste_id") {
+            clipboard.getText()?.text?.let { onEvent(TaxEinvoiceSetupUiEvent.OnClientIdChanged(it.trim())) }
+        }
         AppTextField(
             value = uiState.clientSecret,
             onValueChange = { onEvent(TaxEinvoiceSetupUiEvent.OnSecretChanged(it)) },
@@ -128,6 +133,10 @@ fun CredentialsCard(uiState: TaxEinvoiceSetupUiState, onEvent: (TaxEinvoiceSetup
             togglePasswordDescription = stringResource(R.string.m11_sepay_toggle_secret),
             modifier = Modifier.testTag("sepay_client_secret")
         )
+        PasteButton(enabled = !uiState.isBusy, tag = "sepay_paste_secret") {
+            clipboard.getText()?.text?.let { onEvent(TaxEinvoiceSetupUiEvent.OnSecretChanged(it.trim())) }
+        }
+        Text(stringResource(R.string.m11_sepay_secret_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         uiState.formError?.let {
             TaxAlertCard(ChipTone.Error, Icons.Default.WarningAmber, stringResource(it.messageRes()), modifier = Modifier.testTag("sepay_form_error"))
         }
@@ -142,6 +151,14 @@ fun CredentialsCard(uiState: TaxEinvoiceSetupUiState, onEvent: (TaxEinvoiceSetup
             legibleDisabled = true,
             modifier = Modifier.testTag("sepay_save")
         )
+    }
+}
+
+/** Nút "Dán": chỉ đọc clipboard khi người dùng bấm, không tự đọc khi mở màn. */
+@Composable
+private fun PasteButton(enabled: Boolean, tag: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = PosSize.touch).testTag(tag)) {
+        Text(stringResource(R.string.m11_guide_paste))
     }
 }
 

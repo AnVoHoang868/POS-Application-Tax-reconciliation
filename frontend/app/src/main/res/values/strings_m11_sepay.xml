@@ -61,8 +61,8 @@
     <string name="m11_sepay_susp_tax_code_mismatch">Mã số thuế trên hóa đơn đầu tiên khác mã số thuế của cửa hàng. Hãy đối chiếu hồ sơ thuế.</string>
     <string name="m11_sepay_susp_unknown">Hãy kiểm tra tài khoản trên SePay hoặc liên hệ hỗ trợ.</string>
     <string name="m11_sepay_suspended_at">Tạm ngừng từ %1$s</string>
-    <string name="m11_sepay_client_id">Mã khách hàng (client id)</string>
-    <string name="m11_sepay_client_secret">Khóa bí mật (client secret)</string>
+    <string name="m11_sepay_client_id">Tên đăng nhập SePay (client_id)</string>
+    <string name="m11_sepay_client_secret">Mật khẩu SePay (client_secret)</string>
     <string name="m11_sepay_toggle_secret">Hiện hoặc ẩn khóa bí mật</string>
     <string name="m11_sepay_account">Tài khoản</string>
     <string name="m11_sepay_template">Mẫu số</string>
@@ -87,7 +87,7 @@
     <string name="m11_sepay_saved_needs_selection">Đã lưu khóa. Hãy chọn tài khoản và mẫu hóa đơn.</string>
     <string name="m11_sepay_deleted">Đã xóa khóa SePay</string>
     <string name="m11_sepay_selection_saved">Đã lưu lựa chọn</string>
-    <string name="m11_sepay_err_credentials_invalid">SePay từ chối khóa này. Hãy kiểm tra mã khách hàng và khóa bí mật.</string>
+    <string name="m11_sepay_err_credentials_invalid">SePay từ chối khóa này. Kiểm tra lại từng ký tự và chắc chắn bạn lấy ở tab Sandbox.</string>
     <string name="m11_sepay_err_account_taken">Tài khoản SePay này đang gắn với cửa hàng khác.</string>
     <string name="m11_sepay_err_credentials_required">Cửa hàng chưa nhập khóa SePay.</string>
     <string name="m11_sepay_err_not_sepay">Cửa hàng không dùng SePay làm nhà cung cấp hóa đơn.</string>
@@ -118,4 +118,47 @@
     <string name="m11_recon_reason_late">Lập trễ</string>
     <string name="m11_recon_empty_title">Doanh thu khớp hóa đơn</string>
     <string name="m11_recon_empty_msg">Không có hóa đơn nào lệch trong quý này.</string>
+
+    <!-- Hướng dẫn đăng ký SePay và lấy khóa (môi trường thử nghiệm) -->
+    <string name="m11_guide_title">Hướng dẫn lấy khóa SePay</string>
+    <string name="m11_guide_sandbox_note">Đây là môi trường thử nghiệm: hóa đơn không được gửi lên cơ quan thuế.</string>
+    <string name="m11_guide_step_counter">Bước %1$d / %2$d</string>
+    <string name="m11_guide_skip">Tôi đã có khóa, nhập luôn</string>
+    <string name="m11_guide_show">Xem hướng dẫn</string>
+    <string name="m11_guide_see_label">Bạn sẽ thấy</string>
+    <string name="m11_guide_open_sepay">Mở trang SePay</string>
+    <string name="m11_guide_tap_here">Bấm vào đây</string>
+    <string name="m11_guide_paste">Dán</string>
+    <string name="m11_guide_photo_source">Ảnh chụp từ trang my.sepay.vn (môi trường thử nghiệm), đã che thông tin khóa. Giao diện SePay có thể thay đổi.</string>
+    <string name="m11_guide_illustration_desc">Hình minh họa các bước trên trang SePay</string>
+
+    <string name="m11_guide_s1_title">Tạo tài khoản SePay</string>
+    <string name="m11_guide_s1_body">Mở trang SePay, chọn Đăng ký. Điền họ tên, số điện thoại, email và mật khẩu. Ở mục Loại tài khoản chọn Cá nhân / Hộ kinh doanh, đồng ý điều khoản rồi bấm Tạo tài khoản.</string>
+    <string name="m11_guide_s1_see">Trang \"Tạo tài khoản\".</string>
+    <string name="m11_guide_s1_hl">Cá nhân / Hộ kinh doanh</string>
+
+    <string name="m11_guide_s2_title">Đăng nhập SePay</string>
+    <string name="m11_guide_s2_body">Đăng nhập bằng email hoặc số điện thoại vừa tạo. Nếu thấy lời mời thêm tài khoản ngân hàng, bạn có thể bỏ qua.</string>
+    <string name="m11_guide_s2_see">Trang \"Chào mừng trở lại\", sau đó là màn Tổng quan.</string>
+    <string name="m11_guide_s2_hl">Đăng nhập</string>
+
+    <string name="m11_guide_s3_title">Mở trang khóa API</string>
+    <string name="m11_guide_s3_body">Mở menu bên trái, tìm mục SEPAY EINVOICE rồi chọn \"API xuất hóa đơn điện tử\".</string>
+    <string name="m11_guide_s3_see">Trang \"Thông tin xác thực API\" có hai tab Live và Sandbox.</string>
+    <string name="m11_guide_s3_hl">API xuất hóa đơn điện tử</string>
+
+    <string name="m11_guide_s4_title">Sao chép khóa ở tab Sandbox</string>
+    <string name="m11_guide_s4_body">Chọn tab Sandbox, không phải Live. Bấm nút sao chép cạnh \"Tên đăng nhập\" rồi dán vào PosTax. Làm tương tự với \"Mật khẩu\".</string>
+    <string name="m11_guide_s4_see">Trạng thái \"Đang hoạt động\", tên đăng nhập và mật khẩu có nút sao chép.</string>
+    <string name="m11_guide_s4_warn_tab">Khóa ở tab Live sẽ bị từ chối. Hãy chọn tab Sandbox.</string>
+    <string name="m11_guide_s4_warn_refresh">Đừng bấm \"Làm mới mật khẩu\" nếu không cần: khóa cũ trong PosTax sẽ không dùng được nữa.</string>
+    <string name="m11_guide_s4_hl">Sao chép</string>
+
+    <string name="m11_guide_s5_title">Dán khóa vào PosTax</string>
+    <string name="m11_guide_s5_body">Dán hai giá trị vào hai ô bên dưới rồi bấm Lưu. Khóa được mã hóa, ứng dụng không hiển thị lại mật khẩu sau khi lưu.</string>
+    <string name="m11_guide_s5_see">Trạng thái \"Sẵn sàng phát hành\".</string>
+    <string name="m11_guide_s5_after">Sau khi bán hàng, hóa đơn xuất hiện trong mục \"Xuất hóa đơn điện tử\" của SePay với nhãn API.</string>
+    <string name="m11_guide_s5_hl">Lưu</string>
+
+    <string name="m11_sepay_secret_note">Đây là mật khẩu API ở tab Sandbox, không phải mật khẩu bạn dùng để đăng nhập SePay.</string>
 </resources>
