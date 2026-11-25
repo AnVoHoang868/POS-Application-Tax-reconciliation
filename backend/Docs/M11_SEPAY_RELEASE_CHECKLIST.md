@@ -20,8 +20,8 @@ Quy ước: `[x]` đã xong và có bằng chứng; `[ ]` chưa xong, ghi rõ ai
 - [ ] Tạo khóa prod, đặt vào môi trường prod, sao lưu ở nơi tách khỏi sao lưu DB (hai bản, hai nơi). **Ai: vận hành.**
 - [ ] Thử khôi phục khóa một lần (runbook mục 5, kiểm "giải mã được" trên DB tạm). **Ai: vận hành.**
 
-### 4. Gỡ mặc định `SEPAY_API_KEY` / `SEPAY_WEBHOOK_TOKEN` (BR-SEC-04)
-- [x] `core/config.py`: `SEPAY_API_KEY`, `SEPAY_WEBHOOK_TOKEN` không còn mặc định; `JWT_SECRET_KEY` mặc định chỉ chạy ở development/test; ngoài hai môi trường đó thiếu hoặc còn mặc định thì ứng dụng không khởi động; lỗi không in giá trị. Webhook so token bằng `hmac.compare_digest`, ngoài development luôn bắt buộc token. Bằng chứng: `tests/core/test_config_secrets.py` (S10h, chưa commit).
+### 4. Bí mật không có giá trị mặc định (BR-SEC-04)
+- [x] `core/config.py`: `JWT_SECRET_KEY` mặc định chỉ chạy ở development/test; ngoài hai môi trường đó thiếu hoặc còn mặc định thì ứng dụng không khởi động; lỗi không in giá trị. (Webhook SePay đã bị M10 gỡ khi gộp với `main` 25/11/2026: không còn `SEPAY_API_KEY`, `SEPAY_WEBHOOK_TOKEN`.) Bằng chứng: `tests/core/test_config_secrets.py`.
 - [x] `docker-compose.prod.yml` bắt buộc ba biến (compose dừng nếu thiếu).
 - [ ] Đặt giá trị thật ba biến trên server prod. **Ai: vận hành.**
 

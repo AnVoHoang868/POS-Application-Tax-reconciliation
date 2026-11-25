@@ -34,6 +34,7 @@ async def initialize_db(request):
     engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))  # ai_chunks.embedding
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent"))  # name lookups (core/search.py)
         await conn.run_sync(Base.metadata.create_all)
 
     session_factory = async_sessionmaker(

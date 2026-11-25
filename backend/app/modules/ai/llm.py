@@ -41,8 +41,9 @@ class LLMClient(Protocol):
         """Raw plan as a dict {route, steps[{tool, args}], search_query}; the `plan` node validates it."""
         ...
 
-    async def answer(self, *, question: str, history: list[dict[str, str]], route: str,
+    async def answer(self, *, question: str, history: list[dict[str, str]],
                      evidence: list[dict[str, Any]]) -> tuple[str, LLMUsage]:
+        """`evidence`: tool results and/or numbered document excerpts; `prompts.answer_user_message` lays them out."""
         ...
 
 
@@ -51,7 +52,16 @@ class LLMClient(Protocol):
 class PlanArgs(BaseModel):
     period: Optional[Period]
     month: Optional[str]
+    quarter: Optional[str]
+    date_from: Optional[str]
+    date_to: Optional[str]
     limit: Optional[int]
+    sort_by: Optional[str]
+    order: Optional[str]
+    compare_to: Optional[str]
+    group_by: Optional[str]
+    product_query: Optional[str]
+    due_within_days: Optional[int]
 
 
 class PlanStep(BaseModel):
@@ -119,13 +129,13 @@ class AnthropicLLM:
             raise LLMUnavailable(f"plan: không có kế hoạch (stop_reason={response.stop_reason})")
         return response.parsed_output.model_dump(), usage
 
-    async def answer(self, *, question, history, route, evidence):
+    async def answer(self, *, question, history, evidence):
         try:
             response = await self._client.messages.create(
                 model=self.model,
                 max_tokens=self.MAX_TOKENS,
                 system=self._answer_system,
-                messages=to_messages(history, prompts.answer_user_message(question, route, evidence)),
+                messages=to_messages(history, prompts.answer_user_message(question, evidence)),
                 output_config={"effort": "low"},
             )
         except self._errors as exc:
@@ -197,9 +207,9 @@ class GeminiLLM:
         except ValueError as exc:  # truncated JSON or schema mismatch
             raise LLMUnavailable("plan: đầu ra không đúng lược đồ") from exc
 
-    async def answer(self, *, question, history, route, evidence):
+    async def answer(self, *, question, history, evidence):
         response, finish, usage = await self._generate(
-            "answer", self._contents(history, prompts.answer_user_message(question, route, evidence)),
+            "answer", self._contents(history, prompts.answer_user_message(question, evidence)),
             system_instruction=prompts.ANSWER_SYSTEM,
         )
         text = (response.text or "").strip() if finish == "STOP" else ""

@@ -46,10 +46,8 @@ services:
     container_name: postax-backend
     restart: always
     environment:
-      DATABASE_URL: postgresql+asyncpg://postax_user:postax_password@postgres:5432/postax_db
+      DATABASE_URL: postgresql+asyncpg://postax_user:postax_password@postgres:5432/${POSTAX_DB:-postax_db}
       ENVIRONMENT: development
-      SEPAY_API_KEY: test_sepay_api_key
-      SEPAY_WEBHOOK_TOKEN: test_sepay_token
       AI_RETRIEVER: pgvector
       AI_EMBEDDING_URL: http://embedding:80
       # M11 hóa đơn điện tử: backend KHÔNG depends_on mock; mock sập thì hóa đơn chờ trong outbox.

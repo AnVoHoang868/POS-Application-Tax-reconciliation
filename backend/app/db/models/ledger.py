@@ -1,80 +1,57 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional, TYPE_CHECKING
-from sqlalchemy import String, BigInteger, Boolean, Text, DateTime, func, ForeignKey
+from sqlalchemy import String, BigInteger, Boolean, Text, DateTime, ForeignKey, Index
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.ids import new_uuid7
 from app.db.session import Base
 
 if TYPE_CHECKING:
-    from app.db.models.store import Store
-    from app.db.models.user import User
     from app.db.models.order import Order
-    from app.db.models.bank import BankTransaction
 
 
 class Reconciliation(Base):
     """
-    Direct Reconciliation between Sales Order and Bank Transaction (Bảng Đối Soát).
-    Supports partial payments, unmatched/suspicious transactions, and immutable audit amount snapshots.
+    M10: the single current reconciliation result of one money-in bank transaction, linked to the
+    invoice payment it was matched to (not to the invoice total, so split payments work, BR-REC-02).
     """
     __tablename__ = "reconciliations"
+    __table_args__ = (
+        Index("ix_reconciliations_store_result", "store_id", "result", "processing_status"),
+        Index("ix_reconciliations_payment", "payment_id"),
+    )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    store_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("stores.id"), index=True, nullable=True
-    )
-    order_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("orders.id"), index=True, nullable=True
-    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_uuid7)
+    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), nullable=False)
     bank_transaction_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("bank_transactions.id"), index=True, nullable=False
+        UUID(as_uuid=True), ForeignKey("bank_transactions.id"), unique=True, nullable=False
     )
-
-    reconciled_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        default=lambda: datetime.now(timezone.utc),
-        nullable=False,
+    # Kept for context even when UNMATCHED (e.g. the payment the transfer code pointed to has expired)
+    payment_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("invoice_payments.id"), nullable=True
     )
-    expected_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Snapshot số tiền hóa đơn
-    actual_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Snapshot số tiền giao dịch
-    discrepancy_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)  # Chênh lệch (actual - expected)
-
-    result: Mapped[str] = mapped_column(
-        String(50), nullable=False
-    )  # MATCHED, DISCREPANCY, UNMATCHED, DUPLICATE
-    discrepancy_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-
-    handled_by: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    invoice_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("invoices.id"), nullable=True
     )
-    handled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    handling_status: Mapped[str] = mapped_column(
-        String(30), default="UNHANDLED", index=True, nullable=False
-    )  # UNHANDLED, IN_PROGRESS, RESOLVED, IGNORED
-    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        default=lambda: datetime.now(timezone.utc),
-        nullable=False,
-    )
-    updated_at: Mapped[Optional[datetime]] = mapped_column(
-        DateTime(timezone=True),
-        onupdate=lambda: datetime.now(timezone.utc),
-        nullable=True,
-    )
-
-    # Relationships
-    store: Mapped[Optional[Store]] = relationship("Store", back_populates="reconciliations")
-    order: Mapped[Optional[Order]] = relationship("Order", back_populates="reconciliations")
-    bank_transaction: Mapped[BankTransaction] = relationship("BankTransaction", back_populates="reconciliations")
-    handler: Mapped[Optional[User]] = relationship("User", back_populates="handled_reconciliations")
+    reconciliation_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)  # milestone 3
+    result: Mapped[str] = mapped_column(String(20), nullable=False)
+    expected_amount: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0", nullable=False)
+    actual_amount: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0", nullable=False)
+    difference_amount: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0", nullable=False)
+    discrepancy_reason: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    processing_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    resolution_action: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    non_revenue_reason: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    resolution_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    expense_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("expenses.id"), nullable=True
+    )  # the other-income voucher created by RECORD_OTHER_INCOME
+    processed_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    processed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)  # milestone 4
 
 
 class SettlementLedger(Base):
@@ -100,31 +77,3 @@ class SettlementLedger(Base):
     reconciled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     order: Mapped[Order] = relationship("Order", back_populates="settlement")
-
-
-class ReconciliationException(Base):
-    """
-    Reconciliation Exception Log for underpayments, overpayments, or syntax errors.
-    """
-    __tablename__ = "reconciliation_exceptions"
-
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
-    bank_transaction_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("bank_transactions.id"), nullable=False
-    )
-    order_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("orders.id"), nullable=True
-    )
-    exception_type: Mapped[str] = mapped_column(String(50), nullable=False)  # UNDER_PAID, OVER_PAID, SYNTAX_ERROR, DUPLICATE_REF
-    expected_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
-    actual_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
-    amount_difference: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
-    status: Mapped[str] = mapped_column(String(50), default="PENDING", index=True, nullable=False)  # PENDING, RESOLVED, IGNORED
-    note: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-
-    bank_transaction: Mapped[BankTransaction] = relationship("BankTransaction", back_populates="exceptions")

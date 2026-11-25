@@ -82,7 +82,7 @@ START=$(date +%s)
 export DATABASE_URL="postgresql+asyncpg://$PG_USER:$PW@$PG:5432/$DB"
 docker run --rm --network "$NET" -v "$BACKEND_DIR:/app" -v "$ROOT_DIR/einvoice-mock:/einvoice-mock:ro" -w /app \
   -e DATABASE_URL \
-  -e ENVIRONMENT=development -e SEPAY_API_KEY=test_sepay_api_key -e SEPAY_WEBHOOK_TOKEN=test_sepay_token \
+  -e ENVIRONMENT=development \
   -e PYTHONDONTWRITEBYTECODE=1 \
   -e SEPAY_SANDBOX_TESTS -e SEPAY_SANDBOX_CLIENT_ID -e SEPAY_SANDBOX_CLIENT_SECRET \
   -e SEPAY_SANDBOX_INVOICE_SERIES -e SEPAY_SANDBOX_ACCOUNT_ID -e SEPAY_SANDBOX_TEMPLATE_CODE \

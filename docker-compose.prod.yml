@@ -3,16 +3,13 @@
 # HTTPS do Nginx trên host đảm nhiệm (api.postax.app -> 127.0.0.1:8002), xem deploy/nginx/postax.conf.
 # Mock hóa đơn điện tử đã đóng băng (ADR-M11-0002 O-02): chỉ chạy khi bật profile demo (--profile demo), không dùng cho prod.
 # Service mock bắt buộc đặt EINVOICE_MOCK_API_KEY riêng
-# (biến thiếu thì compose dừng khi bật profile demo); mock không mở cổng ra host. Backend bắt buộc JWT_SECRET_KEY,
-# SEPAY_API_KEY, SEPAY_WEBHOOK_TOKEN (BR-SEC-04).
+# (biến thiếu thì compose dừng khi bật profile demo); mock không mở cổng ra host. Backend bắt buộc JWT_SECRET_KEY (BR-SEC-04).
 services:
   backend:
     environment:
       ENVIRONMENT: production
       # BR-SEC-04: thiếu thì compose dừng. Ứng dụng cũng không khởi động nếu còn giá trị mặc định/yếu.
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?bắt buộc đặt JWT_SECRET_KEY (ít nhất 32 ký tự ngẫu nhiên)}
-      SEPAY_API_KEY: ${SEPAY_API_KEY:?bắt buộc đặt SEPAY_API_KEY}
-      SEPAY_WEBHOOK_TOKEN: ${SEPAY_WEBHOOK_TOKEN:?bắt buộc đặt SEPAY_WEBHOOK_TOKEN}
       # Hóa đơn điện tử (ADR-M11-0002 D-0002-01): prod chỉ NONE hoặc SEPAY. MOCK làm ứng dụng không khởi động.
       EINVOICE_PROVIDER: ${EINVOICE_PROVIDER:-NONE}
       # Khi SEPAY: compose không kiểm được điều kiện, nên factory fail-fast nếu thiếu URL prod (https, không sandbox),
@@ -30,3 +27,6 @@ services:
       MOCK_API_KEY: ${EINVOICE_MOCK_API_KEY:?bắt buộc đặt EINVOICE_MOCK_API_KEY (khóa riêng của mock)}
       MOCK_ALLOW_DEV_KEY: "0"
     ports: !reset []
+  embedding:
+    # The embedding model needs ~6 GB RAM and the server has 2 GB: start it only with `--profile ai`.
+    profiles: ["ai"]

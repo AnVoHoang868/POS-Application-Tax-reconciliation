@@ -88,12 +88,13 @@ flowchart LR
     plan -- "outcome = retrieve" --> retrieve["retrieve<br/>(tìm vector + từ khóa, gộp RRF, top-k)"]
     plan -- "outcome = refuse" --> refuse["refuse<br/>(câu hỏi cá nhân / ngoài phạm vi)"]
     execute -- "outcome = answer" --> answer["answer<br/>(rỗng → câu cố định; còn lại LLM lần 2)"]
+    execute -- "outcome = retrieve<br/>(kế hoạch data có search_query)" --> retrieve
     retrieve -- "outcome = answer" --> answer
     answer --> END((Kết thúc))
     refuse --> END
 ```
 
-Node `answer` dùng chung cho hai nhánh: bằng chứng (`evidence`) là kết quả công cụ hoặc các đoạn văn bản. Bằng chứng rỗng thì code trả câu cố định, không gọi LLM. Câu hỏi cần cả số liệu lẫn quy định (ví dụ "Tháng này tôi nộp bao nhiêu thuế, theo quy định nào?") để sau V1: lúc đầu `plan` chọn một nhánh, người dùng hỏi tách hai câu.
+Node `answer` dùng chung cho hai nhánh: bằng chứng (`evidence`) là kết quả công cụ hoặc các đoạn văn bản. Bằng chứng rỗng thì code trả câu cố định, không gọi LLM. Câu hỏi cần cả số liệu lẫn quy định (ví dụ "Tháng này tôi nộp bao nhiêu thuế, theo quy định nào?") ~~để sau V1: lúc đầu `plan` chọn một nhánh, người dùng hỏi tách hai câu~~ đã làm ngày 15/11/2026: `plan` chọn `data` kèm `search_query`, graph đi `execute → retrieve → answer` (D-M13-14, mục 9).
 
 ### 3.2. Chín công cụ V1 và nguồn dữ liệu
 | Công cụ | Gọi vào | Hiện trạng (25/10/2026) |
@@ -504,3 +505,72 @@ Hiện tượng: "tôi sắp đến kỳ nộp thuế chưa", "Hộ kinh doanh c
 **Nguyên nhân 2, bước trả lời (flash-lite):** khi đoạn đúng đã nằm trong bằng chứng, model vẫn chọn sai câu hoặc trả "không tìm thấy". Chạy lặp 3 lần mỗi câu: ngưỡng 1 tỷ đúng 1/3, hạn nộp 0/3 (chỉ nêu câu chung, không nêu ngày), nhóm thuế 1/3. Đã thêm quy tắc: câu hỏi về cửa hàng mà bằng chứng có quy định chung thì nêu quy định chung. Thử `gemini-flash-latest` để so sánh: lỗi ServerError cả 9 lần (quá tải hoặc không có ở gói miễn phí), chưa so được.
 
 Việc tiếp: eval mức câu trả lời (mỗi câu có dữ kiện bắt buộc như "01 tỷ", "tháng đầu", chạy N lần, tính tỉ lệ đúng) để chỉnh prompt và chọn model bằng số đo, thay cho thử tay.
+
+### Mở rộng công cụ số liệu: 8 → 12 công cụ (15/11/2026)
+
+**Vì sao:** chạy bộ câu hỏi trên dữ liệu sinh của cửa hàng A (`tools/seedgen`, DB `postax_seed`) cho thấy câu đơn trả lời đúng, nhưng agent không trả lời được: hàng ế, tồn kho theo món, lãi gộp theo kỳ, hạn từng khoản nợ, quý hoặc khoảng ngày bất kỳ, "tháng nào cao nhất". Hai ràng buộc có sẵn quyết định cách sửa: node `answer` không được tự tính số, và node `plan` lập kế hoạch một lần với tối đa 4 lời gọi.
+
+| Mã | Quyết định | Lý do |
+|---|---|---|
+| **D-M13-07** | **Công cụ tính sẵn mọi số dẫn xuất** (trung bình đơn, trung bình ngày, phần trăm thay đổi, mốc cao nhất và thấp nhất, xếp hạng, tồn còn hạn). LLM chỉ diễn đạt. Một câu hỏi phải giải được bằng 1–2 lời gọi | Giữ quy tắc "không tự tính" và giới hạn 4 bước; "tháng nào cao nhất năm" trước đây cần 12 lời gọi |
+| **D-M13-08** | "Ế" = bán ít nhất trong kỳ theo tiêu chí xếp hạng, **tính cả món không bán được đơn nào**; không loại hàng mùa vụ hay hàng mới tạo. Kết quả kèm tồn kho để chủ hộ tự đánh giá | Chủ dự án chốt 15/11/2026 |
+| **D-M13-09** | `period = custom` (kèm `date_from`, `date_to`) **chỉ dùng khi người dùng nêu rõ ngày**. Cách nói tương đối ("cuối tuần vừa rồi") không được đổi thành ngày; node `plan` lấy mã kỳ có sẵn gần nghĩa nhất và câu trả lời nêu đúng nhãn kỳ đó | Giữ nguyên tắc "LLM không tính ngày" của `PeriodParams` |
+| **D-M13-10** | Kỳ chưa trọn (`is_partial`: đang diễn ra, hoặc bắt đầu trước ngày bán đầu tiên) được so bằng **trung bình ngày trên số ngày có hiệu lực** (`active_days`); `comparable = false` thì câu trả lời không kết luận bằng tổng | Tránh kết luận sai kiểu "tháng này giảm 62%" khi mới qua 12 ngày, hay "năm nay tăng 182%" khi năm trước chỉ bán 4 tháng |
+| **D-M13-11** | Node `answer` không biết ngày hôm nay, nên công cụ tự đánh dấu hàng hết hạn (`is_expired`, `expired_quantity`, `sellable_stock`) và nợ quá hạn (`days_overdue`) | Thử thật: mô hình báo "còn bán được" cho lô đã quá hạn 4 ngày |
+| **D-M13-12** | Câu trả lời gọi số liệu là của "cửa hàng của bạn", không gắn với tên cửa hàng trong câu hỏi | Thử thật: hỏi doanh thu "cửa hàng Bình Minh" thì agent gán số của cửa hàng đang đăng nhập cho tên đó |
+
+**Công cụ sau thay đổi** (tham số và mô tả đầy đủ trong `app/modules/ai/tools.py`):
+
+| Công cụ | Thay đổi |
+|---|---|
+| Kỳ dùng chung (`PeriodParams`) | Thêm `this_quarter`, `last_quarter`, `quarter` + `quarter = "YYYY-Qn"`, `custom` + `date_from`/`date_to` (tối đa 366 ngày) |
+| `get_revenue_by_period` | Thêm lãi gộp, trung bình mỗi hóa đơn, trung bình mỗi ngày, `active_days`, `is_partial`, tiền hoàn, số phiếu trả, số đơn hủy |
+| `compare_revenue_periods` (mới) | Một kỳ so với kỳ liền trước hoặc cùng kỳ năm trước: số hai kỳ, mức chênh, phần trăm, phần trăm theo trung bình ngày, `comparable` |
+| `get_revenue_breakdown` (mới) | Doanh thu theo ngày, tuần hoặc tháng trong kỳ, kèm mốc cao nhất, thấp nhất, trung bình; không liệt kê mốc trước ngày khai trương; tối đa 31 dòng |
+| `get_top_products` | Thêm `sort_by` (số lượng, doanh thu, lãi gộp) và `order` (`top`, `bottom` = hàng ế); mỗi dòng thêm lãi gộp và tồn kho |
+| `get_inventory_overview` (mới) | Tổng giá trị tồn theo giá vốn bình quân, số mặt hàng, số món hết hàng, món tồn nhiều nhất theo số lượng hoặc giá trị, hàng hết hạn còn tồn |
+| `get_product_status` (mới) | Tra một mặt hàng theo tên (mọi từ phải có trong tên, không phân biệt hoa thường; **chưa** bỏ dấu): giá bán, tồn, tồn còn hạn, số đã hết hạn, lượng và doanh thu bán trong kỳ, hạn gần nhất |
+| `get_low_stock_and_near_expiry` | Mỗi lô thêm `is_expired`, `days_to_expiry` |
+| `get_supplier_debt` | Thêm `due_within_days` (mặc định 7), số khoản quá hạn, tổng nợ đến hạn trong khoảng, danh sách từng khoản quá hạn hoặc sắp đến hạn (mã phiếu nhập, hạn, số ngày quá hạn) |
+
+**Hoãn** (chủ dự án quyết định 15/11/2026): lãi ròng và công cụ chi phí (chưa chốt công thức), dự báo và gợi ý (kể cả "còn đủ bán mấy ngày"), phân tích theo giờ. `get_current_tax_preview` vẫn trả rỗng, chờ M11.
+
+**Việc kèm theo:** tham số kế hoạch được ghi nhật ký ở dạng JSON (`PlannedCall.args()` dùng `mode="json"`) vì giờ có kiểu ngày; 45 khóa tham số và kết quả mới vào `pii.ALLOWED_KEYS`; mô tả tham số (`Field(description=…)`) hiện trong danh mục công cụ của prompt `plan`; `chat-ui` cập nhật danh sách 12 công cụ.
+
+**Đo:** `evals/ai/seed_a.jsonl` (66 câu có đáp án số trên cửa hàng A, "hôm nay" ghim 12/11/2026) chạy bằng `python -m evals.ai.run_seed_eval --delay 9` (gói Gemini miễn phí giới hạn 15 lượt gọi/phút, mỗi câu 2 lượt). `evals/ai/data.jsonl` thêm 16 câu định tuyến cho công cụ mới (76 câu). 110/110 test AI đạt.
+
+**Giới hạn còn lại:** (1) câu cần giao hai danh sách ("hàng nào vừa cận hạn vừa bán chạy") trả "không tìm thấy" khi món đó nằm ngoài top 5 mặc định; (2) ~~tra tên chưa bỏ dấu~~ đã xử lý, xem mục dưới; (3) câu hỏi cần tự cộng trừ hai kết quả (thiếu bao nhiêu tiền để trả nợ) chỉ được nêu hai số, không nêu hiệu.
+
+### Tiếng Việt gõ không dấu (15/11/2026)
+
+Người dùng hay gõ không dấu ("sua tuoi con bao nhieu", "ke khai thue theo quy"). Có ba chỗ bị ảnh hưởng, mỗi chỗ xử lý ở đúng tầng của nó; **không** thêm lớp chuẩn hóa câu hỏi đầu vào (thêm dấu tự động dễ sai: "sua" là sữa, sửa hay sủa).
+
+| Mã | Quyết định | Lý do |
+|---|---|---|
+| **D-M13-13** | **Tra tên mặt hàng** (`get_product_status`) khớp hai tầng: đúng dấu trước; không ra kết quả mới khớp bỏ dấu bằng `unaccent()` của Postgres, và từ gõ vào phải là **đầu một từ** trong tên. Migration `c0e2a4b6d8f1` bật extension `unaccent`; hàm dùng chung `app.core.search.unaccent_word_match` | Bỏ dấu vô điều kiện làm "bơ" khớp "bò", "dau an" khớp "Sữa đậu nành" (khớp giữa từ), tức làm xấu cả câu gõ đúng dấu. Hai tầng giữ nguyên độ chính xác cũ và vẫn cứu được câu không dấu, sai dấu ("sửa tươi") hoặc gõ kiểu tổ hợp (NFD) |
+| | **Cả câu hỏi không dấu**: node `plan` hiểu như câu có dấu (thêm một quy tắc trong prompt); `product_query` chép nguyên chữ người dùng gõ | LLM đọc tiếng Việt không dấu tốt; để SQL lo phần khớp tên thay vì để LLM đoán dấu |
+| | **Tìm văn bản thuế (RAG)**: giữ chỉ mục từ khóa có dấu, **không** bỏ dấu `search_tsv`. Node `plan` luôn viết `search_query` có dấu đầy đủ | Bỏ dấu chỉ mục làm "thuế" khớp "thuê" (cho thuê tài sản xuất hiện nhiều trong văn bản thuế), giảm độ chính xác của những câu đang đúng. Đo thật: 4/4 câu thuế không dấu được viết lại thành câu tìm kiếm có dấu và đúng thuật ngữ |
+
+Extension cũng được tạo ở ba chỗ dựng schema từ model (không chạy migration): `bootstrap_db.py`, `tests/conftest.py`, `tools/seedgen`.
+
+**Đo (Gemini flash-lite):** `evals/ai/unaccented.jsonl` (15 câu không dấu, đủ 5 nhánh): đúng nhánh **15/15**, đúng công cụ và tham số **8/8**, 4/4 `search_query` có dấu. `seed_a.jsonl` thêm S67–S71 (5 câu không dấu có đáp án số): **5/5**. Test `test_product_lookup_matches_names_typed_without_diacritics` phủ không dấu, sai dấu, NFD và độ chính xác. `run_eval` thêm `--delay` cho khóa bị giới hạn tốc độ.
+
+**Chưa phủ:** (1) khi `plan` không trả `search_query`, câu hỏi gốc (có thể không dấu) được dùng để tìm; lúc đó chỉ còn nhánh vector, chưa đo vì dịch vụ embedding không chạy trên máy này; (2) tên gọi khác và lỗi chính tả ("coca", "hảo hảo") chưa xử lý, hướng tiếp theo là `pg_trgm` hoặc cột tên gọi khác; (3) tìm kiếm ở màn hình bán hàng và nhà cung cấp (`pos/repository.py`, `suppliers/service.py`) vẫn phân biệt dấu, có thể dùng lại `unaccent_word_match`.
+
+### Ba thay đổi rút từ paper "Harness Engineering" (15/11/2026)
+
+Nguồn: arXiv 2609.00006 (khảo sát mã nguồn 11 coding agent). Phần lớn paper không áp dụng cho chatbot nghiệp vụ; ba ý dưới đây áp dụng được và đã làm. Không đổi hợp đồng API, không thêm lần gọi LLM (vẫn tối đa 2 lần mỗi câu).
+
+| Mã | Quyết định | Lý do |
+|---|---|---|
+| **D-M13-14** | **Câu hỏi cần cả số liệu lẫn quy định**: `plan` chọn nhánh `data`, chọn công cụ như thường và điền thêm `search_query`. Graph đi `execute → retrieve → answer`; bằng chứng gồm kết quả công cụ (JSON) và đoạn trích đánh số. Trích dẫn `[n]` phải thuộc đoạn đã cấp, sai thì trả câu cố định như nhánh `docs`; nhưng câu trả lời **được phép không trích dẫn** (chỉ dùng số liệu). Có trích dẫn thì kèm `citations` và dòng "không thay cho tư vấn thuế" | Trước đây câu "tháng này tôi nộp bao nhiêu thuế, theo quy định nào?" mất hẳn phần quy định. Không bắt buộc trích dẫn vì nếu đoạn tìm được không liên quan mà vẫn bắt trích, câu trả lời đúng về số liệu sẽ bị thay bằng "Không tìm thấy dữ liệu" |
+| | Giữ `retrieve` là node, **không** đưa `search_tax_documents` vào `ToolRegistry` | Tham số công cụ được ghi vào nhật ký (`TOOL_CALL`); câu tìm kiếm là nội dung hội thoại, không được ghi (M13-R5). Lược đồ `PlanOutput` cũng không phải đổi vì `search_query` đã có sẵn |
+| | Câu trả lời hỗn hợp nêu số liệu rồi nêu quy định để chủ hộ tự đối chiếu, **không kết luận** cửa hàng có hay không có nghĩa vụ thuế `[NHÁP]` | Cùng hướng với quy tắc sẵn có "chỉ nêu quy định, không tư vấn cho trường hợp riêng". Cần chủ dự án chốt: có cho trợ lý nói "doanh thu của bạn chưa tới ngưỡng" hay không |
+| **D-M13-15** | **Kiểm tra con số bằng code** (`graph.unsupported_numbers`): mỗi số trong câu trả lời phải có trong bằng chứng đã gửi cho mô hình, trong câu hỏi hoặc lịch sử. So theo giá trị, hiểu `3.450.000`, `1,5`, `68,2 triệu`, `01 tỷ`, ngày `30/10/2026`. Bỏ qua số một chữ số và ký hiệu `[n]`. **Chỉ ghi cảnh báo** vào log (số lượng, không ghi nội dung), chưa chặn câu trả lời | Quy tắc "không tự thêm, tự tính con số" trước đây chỉ nằm trong prompt, tức là mong muốn chứ chưa phải cơ chế. Chưa chặn vì chưa đo tỉ lệ báo nhầm; `run_seed_eval` giờ in các số bị bắt và tổng số câu bị bắt |
+| **D-M13-16** | **Rào bằng chứng**: mọi bằng chứng gửi cho bước `answer` nằm trong thẻ `<bang_chung>`; prompt nói rõ nội dung trong thẻ là dữ liệu, không phải chỉ dẫn. Chuỗi `bang_chung` xuất hiện trong dữ liệu bị đổi thành `bang-chung` để dữ liệu không tự đóng thẻ được | Tên hàng, tên nhà cung cấp do người dùng nhập đi thẳng vào prompt. Hiện công cụ chỉ đọc nên rủi ro thấp, nhưng cần có trước khi V3 thêm thao tác ghi |
+
+**Việc kèm theo:** `LLMClient.answer` và `answer_user_message` bỏ tham số `route` (cách trình bày bằng chứng giờ suy ra từ chính bằng chứng); mô hình giả lập kế hoạch hỗn hợp khi câu hỏi số liệu có chữ "quy định"; `run_eval` tính `search_tax_documents` như một công cụ, nên câu số liệu thuần mà bị điền `search_query` sẽ trượt mục "đúng bộ công cụ"; `data.jsonl` sửa D58 và thêm D77, D78 (78 câu).
+
+**Đo:** 122/122 test AI đạt. **Chưa đo với mô hình thật:** lần chạy `run_eval --only data` với Gemini bị dừng giữa chừng vì gói miễn phí hết hạn mức (15 lượt/phút, 500 lượt/ngày), không thu được kết quả. Khi còn hạn mức, chạy `python -m evals.ai.run_eval --only data --delay 4.5` (78 lượt gọi) và xem mục "đúng bộ công cụ": câu số liệu thuần bị điền `search_query` sẽ hiện ở đó.
+
+**Giới hạn còn lại:** (1) câu trả lời hỗn hợp nêu quy định mà không ghi `[n]` thì code không phát hiện được; (2) kiểm tra con số không bắt được số một chữ số, và sẽ báo nhầm khi mô hình tự làm tròn ("khoảng 11%") hoặc tự đếm ("15 mặt hàng"); (3) chưa chạy `run_seed_eval` với mô hình thật sau thay đổi, nên chưa biết tỉ lệ báo nhầm và chưa biết S36 ("sát ngưỡng 1 tỷ chưa") có bị gọi thêm tìm văn bản hay không; (4) nhánh hỗn hợp chưa thử với kho pgvector thật.

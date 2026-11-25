@@ -5,8 +5,6 @@ from typing import Optional
 # Development-only values (BR-SEC-04). They are public (they are in the repository): any environment other than
 # development/test refuses to start with them, or without a value at all.
 DEV_JWT_SECRET_KEY = "pos-tax-super-secret-key-change-in-production-min-32-chars-long"
-DEV_SEPAY_API_KEY = "test_sepay_api_key"
-DEV_SEPAY_WEBHOOK_TOKEN = "test_sepay_token"
 JWT_SECRET_MIN_LENGTH = 32
 RELAXED_ENVIRONMENTS = frozenset({"development", "test"})
 
@@ -16,8 +14,8 @@ def is_relaxed_environment(environment: str) -> bool:
     return (environment or "").strip().lower() in RELAXED_ENVIRONMENTS
 
 
-def unsafe_secret_problems(jwt_key: Optional[str], sepay_api_key: Optional[str], sepay_webhook_token: Optional[str]) -> list[str]:
-    """Why these secrets must not run outside development/test (empty list = fine). Names variables, never values.
+def unsafe_secret_problems(jwt_key: Optional[str]) -> list[str]:
+    """Why this secret must not run outside development/test (empty list = fine). Names variables, never values.
     Also used by the pre-production check script, which applies it whatever the environment is."""
     problems = []
     jwt_key = (jwt_key or "").strip()
@@ -25,11 +23,6 @@ def unsafe_secret_problems(jwt_key: Optional[str], sepay_api_key: Optional[str],
         problems.append("JWT_SECRET_KEY thiếu hoặc còn là giá trị mặc định")
     elif len(jwt_key) < JWT_SECRET_MIN_LENGTH:
         problems.append(f"JWT_SECRET_KEY phải dài ít nhất {JWT_SECRET_MIN_LENGTH} ký tự")
-    for name, value, dev_value in (("SEPAY_API_KEY", sepay_api_key, DEV_SEPAY_API_KEY),
-                                   ("SEPAY_WEBHOOK_TOKEN", sepay_webhook_token, DEV_SEPAY_WEBHOOK_TOKEN)):
-        value = (value or "").strip()
-        if not value or value == dev_value:
-            problems.append(f"{name} thiếu hoặc còn là giá trị mặc định")
     return problems
 
 
@@ -55,11 +48,6 @@ class Settings(BaseSettings):
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = "PosTax <no-reply@pos-tax.vn>"
-
-    # SePay Webhook Settings
-    # No default: empty means "webhook not configured". Required outside development/test (BR-SEC-04).
-    SEPAY_API_KEY: Optional[str] = None
-    SEPAY_WEBHOOK_TOKEN: Optional[str] = None
 
     # Dynamic VietQR Settings
     VIETQR_BANK_CODE: str = "MB"
@@ -132,7 +120,7 @@ class Settings(BaseSettings):
         """BR-SEC-04: outside development/test the application does not start without real secrets. Messages name the
         variable only, never a value."""
         if not is_relaxed_environment(self.ENVIRONMENT):
-            problems = unsafe_secret_problems(self.JWT_SECRET_KEY, self.SEPAY_API_KEY, self.SEPAY_WEBHOOK_TOKEN)
+            problems = unsafe_secret_problems(self.JWT_SECRET_KEY)
             if problems:
                 raise ValueError(
                     f"Cấu hình không an toàn cho ENVIRONMENT={self.ENVIRONMENT} (BR-SEC-04): " + "; ".join(problems))

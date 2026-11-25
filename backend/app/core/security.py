@@ -1,14 +1,13 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 import hashlib
-import hmac
 import secrets
 import string
 import re
 import bcrypt
 import jwt
 
-from app.core.config import DEV_SEPAY_API_KEY, is_relaxed_environment, settings
+from app.core.config import settings
 
 # RFC 5322 compliant regex for standard email addresses
 EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
@@ -162,33 +161,3 @@ def decode_access_token(token: str) -> dict:
     return jwt.decode(
         token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]
     )
-
-
-def verify_sepay_token(authorization_header: Optional[str]) -> bool:
-    """
-    Validate incoming SePay Webhook authorization header.
-    Format usually: 'Apikey <token>'
-    """
-    if not authorization_header:
-        return False
-
-    parts = authorization_header.strip().split(" ")
-    if len(parts) == 2 and parts[0].lower() == "apikey":
-        token = parts[1]
-    else:
-        token = parts[0]
-
-    expected = settings.SEPAY_WEBHOOK_TOKEN
-    if not expected or not token:
-        return False  # no configured token means nothing can match (never compare against an empty secret)
-    # Constant-time comparison on bytes (compare_digest rejects non-ASCII str).
-    return hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8"))
-
-
-def sepay_webhook_auth_required() -> bool:
-    """BR-SEC-04: outside development/test the webhook always requires the token. In development/test it is checked only
-    when a non-default SEPAY_API_KEY is configured (keeps the local flow and the test suite working)."""
-    if not is_relaxed_environment(settings.ENVIRONMENT):
-        return True
-    key = settings.SEPAY_API_KEY
-    return bool(key) and key != DEV_SEPAY_API_KEY

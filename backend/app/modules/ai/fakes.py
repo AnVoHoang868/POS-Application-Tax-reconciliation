@@ -57,6 +57,46 @@ async def _top_products(ctx: ToolContext, params: TopProductsParams) -> ToolResu
     return {"period_label": period_label(params), "items": items}
 
 
+async def _compare_revenue_periods(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    previous = {"today": "yesterday", "this_week": "last_week", "this_month": "last_month"}.get(params.period)
+    if previous is None or params.compare_to != "previous_period":
+        return None
+    (cur, cur_n), (prev, prev_n) = FAKE_REVENUE[params.period], FAKE_REVENUE[previous]
+    return {
+        "compare_to": params.compare_to, "comparable": False,
+        "current": {"period_label": PERIOD_LABELS[params.period], "revenue": cur, "invoice_count": cur_n},
+        "previous": {"period_label": PERIOD_LABELS[previous], "revenue": prev, "invoice_count": prev_n},
+        "revenue_change": cur - prev, "revenue_change_percent": round((cur - prev) * 100 / prev, 1),
+    }
+
+
+async def _revenue_breakdown(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    if params.period not in FAKE_REVENUE:
+        return None
+    rows = [{"label": "tháng 8/2026", "revenue": 58_900_000, "invoice_count": 212, "is_partial": False},
+            {"label": "tháng 9/2026", "revenue": 61_500_000, "invoice_count": 220, "is_partial": False},
+            {"label": "tháng 10/2026", "revenue": 68_200_000, "invoice_count": 241, "is_partial": True}]
+    return {"period_label": period_label(params), "group_by": params.group_by, "rows": rows,
+            "best": {"label": "tháng 9/2026", "revenue": 61_500_000},
+            "worst": {"label": "tháng 8/2026", "revenue": 58_900_000}, "average_revenue": 60_200_000}
+
+
+async def _inventory_overview(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    items = [{"product_name": n, "stock": q, "stock_value": r} for n, q, r in FAKE_TOP_PRODUCTS[: params.limit]]
+    return {"sort_by": params.sort_by, "total_stock_value": 24_500_000, "sku_count": 80, "out_of_stock_count": 3,
+            "items": items, "expired_stock": {"batch_count": 1, "quantity": 15, "stock_value": 120_000}}
+
+
+async def _product_status(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    words = params.product_query.lower().split()
+    matches = [{"product_name": n, "selling_price": r // q, "stock": 40, "sellable_stock": 40, "min_stock": 10,
+                "sold_quantity": q, "sold_revenue": r}
+               for n, q, r in FAKE_TOP_PRODUCTS if all(w in n.lower() for w in words)]
+    if not matches:
+        return None
+    return {"period_label": period_label(params), "match_count": len(matches), "matches": matches}
+
+
 async def _low_stock_and_near_expiry(ctx: ToolContext, params: BaseModel) -> ToolResult:
     return {
         "low_stock": [
@@ -69,7 +109,10 @@ async def _low_stock_and_near_expiry(ctx: ToolContext, params: BaseModel) -> Too
 
 async def _supplier_debt(ctx: ToolContext, params: BaseModel) -> ToolResult:
     return {
-        "total_remain": 18_400_000, "overdue_remain": 4_200_000, "supplier_count": 3,
+        "total_remain": 18_400_000, "overdue_remain": 4_200_000, "overdue_count": 1, "supplier_count": 3,
+        "due_within_days": getattr(params, "due_within_days", 7), "due_soon_remain": 6_400_000,
+        "debts": [{"receipt_code": "PN000012", "supplier_name": "Công ty CP Thực phẩm An Phát", "remain": 4_200_000,
+                   "due_date": "2026-10-20", "days_overdue": 8}],
         "top_suppliers": [
             {"supplier_name": "Công ty TNHH Phân phối Minh Long", "remain": 9_800_000},
             {"supplier_name": "Đại lý nước giải khát Sông Hàn", "remain": 6_400_000},
@@ -104,8 +147,12 @@ async def _current_tax_preview(ctx: ToolContext, params: BaseModel) -> ToolResul
 FAKE_TOOL_RUNNERS = {
     "get_today_overview": _today_overview,
     "get_revenue_by_period": _revenue_by_period,
+    "compare_revenue_periods": _compare_revenue_periods,
+    "get_revenue_breakdown": _revenue_breakdown,
     "get_top_products": _top_products,
     "get_low_stock_and_near_expiry": _low_stock_and_near_expiry,
+    "get_inventory_overview": _inventory_overview,
+    "get_product_status": _product_status,
     "get_supplier_debt": _supplier_debt,
     "get_account_balances": _account_balances,
     "get_pending_invoices": _pending_invoices,
@@ -183,7 +230,11 @@ PERIOD_HINTS = (
 )
 MONTH_RE = re.compile(r"tháng\s*(\d{1,2})\s*[/-]\s*(\d{4})")
 TOOL_HINTS = (  # (phrases, tool); order matters
+    (("ế nhất", "bán chậm"), "get_top_products"),
     (("bán chạy", "bán nhiều nhất", "mặt hàng nào bán"), "get_top_products"),
+    (("tồn nhiều", "giá trị tồn", "giá trị hàng tồn"), "get_inventory_overview"),
+    (("so với", "hơn hay kém", "tăng hay giảm"), "compare_revenue_periods"),
+    (("tháng nào", "ngày nào"), "get_revenue_breakdown"),
     (("sắp hết", "tồn kho", "cần nhập", "hết hạn", "cận hạn", "cận date"), "get_low_stock_and_near_expiry"),
     (("nợ nhà cung cấp", "nợ ncc", "công nợ", "còn nợ"), "get_supplier_debt"),
     (("số dư", "quỹ tiền", "tiền mặt", "trong tài khoản"), "get_account_balances"),
@@ -210,9 +261,22 @@ def _vnd(amount: int) -> str:
 def _render(tool: str, r: dict[str, Any]) -> str:
     if tool in ("get_today_overview", "get_revenue_by_period"):
         return f"Doanh thu {r['period_label']}: {_vnd(r['revenue'])} từ {r['invoice_count']} hóa đơn."
+    if tool == "compare_revenue_periods":
+        return (f"Doanh thu {r['current']['period_label']}: {_vnd(r['current']['revenue'])}, "
+                f"{r['previous']['period_label']}: {_vnd(r['previous']['revenue'])}, "
+                f"chênh {_vnd(r['revenue_change'])} ({r['revenue_change_percent']}%).")
+    if tool == "get_revenue_breakdown":
+        return (f"Trong {r['period_label']}, cao nhất là {r['best']['label']} ({_vnd(r['best']['revenue'])}), "
+                f"thấp nhất là {r['worst']['label']} ({_vnd(r['worst']['revenue'])}).")
     if tool == "get_top_products":
         items = ", ".join(f"{i['product_name']} ({i['quantity']})" for i in r["items"])
-        return f"Bán chạy {r['period_label']}: {items}."
+        return f"{'Bán chậm' if r.get('order') == 'bottom' else 'Bán chạy'} {r['period_label']}: {items}."
+    if tool == "get_inventory_overview":
+        items = ", ".join(f"{i['product_name']} ({i['stock']})" for i in r["items"])
+        return f"Tổng giá trị tồn kho {_vnd(r['total_stock_value'])}. Tồn nhiều nhất: {items}."
+    if tool == "get_product_status":
+        items = ", ".join(f"{m['product_name']} còn {m['stock']}, đã bán {m['sold_quantity']}" for m in r["matches"])
+        return f"{items} ({r['period_label']})."
     if tool == "get_low_stock_and_near_expiry":
         low = ", ".join(f"{i['product_name']} còn {i['stock']}" for i in r["low_stock"])
         near = ", ".join(f"{i['product_name']} hết hạn {i['expiry_date']}" for i in r["near_expiry"])
@@ -245,18 +309,27 @@ class FakeLLM:
             if tool == "get_revenue_by_period" and period in ("", "today"):
                 tool = "get_today_overview"
             args: dict[str, Any] = {}
-            if tool in ("get_revenue_by_period", "get_top_products"):
+            if tool in ("get_revenue_by_period", "get_top_products", "compare_revenue_periods"):
                 args = {"period": period or "this_month", "month": month}
-            return {"route": "data", "steps": [{"tool": tool, "args": args}], "search_query": None}, usage
+            if tool == "get_top_products" and ("ế nhất" in q or "bán chậm" in q):
+                args["order"] = "bottom"
+            if tool == "compare_revenue_periods":
+                args["compare_to"] = "previous_period"
+            if tool == "get_revenue_breakdown":  # "tháng nào" → months of the year, "ngày nào" → days of the month
+                by_month = "tháng nào" in q
+                args = {"period": "this_year" if by_month else (period or "this_month"), "month": month,
+                        "group_by": "month" if by_month else "day"}
+            # "theo quy định nào": figures + regulation in one question
+            return {"route": "data", "steps": [{"tool": tool, "args": args}],
+                    "search_query": question if "quy định" in q else None}, usage
         if any(h in q for h in DOC_HINTS):
             return {"route": "docs", "steps": [], "search_query": question}, usage
         if any(h in q for h in CASUAL_HINTS):
             return {"route": "casual", "steps": [], "search_query": None}, usage
         return {"route": "out_of_scope", "steps": [], "search_query": None}, usage
 
-    async def answer(self, *, question, history, route, evidence):
-        usage = LLMUsage("answer", self.model)
-        if route == "docs":
-            top = evidence[0]
-            return f"Theo {top['source']}: {top['text']} [{top['n']}]", usage
-        return " ".join(_render(e["tool"], e["result"]) for e in evidence), usage
+    async def answer(self, *, question, history, evidence):
+        parts = [_render(e["tool"], e["result"]) for e in evidence if "tool" in e]
+        if top := next((e for e in evidence if "n" in e), None):  # cite the best excerpt
+            parts.append(f"Theo {top['source']}: {top['text']} [{top['n']}]")
+        return " ".join(parts), LLMUsage("answer", self.model)

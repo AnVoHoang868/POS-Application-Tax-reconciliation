@@ -15,7 +15,7 @@ Liên quan: checklist phát hành `backend/Docs/M11_SEPAY_RELEASE_CHECKLIST.md`,
 $PROD exec backend python -m app.scripts.einvoice_precheck
 ```
 
-Chỉ đọc (một transaction `READ ONLY`), an toàn trên DB prod. Kiểm: `ENVIRONMENT=production`, provider không phải `MOCK`, base URL SePay prod (https, không `sandbox`), khóa chủ và các id khóa, `JWT_SECRET_KEY`/`SEPAY_API_KEY`/`SEPAY_WEBHOOK_TOKEN` không mặc định, `DATABASE_URL` không dùng tài khoản dev, migration ở head, không còn dòng `MOCK`, mọi khóa SePay đã lưu giải mã được. Mã thoát 0 là đạt, 1 là không đạt (cảnh báo `WARN` không làm trượt). Kết quả chỉ có số đếm và tên biến, không có giá trị bí mật.
+Chỉ đọc (một transaction `READ ONLY`), an toàn trên DB prod. Kiểm: `ENVIRONMENT=production`, provider không phải `MOCK`, base URL SePay prod (https, không `sandbox`), khóa chủ và các id khóa, `JWT_SECRET_KEY` không mặc định, `DATABASE_URL` không dùng tài khoản dev, migration ở head, không còn dòng `MOCK`, mọi khóa SePay đã lưu giải mã được. Mã thoát 0 là đạt, 1 là không đạt (cảnh báo `WARN` không làm trượt). Kết quả chỉ có số đếm và tên biến, không có giá trị bí mật.
 
 Bất kỳ dòng `FAIL` nào: dừng, không bật SePay. Dòng MOCK khác 0 thì báo chủ dự án (ADR mục 9.2); không tự xóa.
 
@@ -144,6 +144,6 @@ Mất khóa thì mọi cửa hàng phải nhập lại khóa SePay (R13); lộ k
 
 - Biến môi trường: xem `/.env.example` (compose) và `backend/.env.example`. Không ghi khóa thật vào repo.
 - **Production cấm `EINVOICE_PROVIDER=MOCK`**: ứng dụng không khởi động. Prod chỉ `NONE` hoặc `SEPAY`; với `SEPAY` bắt buộc `EINVOICE_SECRET_KEY` (không phải khóa dev). URL SePay để trống hoặc dùng sandbox đều được (đồ án chạy hóa đơn với sandbox); nếu đặt thì phải là https.
-- `JWT_SECRET_KEY`, `SEPAY_API_KEY`, `SEPAY_WEBHOOK_TOKEN` bắt buộc ở mọi môi trường khác `development`/`test`, thiếu hoặc còn mặc định thì ứng dụng không khởi động (BR-SEC-04).
+- `JWT_SECRET_KEY` bắt buộc ở mọi môi trường khác `development`/`test`, thiếu hoặc còn mặc định thì ứng dụng không khởi động (BR-SEC-04).
 - `einvoice-mock` đóng băng (O-02): chỉ dùng demo offline (`--profile demo`) và kịch bản 8A.7 trong CI. Không thêm tính năng; xóa sau một bản phát hành khi demo chạy được trên sandbox.
 - Đầu mối hỗ trợ SePay: **chưa có, chủ dự án cần điền** (kênh, tên người, thời gian phản hồi) trước khi bật prod: `____________________`.

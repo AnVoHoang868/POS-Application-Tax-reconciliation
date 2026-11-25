@@ -69,7 +69,7 @@ async def test_chain_is_linear_and_the_new_revision_is_the_head():
     script = ScriptDirectory.from_config(_alembic_config())
 
     assert script.get_revision(REVISION).down_revision == PREVIOUS
-    assert script.get_heads() == ["u5e7a9b1d3f5"]          # later slices append to the chain (S10e: t4d6f8a0c2e4, MST check: u5e7a9b1d3f5)
+    assert script.get_heads() == ["v6f8b0d2e4a6"]                       # merge of M10 and M11 is the head now
 
 
 async def test_upgrade_matches_create_all_and_downgrade_is_reversible(temp_database):  # noqa: F811

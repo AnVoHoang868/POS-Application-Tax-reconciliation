@@ -11,7 +11,7 @@ from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.core.config import DEV_JWT_SECRET_KEY, DEV_SEPAY_API_KEY, DEV_SEPAY_WEBHOOK_TOKEN, settings
+from app.core.config import DEV_JWT_SECRET_KEY, settings
 from app.db.session import Base
 from app.modules.tax.einvoice import secrets
 from app.modules.tax.einvoice.secrets import DEV_KEY_B64
@@ -28,7 +28,6 @@ def good(**overrides) -> SimpleNamespace:
         ENVIRONMENT="production", EINVOICE_PROVIDER="SEPAY", EINVOICE_SEPAY_BASE_URL="https://einvoice-api.sepay.vn",
         EINVOICE_SECRET_KEY=KEY, EINVOICE_SECRET_KEY_ID="k1", EINVOICE_SECRET_KEYS_OLD="", EINVOICE_SEPAY_MAX_RPS=5,
         EINVOICE_SETUP_URL="https://my.sepay.vn", EINVOICE_WORKER_ENABLED=True, JWT_SECRET_KEY="J" * 48,
-        SEPAY_API_KEY="prod-api-key-123", SEPAY_WEBHOOK_TOKEN="prod-webhook-token-456",
         DATABASE_URL="postgresql+asyncpg://prod_user:Zx9-long-random@db:5432/postax")
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -55,8 +54,6 @@ def test_good_production_configuration_has_no_failure():
     ({"EINVOICE_SECRET_KEY": "not-base64"}, "SECRET_KEY"),
     ({"EINVOICE_SECRET_KEYS_OLD": "k0"}, "SECRET_KEY"),
     ({"JWT_SECRET_KEY": DEV_JWT_SECRET_KEY}, "JWT"),
-    ({"SEPAY_API_KEY": DEV_SEPAY_API_KEY}, "JWT"),
-    ({"SEPAY_WEBHOOK_TOKEN": None}, "JWT"),
     ({"DATABASE_URL": "postgresql+asyncpg://postax_user:postax_password@localhost:5433/postax_db"}, "DATABASE_URL"),
 ])
 def test_each_unsafe_configuration_fails(overrides, needle):
@@ -79,7 +76,7 @@ def test_provider_none_needs_no_sepay_settings():
 def test_output_never_prints_a_secret_value():
     cfg = good(EINVOICE_SECRET_KEY=KEY, EINVOICE_SECRET_KEYS_OLD="k0:" + base64.b64encode(bytes([8]) * 32).decode())
     text_out = precheck.render(config_checks(cfg))
-    for value in (KEY, cfg.JWT_SECRET_KEY, cfg.SEPAY_API_KEY, cfg.SEPAY_WEBHOOK_TOKEN, "Zx9-long-random"):
+    for value in (KEY, cfg.JWT_SECRET_KEY, "Zx9-long-random"):
         assert value not in text_out
 
 

@@ -97,8 +97,8 @@ def config_checks(cfg: Any, *, require_production: bool = True) -> list[Check]:
         if not cfg.EINVOICE_WORKER_ENABLED:
             out.append(Check("EINVOICE_WORKER_ENABLED", WARN, "worker đang tắt: hóa đơn sẽ không được gửi"))
 
-    problems = unsafe_secret_problems(cfg.JWT_SECRET_KEY, cfg.SEPAY_API_KEY, cfg.SEPAY_WEBHOOK_TOKEN)
-    out.append(Check("Bí mật JWT / webhook SePay không mặc định (BR-SEC-04)", FAIL if problems else OK,
+    problems = unsafe_secret_problems(cfg.JWT_SECRET_KEY)
+    out.append(Check("Bí mật JWT không mặc định (BR-SEC-04)", FAIL if problems else OK,
                      "; ".join(problems) if problems else "đã đặt"))
     dev_db = DEV_DATABASE_CREDENTIALS in (cfg.DATABASE_URL or "")
     out.append(Check("DATABASE_URL không dùng tài khoản mặc định", FAIL if dev_db else OK,

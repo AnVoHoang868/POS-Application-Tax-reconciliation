@@ -1,4 +1,5 @@
 """AI assistant graph V1: plan → execute | retrieve → answer | refuse | casual (M13_AGENTIC_AI_PLAN section 3.1).
+A data plan that also carries a search query (store figures + the regulation) runs execute → retrieve → answer.
 
 Nodes never call each other: each node returns its state changes plus `outcome`, and conditional edges
 read `outcome` to branch; the whole path lives in `build_graph`. Dependencies (LLM, tools, document store,
@@ -9,6 +10,7 @@ Each question calls the LLM at most twice: `plan` and `answer`. `refuse` and the
 """
 from __future__ import annotations
 
+import json
 import logging
 import operator
 import re
@@ -49,6 +51,37 @@ HELP_REPLY = ("Chào bạn! Mình là trợ lý AI của PosTax và có thể gi
               "Bạn cứ hỏi tự nhiên, ví dụ \"Tuần này bán được bao nhiêu?\" hoặc "
               "\"Doanh thu bao nhiêu thì phải dùng hóa đơn điện tử?\"")
 _CITE_RE = re.compile(r"\[(\d+)\]")
+_NUM_RE = re.compile(r"(\d+(?:[.,]\d+)*)(?:\s*(nghìn|ngàn|triệu|tỷ|tỉ)\b)?", re.IGNORECASE)
+_SCALE = {"nghìn": 1e3, "ngàn": 1e3, "triệu": 1e6, "tỷ": 1e9, "tỉ": 1e9}
+
+
+# ==========================================
+# ANSWER CHECK: numbers must come from the evidence
+# ==========================================
+def _numbers(text: str) -> dict[str, set[float]]:
+    """Each number written in `text` → the values it can mean: "3.450.000" → 3450000; "1,5" → 1.5;
+    "12.345" → 12345 or 12.345 (thousands or decimal); "68,2 triệu" → 68200000."""
+    found: dict[str, set[float]] = {}
+    for token, unit in _NUM_RE.findall(text):
+        head, *groups = re.split(r"[.,]", token)
+        values = set()
+        if all(len(g) == 3 for g in groups):  # separators group thousands (or there is none)
+            values.add(float(head + "".join(groups)))
+        if groups:  # the last separator is the decimal mark
+            values.add(float(f"{head}{''.join(groups[:-1])}.{groups[-1]}"))
+        scale = _SCALE.get(unit.lower(), 1)
+        found[f"{token} {unit}".strip()] = {round(v * scale, 3) for v in values}
+    return found
+
+
+def unsupported_numbers(answer: str, evidence: list[dict[str, Any]], *texts: str) -> list[str]:
+    """Numbers in `answer` found neither in the evidence sent to the model nor in `texts` (question, history).
+    Compared by absolute value in any Vietnamese or JSON notation. Single digits and [n] citations are skipped:
+    list numbering and item counts would drown the signal."""
+    sources = [json.dumps(evidence, ensure_ascii=False, default=str), *texts]
+    allowed = {v for source in sources for values in _numbers(source).values() for v in values}
+    return [token for token, values in _numbers(_CITE_RE.sub("", answer)).items()
+            if not (token.isdigit() and len(token) == 1) and not values & allowed]
 
 
 # ==========================================
@@ -115,11 +148,14 @@ async def execute(state: AgentState, *, deps: GraphDependencies) -> dict[str, An
             evidence.append({"tool": call.tool, "args": call.args(), "result": result})
     if deps.db is not None:
         await deps.db.rollback()  # tools are read-only: end the transaction so the DB connection is not held while waiting for the LLM in answer
-    return {"evidence": evidence, "tools_used": used, "tool_calls": calls, "outcome": "answer"}
+    # Figures + regulation in one question: the plan also carries a search query, so go on to retrieve (D-M13-14)
+    return {"evidence": evidence, "tools_used": used, "tool_calls": calls,
+            "outcome": "retrieve" if state["plan"].search_query else "answer"}
 
 
 async def retrieve(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any]:
-    """Search document chunks; a top score below the threshold counts as not found (US-AI-08)."""
+    """Search document chunks; a top score below the threshold counts as not found (US-AI-08).
+    After `execute` (mixed question) the chunks are appended to the tool results."""
     query = state["plan"].search_query or state["question"]
     chunks = await deps.retriever.search(query, top_k=deps.rag_top_k, today=state["today"])
     if not chunks or max(c.score for c in chunks) < deps.rag_min_score:  # order is RRF, score is cosine
@@ -131,26 +167,35 @@ async def retrieve(state: AgentState, *, deps: GraphDependencies) -> dict[str, A
     # Do not log the search query: the server does not store chat content (M13-R5)
     call = {"tool": SEARCH_TOOL, "args": {"top_k": deps.rag_top_k}, "found": bool(chunks),
             "sources": [c.source for c in chunks]}
-    return {"evidence": evidence, "tools_used": [SEARCH_TOOL], "tool_calls": [call], "outcome": "answer"}
+    return {"evidence": [*state.get("evidence", []), *evidence],
+            "tools_used": [*state.get("tools_used", []), SEARCH_TOOL],
+            "tool_calls": [*state.get("tool_calls", []), call], "outcome": "answer"}
 
 
 async def answer(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any]:
-    """Empty evidence → fixed sentence, no LLM call. Docs route: every [n] citation must refer to a supplied chunk."""
+    """Empty evidence → fixed sentence, no LLM call. Every [n] citation must refer to a supplied chunk; a docs
+    answer must cite at least one, a mixed answer may rest on the figures alone."""
     evidence = state.get("evidence") or []
     if not evidence:
         return {"answer": NO_DATA, "citations": [], "outcome": "done"}
-    route = state["route"]
-    text, usage = await deps.llm.answer(question=state["question"], history=state.get("history", []),
-                                        route=route, evidence=pii.filter_evidence(evidence))
-    if route != "docs":
-        return {"answer": text, "citations": [], "llm_usage": [usage], "outcome": "done"}
+    history = state.get("history", [])
+    sent = pii.filter_evidence(evidence)
+    text, usage = await deps.llm.answer(question=state["question"], history=history, evidence=sent)
 
-    cited = {int(n) for n in _CITE_RE.findall(text)}
-    if not cited or not cited <= set(range(1, len(evidence) + 1)):
-        logger.info("ai.answer rejected: citations %s outside 1..%d", sorted(cited), len(evidence))
+    invented = unsupported_numbers(text, sent, state["question"], *(turn["content"] for turn in history))
+    if invented:
+        # shortcut: warn-only, and only the count (chat content is not logged, M13-R5); reject the answer here
+        # once `run_seed_eval` shows the check rarely fires on correct answers
+        logger.warning("ai.answer %d number(s) not in evidence, tools=%s", len(invented), state.get("tools_used"))
+
+    chunks = {e["n"]: e for e in evidence if "n" in e}
+    cited = {int(n) for n in _CITE_RE.findall(text)} if chunks else set()
+    if not cited <= chunks.keys() or (state["route"] == "docs" and not cited):
+        logger.info("ai.answer rejected: citations %s outside %s", sorted(cited), sorted(chunks))
         return {"answer": NO_DATA, "citations": [], "llm_usage": [usage], "outcome": "done"}
-    citations = [{"n": n, **{k: evidence[n - 1][k]
-                             for k in ("doc_number", "doc_title", "article", "clause", "amended_by")}}
+    if not cited:
+        return {"answer": text, "citations": [], "llm_usage": [usage], "outcome": "done"}
+    citations = [{"n": n, **{k: chunks[n][k] for k in ("doc_number", "doc_title", "article", "clause", "amended_by")}}
                  for n in sorted(cited)]
     return {"answer": f"{text}\n\n{DOCS_DISCLAIMER}", "citations": citations, "llm_usage": [usage],
             "outcome": "done"}
@@ -181,7 +226,8 @@ def build_graph(deps: GraphDependencies):
     # Safe default: missing outcome means refuse, never guess
     g.add_conditional_edges("plan", lambda s: s.get("outcome", "refuse"),
                             {"execute": "execute", "retrieve": "retrieve", "refuse": "refuse", "casual": "casual"})
-    g.add_conditional_edges("execute", lambda s: s.get("outcome", "answer"), {"answer": "answer"})
+    g.add_conditional_edges("execute", lambda s: s.get("outcome", "answer"),
+                            {"answer": "answer", "retrieve": "retrieve"})
     g.add_conditional_edges("retrieve", lambda s: s.get("outcome", "answer"), {"answer": "answer"})
     g.add_edge("answer", END)
     g.add_edge("refuse", END)

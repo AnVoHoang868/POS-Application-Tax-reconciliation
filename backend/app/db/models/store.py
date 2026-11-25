@@ -20,8 +20,6 @@ if TYPE_CHECKING:
     from app.db.models.inventory import Supplier, ImportReceipt
     from app.db.models.voucher import Voucher
     from app.db.models.order import Order
-    from app.db.models.bank import BankTransaction
-    from app.db.models.ledger import Reconciliation
     from app.db.models.audit import AuditLog
     from app.db.models.account import Account
     from app.db.models.debt import SupplierDebt
@@ -74,8 +72,6 @@ class Store(Base):
     import_receipts: Mapped[List[ImportReceipt]] = relationship("ImportReceipt", back_populates="store")
     vouchers: Mapped[List[Voucher]] = relationship("Voucher", back_populates="store")
     orders: Mapped[List[Order]] = relationship("Order", back_populates="store")
-    bank_transactions: Mapped[List[BankTransaction]] = relationship("BankTransaction", back_populates="store")
-    reconciliations: Mapped[List[Reconciliation]] = relationship("Reconciliation", back_populates="store")
     audit_logs: Mapped[List[AuditLog]] = relationship("AuditLog", back_populates="store")
     accounts: Mapped[List[Account]] = relationship("Account", back_populates="store", cascade="all, delete-orphan")
     supplier_debts: Mapped[List[SupplierDebt]] = relationship("SupplierDebt", back_populates="store")

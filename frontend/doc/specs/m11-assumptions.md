@@ -49,6 +49,6 @@ script kiểm tra trước khi triển khai (`scripts/einvoice_precheck.py`), x�
 tra cứu trước khi gửi lại là để **không bao giờ phát hành trùng một hóa đơn**.
 
 ## 5. Cấu hình chạy demo
-Cần: `EINVOICE_PROVIDER=SEPAY`, `EINVOICE_SECRET_KEY` (32 byte, base64), `JWT_SECRET_KEY` (từ 32 ký tự),
-`SEPAY_API_KEY`, `SEPAY_WEBHOOK_TOKEN`. `EINVOICE_SEPAY_BASE_URL` để trống hoặc là URL sandbox (nếu đặt thì phải https
+Cần: `EINVOICE_PROVIDER=SEPAY`, `EINVOICE_SECRET_KEY` (32 byte, base64), `JWT_SECRET_KEY` (từ 32 ký tự).
+`EINVOICE_SEPAY_BASE_URL` để trống hoặc là URL sandbox (nếu đặt thì phải https
 ở production). `ENVIRONMENT=production` vẫn cấm `EINVOICE_PROVIDER=MOCK`.

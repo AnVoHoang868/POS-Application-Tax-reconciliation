@@ -21,3 +21,4 @@ anthropic==2.3.0
 google-genai==2.34.0
 openpyxl==3.1.5
 cryptography==50.0.2
+defusedxml>=0.7.1  # openpyxl uses it to refuse XML bombs in uploaded statements

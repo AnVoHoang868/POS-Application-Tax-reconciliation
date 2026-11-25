@@ -1,7 +1,8 @@
 """AI assistant routing eval (P1): grades the route, tools and params chosen by the `plan` step.
 
 Question sets: `data.jsonl` (60 data questions), `docs.jsonl` (32 document questions), `refuse.jsonl` (must refuse),
-`casual.jsonl` (greetings and "what can you do", answered with the fixed help text).
+`casual.jsonl` (greetings and "what can you do", answered with the fixed help text), `unaccented.jsonl` (questions
+typed without Vietnamese diacritics, every route; document ones must get a search query with the accents back).
 By default only `plan` is called (1 LLM call/question) and no tools run. `--full` runs the whole graph on fake
 data and prints answers for manual reading (2 LLM calls/question).
 
@@ -9,6 +10,7 @@ data and prints answers for manual reading (2 LLM calls/question).
 
 Run inside the backend container (directory /app):
     python -m evals.ai.run_eval                    # model per AI_LLM_PROVIDER, fake model by default
+    python -m evals.ai.run_eval --delay 4.5        # stay under a 15 requests/minute quota (1 call/question)
     AI_LLM_PROVIDER=anthropic ANTHROPIC_API_KEY=... python -m evals.ai.run_eval   # COSTS MONEY: ~105 calls
 """
 from __future__ import annotations
@@ -28,7 +30,7 @@ from app.modules.ai.service import run_agent
 
 HERE = Path(__file__).parent
 EVAL_TODAY = date(2026, 10, 28)  # fixed so "tháng 3" always resolves to 2026-03
-SETS = ("data", "docs", "refuse", "casual")
+SETS = ("data", "docs", "refuse", "casual", "unaccented")
 
 
 def load(name: str) -> list[dict]:
@@ -49,8 +51,14 @@ async def grade(row: dict, runtime) -> dict:
     except PlanInvalid:
         plan, route = None, "unsupported"
     result = {"id": row["id"], "route_ok": route == row["route"], "got_route": route}
+    if row.get("needs_accents"):  # question typed without diacritics: the document search query needs them back
+        query = plan.search_query if plan else None
+        result["route_ok"] = result["route_ok"] and bool(query) and any(ord(c) > 127 for c in query)
+        result["got_route"] = f"{route}, search_query={query!r}"
     if row["route"] == "data":
         tools = sorted({c.tool for c in plan.calls}) if plan and route == "data" else []
+        if tools and plan.search_query:  # mixed question (D-M13-14); a pure data question must not search
+            tools.append("search_tax_documents")
         result["tools_ok"] = tools == sorted(row["tools"])
         result["args_ok"] = bool(plan) and route == "data" and check_args(row.get("args", {}), plan)
         result["got_tools"] = tools
@@ -61,21 +69,25 @@ async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--full", action="store_true", help="chạy cả graph và in câu trả lời")
     parser.add_argument("--only", choices=SETS, help="chỉ chạy một bộ câu hỏi")
+    parser.add_argument("--delay", type=float, default=0, help="giây nghỉ trước mỗi câu (gói Gemini miễn phí: 4.5)")
     args = parser.parse_args()
     runtime = get_ai_runtime()
     print(f"Mô hình: {settings.AI_LLM_PROVIDER} ({runtime.llm.model}), kho văn bản: {settings.AI_RETRIEVER}\n")
 
     for name in [args.only] if args.only else SETS:
         rows = load(name)
-        results = [await grade(row, runtime) for row in rows]
+        results = []
+        for row in rows:
+            await asyncio.sleep(args.delay)
+            results.append(await grade(row, runtime))
         score = Counter()
         for res in results:
             score["route"] += res["route_ok"]
             score["tools"] += res.get("tools_ok", False)
             score["args"] += res.get("args_ok", False)
         line = f"[{name}] {len(rows)} câu | đúng nhánh {score['route']}/{len(rows)}"
-        if name == "data":
-            line += f" | đúng bộ công cụ {score['tools']}/{len(rows)} | đúng tham số {score['args']}/{len(rows)}"
+        if n_data := sum(row["route"] == "data" for row in rows):
+            line += f" | đúng bộ công cụ {score['tools']}/{n_data} | đúng tham số {score['args']}/{n_data}"
         print(line)
         for row, res in zip(rows, results):
             if not (res["route_ok"] and res.get("tools_ok", True) and res.get("args_ok", True)):

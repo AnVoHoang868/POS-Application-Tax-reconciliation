@@ -1,4 +1,3 @@
-from app.modules.reconciliation.controller import router as reconciliation_router
-from app.modules.reconciliation.service import ReconciliationService
+from app.modules.reconciliation.controller import bank_transactions_router, router as reconciliation_router
 
-__all__ = ["reconciliation_router", "ReconciliationService"]
+__all__ = ["reconciliation_router", "bank_transactions_router"]

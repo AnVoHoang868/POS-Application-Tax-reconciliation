@@ -24,7 +24,7 @@ from app.db.models.invoice import Invoice, InvoiceDetail, InvoicePayment
 from app.db.models.return_order import ReturnOrder, ReturnOrderDetail
 from app.db.models.payment import Payment
 from app.db.models.bank import BankTransaction
-from app.db.models.ledger import Reconciliation, SettlementLedger, ReconciliationException
+from app.db.models.ledger import Reconciliation, SettlementLedger
 from app.db.models.tax import (
     TaxCategory, TaxDeclaration, TaxDeclarationLine, TaxOpeningInventoryItem, TaxProfile, TaxRuleSet,
     TaxIndustryRate, TaxRuleParameter, TaxReductionProgram,
@@ -72,7 +72,6 @@ __all__ = [
     "BankTransaction",
     "Reconciliation",
     "SettlementLedger",
-    "ReconciliationException",
     "TaxCategory",
     "TaxDeclaration",
     "TaxDeclarationLine",

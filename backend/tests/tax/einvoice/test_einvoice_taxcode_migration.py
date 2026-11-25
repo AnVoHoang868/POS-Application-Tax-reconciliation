@@ -43,7 +43,7 @@ async def test_chain_is_linear_and_the_revision_follows_the_tracking_path_one():
     script = ScriptDirectory.from_config(_alembic_config())
 
     assert script.get_revision(REVISION).down_revision == PREVIOUS
-    assert script.get_heads() == [REVISION]
+    assert script.get_heads() == ["v6f8b0d2e4a6"]  # the MST-check revision is an ancestor of the merged head
 
 
 async def test_upgrade_matches_create_all_and_downgrade_is_reversible(temp_database):  # noqa: F811
