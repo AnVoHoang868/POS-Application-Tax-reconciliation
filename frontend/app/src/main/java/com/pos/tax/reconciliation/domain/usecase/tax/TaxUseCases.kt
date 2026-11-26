@@ -1,6 +1,7 @@
 package com.pos.tax.reconciliation.domain.usecase.tax
 
 import com.pos.tax.reconciliation.core.result.AppResult
+import com.pos.tax.reconciliation.domain.model.tax.Book
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationFilter
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationPage
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
@@ -94,4 +95,14 @@ class GetEinvoiceRegistrationUseCase @Inject constructor(private val repository:
 
 class RegisterEinvoiceUseCase @Inject constructor(private val repository: TaxRepository) {
     suspend operator fun invoke(): AppResult<EinvoiceRegistration> = repository.registerEinvoice()
+}
+
+class GetBookUseCase @Inject constructor(private val repository: TaxRepository) {
+    suspend operator fun invoke(code: String, from: VnDate, to: VnDate, limit: Int): AppResult<Book> =
+        repository.book(code, from, to, limit)
+}
+
+class ExportBookUseCase @Inject constructor(private val repository: TaxRepository) {
+    suspend operator fun invoke(code: String, from: VnDate, to: VnDate): AppResult<ExportedTaxFile> =
+        repository.exportBook(code, from, to)
 }

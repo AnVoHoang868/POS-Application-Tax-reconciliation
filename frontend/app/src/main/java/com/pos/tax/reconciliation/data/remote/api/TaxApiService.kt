@@ -3,6 +3,7 @@ package com.pos.tax.reconciliation.data.remote.api
 import com.pos.tax.reconciliation.core.network.LongTimeout
 import com.pos.tax.reconciliation.core.result.ApiEnvelope
 import com.pos.tax.reconciliation.data.remote.dto.tax.AccountSelectionRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.BookDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.CredentialsRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.EinvoiceDetailDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.ProviderAccountsDto
@@ -145,4 +146,24 @@ interface TaxApiService {
     @Streaming
     @GET("tax/einvoices/{id}/files/{kind}")
     suspend fun einvoiceFile(@Path("id") id: String, @Path("kind") kind: String): Response<ResponseBody>
+
+    /** Book as JSON (S1A, S2A). `from`/`to` are yyyy-MM-dd; `limit` caps the rows (server default 1000). */
+    @GET("tax/books/{code}")
+    suspend fun book(
+        @Path("code") code: String,
+        @Query("from") from: String?,
+        @Query("to") to: String?,
+        @Query("limit") limit: Int? = null
+    ): Response<ApiEnvelope<BookDto>>
+
+    /** Same book as an .xlsx (200); errors are still JSON envelopes. Building the file can be slow, so a long read timeout. */
+    @LongTimeout
+    @Streaming
+    @GET("tax/books/{code}")
+    suspend fun bookXlsx(
+        @Path("code") code: String,
+        @Query("from") from: String?,
+        @Query("to") to: String?,
+        @Query("format") format: String = "xlsx"
+    ): Response<ResponseBody>
 }

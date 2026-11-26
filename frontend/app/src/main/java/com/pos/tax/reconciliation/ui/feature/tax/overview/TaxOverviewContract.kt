@@ -46,6 +46,8 @@ sealed interface TaxOverviewUiEvent {
     data class OnOpenEinvoices(val status: String? = null) : TaxOverviewUiEvent
     /** Mở màn hóa đơn bán thiếu hóa đơn điện tử (E3). */
     data object OnOpenEinvoiceMissing : TaxOverviewUiEvent
+    /** Open the list of books (S1a, S2a). */
+    data object OnOpenBooks : TaxOverviewUiEvent
 }
 
 sealed interface TaxOverviewUiEffect {
@@ -54,6 +56,7 @@ sealed interface TaxOverviewUiEffect {
     data class NavigateToDeclarations(val year: Int) : TaxOverviewUiEffect
     data class NavigateToEinvoices(val status: String?) : TaxOverviewUiEffect
     data class NavigateToEinvoiceMissing(val year: Int) : TaxOverviewUiEffect
+    data object NavigateToBooks : TaxOverviewUiEffect
 }
 
 /** Năm đang xem, giữ qua việc tiến trình bị thu hồi. */

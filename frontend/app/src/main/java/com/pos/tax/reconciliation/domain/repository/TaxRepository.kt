@@ -2,6 +2,7 @@ package com.pos.tax.reconciliation.domain.repository
 
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.domain.model.tax.AccountSelection
+import com.pos.tax.reconciliation.domain.model.tax.Book
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationFilter
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFile
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFileKind
@@ -87,4 +88,10 @@ interface TaxRepository {
 
     /** Tải PDF hoặc XML của hóa đơn đã phát hành. */
     suspend fun downloadEinvoiceFile(id: String, kind: EinvoiceFileKind): AppResult<EinvoiceFile>
+
+    /** A book (S1A, S2A) for the period; `limit` caps the JSON rows. */
+    suspend fun book(code: String, from: VnDate, to: VnDate, limit: Int): AppResult<Book>
+
+    /** The same book as an .xlsx file. */
+    suspend fun exportBook(code: String, from: VnDate, to: VnDate): AppResult<ExportedTaxFile>
 }

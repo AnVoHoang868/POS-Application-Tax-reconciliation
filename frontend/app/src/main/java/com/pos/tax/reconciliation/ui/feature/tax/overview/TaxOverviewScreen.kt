@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderOpen
@@ -70,6 +71,7 @@ fun TaxOverviewScreen(
     onOpenDeclarations: (Int) -> Unit,
     onOpenEinvoices: (String?) -> Unit = {},
     onOpenEinvoiceMissing: (Int) -> Unit = {},
+    onOpenBooks: () -> Unit = {},
     profileSavedYear: Int? = null,
     onProfileSavedConsumed: () -> Unit = {},
     viewModel: TaxOverviewViewModel = hiltViewModel()
@@ -99,6 +101,7 @@ fun TaxOverviewScreen(
                 is TaxOverviewUiEffect.NavigateToDeclarations -> onOpenDeclarations(effect.year)
                 is TaxOverviewUiEffect.NavigateToEinvoices -> onOpenEinvoices(effect.status)
                 is TaxOverviewUiEffect.NavigateToEinvoiceMissing -> onOpenEinvoiceMissing(effect.year)
+                TaxOverviewUiEffect.NavigateToBooks -> onOpenBooks()
             }
         }
     }
@@ -195,6 +198,13 @@ private fun OverviewBody(summary: TaxSummary, uiState: TaxOverviewUiState, onEve
             icon = Icons.Default.Receipt,
             supporting = missingCountOf(summary.warnings)?.let { stringResource(R.string.m11_ov_link_einv_pending, it.toString()) },
             onClick = { onEvent(TaxOverviewUiEvent.OnOpenEinvoices()) }
+        )
+        TaxShortcutRow(
+            title = stringResource(R.string.m11_ov_link_books),
+            icon = Icons.AutoMirrored.Filled.MenuBook,
+            supporting = stringResource(R.string.m11_ov_link_books_desc),
+            onClick = { onEvent(TaxOverviewUiEvent.OnOpenBooks) },
+            modifier = Modifier.testTag("tax_overview_books")
         )
     }
 }
