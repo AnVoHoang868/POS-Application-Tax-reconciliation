@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 
-KNOWN_FEATURES = frozenset({"TAX_EXPORT"})
+KNOWN_FEATURES = frozenset({"TAX_EXPORT", "REPORTS"})
 
 
 async def plan_features(db: AsyncSession, store_id: uuid.UUID) -> frozenset[str]:
