@@ -107,6 +107,7 @@ class TaxOverviewViewModel @Inject constructor(
             is TaxOverviewUiEvent.OnOpenEinvoices -> viewModelScope.launch {
                 _uiEffect.send(TaxOverviewUiEffect.NavigateToEinvoices(event.status))
             }
+            TaxOverviewUiEvent.OnOpenBooks -> viewModelScope.launch { _uiEffect.send(TaxOverviewUiEffect.NavigateToBooks) }
             TaxOverviewUiEvent.OnOpenEinvoiceMissing -> viewModelScope.launch {
                 _uiEffect.send(TaxOverviewUiEffect.NavigateToEinvoiceMissing(_uiState.value.year))
             }

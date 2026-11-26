@@ -35,4 +35,10 @@ object PosSize {
     val iconTileM = 40.dp
     val progress = 8.dp
     val accentBar = 4.dp
+
+    /** Book table (M11 books): pinned first column and column widths by kind. */
+    val bookColFirst = 120.dp
+    val bookColText = 160.dp
+    val bookColMoney = 128.dp
+    val bookColQty = 104.dp
 }

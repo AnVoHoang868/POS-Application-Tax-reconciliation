@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M11 Sổ sách: danh sách (B1) -->
+    <string name="m11_ov_link_books">Sổ sách</string>
+    <string name="m11_ov_link_books_desc">Xem và xuất Excel</string>
+    <string name="m11_book_list_title">Sổ sách và bảng kê</string>
+    <string name="m11_book_subtitle_year">Năm %1$d</string>
+    <string name="m11_book_list_note">Số liệu trong sổ lấy từ dữ liệu bán hàng. Số thuế chính thức là số trên tờ khai.</string>
+    <string name="m11_book_group_revenue">Sổ doanh thu</string>
+    <string name="m11_book_name_s1a">Sổ doanh thu bán hàng hóa, dịch vụ (S1a-HKD)</string>
+    <string name="m11_book_name_s2a">Sổ doanh thu bán hàng hóa, dịch vụ (S2a-HKD)</string>
+
+    <!-- M11 Sổ sách: xem sổ (B2) -->
+    <string name="m11_book_chip_quarter">Quý này</string>
+    <string name="m11_book_chip_prev_quarter">Quý trước</string>
+    <string name="m11_book_chip_month">Tháng này</string>
+    <string name="m11_book_chip_year">Năm nay</string>
+    <string name="m11_book_from">Từ ngày</string>
+    <string name="m11_book_to">Đến ngày</string>
+    <string name="m11_book_err_range_max">Khoảng ngày tối đa 366 ngày</string>
+    <string name="m11_book_err_range_future">Không chọn ngày trong tương lai</string>
+    <string name="m11_book_to_adjusted">Đã chỉnh ngày kết thúc</string>
+    <string name="m11_book_store_card">Cửa hàng</string>
+    <string name="m11_book_store_tax_code">MST %1$s</string>
+    <string name="m11_book_assumed_note">Cách bố trí cột của sổ này do hệ thống đặt, chưa chắc đúng mẫu chính thức.</string>
+    <string name="m11_book_truncated">Sổ có nhiều dòng hơn mức hiển thị (%1$d dòng). Dùng Xuất Excel để xem đầy đủ.</string>
+    <string name="m11_book_notes">Ghi chú (%1$d)</string>
+    <string name="m11_book_col_assumed_mark">*</string>
+    <string name="m11_book_cell_empty">—</string>
+    <string name="m11_book_empty_title">Không có số liệu trong kỳ này</string>
+    <string name="m11_book_empty_msg">Hãy chọn kỳ khác hoặc kiểm tra dữ liệu bán hàng.</string>
+    <string name="m11_book_load_error_title">Không tải được sổ</string>
+    <string name="m11_book_err_permission">Bạn không có quyền xem sổ này</string>
+    <string name="m11_book_forbidden_msg">Hãy liên hệ chủ cửa hàng để được cấp quyền.</string>
+    <string name="m11_book_back_list">Về danh sách sổ</string>
+
+    <!-- M11 Sổ sách: xuất Excel (W-B4) -->
+    <string name="m11_book_btn_export">Xuất Excel</string>
+    <string name="m11_book_btn_export_busy">Đang xuất...</string>
+    <string name="m11_book_export_empty_hint">Tệp sẽ không có dòng dữ liệu.</string>
+    <string name="m11_book_export_needs_network">Cần có mạng để xuất tệp.</string>
+    <string name="m11_book_share_title">Chia sẻ sổ sách</string>
+    <string name="m11_book_err_rate">Đang có lượt xuất khác. Hãy thử lại sau vài giây.</string>
+    <string name="m11_book_err_permission_export">Bạn không có quyền xuất sổ này.</string>
+    <string name="m11_book_err_server">Không xuất được tệp. Hãy thử lại.</string>
+    <string name="m11_book_err_network">Không có kết nối mạng.</string>
+</resources>

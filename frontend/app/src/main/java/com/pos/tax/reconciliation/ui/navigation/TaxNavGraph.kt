@@ -13,6 +13,9 @@ import com.pos.tax.reconciliation.ui.feature.tax.ARG_TAX_PREVIEW_NO
 import com.pos.tax.reconciliation.ui.feature.tax.ARG_TAX_PREVIEW_TYPE
 import com.pos.tax.reconciliation.ui.feature.tax.ARG_TAX_YEAR
 import com.pos.tax.reconciliation.ui.feature.tax.KEY_TAX_PROFILE_SAVED_YEAR
+import com.pos.tax.reconciliation.ui.feature.tax.books.list.ARG_BOOK_CODE
+import com.pos.tax.reconciliation.ui.feature.tax.books.list.TaxBookListScreen
+import com.pos.tax.reconciliation.ui.feature.tax.books.view.TaxBookScreen
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.ARG_EINVOICE_ID
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.ARG_EINVOICE_STATUS
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.TaxEinvoiceScreen
@@ -40,6 +43,7 @@ fun NavGraphBuilder.taxGraph(navController: NavHostController) {
             onOpenDeclarations = { year -> navController.navigateSafely(ScreenDestination.TaxDeclarations.createRoute(year)) },
             onOpenEinvoices = { status -> navController.navigateSafely(ScreenDestination.TaxEinvoices.createRoute(status)) },
             onOpenEinvoiceMissing = { year -> navController.navigateSafely(ScreenDestination.TaxEinvoiceMissing.createRoute(year)) },
+            onOpenBooks = { navController.navigateSafely(ScreenDestination.TaxBooks.route) },
             profileSavedYear = savedYear,
             onProfileSavedConsumed = { entry.savedStateHandle[KEY_TAX_PROFILE_SAVED_YEAR] = null }
         )
@@ -132,6 +136,20 @@ fun NavGraphBuilder.taxGraph(navController: NavHostController) {
             onNavigateBack = { navController.popBackStackSafely() },
             onOpenEinvoice = { id -> navController.navigateSafely(ScreenDestination.TaxEinvoice.createRoute(id)) }
         )
+    }
+
+    // B1 list of books (S1a, S2a) and B2 one book with period picker and Excel export.
+    composable(route = ScreenDestination.TaxBooks.route) {
+        TaxBookListScreen(
+            onNavigateBack = { navController.popBackStackSafely() },
+            onOpenBook = { code -> navController.navigateSafely(ScreenDestination.TaxBook.createRoute(code)) }
+        )
+    }
+    composable(
+        route = ScreenDestination.TaxBook.route,
+        arguments = listOf(navArgument(ARG_BOOK_CODE) { type = NavType.StringType })
+    ) {
+        TaxBookScreen(onNavigateBack = { navController.popBackStackSafely() })
     }
 
     // M11 SePay: kết nối hóa đơn điện tử (nhập khóa, chọn tài khoản) và đối chiếu theo quý.

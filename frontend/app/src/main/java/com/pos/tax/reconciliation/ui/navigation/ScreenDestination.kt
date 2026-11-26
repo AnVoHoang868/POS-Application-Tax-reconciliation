@@ -146,6 +146,10 @@ sealed class ScreenDestination(val route: String) {
     data object TaxEinvoiceMissing : ScreenDestination("tax_einvoice_missing?year={year}") {
         fun createRoute(year: Int? = null) = if (year == null) "tax_einvoice_missing" else "tax_einvoice_missing?year=$year"
     }
+    data object TaxBooks : ScreenDestination("tax_books")
+    data object TaxBook : ScreenDestination("tax_book/{code}") {
+        fun createRoute(code: String) = "tax_book/${android.net.Uri.encode(code)}"
+    }
     data object TaxEinvoiceSetup : ScreenDestination("tax_einvoice_setup")
     data object TaxEinvoiceReconcile : ScreenDestination("tax_einvoice_reconcile")
     data object AiChat : ScreenDestination("ai_chat")

@@ -13,6 +13,7 @@ import com.pos.tax.reconciliation.data.remote.dto.tax.TaxProfileUpdateRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.AccountSelectionRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.CredentialsRequestDto
 import com.pos.tax.reconciliation.domain.model.tax.AccountSelection
+import com.pos.tax.reconciliation.domain.model.tax.Book
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationFilter
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFile
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFileKind
@@ -141,6 +142,13 @@ class TaxRepositoryImpl @Inject constructor(
 
     override suspend fun downloadEinvoiceFile(id: String, kind: EinvoiceFileKind): AppResult<EinvoiceFile> =
         safeApiCallBinary { api.einvoiceFile(id, kind.code) }.map { EinvoiceFile(kind, it.fileName, it.bytes) }
+
+    override suspend fun book(code: String, from: VnDate, to: VnDate, limit: Int): AppResult<Book> =
+        safeApiCall { api.book(code, from.toIso(), to.toIso(), limit) }.map { it.toDomain() }
+
+    override suspend fun exportBook(code: String, from: VnDate, to: VnDate): AppResult<ExportedTaxFile> =
+        safeApiCallBinary { api.bookXlsx(code, from.toIso(), to.toIso()) }
+            .map { ExportedTaxFile(it.fileName ?: "so-${code.lowercase()}-${from.toIso()}-${to.toIso()}.xlsx", it.bytes) }
 
     /** `manual_inputs` chỉ gửi khi có (quyết toán); loại khác máy chủ từ chối. */
     private fun DeclarationSpecParams.toRequest(manual: ManualInputs?) = DeclarationRequestDto(
