@@ -35,6 +35,7 @@ import com.pos.tax.reconciliation.ui.feature.auth.changepassword.ChangePasswordS
 import com.pos.tax.reconciliation.ui.feature.auth.forgot.ForgotPasswordScreen
 import com.pos.tax.reconciliation.ui.feature.auth.login.LoginScreen
 import com.pos.tax.reconciliation.ui.feature.auth.register.RegisterStoreScreen
+import com.pos.tax.reconciliation.ui.feature.ai_chat.AiChatScreen
 import com.pos.tax.reconciliation.ui.feature.dashboard.DashboardScreen
 import com.pos.tax.reconciliation.ui.feature.pos.cart.CartScreen
 import com.pos.tax.reconciliation.ui.feature.pos.voucherpicker.VoucherPickerScreen
@@ -335,8 +336,14 @@ fun AppNavGraph(
                 onNavigateToExpenseList = { navController.navigateSafely(ScreenDestination.ExpenseList.route) },
                 onNavigateToCashbookReport = { navController.navigateSafely(ScreenDestination.CashbookReport.route) },
                 onNavigateToTax = { navController.navigateSafely(ScreenDestination.Tax.route) },
-                onNavigateToExpenseCategories = { navController.navigateSafely(ScreenDestination.ExpenseCategories.createRoute()) }
+                onNavigateToExpenseCategories = { navController.navigateSafely(ScreenDestination.ExpenseCategories.createRoute()) },
+                onNavigateToAiChat = { navController.navigateSafely(ScreenDestination.AiChat.route) }
             )
+        }
+
+        // M13: trợ lý AI, route riêng. Back về Dashboard đúng tab đã đứng (Tổng quan hoặc menu Thêm).
+        composable(route = ScreenDestination.AiChat.route) {
+            AiChatScreen(onNavigateBack = { navController.popBackStackSafely() })
         }
 
         // Sổ nợ nhà cung cấp: route riêng (không nằm trong khung Dashboard), mở từ menu Thêm.

@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,7 +52,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.domain.model.UserRole
-import com.pos.tax.reconciliation.ui.feature.ai_chat.AiChatScreen
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.pos.tax.reconciliation.ui.feature.lock.AppLockSetupPrompt
 import com.pos.tax.reconciliation.ui.feature.more.MoreMenuScreen
 import com.pos.tax.reconciliation.ui.feature.overview.OverviewScreen
@@ -84,6 +87,7 @@ fun DashboardScreen(
     onNavigateToCashbookReport: () -> Unit = {},
     onNavigateToTax: () -> Unit = {},
     onNavigateToExpenseCategories: () -> Unit = {},
+    onNavigateToAiChat: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onEvent(DashboardUiEvent.OnResume) }
@@ -127,6 +131,7 @@ fun DashboardScreen(
         onNavigateToCashbookReport = onNavigateToCashbookReport,
         onNavigateToTax = onNavigateToTax,
         onNavigateToExpenseCategories = onNavigateToExpenseCategories,
+        onNavigateToAiChat = onNavigateToAiChat,
         snackbarHostState = snackbarHostState
     )
 }
@@ -156,12 +161,13 @@ private fun DashboardContent(
     onNavigateToCashbookReport: () -> Unit = {},
     onNavigateToTax: () -> Unit = {},
     onNavigateToExpenseCategories: () -> Unit = {},
+    onNavigateToAiChat: () -> Unit = {},
     snackbarHostState: SnackbarHostState
 ) {
     val online by rememberIsOnline()
     val scope = rememberCoroutineScope()
     val notificationsSoon = stringResource(id = R.string.m1_dash_notifications_soon)
-    // Từ màn con của menu Thêm (Sổ nợ NCC, Bảo hành, Trợ lý AI): Back về menu Thêm thay vì rời Dashboard.
+    // Từ màn con của menu Thêm (hiện chưa có màn nào; Trợ lý AI đã là route riêng): Back về menu Thêm thay vì rời Dashboard.
     BackHandler(enabled = uiState.isMoreSubScreen) {
         onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.MoreMenu.route))
     }
@@ -184,6 +190,26 @@ private fun DashboardContent(
                 }
             )
         },
+        // M13: "Hỏi trợ lý" only on Overview and only with `ai.use`. The Scaffold places it above the bottom bar.
+        floatingActionButton = {
+            if (uiState.showAiFab) {
+                // Round icon-only button; the label stays as the accessibility description.
+                val aiFabDescription = stringResource(R.string.m13_ai_fab)
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = onNavigateToAiChat,
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    modifier = Modifier
+                        .size(com.pos.tax.reconciliation.ui.theme.PosSize.aiFabSize)
+                        .semantics { contentDescription = aiFabDescription }
+                        .testTag("dashboard_ai_fab")
+                ) {
+                    com.pos.tax.reconciliation.ui.feature.ai_chat.components.RobotMascot(
+                        mood = com.pos.tax.reconciliation.ui.feature.ai_chat.RobotMood.IDLE,
+                        size = com.pos.tax.reconciliation.ui.theme.PosSize.robotFab
+                    )
+                }
+            }
+        },
         bottomBar = {
             if (uiState.availableNavItems.isNotEmpty()) {
                 AppBottomBar(
@@ -203,7 +229,9 @@ private fun DashboardContent(
     ) { paddingValues ->
         // Chỉ chừa phía trên (header). Phía dưới để nội dung tràn xuống sau thanh menu bo góc,
         // các tab cuộn tự cộng LocalContentBottomInset ở cuối để không bị che.
-        CompositionLocalProvider(LocalContentBottomInset provides paddingValues.calculateBottomPadding()) {
+        // With the AI FAB shown, add its clearance so the last row of Overview can scroll above it.
+        val fabClearance = if (uiState.showAiFab) com.pos.tax.reconciliation.ui.theme.PosSize.aiFabClearance else 0.dp
+        CompositionLocalProvider(LocalContentBottomInset provides paddingValues.calculateBottomPadding() + fabClearance) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -228,7 +256,7 @@ private fun DashboardContent(
                     onNavigateToImports = onNavigateToImportList,
                     onNavigateToReturns = onNavigateToReturns,
                     onNavigateToStockCounts = onNavigateToStockCounts,
-                    onNavigateToAiChat = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.AiChat.route)) },
+                    onNavigateToAiChat = onNavigateToAiChat,
                     onNavigateToAccounts = onNavigateToAccounts,
                     onNavigateToExpenseForm = onNavigateToExpenseForm,
                     onNavigateToExpenseList = onNavigateToExpenseList,
@@ -239,7 +267,6 @@ private fun DashboardContent(
                     onNavigateToStoreProfile = onNavigateToStoreProfile,
                     onNavigateToLogin = { onEvent(DashboardUiEvent.OnLogoutClick) }
                 )
-                ScreenDestination.AiChat.route -> AiChatScreen()
                 else -> OverviewScreen(
                     onNavigateToPos = onNavigateToPosSale,
                     onNavigateToImports = onNavigateToImportList
