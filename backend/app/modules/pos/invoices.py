@@ -54,12 +54,14 @@ class InvoiceService:
     async def list_invoices(
         db: AsyncSession, actor: Actor, *, status: Optional[str], customer_id: Optional[uuid.UUID],
         created_by: Optional[uuid.UUID], from_date: Optional[date], to_date: Optional[date], q: Optional[str],
-        limit: int, offset: int,
+        limit: int, offset: int, product_id: Optional[uuid.UUID] = None, payment_method: Optional[str] = None,
+        date_basis: str = "created",
     ) -> tuple[list[Invoice], int]:
         return await repository.list_invoices(
             db, actor.store_id, created_by=created_by if actor.can_view_all_invoices else actor.user_id,
             status=status, customer_id=customer_id, from_date=from_date, to_date=to_date, q=q,
-            limit=limit, offset=offset,
+            limit=limit, offset=offset, product_id=product_id, payment_method=payment_method,
+            date_basis=date_basis,
         )
 
     @staticmethod

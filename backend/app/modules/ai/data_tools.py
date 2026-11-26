@@ -9,7 +9,7 @@ bucket, rankings) is computed here and returned ready to quote.
 
 Definitions, kept consistent with the rest of the app:
 - revenue: `payment_amount` of COMPLETED POS invoices by `completed_at`, minus refunds of COMPLETED returns by
-  `created_at` (same period); gross profit uses invoice lines (COMBO_PARENT lines are display only, BR enum note).
+  `return_time` (same period); gross profit uses invoice lines (COMBO_PARENT lines are display only, BR enum note).
 - active days: days of the period from the store's first sale up to today; a period is partial when it is still
   running or starts before the first sale. Daily averages use active days, so a running month compares fairly.
 - slow sellers (`order = bottom`): lowest figure in the period, products without any sale included (D-M13-08).
@@ -23,22 +23,22 @@ from decimal import Decimal
 from typing import Any, Optional
 
 from pydantic import BaseModel
-from sqlalchemy import and_, func, literal_column, or_, select
+from sqlalchemy import and_, func, or_, select
 
 from app.core.search import LIKE_ESCAPE, contains_pattern, unaccent_word_match
-from app.db.enum import InvoiceLineType, InvoiceStatus, ProductType, ReturnStatus
+from app.db.enum import InvoiceStatus, ProductType
 from app.db.models.account import Account
 from app.db.models.debt import SupplierDebt
 from app.db.models.inventory import ImportReceipt, Supplier
-from app.db.models.invoice import Invoice, InvoiceDetail
+from app.db.models.invoice import Invoice
 from app.db.models.product import InventoryBatch, Product
-from app.db.models.return_order import ReturnOrder, ReturnOrderDetail
+from app.db.models.return_order import ReturnOrder
 from app.db.models.store import Store
 from app.modules.ai.tools import (
     BreakdownParams, ComparePeriodsParams, InventoryParams, PeriodParams, ProductStatusParams, SupplierDebtParams,
     ToolContext, ToolResult, TopProductsParams, period_label, previous_range, range_label, resolve_period, vn_date,
 )
-from app.modules.pos.repository import vn_day_start_utc
+from app.modules.reports import queries as reports_queries
 from app.services.ledger import VN_TZ
 
 LIST_LIMIT = 10  # rows per list in a tool result: enough to answer, small enough for the prompt
@@ -58,24 +58,11 @@ def _percent(new: int, old: int) -> Optional[float]:
     return round((new - old) * 100 / old, 1) if old > 0 else None  # no base to compare against → null
 
 
-def _utc_range(d_from: date, d_to: date) -> tuple[datetime, datetime]:
-    """[start, end) in UTC for Vietnam calendar days d_from..d_to inclusive."""
-    return vn_day_start_utc(d_from), vn_day_start_utc(d_to, days_after=1)
-
-
-def _vn_day(column):
-    # The zone is a literal, not a bind param: SELECT and GROUP BY must render the very same expression
-    return func.date(func.timezone(literal_column("'Asia/Ho_Chi_Minh'"), column))
-
-
-def _completed_in(start: datetime, end: datetime, store_id) -> tuple:
-    return (Invoice.store_id == store_id, Invoice.status == InvoiceStatus.COMPLETED.value,
-            Invoice.completed_at >= start, Invoice.completed_at < end)
-
-
-def _returns_in(start: datetime, end: datetime, store_id) -> tuple:
-    return (ReturnOrder.store_id == store_id, ReturnOrder.status == ReturnStatus.COMPLETED.value,
-            ReturnOrder.created_at >= start, ReturnOrder.created_at < end)
+# Revenue, refund and profit definitions live in modules/reports/queries.py, shared with `/reports/*` (one source)
+_utc_range = reports_queries.utc_range
+_vn_day = reports_queries.vn_day
+_completed_in = reports_queries.completed_in
+_returns_in = reports_queries.returns_in
 
 
 # ==========================================
@@ -83,26 +70,12 @@ def _returns_in(start: datetime, end: datetime, store_id) -> tuple:
 # ==========================================
 async def _sales_and_refunds(ctx: ToolContext, start: datetime, end: datetime) -> tuple[int, int, int, int]:
     """(sales, invoice count, refunds, return count) of the range."""
-    sales, count = (await ctx.db.execute(
-        select(func.coalesce(func.sum(Invoice.payment_amount), 0), func.count(Invoice.id))
-        .where(*_completed_in(start, end, ctx.store_id)))).one()
-    refunds, returns = (await ctx.db.execute(
-        select(func.coalesce(func.sum(ReturnOrder.total_refund_amount), 0), func.count(ReturnOrder.id))
-        .where(*_returns_in(start, end, ctx.store_id)))).one()
-    return int(sales), int(count), int(refunds), int(returns)
+    t = await reports_queries.sales_and_refunds(ctx.db, ctx.store_id, start, end)
+    return t.sales, t.order_count, t.refunds, t.return_count
 
 
 async def _gross_profit(ctx: ToolContext, start: datetime, end: datetime) -> int:
-    line_profit = (await ctx.db.execute(
-        select(func.coalesce(func.sum(InvoiceDetail.amount - InvoiceDetail.cost_price * InvoiceDetail.quantity), 0))
-        .join(Invoice, InvoiceDetail.invoice_id == Invoice.id)
-        .where(*_completed_in(start, end, ctx.store_id), InvoiceDetail.line_type != InvoiceLineType.COMBO_PARENT.value)
-    )).scalar_one()
-    returned_profit = (await ctx.db.execute(
-        select(func.coalesce(func.sum(ReturnOrderDetail.amount - ReturnOrderDetail.unit_cost * ReturnOrderDetail.quantity), 0))
-        .join(ReturnOrder, ReturnOrderDetail.return_order_id == ReturnOrder.id)
-        .where(*_returns_in(start, end, ctx.store_id)))).scalar_one()
-    return int(line_profit) - int(returned_profit)
+    return await reports_queries.gross_profit(ctx.db, ctx.store_id, start, end)
 
 
 async def _first_sale_date(ctx: ToolContext) -> Optional[date]:
@@ -182,7 +155,7 @@ async def _revenue_breakdown(ctx: ToolContext, params: BreakdownParams) -> ToolR
     if lo > hi:
         return None
     start, end = _utc_range(lo, hi)
-    sale_day, return_day = _vn_day(Invoice.completed_at), _vn_day(ReturnOrder.created_at)
+    sale_day, return_day = _vn_day(Invoice.completed_at), _vn_day(ReturnOrder.return_time)
     sales = {d: (int(amount), int(n)) for d, amount, n in (await ctx.db.execute(
         select(sale_day, func.sum(Invoice.payment_amount), func.count(Invoice.id))
         .where(*_completed_in(start, end, ctx.store_id)).group_by(sale_day))).all()}
@@ -214,18 +187,7 @@ async def _revenue_breakdown(ctx: ToolContext, params: BreakdownParams) -> ToolR
 # ==========================================
 def _sales_by_product(ctx: ToolContext, start: datetime, end: datetime):
     """Net quantity, revenue and gross profit per product in the range (returned units taken out)."""
-    net_qty = InvoiceDetail.quantity - InvoiceDetail.returned_quantity
-    line_revenue = func.round(InvoiceDetail.amount * net_qty / InvoiceDetail.quantity)
-    return (
-        select(InvoiceDetail.product_id.label("product_id"), func.sum(net_qty).label("quantity"),
-               func.sum(line_revenue).label("revenue"),
-               func.sum(line_revenue - InvoiceDetail.cost_price * net_qty).label("gross_profit"))
-        .join(Invoice, InvoiceDetail.invoice_id == Invoice.id)
-        .where(*_completed_in(start, end, ctx.store_id),
-               InvoiceDetail.line_type != InvoiceLineType.COMBO_PARENT.value, InvoiceDetail.quantity > 0)
-        .group_by(InvoiceDetail.product_id)
-        .subquery()
-    )
+    return reports_queries.sales_by_product(ctx.store_id, start, end)
 
 
 async def _top_products(ctx: ToolContext, params: TopProductsParams) -> ToolResult:
