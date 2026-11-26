@@ -170,4 +170,10 @@ object NetworkModule {
     fun provideTaxApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.TaxApiService {
         return retrofit.create(com.pos.tax.reconciliation.data.remote.api.TaxApiService::class.java)
     }
+
+    @Provides
+    @Singleton
+    fun provideAiApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.AiApiService {
+        return retrofit.create(com.pos.tax.reconciliation.data.remote.api.AiApiService::class.java)
+    }
 }

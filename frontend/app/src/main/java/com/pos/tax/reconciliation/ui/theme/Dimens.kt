@@ -17,6 +17,9 @@ object PosRadius {
     val card = 20.dp
     val field = 16.dp
     val sheetTop = 28.dp
+
+    /** Small corner of a chat bubble on the speaker's side. */
+    val bubbleTail = 6.dp
 }
 
 /** Độ nổi: bóng chỉ cho thẻ tổng, hero tồn cuối kỳ, biên lai, thanh đáy (không bóng từng hàng danh sách). */
@@ -35,6 +38,27 @@ object PosSize {
     val iconTileM = 40.dp
     val progress = 8.dp
     val accentBar = 4.dp
+
+    /** M13 chat: a bubble never gets wider than this share of the list width; the input box grows to a few lines only. */
+    const val chatBubbleMaxFraction = 0.86f
+    val chatInputMaxHeight = 140.dp
+    val typingDot = 8.dp
+
+    /** M13 robot mascot sizes: FAB icon, avatar next to a bubble, inline status, welcome hero. */
+    val robotFab = 40.dp
+    val aiFabSize = 64.dp
+    val robotAvatar = 28.dp
+    val robotInline = 32.dp
+    val robotHero = 112.dp
+
+    /** Round Send button of the chat input; same height as the text box so both line up. */
+    val chatSendButton = 56.dp
+
+    /** Space kept free under the Overview list so the extended FAB (56dp + margins) never covers the last row. */
+    val aiFabClearance = 80.dp
+
+    /** Robot sizes from which the soft ground shadow is drawn. */
+    val robotShadowMin = 64.dp
 
     /** Book table (M11 books): pinned first column and column widths by kind. */
     val bookColFirst = 120.dp

@@ -169,7 +169,7 @@ internal fun rememberToolEntries(uiState: MoreMenuUiState, onEvent: (MoreMenuUiE
                 { onEvent(MoreMenuUiEvent.OnNavigateToTax) })
         )
         if (AppFeature.AI_ASSISTANT.isVisibleFor(permissions)) add(
-            MenuEntry(Icons.Default.AutoAwesome, stringResource(R.string.ai_screen_title), stringResource(R.string.more_ai_desc),
+            MenuEntry(Icons.Default.AutoAwesome, stringResource(R.string.m13_ai_menu_title), stringResource(R.string.more_ai_desc),
                 { onEvent(MoreMenuUiEvent.OnNavigateToAiChat) })
         )
     }

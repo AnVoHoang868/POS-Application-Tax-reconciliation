@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M13 Trợ lý AI: lối vào -->
+    <string name="m13_ai_menu_title">Trợ lý AI</string>
+    <string name="m13_ai_fab">Hỏi trợ lý</string>
+
+    <!-- M13 Trợ lý AI: màn chat -->
+    <string name="m13_ai_title">Trợ lý AI</string>
+    <string name="m13_ai_subtitle_remaining">Còn %1$d/%2$d lượt tháng này</string>
+    <string name="m13_ai_banner_offline">Cần có mạng để hỏi trợ lý</string>
+    <string name="m13_ai_no_permission_title">Bạn không có quyền</string>
+    <string name="m13_ai_no_permission_message">Tài khoản của bạn chưa được cấp quyền dùng trợ lý AI. Hãy liên hệ chủ cửa hàng.</string>
+
+    <string name="m13_ai_robot_desc">Trợ lý AI</string>
+
+    <!-- Màn chào và gợi ý -->
+    <string name="m13_ai_welcome_title">Xin chào, tôi là trợ lý của cửa hàng</string>
+    <string name="m13_ai_welcome_message">Tôi trả lời về doanh thu, tồn kho và quy định thuế. Hãy chọn một câu gợi ý hoặc tự nhập câu hỏi.</string>
+    <string name="m13_ai_suggest_revenue">Doanh thu tháng này?</string>
+    <string name="m13_ai_suggest_tax">Quý này tôi nộp bao nhiêu thuế?</string>
+    <string name="m13_ai_suggest_stock">Hàng nào sắp hết?</string>
+    <string name="m13_ai_suggest_einvoice">Hộ kinh doanh trên 1 tỷ có phải dùng hóa đơn điện tử không?</string>
+
+    <!-- Tin nhắn -->
+    <string name="m13_ai_typing">Đang trả lời…</string>
+    <string name="m13_ai_citation_chip">[%1$d] %2$s, %3$s</string>
+    <string name="m13_ai_citation_clause">%1$s, %2$s</string>
+    <string name="m13_ai_citation_amended_by">Đã sửa bởi %1$s</string>
+
+    <!-- Lỗi -->
+    <string name="m13_ai_err_busy">Trợ lý đang bận, lượt hỏi chưa bị tính. Hãy thử lại.</string>
+    <string name="m13_ai_err_timeout">Chờ lâu quá, lượt hỏi chưa bị tính. Hãy thử lại.</string>
+    <string name="m13_ai_err_network">Mất kết nối khi hỏi. Hãy kiểm tra mạng rồi thử lại.</string>
+    <string name="m13_ai_err_generic">Chưa hỏi được trợ lý. Hãy thử lại.</string>
+    <string name="m13_ai_retry">Thử lại</string>
+    <string name="m13_ai_err_too_long">Câu hỏi quá dài, hãy rút gọn còn tối đa %1$d ký tự.</string>
+
+    <!-- Ô nhập -->
+    <string name="m13_ai_input_hint">Nhập câu hỏi</string>
+    <string name="m13_ai_input_counter">%1$d/%2$d</string>
+    <string name="m13_ai_send">Gửi</string>
+
+    <!-- Hết lượt -->
+    <string name="m13_ai_quota_title">Bạn đã dùng hết %1$d lượt tháng này</string>
+    <string name="m13_ai_quota_title_period">Bạn đã dùng hết %1$d lượt của tháng %2$d/%3$d</string>
+    <string name="m13_ai_quota_message">Lượt hỏi được làm mới vào đầu tháng sau.</string>
+</resources>

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.core.result.onFailure
 import com.pos.tax.reconciliation.core.result.onSuccess
 import com.pos.tax.reconciliation.core.security.PermissionChecker
+import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.domain.usecase.auth.GetCurrentUserUseCase
 import com.pos.tax.reconciliation.domain.usecase.auth.LogoutUseCase
@@ -39,6 +40,11 @@ class DashboardViewModel @Inject constructor(
 
     init {
         loadUserSession()
+        viewModelScope.launch {
+            permissionChecker.permissions.collect { flags ->
+                _uiState.update { it.copy(canUseAi = Permissions.AI_USE in flags) }
+            }
+        }
     }
 
     /** Làm mới riêng tên và ảnh đại diện (không đụng tới tab đang chọn). */

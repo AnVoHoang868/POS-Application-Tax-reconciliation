@@ -20,12 +20,16 @@ class DashboardUiStateTest {
     }
 
     @Test
-    fun `tro ly ai la man con cua menu them, bao hanh da tach route rieng (M6)`() {
+    fun `tro ly ai va bao hanh deu la route rieng, khong con man con cua menu them`() {
         assertFalse(state(ScreenDestination.Warranty.route).isMoreSubScreen)
-        listOf(ScreenDestination.AiChat.route).forEach {
-            assertTrue(it, state(it).isMoreSubScreen)
-            assertEquals(ScreenDestination.MoreMenu.route, state(it).bottomBarSelectedRoute)
-        }
+        assertFalse(state(ScreenDestination.AiChat.route).isMoreSubScreen)
+    }
+
+    @Test
+    fun `nut noi hoi tro ly chi hien tren tong quan khi co quyen ai use`() {
+        assertTrue(DashboardUiState(selectedRoute = ScreenDestination.Overview.route, canUseAi = true).showAiFab)
+        assertFalse(DashboardUiState(selectedRoute = ScreenDestination.Overview.route, canUseAi = false).showAiFab)
+        assertFalse(DashboardUiState(selectedRoute = ScreenDestination.Reports.route, canUseAi = true).showAiFab)
     }
 
     @Test
