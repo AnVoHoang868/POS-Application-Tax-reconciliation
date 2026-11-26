@@ -60,6 +60,8 @@ import com.pos.tax.reconciliation.ui.feature.more.MoreMenuScreen
 import com.pos.tax.reconciliation.ui.feature.overview.OverviewScreen
 import com.pos.tax.reconciliation.ui.feature.pos.PosLandingScreen
 import com.pos.tax.reconciliation.ui.feature.reconciliation.ReconciliationScreen
+import com.pos.tax.reconciliation.domain.model.reports.ReportRange
+import com.pos.tax.reconciliation.ui.feature.reports.ReportCard
 import com.pos.tax.reconciliation.ui.feature.reports.ReportsScreen
 import com.pos.tax.reconciliation.ui.navigation.ScreenDestination
 
@@ -88,6 +90,7 @@ fun DashboardScreen(
     onNavigateToTax: () -> Unit = {},
     onNavigateToExpenseCategories: () -> Unit = {},
     onNavigateToAiChat: () -> Unit = {},
+    onNavigateToReport: (ReportCard, ReportRange) -> Unit = { _, _ -> },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onEvent(DashboardUiEvent.OnResume) }
@@ -132,6 +135,7 @@ fun DashboardScreen(
         onNavigateToTax = onNavigateToTax,
         onNavigateToExpenseCategories = onNavigateToExpenseCategories,
         onNavigateToAiChat = onNavigateToAiChat,
+        onNavigateToReport = onNavigateToReport,
         snackbarHostState = snackbarHostState
     )
 }
@@ -162,6 +166,7 @@ private fun DashboardContent(
     onNavigateToTax: () -> Unit = {},
     onNavigateToExpenseCategories: () -> Unit = {},
     onNavigateToAiChat: () -> Unit = {},
+    onNavigateToReport: (ReportCard, ReportRange) -> Unit = { _, _ -> },
     snackbarHostState: SnackbarHostState
 ) {
     val online by rememberIsOnline()
@@ -244,7 +249,7 @@ private fun DashboardContent(
                 )
                 ScreenDestination.Pos.route -> PosLandingScreen(onOpenSale = onNavigateToPosSale)
                 ScreenDestination.Reconciliation.route -> ReconciliationScreen()
-                ScreenDestination.Reports.route -> ReportsScreen()
+                ScreenDestination.Reports.route -> ReportsScreen(onOpenReport = onNavigateToReport)
                 ScreenDestination.MoreMenu.route -> MoreMenuScreen(
                     onNavigateToStaff = onNavigateToStaff,
                     onNavigateToWarranty = onNavigateToWarranty,

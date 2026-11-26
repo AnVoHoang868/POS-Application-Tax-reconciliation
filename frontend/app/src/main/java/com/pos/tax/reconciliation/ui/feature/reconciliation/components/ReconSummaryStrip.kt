@@ -1,0 +1,134 @@
+package com.pos.tax.reconciliation.ui.feature.reconciliation.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.core.util.MoneyInput
+import com.pos.tax.reconciliation.core.util.formatBalance
+import com.pos.tax.reconciliation.domain.model.reconciliation.AccountBalanceCheck
+import com.pos.tax.reconciliation.domain.model.reconciliation.ReconDashboard
+import com.pos.tax.reconciliation.domain.model.reconciliation.ReconResult
+import com.pos.tax.reconciliation.ui.common.AppSurfaceCard
+import com.pos.tax.reconciliation.ui.common.ChipTone
+import com.pos.tax.reconciliation.ui.common.SkeletonRows
+import com.pos.tax.reconciliation.ui.common.statusTone
+import com.pos.tax.reconciliation.ui.feature.reconciliation.ReconLoadError
+import com.pos.tax.reconciliation.ui.theme.PosRadius
+import com.pos.tax.reconciliation.ui.theme.PosSize
+import com.pos.tax.reconciliation.ui.theme.PosSpacing
+
+/**
+ * Summary of M10: four count tiles, the money still waiting for a decision, unverified payments and one warning card per
+ * bank account whose statement balance differs from the book balance. Shows a skeleton first, then an inline error with
+ * retry when the first load fails (a later failed reload keeps the numbers on screen).
+ */
+@Composable
+fun ReconSummaryStrip(
+    dashboard: ReconDashboard?,
+    loading: Boolean,
+    error: ReconLoadError?,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    when {
+        dashboard != null -> SummaryContent(dashboard, modifier)
+        error != null -> ReconInlineError(error, onRetry, modifier.testTag("recon_summary_error"), title = stringResource(R.string.m10_rec_summary_error))
+        loading -> SkeletonRows(2, modifier, tag = "recon_summary_skeleton", description = stringResource(R.string.m10_rec_summary_loading))
+    }
+}
+
+@Composable
+private fun SummaryContent(dashboard: ReconDashboard, modifier: Modifier) {
+    Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.m), modifier = modifier.testTag("recon_summary")) {
+        Row(horizontalArrangement = Arrangement.spacedBy(PosSpacing.m), modifier = Modifier.fillMaxWidth()) {
+            CountTile(R.string.m10_rec_count_matched, dashboard.countOf(ReconResult.MATCHED, ReconResult.MANUAL_CONFIRMED), ChipTone.Success, Modifier.weight(1f))
+            CountTile(R.string.m10_rec_count_underpaid, dashboard.countOf(ReconResult.UNDERPAID), ChipTone.Warning, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(PosSpacing.m), modifier = Modifier.fillMaxWidth()) {
+            CountTile(R.string.m10_rec_count_overpaid, dashboard.countOf(ReconResult.OVERPAID), ChipTone.Info, Modifier.weight(1f))
+            CountTile(R.string.m10_rec_count_unmatched, dashboard.countOf(ReconResult.UNMATCHED), ChipTone.Error, Modifier.weight(1f))
+        }
+        PendingCard(dashboard)
+        dashboard.mismatchedAccounts.forEach { MismatchCard(it) }
+    }
+}
+
+@Composable
+private fun CountTile(labelRes: Int, count: Int, tone: ChipTone, modifier: Modifier = Modifier) {
+    val colors = statusTone(tone)
+    Surface(
+        color = colors.container,
+        shape = RoundedCornerShape(PosRadius.tile),
+        modifier = modifier.heightIn(min = PosSize.rowMin).semantics(mergeDescendants = true) {}
+    ) {
+        Column(Modifier.padding(horizontal = PosSpacing.m, vertical = PosSpacing.s), verticalArrangement = Arrangement.Center) {
+            Text(count.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.onContainer)
+            Text(stringResource(labelRes), style = MaterialTheme.typography.labelLarge, color = colors.onContainer)
+        }
+    }
+}
+
+@Composable
+private fun PendingCard(dashboard: ReconDashboard) {
+    AppSurfaceCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(PosSpacing.l), verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PosSpacing.m)) {
+                Text(stringResource(R.string.m10_rec_pending_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.m10_rec_pending_count, dashboard.pendingCount), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(MoneyInput.format(dashboard.pendingAmount), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.m10_rec_unverified_line, dashboard.unverifiedPaymentCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Warning card: book balance, statement balance and the difference of one account. */
+@Composable
+private fun MismatchCard(account: AccountBalanceCheck) {
+    val colors = statusTone(ChipTone.Warning)
+    Surface(color = colors.container, shape = RoundedCornerShape(PosRadius.card), modifier = Modifier.fillMaxWidth().testTag("recon_mismatch_card")) {
+        Column(Modifier.padding(PosSpacing.l), verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PosSpacing.s)) {
+                Icon(Icons.Default.WarningAmber, contentDescription = null, tint = colors.onContainer)
+                Text(
+                    stringResource(R.string.m10_rec_mismatch_title, account.accountName),
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = colors.onContainer
+                )
+            }
+            MismatchLine(R.string.m10_rec_mismatch_book, MoneyInput.format(account.bookBalance), colors.onContainer)
+            account.statementBalance?.let { MismatchLine(R.string.m10_rec_mismatch_statement, MoneyInput.format(it), colors.onContainer) }
+            account.difference?.let { MismatchLine(R.string.m10_rec_mismatch_diff, formatBalance(it), colors.onContainer, bold = true) }
+            Text(stringResource(R.string.m10_rec_mismatch_hint), style = MaterialTheme.typography.bodySmall, color = colors.onContainer)
+        }
+    }
+}
+
+@Composable
+private fun MismatchLine(labelRes: Int, value: String, color: androidx.compose.ui.graphics.Color, bold: Boolean = false) {
+    Row(horizontalArrangement = Arrangement.spacedBy(PosSpacing.m), modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(labelRes), style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = color, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+    }
+}

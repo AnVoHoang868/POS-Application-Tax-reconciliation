@@ -10,6 +10,9 @@ import com.pos.tax.reconciliation.domain.model.pos.PaymentPlanner
 
 const val ARG_INVOICE_ID = "invoiceId"
 
+/** `true`: view only (opened from the reports); every button that changes the invoice or shares it is hidden and ignored. */
+const val ARG_READ_ONLY = "readOnly"
+
 /** Hộp thoại/bảng đang mở trên màn chi tiết hóa đơn. */
 sealed interface InvoiceDialog {
     data object None : InvoiceDialog
@@ -28,7 +31,9 @@ data class InvoiceDetailUiState(
     val isActing: Boolean = false,
     val canConfirmManual: Boolean = false,
     val dialog: InvoiceDialog = InvoiceDialog.None,
-    val isPreparingReceipt: Boolean = false
+    val isPreparingReceipt: Boolean = false,
+    /** View only: no action bar, no pending-transfer actions. */
+    val readOnly: Boolean = false
 ) {
     val addPaymentDraft: PaymentDraft? get() = (dialog as? InvoiceDialog.AddPayment)?.draft
 
@@ -70,6 +75,13 @@ sealed interface InvoiceDetailUiEvent {
     data object OnAddPaymentSubmit : InvoiceDetailUiEvent
 
     data class OnShareReceipt(val format: ReceiptFormat) : InvoiceDetailUiEvent
+}
+
+/** Everything except loading and closing a dialog changes the invoice or shares its receipt, so a read-only view ignores it. */
+fun InvoiceDetailUiEvent.changesInvoice(): Boolean = when (this) {
+    InvoiceDetailUiEvent.OnScreenStarted, InvoiceDetailUiEvent.OnScreenStopped,
+    InvoiceDetailUiEvent.OnRefresh, InvoiceDetailUiEvent.OnDialogDismiss -> false
+    else -> true
 }
 
 sealed interface InvoiceDetailUiEffect {

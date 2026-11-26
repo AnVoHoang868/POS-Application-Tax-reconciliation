@@ -42,6 +42,7 @@ import com.pos.tax.reconciliation.ui.feature.pos.voucherpicker.VoucherPickerScre
 import com.pos.tax.reconciliation.ui.feature.pos.checkout.CheckoutScreen
 import com.pos.tax.reconciliation.ui.feature.pos.invoices.InvoiceListScreen
 import com.pos.tax.reconciliation.ui.feature.pos.invoices.detail.ARG_INVOICE_ID
+import com.pos.tax.reconciliation.ui.feature.pos.invoices.detail.ARG_READ_ONLY
 import com.pos.tax.reconciliation.ui.feature.pos.invoices.detail.InvoiceDetailScreen
 import com.pos.tax.reconciliation.ui.feature.splash.SplashScreen
 import com.pos.tax.reconciliation.ui.feature.profile.ProfileScreen
@@ -337,7 +338,8 @@ fun AppNavGraph(
                 onNavigateToCashbookReport = { navController.navigateSafely(ScreenDestination.CashbookReport.route) },
                 onNavigateToTax = { navController.navigateSafely(ScreenDestination.Tax.route) },
                 onNavigateToExpenseCategories = { navController.navigateSafely(ScreenDestination.ExpenseCategories.createRoute()) },
-                onNavigateToAiChat = { navController.navigateSafely(ScreenDestination.AiChat.route) }
+                onNavigateToAiChat = { navController.navigateSafely(ScreenDestination.AiChat.route) },
+                onNavigateToReport = { card, range -> navController.navigateSafely(reportRoute(card, range)) }
             )
         }
 
@@ -402,7 +404,10 @@ fun AppNavGraph(
 
         composable(
             route = ScreenDestination.PosInvoiceDetail.route,
-            arguments = listOf(navArgument(ARG_INVOICE_ID) { type = NavType.StringType })
+            arguments = listOf(
+                navArgument(ARG_INVOICE_ID) { type = NavType.StringType },
+                navArgument(ARG_READ_ONLY) { type = NavType.BoolType; defaultValue = false }
+            )
         ) {
             InvoiceDetailScreen(
                 onNavigateBack = { navController.popBackStackSafely() },
@@ -612,6 +617,7 @@ fun AppNavGraph(
 
         // M11: thuế hộ kinh doanh (S1 đến S4), xem TaxNavGraph.kt.
         taxGraph(navController)
+        reportsGraph(navController)
 
 
         composable(route = ScreenDestination.CustomerList.route) {

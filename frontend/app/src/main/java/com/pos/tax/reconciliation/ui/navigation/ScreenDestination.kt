@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.navigation
 
+import com.pos.tax.reconciliation.domain.model.reports.ReportRange
+
 sealed class ScreenDestination(val route: String) {
     // Standalone Screens
     data object Splash : ScreenDestination("splash")
@@ -71,8 +73,10 @@ sealed class ScreenDestination(val route: String) {
         fun createRoute(debtId: String) = "supplier_debt_detail/${android.net.Uri.encode(debtId)}"
     }
     data object PosInvoices : ScreenDestination("pos_invoices")
-    data object PosInvoiceDetail : ScreenDestination("pos_invoices/{invoiceId}") {
-        fun createRoute(invoiceId: String) = "pos_invoices/${android.net.Uri.encode(invoiceId)}"
+    /** [readOnly] opens the view-only mode used by the reports (no action buttons). */
+    data object PosInvoiceDetail : ScreenDestination("pos_invoices/{invoiceId}?readOnly={readOnly}") {
+        fun createRoute(invoiceId: String, readOnly: Boolean = false): String =
+            "pos_invoices/${android.net.Uri.encode(invoiceId)}" + if (readOnly) "?readOnly=true" else ""
     }
 
     // M8: trả hàng
@@ -123,6 +127,25 @@ sealed class ScreenDestination(val route: String) {
     data object SupplierDebts : ScreenDestination("supplier_debts")
     data object Reconciliation : ScreenDestination("reconciliation")
     data object Reports : ScreenDestination("reports")
+
+    // Report sub screens, opened from the cards of the Reports tab; the period travels as `from`/`to` (yyyy-MM-dd).
+    data object ReportRevenue : ScreenDestination("report_revenue?from={from}&to={to}") {
+        fun createRoute(range: ReportRange) = "report_revenue?${periodQuery(range)}"
+    }
+    data object ReportProfitLoss : ScreenDestination("report_profit_loss?from={from}&to={to}") {
+        fun createRoute(range: ReportRange) = "report_profit_loss?${periodQuery(range)}"
+    }
+    data object ReportCashflow : ScreenDestination("report_cashflow?from={from}&to={to}") {
+        fun createRoute(range: ReportRange) = "report_cashflow?${periodQuery(range)}"
+    }
+    data object ReportProducts : ScreenDestination("report_products?from={from}&to={to}") {
+        fun createRoute(range: ReportRange) = "report_products?${periodQuery(range)}"
+    }
+    data object ReportInventory : ScreenDestination("report_inventory")
+    data object ReportProductInvoices : ScreenDestination("report_product_invoices/{productId}?productName={productName}&from={from}&to={to}") {
+        fun createRoute(productId: String, productName: String, range: ReportRange) =
+            "report_product_invoices/${android.net.Uri.encode(productId)}?productName=${android.net.Uri.encode(productName)}&${periodQuery(range)}"
+    }
     data object Tax : ScreenDestination("tax")
     data object TaxProfile : ScreenDestination("tax_profile/{year}") {
         fun createRoute(year: Int) = "tax_profile/$year"
@@ -155,3 +178,6 @@ sealed class ScreenDestination(val route: String) {
     data object AiChat : ScreenDestination("ai_chat")
     data object MoreMenu : ScreenDestination("more_menu")
 }
+
+/** `from=yyyy-MM-dd&to=yyyy-MM-dd` of a report period (Vietnam days), the query of every period-based report route. */
+private fun periodQuery(range: ReportRange) = "from=${range.from.toIso()}&to=${range.to.toIso()}"

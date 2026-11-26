@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M10 Đối soát: màn chính -->
+    <string name="m10_rec_title">Đối soát</string>
+    <string name="m10_rec_import_button">Nhập sao kê</string>
+    <string name="m10_rec_refresh">Tải lại</string>
+    <string name="m10_rec_no_permission_title">Bạn không có quyền</string>
+    <string name="m10_rec_no_permission_message">Chỉ chủ cửa hàng được xem và xử lý đối soát ngân hàng. Hãy liên hệ chủ cửa hàng.</string>
+    <string name="m10_rec_banner_read_only">Gói đã hết hạn: chỉ xem được, không nhập hay xử lý đối soát</string>
+    <string name="m10_rec_banner_offline">Mất mạng: cần có mạng để nhập sao kê và xử lý đối soát</string>
+    <string name="m10_rec_resolved_done">Đã xử lý khoản đối soát</string>
+
+    <!-- Dải tổng quan -->
+    <string name="m10_rec_count_matched">Khớp</string>
+    <string name="m10_rec_count_underpaid">Thiếu tiền</string>
+    <string name="m10_rec_count_overpaid">Thừa tiền</string>
+    <string name="m10_rec_count_unmatched">Không khớp</string>
+    <string name="m10_rec_pending_title">Còn chờ xử lý</string>
+    <string name="m10_rec_pending_count">%1$d khoản</string>
+    <string name="m10_rec_unverified_line">Thanh toán chưa xác minh: %1$d</string>
+    <string name="m10_rec_mismatch_title">Lệch số dư: %1$s</string>
+    <string name="m10_rec_mismatch_book">Sổ sách</string>
+    <string name="m10_rec_mismatch_statement">Sao kê</string>
+    <string name="m10_rec_mismatch_diff">Chênh lệch</string>
+    <string name="m10_rec_mismatch_hint">Số dư sao kê mới nhất khác số dư sổ sách. Kiểm tra các khoản chưa xử lý.</string>
+    <string name="m10_rec_summary_error">Không tải được tổng quan đối soát</string>
+
+    <!-- Ba tab -->
+    <string name="m10_rec_tab_pending">Cần xử lý</string>
+    <string name="m10_rec_tab_done">Đã xử lý</string>
+    <string name="m10_rec_tab_unverified">Chưa xác minh</string>
+    <string name="m10_rec_tabs_desc">Chọn nhóm khoản đối soát</string>
+
+    <!-- Kết quả đối soát (chip) -->
+    <string name="m10_rec_result_matched">Khớp</string>
+    <string name="m10_rec_result_manual">Khớp (xác nhận tay)</string>
+    <string name="m10_rec_result_underpaid">Thiếu tiền</string>
+    <string name="m10_rec_result_overpaid">Thừa tiền</string>
+    <string name="m10_rec_result_unmatched">Không khớp</string>
+    <string name="m10_rec_result_unknown">Chưa rõ</string>
+    <string name="m10_rec_row_no_description">Không có nội dung chuyển khoản</string>
+    <string name="m10_rec_row_resolved_by">Đã xử lý: %1$s</string>
+    <string name="m10_rec_row_invoice">Đơn %1$s</string>
+    <string name="m10_rec_row_waiting_hours">Chờ %1$d giờ</string>
+    <string name="m10_rec_row_confirmed_by">Xác nhận bởi %1$s</string>
+    <string name="m10_rec_unverified_total">%1$d khoản, tổng %2$s</string>
+
+    <!-- Rỗng, lỗi, tải thêm -->
+    <string name="m10_rec_empty_pending_title">Không có khoản nào cần xử lý</string>
+    <string name="m10_rec_empty_pending_message">Nhập sao kê ngân hàng để đối chiếu tiền về với đơn hàng.</string>
+    <string name="m10_rec_empty_done_title">Chưa có khoản nào được xử lý</string>
+    <string name="m10_rec_empty_done_message">Các khoản khớp và đã xử lý sẽ hiện ở đây sau khi bạn nhập sao kê.</string>
+    <string name="m10_rec_empty_unverified_title">Không có thanh toán chờ xác minh</string>
+    <string name="m10_rec_empty_unverified_message">Các khoản xác nhận tay quá hạn mà chưa thấy tiền về sẽ hiện ở đây.</string>
+    <string name="m10_rec_error_network">Mất mạng. Kiểm tra kết nối rồi thử lại.</string>
+    <string name="m10_rec_error_timeout">Máy chủ phản hồi chậm. Hãy thử lại.</string>
+    <string name="m10_rec_error_generic">Có lỗi xảy ra. Hãy thử lại.</string>
+    <string name="m10_rec_retry">Thử lại</string>
+    <string name="m10_rec_loading_more">Đang tải thêm</string>
+    <string name="m10_rec_list_loading">Đang tải danh sách đối soát</string>
+    <string name="m10_rec_summary_loading">Đang tải tổng quan</string>
+
+    <!-- Chi tiết -->
+    <string name="m10_rec_detail_title">Chi tiết đối soát</string>
+    <string name="m10_rec_detail_loading">Đang tải chi tiết</string>
+    <string name="m10_rec_detail_time">Giờ giao dịch: %1$s</string>
+    <string name="m10_rec_detail_amounts">So sánh số tiền</string>
+    <string name="m10_rec_detail_expected">Sổ sách (đơn hàng)</string>
+    <string name="m10_rec_detail_actual">Ngân hàng (tiền về)</string>
+    <string name="m10_rec_detail_difference">Chênh lệch</string>
+    <string name="m10_rec_detail_description">Nội dung chuyển khoản</string>
+    <string name="m10_rec_detail_payment">Thanh toán liên quan</string>
+    <string name="m10_rec_detail_payment_invoice">Đơn %1$s</string>
+    <string name="m10_rec_detail_payment_amount">Số tiền thanh toán: %1$s</string>
+    <string name="m10_rec_detail_transfer_code">Mã chuyển khoản: %1$s</string>
+    <string name="m10_rec_detail_no_payment">Chưa gắn với thanh toán nào</string>
+    <string name="m10_rec_detail_history">Lịch sử xử lý</string>
+    <string name="m10_rec_detail_history_action">Cách xử lý: %1$s</string>
+    <string name="m10_rec_detail_history_reason">Lý do: %1$s</string>
+    <string name="m10_rec_detail_history_note">Ghi chú: %1$s</string>
+    <string name="m10_rec_detail_history_time">Lúc: %1$s</string>
+    <string name="m10_rec_detail_actions">Chọn cách xử lý</string>
+    <string name="m10_rec_detail_no_actions">Khoản này không còn cách xử lý nào.</string>
+    <string name="m10_rec_detail_write_blocked">Cần có mạng và gói còn hiệu lực để xử lý.</string>
+    <string name="m10_rec_detail_back">Quay lại</string>
+    <string name="m10_rec_detail_close">Đóng</string>
+
+    <!-- Hành động -->
+    <string name="m10_rec_action_match">Khớp với thanh toán</string>
+    <string name="m10_rec_action_match_hint">Gắn tiền về với một thanh toán chuyển khoản gợi ý</string>
+    <string name="m10_rec_action_income">Ghi thu khác</string>
+    <string name="m10_rec_action_income_hint">Ghi khoản này vào sổ quỹ như thu nhập khác</string>
+    <string name="m10_rec_action_refund">Hoàn tiền khách</string>
+    <string name="m10_rec_action_refund_hint">Khách chuyển thừa, bạn sẽ trả lại phần thừa</string>
+    <string name="m10_rec_action_collect">Thu phần còn lại</string>
+    <string name="m10_rec_action_collect_hint">Nhận số tiền đã về, phần còn thiếu thu bằng cách khác</string>
+    <string name="m10_rec_action_nonrevenue">Không phải doanh thu</string>
+    <string name="m10_rec_action_nonrevenue_hint">Vốn góp, tiền vay, chuyển nội bộ hoặc đã ghi nơi khác</string>
+    <string name="m10_rec_suggestions_title">Thanh toán gợi ý</string>
+    <string name="m10_rec_suggestions_empty">Không có thanh toán nào cùng số tiền để gợi ý. Chọn cách xử lý khác.</string>
+    <string name="m10_rec_suggestion_supporting">%1$s, tạo %2$s</string>
+    <string name="m10_rec_categories_title">Danh mục thu khác</string>
+    <string name="m10_rec_categories_empty">Chưa có danh mục thu khác. Hãy tạo danh mục ở mục Thu chi.</string>
+    <string name="m10_rec_categories_error">Không tải được danh mục thu khác</string>
+    <string name="m10_rec_categories_loading">Đang tải danh mục</string>
+    <string name="m10_rec_reasons_title">Lý do không phải doanh thu</string>
+    <string name="m10_rec_reason_owner_capital">Vốn góp của chủ</string>
+    <string name="m10_rec_reason_loan">Tiền vay</string>
+    <string name="m10_rec_reason_internal">Chuyển nội bộ</string>
+    <string name="m10_rec_reason_supplier_refund">Nhà cung cấp hoàn tiền</string>
+    <string name="m10_rec_reason_already_recorded">Đã ghi ở chứng từ khác</string>
+    <string name="m10_rec_reason_other">Khác</string>
+    <string name="m10_rec_note_label">Ghi chú xử lý</string>
+    <string name="m10_rec_note_helper">Bắt buộc, từ 1 đến 500 ký tự</string>
+    <string name="m10_rec_note_counter">%1$d/%2$d</string>
+    <string name="m10_rec_submit">Xử lý</string>
+    <string name="m10_rec_confirm_title">Xác nhận xử lý</string>
+    <string name="m10_rec_confirm_message">%1$s cho khoản %2$s? Bạn không hoàn tác được thao tác này.</string>
+    <string name="m10_rec_confirm_note">Ghi chú: %1$s</string>
+    <string name="m10_rec_confirm_ok">Xác nhận</string>
+    <string name="m10_rec_confirm_cancel">Hủy</string>
+    <string name="m10_rec_resolve_error_already">Khoản này đã được xử lý trước đó. Đã tải lại thông tin mới.</string>
+    <string name="m10_rec_resolve_error_not_allowed">Cách xử lý này không còn phù hợp. Đã tải lại các lựa chọn.</string>
+    <string name="m10_rec_resolve_error_invalid">Thông tin chưa hợp lệ. Kiểm tra lựa chọn và ghi chú.</string>
+    <string name="m10_rec_resolve_error_network">Mất mạng, chưa xử lý được. Hãy thử lại.</string>
+    <string name="m10_rec_resolve_error_timeout">Máy chủ phản hồi chậm. Hãy kiểm tra lại trước khi thử tiếp.</string>
+    <string name="m10_rec_resolve_error_generic">Chưa xử lý được. Hãy thử lại.</string>
+
+    <!-- Nhập sao kê -->
+    <string name="m10_rec_import_title">Nhập sao kê</string>
+    <string name="m10_rec_import_close">Đóng</string>
+    <string name="m10_rec_import_step_account">1. Tài khoản ngân hàng</string>
+    <string name="m10_rec_import_step_file">2. Tệp sao kê</string>
+    <string name="m10_rec_import_step_columns">3. Ghép cột</string>
+    <string name="m10_rec_import_accounts_loading">Đang tải tài khoản</string>
+    <string name="m10_rec_import_accounts_error">Không tải được danh sách tài khoản</string>
+    <string name="m10_rec_import_accounts_empty">Chưa có tài khoản ngân hàng đang hoạt động. Hãy tạo tài khoản ngân hàng ở mục Tài khoản trước.</string>
+    <string name="m10_rec_import_pick_file">Chọn tệp</string>
+    <string name="m10_rec_import_change_file">Chọn tệp khác</string>
+    <string name="m10_rec_import_file_hint">Tệp .xlsx, .xls hoặc .csv, tối đa 5 MB</string>
+    <string name="m10_rec_import_file_info">%1$s (%2$s)</string>
+    <string name="m10_rec_import_file_too_large">Tệp lớn hơn 5 MB nên không gửi được. Hãy chọn tệp nhỏ hơn.</string>
+    <string name="m10_rec_import_file_bad_type">Chỉ nhận tệp .xlsx, .xls hoặc .csv.</string>
+    <string name="m10_rec_import_file_unreadable">Không đọc được tệp. Hãy chọn lại.</string>
+    <string name="m10_rec_import_mapping_loading">Đang nạp cấu hình cột đã lưu</string>
+    <string name="m10_rec_import_mapping_saved">Đã nạp cấu hình cột đã lưu của tài khoản này.</string>
+    <string name="m10_rec_import_columns_hint">Nhập số thứ tự cột như trong bảng tính (cột A là 1, cột B là 2).</string>
+    <string name="m10_rec_import_mode_credit_debit">Cột ghi có, ghi nợ</string>
+    <string name="m10_rec_import_mode_signed">Một cột số tiền có dấu</string>
+    <string name="m10_rec_import_field_header">Số dòng tiêu đề</string>
+    <string name="m10_rec_import_field_header_helper">Dữ liệu bắt đầu ở dòng sau dòng này</string>
+    <string name="m10_rec_import_field_date">Cột ngày giao dịch</string>
+    <string name="m10_rec_import_field_description">Cột nội dung</string>
+    <string name="m10_rec_import_field_credit">Cột ghi có (tiền vào)</string>
+    <string name="m10_rec_import_field_debit">Cột ghi nợ (tiền ra), nếu có</string>
+    <string name="m10_rec_import_field_amount">Cột số tiền (dương là vào, âm là ra)</string>
+    <string name="m10_rec_import_field_balance">Cột số dư, nếu có</string>
+    <string name="m10_rec_import_field_reference">Cột mã giao dịch, nếu có</string>
+    <string name="m10_rec_import_issue_required">Cần nhập</string>
+    <string name="m10_rec_import_issue_range_column">Nhập số từ 1 đến 40</string>
+    <string name="m10_rec_import_issue_range_header">Nhập số từ 1 đến 200</string>
+    <string name="m10_rec_import_issue_duplicate">Trùng với cột khác</string>
+    <string name="m10_rec_import_remember">Nhớ cấu hình cột</string>
+    <string name="m10_rec_import_remember_hint">Lần sau dùng lại cho tài khoản này</string>
+    <string name="m10_rec_import_preview">Xem trước</string>
+    <string name="m10_rec_import_commit">Ghi vào hệ thống</string>
+    <string name="m10_rec_import_start_over">Nhập tệp khác</string>
+    <string name="m10_rec_import_blocked">Cần có mạng và gói còn hiệu lực để nhập sao kê.</string>
+    <string name="m10_rec_import_working">Đang xử lý tệp, có thể mất vài chục giây</string>
+
+    <!-- Xem trước và kết quả -->
+    <string name="m10_rec_preview_title">Xem trước (chưa ghi)</string>
+    <string name="m10_rec_result_title">Đã ghi sao kê</string>
+    <string name="m10_rec_preview_new">Dòng mới: %1$d</string>
+    <string name="m10_rec_preview_duplicate">Dòng trùng (bỏ qua): %1$d</string>
+    <string name="m10_rec_preview_invalid">Dòng lỗi: %1$d</string>
+    <string name="m10_rec_preview_total">Tổng số dòng đọc được: %1$d (tiền vào %2$d, tiền ra %3$d)</string>
+    <string name="m10_rec_preview_nothing_new">Không có dòng mới để ghi.</string>
+    <string name="m10_rec_preview_invalid_list">Các dòng lỗi (tối đa 100 dòng đầu)</string>
+    <string name="m10_rec_preview_invalid_row">Dòng %1$d: %2$s</string>
+    <string name="m10_rec_preview_expected">Kết quả đối soát dự kiến</string>
+    <string name="m10_rec_preview_actual">Kết quả đối soát</string>
+    <string name="m10_rec_preview_end_balance">Số dư cuối sao kê: %1$s</string>
+    <string name="m10_rec_import_saved_mapping_failed">Đã ghi sao kê nhưng chưa lưu được cấu hình cột.</string>
+    <string name="m10_rec_import_done_hint">Các khoản không khớp hoặc lệch tiền nằm ở tab Cần xử lý.</string>
+
+    <!-- Lỗi nhập sao kê -->
+    <string name="m10_rec_import_error_too_large">Máy chủ báo tệp vượt 5 MB.</string>
+    <string name="m10_rec_import_error_file_invalid">Không đọc được dòng giao dịch nào theo các cột đã chọn. Kiểm tra lại số dòng tiêu đề và số cột.</string>
+    <string name="m10_rec_import_error_mapping_required">Chưa xác định được các cột của tệp. Hãy điền phần ghép cột.</string>
+    <string name="m10_rec_import_error_not_bank">Chỉ nhập sao kê cho tài khoản ngân hàng.</string>
+    <string name="m10_rec_import_error_invalid">Cấu hình cột chưa hợp lệ. Kiểm tra lại.</string>
+    <string name="m10_rec_import_error_network">Mất mạng, chưa gửi được tệp. Hãy thử lại.</string>
+    <string name="m10_rec_import_error_timeout">Máy chủ xử lý chậm. Hãy thử lại sau ít phút.</string>
+    <string name="m10_rec_import_error_generic">Chưa nhập được sao kê. Hãy thử lại.</string>
+</resources>

@@ -86,7 +86,13 @@ data class InvoiceFilter(
     val status: InvoiceStatus? = null,
     /** YYYY-MM-DD theo giờ Việt Nam. */
     val fromDate: String? = null,
-    val toDate: String? = null
+    val toDate: String? = null,
+    /** Only invoices that sold this product (reports drill-down). */
+    val productId: String? = null,
+    /** Payment method code such as `CASH` (same values as `/reports/revenue`); null = any. */
+    val paymentMethod: String? = null,
+    /** `completed` = from/to and ordering by completion day; null = server default (creation day). */
+    val dateBasis: String? = null
 )
 
 /** Tài khoản nhận tiền cho STAFF: chỉ tên và loại, không có số dư. */

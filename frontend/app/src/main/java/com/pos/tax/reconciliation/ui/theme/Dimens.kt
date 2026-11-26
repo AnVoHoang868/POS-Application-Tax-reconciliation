@@ -39,6 +39,13 @@ object PosSize {
     val progress = 8.dp
     val accentBar = 4.dp
 
+    /** Icon inside a button next to its label. */
+    val iconSmall = 18.dp
+
+    /** M10 reconciliation: height of the multi-line note box and the cap of a scrolling list inside a sheet. */
+    val reconNoteMinHeight = 96.dp
+    val reconInvalidListMax = 240.dp
+
     /** M13 chat: a bubble never gets wider than this share of the list width; the input box grows to a few lines only. */
     const val chatBubbleMaxFraction = 0.86f
     val chatInputMaxHeight = 140.dp
@@ -65,4 +72,15 @@ object PosSize {
     val bookColText = 160.dp
     val bookColMoney = 128.dp
     val bookColQty = 104.dp
+
+    /** M11 reports: chart plot height, grid line, legend dot, rank badge, height of the date range picker. */
+    val reportChartHeight = 200.dp
+    val reportGridStroke = 1.dp
+    val reportLegendDot = 10.dp
+    val reportRankBadge = 28.dp
+    val reportRangePickerHeight = 480.dp
+
+    /** Thinnest slot of a bar chart (narrower and the plot scrolls sideways) and the dash length of the average line. */
+    val reportBarMinSlot = 28.dp
+    val reportDash = 4.dp
 }

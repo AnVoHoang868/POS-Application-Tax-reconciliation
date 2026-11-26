@@ -118,6 +118,18 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindReconciliationRepository(
+        impl: com.pos.tax.reconciliation.data.repository.ReconciliationRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.ReconciliationRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindReportsRepository(
+        impl: com.pos.tax.reconciliation.data.repository.ReportsRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.ReportsRepository
+
+    @Binds
+    @Singleton
     abstract fun bindAiRepository(
         impl: com.pos.tax.reconciliation.data.repository.AiRepositoryImpl
     ): com.pos.tax.reconciliation.domain.repository.AiRepository
