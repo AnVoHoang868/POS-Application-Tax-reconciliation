@@ -124,6 +124,30 @@ sealed class ScreenDestination(val route: String) {
     data object Reconciliation : ScreenDestination("reconciliation")
     data object Reports : ScreenDestination("reports")
     data object Tax : ScreenDestination("tax")
+    data object TaxProfile : ScreenDestination("tax_profile/{year}") {
+        fun createRoute(year: Int) = "tax_profile/$year"
+    }
+    data object TaxDeclarations : ScreenDestination("tax_declarations?year={year}") {
+        fun createRoute(year: Int? = null) = if (year == null) "tax_declarations" else "tax_declarations?year=$year"
+    }
+    data object TaxDeclaration : ScreenDestination("tax_declaration/{declarationId}?notice={notice}") {
+        fun createRoute(id: String, notice: String? = null): String =
+            "tax_declaration/${android.net.Uri.encode(id)}" + (notice?.let { "?notice=${android.net.Uri.encode(it)}" } ?: "")
+    }
+    data object TaxDeclarationPreview : ScreenDestination("tax_declaration_preview?year={year}&type={type}&no={no}") {
+        fun createRoute(year: Int, type: String, no: Int) = "tax_declaration_preview?year=$year&type=${android.net.Uri.encode(type)}&no=$no"
+    }
+    data object TaxEinvoices : ScreenDestination("tax_einvoices?status={status}") {
+        fun createRoute(status: String? = null) = if (status.isNullOrBlank()) "tax_einvoices" else "tax_einvoices?status=${android.net.Uri.encode(status)}"
+    }
+    data object TaxEinvoice : ScreenDestination("tax_einvoice/{einvoiceId}") {
+        fun createRoute(id: String) = "tax_einvoice/${android.net.Uri.encode(id)}"
+    }
+    data object TaxEinvoiceMissing : ScreenDestination("tax_einvoice_missing?year={year}") {
+        fun createRoute(year: Int? = null) = if (year == null) "tax_einvoice_missing" else "tax_einvoice_missing?year=$year"
+    }
+    data object TaxEinvoiceSetup : ScreenDestination("tax_einvoice_setup")
+    data object TaxEinvoiceReconcile : ScreenDestination("tax_einvoice_reconcile")
     data object AiChat : ScreenDestination("ai_chat")
     data object MoreMenu : ScreenDestination("more_menu")
 }

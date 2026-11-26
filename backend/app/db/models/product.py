@@ -39,6 +39,8 @@ class Product(Base):
         Index("uq_products_store_barcode_ci", "store_id", text("lower(barcode)"), unique=True,
               postgresql_where=text("is_deleted = false AND barcode IS NOT NULL")),
         Index("ix_products_store_business_status", "store_id", "business_status"),
+        CheckConstraint("vat_reduction_status IN ('ELIGIBLE','EXCLUDED','UNREVIEWED')",
+                        name="ck_products_vat_reduction_status"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -86,6 +88,9 @@ class Product(Base):
     tax_category_code: Mapped[str] = mapped_column(
         "tax_category_code", String(50), ForeignKey("tax_categories.id"), default="DISTRIBUTION_GOODS", nullable=False
     )
+    vat_reduction_status: Mapped[str] = mapped_column(
+        String(12), default="UNREVIEWED", server_default=text("'UNREVIEWED'"), nullable=False
+    )  # M11: ELIGIBLE, EXCLUDED, UNREVIEWED (giảm VAT 20%, ND174)
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(
@@ -213,6 +218,7 @@ class StockMovement(Base):
     __table_args__ = (
         Index("ix_stock_movements_product_seq", "product_id", "seq"),
         Index("ix_stock_movements_ref", "ref_type", "ref_id"),
+        Index("ix_stock_movements_store_time", "store_id", "occurred_at"),  # M11 S2d book: window scan per store
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

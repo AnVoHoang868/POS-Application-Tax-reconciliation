@@ -334,6 +334,7 @@ fun AppNavGraph(
                 onNavigateToExpenseForm = { type -> navController.navigateSafely(ScreenDestination.ExpenseForm.createRoute(type.code)) },
                 onNavigateToExpenseList = { navController.navigateSafely(ScreenDestination.ExpenseList.route) },
                 onNavigateToCashbookReport = { navController.navigateSafely(ScreenDestination.CashbookReport.route) },
+                onNavigateToTax = { navController.navigateSafely(ScreenDestination.Tax.route) },
                 onNavigateToExpenseCategories = { navController.navigateSafely(ScreenDestination.ExpenseCategories.createRoute()) }
             )
         }
@@ -601,6 +602,10 @@ fun AppNavGraph(
                 onOpenExpense = { id -> navController.navigateSafely(ScreenDestination.ExpenseDetail.createRoute(id)) }
             )
         }
+
+        // M11: thuế hộ kinh doanh (S1 đến S4), xem TaxNavGraph.kt.
+        taxGraph(navController)
+
 
         composable(route = ScreenDestination.CustomerList.route) {
             CustomerListScreen(

@@ -1,5 +1,21 @@
 package com.pos.tax.reconciliation.ui.feature.cashbook.report.components
 
+import com.pos.tax.reconciliation.ui.common.AppBottomSheet
+
+import com.pos.tax.reconciliation.core.util.formatBalance
+
+import com.pos.tax.reconciliation.ui.common.PillChip
+
+import com.pos.tax.reconciliation.ui.common.RetryButton
+
+import com.pos.tax.reconciliation.ui.common.SkeletonRows
+
+import com.pos.tax.reconciliation.ui.common.SheetOptionRow
+
+import com.pos.tax.reconciliation.ui.common.ChoiceField
+
+import com.pos.tax.reconciliation.ui.common.VnDateField
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -73,21 +89,13 @@ import com.pos.tax.reconciliation.ui.feature.account.components.txnPresentation
 import com.pos.tax.reconciliation.ui.feature.account.components.txnStyle
 import com.pos.tax.reconciliation.ui.feature.cashbook.LoadState
 import com.pos.tax.reconciliation.ui.feature.cashbook.components.CashbookBanners
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.CashbookSheet
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.ChoiceField
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.RetryButton
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.SheetOptionRow
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.SkeletonRows
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.VnDateField
-import com.pos.tax.reconciliation.ui.feature.cashbook.components.formatBalance
 import com.pos.tax.reconciliation.ui.feature.cashbook.components.formatSignedLedger
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.feature.cashbook.report.*
 
 @Composable
 internal fun ReportSheets(uiState: CashbookReportUiState, onEvent: (CashbookReportUiEvent) -> Unit) {
     when (uiState.sheet) {
-        ReportSheet.ACCOUNT -> CashbookSheet(
+        ReportSheet.ACCOUNT -> AppBottomSheet(
             title = stringResource(R.string.m9_rpt_account_sheet_title),
             onDismiss = { onEvent(CashbookReportUiEvent.OnDismissSheet) }
         ) {
@@ -120,7 +128,7 @@ internal fun ReportSheets(uiState: CashbookReportUiState, onEvent: (CashbookRepo
                 }
             }
         }
-        ReportSheet.PERIOD -> CashbookSheet(
+        ReportSheet.PERIOD -> AppBottomSheet(
             title = stringResource(R.string.m9_rpt_period_sheet_title),
             onDismiss = { onEvent(CashbookReportUiEvent.OnDismissSheet) }
         ) {

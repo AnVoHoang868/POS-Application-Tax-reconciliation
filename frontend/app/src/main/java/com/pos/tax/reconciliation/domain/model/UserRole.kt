@@ -35,7 +35,7 @@ enum class AppFeature(
     SUPPLIER_DEBTS("supplier_debts", "Sổ nợ nhà cung cấp", listOf(Permissions.DEBT_PAY)),
     RECONCILIATION("reconciliation", "Đối soát ngân hàng", listOf(Permissions.RECONCILIATION_MANAGE)),
     REPORTS("reports", "Báo cáo doanh thu & dòng tiền", listOf(Permissions.REPORT_VIEW)),
-    TAX("tax", "Kê khai thuế", listOf(Permissions.TAX_MANAGE)),
+    TAX("tax", "Kê khai thuế", listOf(Permissions.TAX_VIEW, Permissions.TAX_MANAGE)),
     CUSTOMERS("customers", "Khách hàng", listOf(Permissions.SALE_CREATE, Permissions.CUSTOMER_MANAGE)),
     VOUCHERS("vouchers", "Voucher", listOf(Permissions.DISCOUNT_MANUAL)),
     SUPPLIERS("suppliers", "Nhà cung cấp", listOf(Permissions.IMPORT_CREATE, Permissions.DEBT_PAY)),

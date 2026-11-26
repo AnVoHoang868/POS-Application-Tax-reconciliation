@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import List, Optional
 
 from sqlalchemy import (
-    BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, Text,
+    BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, Text,
     UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -150,6 +150,9 @@ class InvoiceDetail(Base):
     tax_category_code: Mapped[str] = mapped_column(String(50), ForeignKey("tax_categories.id"), nullable=False)
     vat_rate_snapshot: Mapped[Decimal] = mapped_column(Numeric(6, 4), nullable=False)
     pit_rate_snapshot: Mapped[Decimal] = mapped_column(Numeric(6, 4), nullable=False)
+    # M11: bản chụp lúc bán (sản phẩm ELIGIBLE giảm VAT 20%); không phải trường tiền (I-14)
+    vat_reduction_eligible: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False)
 
     serial_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     warranty_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)

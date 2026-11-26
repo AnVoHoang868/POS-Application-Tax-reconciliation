@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.products.categories
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import com.pos.tax.reconciliation.ui.feature.products.categories.components.CategoryActionsSheet
 import com.pos.tax.reconciliation.ui.common.AppPrimaryButton
 import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
@@ -10,7 +12,6 @@ import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.layout.layout
 import com.pos.tax.reconciliation.ui.feature.products.components.CategorySearchField
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.feature.products.components.matchesSearch
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf

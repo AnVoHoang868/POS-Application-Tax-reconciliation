@@ -157,6 +157,78 @@ class ExpenseCategoryStatus(StrEnum):
     INACTIVE = "INACTIVE"
 
 
+class DocumentType(StrEnum):
+    """M11: chứng từ của phiếu chi. NONE = chưa có chứng từ, không được trừ thuế."""
+    HOA_DON = "HOA_DON"
+    BANG_KE = "BANG_KE"
+    NONE = "NONE"
+
+
+class PitExpenseGroup(StrEnum):
+    """M11: nhóm chi phí [10a]..[10e] của mẫu 02/CNKD-TNCN-QTT. DD là "Đ" mã hóa ASCII."""
+    A = "A"
+    B = "B"
+    C = "C"
+    D = "D"
+    DD = "DD"
+    E = "E"
+    NONE = "NONE"
+
+
+class VatReductionStatus(StrEnum):
+    """M11: đánh dấu sản phẩm cho giảm VAT 20% (ND174)."""
+    ELIGIBLE = "ELIGIBLE"
+    EXCLUDED = "EXCLUDED"
+    UNREVIEWED = "UNREVIEWED"
+
+
+class EinvoiceKind(StrEnum):
+    """M11: loại hóa đơn điện tử. Mỗi hóa đơn bán có tối đa một bản ORIGINAL."""
+    ORIGINAL = "ORIGINAL"
+    ADJUSTMENT = "ADJUSTMENT"
+    REPLACEMENT = "REPLACEMENT"
+
+
+class EinvoiceStatus(StrEnum):
+    PENDING = "PENDING"
+    ISSUED = "ISSUED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+
+
+class DeclarationStatus(StrEnum):
+    """M11: vòng đời tờ khai. FINALIZED và SUBMITTED khóa số liệu của kỳ."""
+    DRAFT = "DRAFT"
+    FINALIZED = "FINALIZED"
+    SUBMITTED = "SUBMITTED"
+
+
+class EinvoiceRegistrationStatus(StrEnum):
+    """M11: kết quả đăng ký hóa đơn điện tử của cửa hàng; ACCEPTED có `registered_at`."""
+    NONE = "NONE"
+    PENDING = "PENDING"  # ADR-M11-0002: credentials are valid, the tax authority has not approved the account yet
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+
+
+class OutboxState(StrEnum):
+    """M11: state of an e-invoice outbox row. PENDING, SENDING and POLLING are the live states (one per e-invoice).
+    POLLING: the provider accepted the document and its outcome is polled. UNKNOWN: outcome not known, never resent by
+    the worker (ADR-M11-0002 3.5)."""
+    PENDING = "PENDING"
+    SENDING = "SENDING"
+    POLLING = "POLLING"
+    DONE = "DONE"
+    DEAD = "DEAD"
+    UNKNOWN = "UNKNOWN"
+
+
+class OutboxOperation(StrEnum):
+    """M11: call made to the e-invoice provider for an outbox row."""
+    ISSUE = "ISSUE"
+    ADJUST = "ADJUST"
+    REPLACE = "REPLACE"
+    ERROR_NOTICE = "ERROR_NOTICE"
 class BankTxnType(StrEnum):
     CREDIT = "CREDIT"  # money in
     DEBIT = "DEBIT"  # money out: stored only, never matched (BR-REC-04)

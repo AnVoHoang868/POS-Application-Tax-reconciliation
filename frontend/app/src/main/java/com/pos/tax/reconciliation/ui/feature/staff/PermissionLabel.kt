@@ -3,6 +3,7 @@ package com.pos.tax.reconciliation.ui.feature.staff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.core.security.Permissions
 
 @Composable
 fun permissionLabel(flag: String): String {
@@ -23,7 +24,8 @@ fun permissionLabel(flag: String): String {
         "account.manage" -> R.string.m1_perm_account_manage
         "reconciliation.manage" -> R.string.m1_perm_reconciliation_manage
         "report.view" -> R.string.m1_perm_report_view
-        "tax.manage" -> R.string.m1_perm_tax_manage
+        Permissions.TAX_VIEW -> R.string.m1_perm_tax_view
+        Permissions.TAX_MANAGE -> R.string.m1_perm_tax_manage
         "ai.use" -> R.string.m1_perm_ai_use
         "user.manage" -> R.string.m1_perm_user_manage
         else -> null

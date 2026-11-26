@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.customers
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -60,7 +62,6 @@ import com.pos.tax.reconciliation.ui.common.LoadMoreOnNearEnd
 import com.pos.tax.reconciliation.ui.common.AppAvatar
 import com.pos.tax.reconciliation.ui.common.AppHeroSearchHeader
 import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.common.AppStatusChip
 import com.pos.tax.reconciliation.ui.common.ChipTone
 import com.pos.tax.reconciliation.ui.common.entrance

@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.imports.form.picker
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import com.pos.tax.reconciliation.ui.common.clearFocusOnTapOutside
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +41,6 @@ import com.pos.tax.reconciliation.ui.common.AppTextField
 import com.pos.tax.reconciliation.ui.common.asText
 import com.pos.tax.reconciliation.ui.common.rememberSnackMessage
 import com.pos.tax.reconciliation.ui.feature.imports.IMPORT_MONEY_MAX_DIGITS
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 
 private const val PRODUCT_NAME_MAX_LENGTH = 255
 

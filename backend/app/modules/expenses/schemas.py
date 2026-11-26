@@ -13,7 +13,10 @@ from pydantic import (
 
 from app.core.serializers import UtcDatetime
 from app.core.text import clean_text
-from app.db.enum import ExpenseCategoryStatus, ExpenseType
+from app.db.enum import DocumentType, ExpenseCategoryStatus, ExpenseType, PitExpenseGroup
+from app.modules.expenses.tax_document import check_document_fields
+
+
 def normalize_text(value: Optional[str], *, allow_newline: bool = False) -> Optional[str]:
     """NFC, cắt khoảng trắng, rỗng -> None; từ chối ký tự điều khiển / bidi (SEC-M9-04). Dùng chung cho lưu và băm."""
     return clean_text(value, allow_newline=allow_newline)
@@ -49,6 +52,7 @@ CategoryName = Annotated[str, AfterValidator(_required_name)]
 Recipient = Annotated[Optional[str], AfterValidator(_optional_text(255))]
 Description = Annotated[Optional[str], AfterValidator(_optional_text(1000, allow_newline=True))]
 Reason = Annotated[str, AfterValidator(_reason)]
+DocumentRef = Annotated[Optional[str], AfterValidator(_optional_text(100))]
 
 
 # ==========================================
@@ -90,6 +94,14 @@ class ExpenseCreateRequest(BaseModel):
     expense_time: Optional[AwareDatetime] = None
     recipient_name: Recipient = None
     description: Description = None
+    document_type: DocumentType = DocumentType.NONE  # M11: mặc định NONE giữ nguyên request_hash cũ
+    document_ref: DocumentRef = None
+    pit_expense_group: PitExpenseGroup = PitExpenseGroup.NONE
+
+    @model_validator(mode="after")
+    def _document_rules(self):
+        check_document_fields(self.document_type, self.document_ref)
+        return self
 
     @field_validator("expense_time", mode="before")
     @classmethod
@@ -100,6 +112,20 @@ class ExpenseCreateRequest(BaseModel):
         if not isinstance(value, str) or not _ISO_START.match(value):
             raise ValueError("expense_time must be an ISO-8601 datetime string with a time zone")
         return value
+
+
+class ExpenseTaxDocumentRequest(BaseModel):
+    """PUT /tax/expenses/{id}/document: thay toàn bộ ba trường chứng từ (phiếu không sửa được ở trường khác)."""
+    model_config = ConfigDict(extra="forbid")
+
+    document_type: DocumentType
+    document_ref: DocumentRef = None
+    pit_expense_group: PitExpenseGroup
+
+    @model_validator(mode="after")
+    def _document_rules(self):
+        check_document_fields(self.document_type, self.document_ref)
+        return self
 
 
 class ExpenseVoidRequest(BaseModel):
@@ -162,6 +188,9 @@ class ExpenseItem(BaseModel):
     voided_at: Optional[UtcDatetime] = None
     voided_by: Optional[UserRef] = None
     void_reason: Optional[str] = None
+    document_type: DocumentType = DocumentType.NONE
+    document_ref: Optional[str] = None
+    pit_expense_group: PitExpenseGroup = PitExpenseGroup.NONE
 
 
 class ExpenseDetail(ExpenseItem):

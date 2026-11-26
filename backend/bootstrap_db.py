@@ -14,11 +14,12 @@ import asyncio
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.db.models import Base
+from app.db.seeders.tax_rules import seed_tax_rule_sets
 
 
 async def _is_empty() -> bool:
@@ -45,6 +46,17 @@ async def _create_all() -> None:
         await engine.dispose()
 
 
+async def _seed_rule_sets() -> None:
+    """Idempotent. Upgraded databases already hold the rule data from migration m7c9e1a3b5d7 (same id);
+    a fresh install gets it here. Runs AFTER stamp, so a failure leaves a stamped schema and a re-run seeds again."""
+    engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as session:
+            await seed_tax_rule_sets(session)
+    finally:
+        await engine.dispose()
+
+
 def main() -> None:
     cfg = Config("alembic.ini")
     if asyncio.run(_is_empty()):
@@ -54,6 +66,7 @@ def main() -> None:
     else:
         print("Existing database: alembic upgrade head")
         command.upgrade(cfg, "head")
+    asyncio.run(_seed_rule_sets())
 
 
 if __name__ == "__main__":

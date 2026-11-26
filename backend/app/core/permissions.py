@@ -8,7 +8,7 @@ ALL_FLAGS = [
     "return.create", "return.approve", "product.write", "customer.manage",
     "import.create", "debt.pay", "stock.count", "stock.adjust.approve",
     "cashbook.write", "account.manage", "reconciliation.manage", "report.view",
-    "tax.manage", "ai.use", "user.manage",
+    "tax.view", "tax.manage", "ai.use", "user.manage",
 ]
 
 _STAFF = {"sale.create", "return.create", "stock.count"}

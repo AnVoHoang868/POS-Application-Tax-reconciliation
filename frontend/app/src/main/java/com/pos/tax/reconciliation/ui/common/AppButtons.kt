@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -31,7 +32,9 @@ fun AppPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    loading: Boolean = false
+    loading: Boolean = false,
+    /** true (M11): nút vô hiệu vẫn đọc được (nền onSurface 12%, chữ onSurface 60%) thay vì mờ gần trùng nền. */
+    legibleDisabled: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     Button(
@@ -41,6 +44,10 @@ fun AppPrimaryButton(
         },
         enabled = enabled && !loading,
         shape = RoundedCornerShape(16.dp),
+        colors = if (legibleDisabled) ButtonDefaults.buttonColors(
+            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.60f)
+        ) else ButtonDefaults.buttonColors(),
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
@@ -80,12 +87,17 @@ fun AppOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    leadingIcon: ImageVector? = null
+    leadingIcon: ImageVector? = null,
+    /** true (M11): nút vô hiệu vẫn đọc được (chữ onSurface 60%). */
+    legibleDisabled: Boolean = false
 ) {
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(16.dp),
+        colors = if (legibleDisabled) ButtonDefaults.outlinedButtonColors(
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.60f)
+        ) else ButtonDefaults.outlinedButtonColors(),
         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 0.35f else 0.12f)),
         modifier = modifier
             .fillMaxWidth()

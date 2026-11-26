@@ -111,7 +111,7 @@ Cập nhật 2026-10-05 sau khi đọc lại backend (phần mới sửa: sản 
 | Backend: đơn hàng | Không trừ kho, không có thanh toán, chỉ trạng thái chờ | **Viết lại theo M5** |
 | Backend: nhập kho, nợ nhà cung cấp | Có model (`PurchaseOrder`, `SupplierDebt`...), tên khác spec | Đối chiếu; đổi tên theo `ImportReceipt` khi migrate |
 | Backend: đối soát | Khớp mã đơn với tổng tiền đơn; webhook **bỏ qua xác thực khi dùng khóa mặc định** | **Viết lại theo M10** (nhập sao kê Excel/CSV); trước khi triển khai thật phải vô hiệu hóa đường webhook hiện tại |
-| Backend: thuế | Chỉ tính đơn đã đối soát; ranh giới quý theo UTC | **Viết lại theo M11** |
+| Backend: thuế | Chỉ tính đơn đã đối soát; ranh giới quý theo UTC. Route `/tax/*` cũ đã **gỡ khỏi server** (2026-11-16, bước 0) | **Viết lại theo `specs/m11-spec.md`** |
 | Backend: cấu hình | Có bí mật mặc định, cổng riêng trong cấu hình gỡ lỗi; `create_all` chạy khi khởi động song song Alembic | Sửa theo `BR-SEC-04`; chỉ dùng Alembic |
 | Frontend: đăng nhập, đăng ký, kích hoạt, nhân viên, quỹ, tổng quan, điều hướng | Đã làm, dựa trên API backend cũ | Đối chiếu M1; bỏ màn kích hoạt và mời |
 | Frontend: POS | Đã viết lại theo M5 (23/10/2026): giỏ hàng, chọn sản phẩm từ bộ đệm Room, thanh toán chia khoản, hóa đơn chờ chuyển khoản (QR, hỏi lại định kỳ, xác nhận thủ công), danh sách và chi tiết hóa đơn, biên lai ảnh/PDF; chưa in nhiệt | Biên dịch và chạy thử; thêm kiểm thử giao diện |
@@ -990,7 +990,7 @@ Phụ thuộc M1. Chưa có mã đã xác nhận; coi như làm mới.
 `BR-CASH-01`, `BR-CASH-07`. Quy tắc riêng:
 * **M9-R1 Danh mục** có `type` (`EXPENSE`/`OTHER_INCOME`) và `isTaxDeductible`; không xóa danh mục đã dùng (chỉ ngừng). Tên danh mục duy nhất theo (cửa hàng, loại), không phân biệt hoa thường, chuẩn hóa NFC, ràng buộc ở cơ sở dữ liệu (ADR D-03). V1 không xóa danh mục, chỉ ngừng và kích hoạt lại. `type` không đổi sau khi tạo. Đổi `isTaxDeductible` được; cờ chụp vào từng phiếu lúc lập (ADR D-14).
 * **M9-R2 Phiếu:** `amount > 0` luôn là số dương; chiều thu/chi suy ra từ loại danh mục; tài khoản đang hoạt động; chi phải đủ số dư (`BR-CASH-01`).
-* **M9-R3 Không sửa phiếu.** Sai sót: **hủy phiếu** (`void`). Chỉ ADMIN (`account.manage`) hủy, bắt buộc lý do, sinh một dòng sổ cái đối ứng (`refType = EXPENSE_VOID`), phiếu `VOIDED` một chiều, ghi `OperationHistory`; hủy phiếu thu khác là chi ra, áp `BR-CASH-01` (chủ dự án chốt 2026-10-28).
+* **M9-R3 Không sửa phiếu.** Sai sót: **hủy phiếu** (`void`). Chỉ ADMIN (`account.manage`) hủy, bắt buộc lý do, sinh một dòng sổ cái đối ứng (`refType = EXPENSE_VOID`), phiếu `VOIDED` một chiều, ghi `OperationHistory`; hủy phiếu thu khác là chi ra, áp `BR-CASH-01` (chủ dự án chốt 2026-10-28). **Ngoại lệ (M11, 2026-11-16):** ba trường chứng từ thuế `document_type`, `document_ref`, `pit_expense_group` không ảnh hưởng số tiền và sổ cái nên được bổ sung sau qua `PUT /tax/expenses/{id}/document` (cờ `tax.manage`, có audit, không đổi `request_hash`); tạo phiếu kèm chứng từ cũng cần `tax.manage`. Xem `specs/m11-spec.md` mục 16.
 * **M9-R4 Thời điểm** (`expenseTime`) mặc định lúc tạo, lùi tối đa 30 ngày giờ Việt Nam; không cho tương lai (không dung sai) (chủ dự án chốt 2026-10-28). Ngoài khoảng cho phép: `EXPENSE_TIME_OUT_OF_RANGE`.
 * **M9-R5 Báo cáo sổ quỹ:** tồn đầu kỳ = số dư tại đầu ngày `from` (giờ Việt Nam); tổng thu và tổng chi trong kỳ theo `AccountTransaction`; tồn cuối = tồn đầu + thu − chi; nguồn là sổ cái nên khớp I-05. Nguồn là mọi dòng sổ cái của phạm vi (không chỉ phiếu thu chi), kể cả dòng hủy và đối ứng; ranh giới ngày nửa mở theo giờ Việt Nam; `occurredAt` của dòng sổ là thời điểm ghi; chuyển quỹ gộp cả hai chân, kèm `breakdown`; phân trang keyset `limit`, `cursor`; các số liệu tổng và `as_of` không đổi giữa các trang; kỳ tối đa 366 ngày.
 * **M9-R6 Khoản thu khác** (`OTHER_INCOME`) tách riêng khỏi doanh thu bán hàng trong báo cáo thuế (M11, `[XÁC MINH]`).
@@ -1142,6 +1142,8 @@ Tính năng `BANK_RECONCILIATION` (gói BASIC không có, xem ma trận gói ở
 ---
 
 ### 6.11. MODULE M11 — BÁO CÁO & DỮ LIỆU THUẾ
+
+> **Cập nhật 2026-11-16 (chủ dự án chốt): phần THUẾ của M11 lấy `frontend/doc/specs/m11-spec.md` (v2.3) làm nguồn chuẩn.** Khi lệch, đặc tả thắng. Các mục dưới đây về thuế đã **lỗi thời**: M11-R1 (kỳ khai cố định theo quý), M11-R3 (thuế theo bảng ngành `DISTRIBUTION` 1% / 0,5% của luật, không dùng snapshot `TaxCategory`), M11-R6..R10, vòng đời tờ khai (`amendment_no`, `supersedes_id` thay `version`/`SUPERSEDED`), bảng `tax_*` thay `TaxData`, hóa đơn điện tử và dịch vụ `einvoice-mock` (nay **nằm trong** M11), API `/tax/*` và quyền `tax.view`/`tax.manage`, tên trường snake_case. Phần **báo cáo quản trị** (`/reports/*`, M11-R4, M11-R5) vẫn theo roadmap này. Roadmap sẽ được viết lại cho khớp khi M11 vào giai đoạn code.
 
 #### 1. Mục tiêu & phạm vi
 * **Làm:** báo cáo tổng quan trong ngày, doanh thu theo kỳ, sản phẩm bán chạy, lãi lỗ, dòng tiền thực nhận, giá trị tồn kho; **dữ liệu thuế theo kỳ**: xem trước, lưu nháp, rà soát, chốt, xuất tệp; cảnh báo tồn thấp/cận hạn.

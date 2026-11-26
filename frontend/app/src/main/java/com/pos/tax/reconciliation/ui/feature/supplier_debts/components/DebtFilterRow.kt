@@ -1,5 +1,7 @@
 package com.pos.tax.reconciliation.ui.feature.supplier_debts.components
 
+import com.pos.tax.reconciliation.ui.common.PillChip
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -10,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
-import com.pos.tax.reconciliation.ui.feature.products.components.PillChip
 import com.pos.tax.reconciliation.ui.feature.supplier_debts.DebtQuickFilter
 
 /** Bộ lọc nhanh theo trạng thái; chọn một cái tại một thời điểm. */

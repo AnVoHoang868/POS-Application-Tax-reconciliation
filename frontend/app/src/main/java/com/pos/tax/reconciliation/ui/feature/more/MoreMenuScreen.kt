@@ -94,6 +94,7 @@ fun MoreMenuScreen(
     onNavigateToExpenseForm: (com.pos.tax.reconciliation.domain.model.cashbook.ExpenseType) -> Unit = {},
     onNavigateToExpenseList: () -> Unit = {},
     onNavigateToCashbookReport: () -> Unit = {},
+    onNavigateToTax: () -> Unit = {},
     onNavigateToExpenseCategories: () -> Unit = {},
     onNavigateToChangePassword: () -> Unit = {},
     onNavigateToStoreProfile: () -> Unit = {},
@@ -121,6 +122,7 @@ fun MoreMenuScreen(
                 is MoreMenuUiEffect.NavigateToExpenseForm -> onNavigateToExpenseForm(effect.type)
                 MoreMenuUiEffect.NavigateToExpenseList -> onNavigateToExpenseList()
                 MoreMenuUiEffect.NavigateToCashbookReport -> onNavigateToCashbookReport()
+                MoreMenuUiEffect.NavigateToTax -> onNavigateToTax()
                 MoreMenuUiEffect.NavigateToExpenseCategories -> onNavigateToExpenseCategories()
                 MoreMenuUiEffect.NavigateToChangePassword -> onNavigateToChangePassword()
                 MoreMenuUiEffect.NavigateToStoreProfile -> onNavigateToStoreProfile()

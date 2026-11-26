@@ -7,6 +7,7 @@ from typing import Any, List, Optional
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.security import validate_email_format, validate_vietnam_phone
+from app.services.tax_code import is_valid_tax_code, normalize_tax_code
 
 
 class UserOut(BaseModel):
@@ -73,6 +74,16 @@ class RegisterStoreRequest(BaseModel):
     email: str = Field(..., max_length=255)
     password: str = Field(..., description="Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, chữ số")
     phone: Optional[str] = Field(default=None, max_length=20)
+
+    @field_validator("tax_code")
+    @classmethod
+    def _tax_code(cls, v: Optional[str]) -> Optional[str]:
+        """Blank means no code; anything else must be a well-formed MST (same rule as PATCH /store)."""
+        if v is None or not v.strip():
+            return None
+        if not is_valid_tax_code(v):
+            raise ValueError("Mã số thuế phải có 10 số, 10 số-3 số hoặc 12 số")
+        return normalize_tax_code(v)
 
     @field_validator("email")
     @classmethod

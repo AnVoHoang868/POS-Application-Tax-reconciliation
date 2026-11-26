@@ -24,12 +24,14 @@ from app.core.errors import AppError, is_unique_violation, not_found
 from app.core.limits import MAX_MONEY_VND
 from app.core.pagination import decode_time_id_cursor, encode_keyset
 from app.db.enum import (
-    AccountStatus, AccountTxnType, ExpenseCategoryStatus, ExpenseStatus, ExpenseType,
+    AccountStatus, AccountTxnType, DocumentType, ExpenseCategoryStatus, ExpenseStatus, ExpenseType,
+    PitExpenseGroup,
 )
 from app.db.models.account import Account
 from app.db.models.account_transaction import AccountTransaction
 from app.db.models.expense import Expense, ExpenseCategory
 from app.db.models.user import User
+from app.dependencies.auth import permissions_of
 from app.modules.accounts.service import AccountService
 from app.modules.expenses.common import (
     begin_snapshot, day_after_start_utc, iso_utc, iso_utc_z, validation_error, vn_date, vn_day_start_utc,
@@ -38,7 +40,9 @@ from app.modules.expenses.schemas import (
     AccountRef, CategoryRef, ExpenseCreateRequest, ExpenseDetail, ExpenseItem, ExpensePage, ExpenseSummary,
     LedgerEntryOut, UserRef,
 )
+from app.modules.expenses.tax_document import ensure_allowed_for_type, hash_fields, is_default_document
 from app.services.audit import audit
+from app.services.tax_period_lock import ensure_quarter_open
 from app.services.ledger import (
     ensure_balance_sufficient, lock_account, next_document_code, post_transaction, utcnow,
 )
@@ -63,14 +67,19 @@ class ExpenseSpec:
     description: Optional[str]
     request_hash: str
     device_id: Optional[str] = None
+    document_type: DocumentType = DocumentType.NONE
+    document_ref: Optional[str] = None
+    pit_expense_group: PitExpenseGroup = PitExpenseGroup.NONE
 
 
 def compute_request_hash(payload: ExpenseCreateRequest) -> str:
-    """SHA-256 của payload chuẩn hóa (D-05). Không gồm `id`, không gồm giá trị máy chủ điền."""
+    """SHA-256 của payload chuẩn hóa (D-05). Không gồm `id`, không gồm giá trị máy chủ điền.
+    Ba trường chứng từ M11 chỉ vào hash khi khác mặc định (request cũ giữ nguyên hash)."""
     canonical = json.dumps({
         "category_id": str(payload.category_id), "account_id": str(payload.account_id), "amount": payload.amount,
         "expense_time": iso_utc(payload.expense_time) if payload.expense_time is not None else None,
         "recipient_name": payload.recipient_name, "description": payload.description,
+        **hash_fields(payload.document_type, payload.document_ref, payload.pit_expense_group),
     }, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -100,7 +109,8 @@ def to_item(e: Expense) -> ExpenseItem:
         is_tax_deductible=e.is_tax_deductible, amount=e.amount, expense_time=e.expense_time,
         recipient_name=e.recipient_name, created_by=_user_ref(e.creator), created_at=e.created_at,
         voided_at=e.voided_at, voided_by=_user_ref(e.voider) if e.voider is not None else None,
-        void_reason=e.void_reason)
+        void_reason=e.void_reason, document_type=e.document_type, document_ref=e.document_ref,
+        pit_expense_group=e.pit_expense_group)
 
 
 def to_detail(e: Expense, entries: list[AccountTransaction]) -> ExpenseDetail:
@@ -212,6 +222,10 @@ class ExpenseService:
                      device_id: Optional[str] = None) -> tuple[ExpenseDetail, bool]:
         """Trả (phiếu, created). created = False khi là gửi lại cùng id và cùng nội dung."""
         store_id = user.store_id
+        if not is_default_document(payload.document_type, payload.document_ref, payload.pit_expense_group) \
+                and "tax.manage" not in permissions_of(user):   # trước replay: gửi lại luôn cho cùng kết quả
+            raise AppError("PERMISSION_DENIED", "Bạn không có quyền nhập chứng từ thuế", 403,
+                           {"required": ["tax.manage"]})
         if payload.amount < 1 or payload.amount > MAX_MONEY_VND:
             raise AppError("EXPENSE_AMOUNT_INVALID", "Số tiền không hợp lệ", 400,
                            {"min_amount": 1, "max_amount": MAX_MONEY_VND})
@@ -225,11 +239,15 @@ class ExpenseService:
             raise AppError("EXPENSE_TIME_OUT_OF_RANGE", "Thời điểm lập phiếu ngoài khoảng cho phép", 422,
                            {"earliest": iso_utc_z(earliest),
                             "latest": iso_utc_z(latest)})
+        category_type = await db.scalar(select(ExpenseCategory.type).where(
+            ExpenseCategory.id == payload.category_id, ExpenseCategory.store_id == store_id))
+        await ensure_tax_period_open(db, store_id, category_type, expense_time)  # before any M9 row lock
 
         spec = ExpenseSpec(
             id=payload.id, category_id=payload.category_id, account_id=payload.account_id, amount=payload.amount,
             expense_time=expense_time, recipient_name=payload.recipient_name, description=payload.description,
-            request_hash=request_hash, device_id=device_id)
+            request_hash=request_hash, device_id=device_id, document_type=payload.document_type,
+            document_ref=payload.document_ref, pit_expense_group=payload.pit_expense_group)
 
         async def after_lock() -> None:
             if await ExpenseService._find_replay(db, store_id, spec.id, spec.request_hash):
@@ -267,6 +285,7 @@ class ExpenseService:
             raise not_found("Không tìm thấy danh mục.")
         if after_lock is not None:                                # 3. tra lại id khi đang giữ khóa
             await after_lock()
+        ensure_allowed_for_type(cat.type, spec.document_type, spec.pit_expense_group)  # M11: thu khác không có chứng từ
         if cat.status != ExpenseCategoryStatus.ACTIVE.value:      # 4
             raise AppError("EXPENSE_CATEGORY_INACTIVE", "Danh mục đã ngừng sử dụng", 422,
                            {"category_id": str(cat.id)})
@@ -282,7 +301,9 @@ class ExpenseService:
             id=spec.id, store_id=store_id, expense_code=code, category_id=cat.id, account_id=acc.id,
             created_by=actor.id, amount=spec.amount, expense_time=spec.expense_time,
             is_tax_deductible=cat.is_tax_deductible, recipient_name=spec.recipient_name,
-            description=spec.description, status=ExpenseStatus.ACTIVE.value, request_hash=spec.request_hash)
+            description=spec.description, status=ExpenseStatus.ACTIVE.value, request_hash=spec.request_hash,
+            document_type=spec.document_type, document_ref=spec.document_ref,
+            pit_expense_group=spec.pit_expense_group)
         db.add(exp)
         await db.flush()
         await post_transaction(                                   # 10. chỉ post_transaction ghi số dư
@@ -293,7 +314,9 @@ class ExpenseService:
               entity="Expense", entity_id=exp.id,
               summary=f"Lập {'phiếu chi' if is_expense else 'phiếu thu'} {code} {spec.amount:,} VNĐ",
               after={"expense_code": code, "type": cat.type, "amount": spec.amount, "account_id": str(acc.id),
-                     "category_id": str(cat.id), "is_tax_deductible": cat.is_tax_deductible},
+                     "category_id": str(cat.id), "is_tax_deductible": cat.is_tax_deductible,
+                     "document_type": spec.document_type, "document_ref": spec.document_ref,
+                     "pit_expense_group": spec.pit_expense_group},
               device_id=spec.device_id)
         if commit:
             await db.commit()
@@ -304,6 +327,12 @@ class ExpenseService:
     async def void(db: AsyncSession, user: User, expense_id: uuid.UUID, reason: str,
                    device_id: Optional[str] = None) -> ExpenseDetail:
         store_id = user.store_id
+        head = (await db.execute(                                 # 0. M11: the closed-quarter guard locks tax_profiles first
+            select(Expense.expense_time, ExpenseCategory.type, Expense.status)
+            .join(ExpenseCategory, ExpenseCategory.id == Expense.category_id)
+            .where(Expense.id == expense_id, Expense.store_id == store_id))).first()
+        if head is not None and head.status == ExpenseStatus.ACTIVE.value:
+            await ensure_tax_period_open(db, store_id, head.type, head.expense_time)
         exp = (await db.execute(                                  # 1. khóa dòng phiếu
             select(Expense).where(Expense.id == expense_id, Expense.store_id == store_id)
             .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
@@ -343,17 +372,17 @@ class ExpenseService:
         return await ExpenseService._detail(db, store_id, expense_id)
 
 
-class ExpenseQuery:
-    """Đọc cho module khác (M11): phiếu ACTIVE kèm cờ thuế của PHIẾU, không đọc cờ hiện hành của danh mục (D-14)."""
+# ---------------------------------------------------------------------------------------------
+# M11 period lock (ADR-M11-0001 8): a quarter with a FINALIZED/SUBMITTED declaration takes no new or voided expense.
+# ---------------------------------------------------------------------------------------------
+async def ensure_tax_period_open(db: AsyncSession, store_id: uuid.UUID, category_type: Optional[str],
+                                 expense_time: datetime) -> None:
+    """409 TAX_PERIOD_FINALIZED when an EXPENSE (not an other-income slip) falls in a closed tax quarter.
 
-    @staticmethod
-    async def list_for_tax(db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime) -> list[dict]:
-        rows = (await db.execute(
-            select(Expense.id, Expense.expense_code, ExpenseCategory.type, Expense.amount,
-                   Expense.expense_time, Expense.is_tax_deductible)
-            .join(ExpenseCategory, ExpenseCategory.id == Expense.category_id)
-            .where(Expense.store_id == store_id, Expense.status == ExpenseStatus.ACTIVE.value,
-                   Expense.expense_time >= start, Expense.expense_time < end)
-            .order_by(Expense.expense_time, Expense.id))).all()
-        return [{"id": r.id, "expense_code": r.expense_code, "type": r.type, "amount": r.amount,
-                 "expense_time": r.expense_time, "is_tax_deductible": r.is_tax_deductible} for r in rows]
+    Lock order is `tax_profiles` FOR SHARE first (taken inside the guard), then the M9 rows, so finalize (which locks
+    the profile FOR UPDATE) cannot close the quarter between this check and the write. The guard lives in the neutral
+    `app.services.tax_period_lock`, so the expenses module never imports the tax module.
+    """
+    if category_type != ExpenseType.EXPENSE.value:
+        return
+    await ensure_quarter_open(db, store_id, expense_time)

@@ -105,7 +105,8 @@
     <string name="m1_perm_account_manage">Quản lý tài khoản quỹ</string>
     <string name="m1_perm_reconciliation_manage">Đối soát ngân hàng</string>
     <string name="m1_perm_report_view">Xem báo cáo</string>
-    <string name="m1_perm_tax_manage">Dữ liệu thuế</string>
+    <string name="m1_perm_tax_view">Xem dữ liệu thuế</string>
+    <string name="m1_perm_tax_manage">Quản lý dữ liệu thuế</string>
     <string name="m1_perm_ai_use">Trợ lý AI</string>
     <string name="m1_perm_user_manage">Quản lý nhân viên</string>
 

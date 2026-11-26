@@ -1,3 +1,6 @@
+from pathlib import Path
+
+import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy import text
@@ -7,12 +10,27 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings
 from app.db.session import Base
 from app.db.seeders.tax_categories import seed_tax_categories
+from app.db.seeders.tax_rules import seed_tax_rule_sets
 from app.dependencies.db import get_db
 from app.server import app
+from tests.db_guard import database_name_is_test_safe
+
+
+PURE_ENGINE_DIR = Path(__file__).parent / "tax" / "engine"
+
+
+def _only_pure_engine_tests(session) -> bool:
+    """True when every collected test lives under tests/tax/engine (pure unit tests, no database)."""
+    return bool(session.items) and all(PURE_ENGINE_DIR in Path(str(item.path)).parents for item in session.items)
 
 
 @pytest_asyncio.fixture(scope="session", autouse=True)
-async def initialize_db():
+async def initialize_db(request):
+    if _only_pure_engine_tests(request.session):
+        return  # engine tests need no database; any other selected test still triggers the full setup
+    if not database_name_is_test_safe(settings.DATABASE_URL):
+        pytest.exit("Từ chối chạy: DATABASE_URL không trỏ vào DB test (tên phải bắt đầu bằng 'm11_' hoặc là "
+                    "'postax_test'). Dùng backend/scripts/run_tests.sh.", returncode=2)
     engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))  # ai_chunks.embedding
@@ -24,6 +42,7 @@ async def initialize_db():
     )
     async with session_factory() as session:
         await seed_tax_categories(session)
+        await seed_tax_rule_sets(session)
 
     await engine.dispose()
 

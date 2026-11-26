@@ -34,6 +34,7 @@ sealed interface MoreMenuUiEvent {
     data class OnNavigateToExpenseForm(val type: com.pos.tax.reconciliation.domain.model.cashbook.ExpenseType) : MoreMenuUiEvent
     data object OnNavigateToExpenseList : MoreMenuUiEvent
     data object OnNavigateToCashbookReport : MoreMenuUiEvent
+    data object OnNavigateToTax : MoreMenuUiEvent
     data object OnNavigateToExpenseCategories : MoreMenuUiEvent
     data object OnNavigateToChangePassword : MoreMenuUiEvent
     data object OnNavigateToStoreProfile : MoreMenuUiEvent
@@ -57,6 +58,7 @@ sealed interface MoreMenuUiEffect {
     data class NavigateToExpenseForm(val type: com.pos.tax.reconciliation.domain.model.cashbook.ExpenseType) : MoreMenuUiEffect
     data object NavigateToExpenseList : MoreMenuUiEffect
     data object NavigateToCashbookReport : MoreMenuUiEffect
+    data object NavigateToTax : MoreMenuUiEffect
     data object NavigateToExpenseCategories : MoreMenuUiEffect
     data object NavigateToChangePassword : MoreMenuUiEffect
     data object NavigateToStoreProfile : MoreMenuUiEffect

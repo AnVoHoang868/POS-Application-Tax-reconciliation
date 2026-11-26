@@ -25,7 +25,12 @@ from app.db.models.return_order import ReturnOrder, ReturnOrderDetail
 from app.db.models.payment import Payment
 from app.db.models.bank import BankTransaction
 from app.db.models.ledger import Reconciliation, SettlementLedger
-from app.db.models.tax import TaxCategory, TaxDeclaration
+from app.db.models.tax import (
+    TaxCategory, TaxDeclaration, TaxDeclarationLine, TaxOpeningInventoryItem, TaxProfile, TaxRuleSet,
+    TaxIndustryRate, TaxRuleParameter, TaxReductionProgram,
+)
+from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
+from app.db.models.einvoice_secret import EinvoiceProviderSecret  # noqa: F401  (table registered; used by einvoice/secrets.py only)
 from app.db.models.audit import AuditLog
 from app.db.models.ai_document import AiDocument, AiChunk
 
@@ -69,5 +74,15 @@ __all__ = [
     "SettlementLedger",
     "TaxCategory",
     "TaxDeclaration",
+    "TaxDeclarationLine",
+    "TaxOpeningInventoryItem",
+    "TaxProfile",
+    "EinvoiceOutbox",
+    "EinvoiceProviderConfig",
+    "InvoiceEinvoice",
+    "TaxRuleSet",
+    "TaxIndustryRate",
+    "TaxRuleParameter",
+    "TaxReductionProgram",
     "AuditLog",
 ]

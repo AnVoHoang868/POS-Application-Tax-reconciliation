@@ -11,6 +11,8 @@ engine = create_async_engine(
     settings.DATABASE_URL,
     echo=settings.ENVIRONMENT == "development",
     future=True,
+    # Outside development, bound parameters (tax codes, amounts, personal data) never appear in SQL error messages.
+    hide_parameters=settings.ENVIRONMENT != "development",
 )
 
 AsyncSessionLocal = async_sessionmaker(

@@ -21,7 +21,7 @@ from app.modules.auth import auth_router
 from app.modules.products import products_router, categories_router, sync_router
 from app.modules.orders import orders_router
 from app.modules.reconciliation import bank_transactions_router, reconciliation_router
-from app.modules.tax_compliance import tax_router
+from app.modules.tax import tax_router
 from app.modules.accounts import accounts_router
 from app.modules.users.controller import router as users_router
 from app.modules.store import store_router
@@ -37,6 +37,8 @@ from app.modules.expenses import cashbook_router, categories_router as expense_c
 from app.modules.warranty import warranty_router
 from app.modules.pos.expiry import run_expiry_loop
 from app.modules.ai import ai_router
+from app.modules.tax.einvoice.factory import get_provider
+from app.modules.tax.einvoice.worker import run_einvoice_loop
 
 
 @asynccontextmanager
@@ -45,24 +47,35 @@ async def lifespan(app: FastAPI):
     async with AsyncSessionLocal() as session:
         await seed_tax_categories(session)
 
-    # Tác vụ nền M5: hủy hóa đơn chờ thanh toán quá hạn
+    # M5 background task: cancel pending-payment invoices past their timeout
     expiry_task = None
     if settings.POS_EXPIRY_SWEEP_ENABLED:
         expiry_task = asyncio.create_task(run_expiry_loop(AsyncSessionLocal, settings.POS_EXPIRY_SWEEP_SECONDS))
 
+    # M11 background task: scan, send and sync e-invoices. The provider is built whenever EINVOICE_PROVIDER is not NONE,
+    # even with the worker off, so a bad configuration (e.g. dev key in production, BR-SEC-04) stops the start-up.
+    einvoice_task = None
+    einvoice_provider = get_provider()
+    if einvoice_provider is not None and settings.EINVOICE_WORKER_ENABLED:
+        einvoice_task = asyncio.create_task(run_einvoice_loop(
+            AsyncSessionLocal, einvoice_provider, settings.EINVOICE_WORKER_SECONDS, settings.EINVOICE_BATCH_SIZE))
+
     yield
 
     # Shutdown
-    if expiry_task is not None:
-        expiry_task.cancel()
-        await asyncio.gather(expiry_task, return_exceptions=True)
+    for task in (expiry_task, einvoice_task):
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+    if einvoice_provider is not None:
+        await einvoice_provider.aclose()  # release the shared httpx client
     await engine.dispose()
 
 
 def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.PROJECT_NAME,
-        description="Backend POS Di động, Đối soát dòng tiền ngân hàng SePay và Tự động hóa Kê khai Thuế 01/CNKD (Thông tư 40/2021/TT-BTC, Thông tư 50/2026/TT-BTC & Nghị định 141/2026/NĐ-CP)",
+        description="Backend POS Di động, Đối soát dòng tiền ngân hàng SePay và Tự động hóa Kê khai Thuế 01/CNKD (bộ luật thuế hộ kinh doanh HKD_2026_V1)",
         version="1.0.0",
         lifespan=lifespan,
     )

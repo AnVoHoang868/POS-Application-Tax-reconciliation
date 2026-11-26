@@ -1,0 +1,34 @@
+"""Vietnamese labels of the tax warning codes, for the reconciliation Excel (the raw code is printed next to them)."""
+from __future__ import annotations
+
+from app.modules.tax.engine.codes import WarningCode
+from app.modules.tax.service.codes import ServiceWarningCode
+
+WARNING_LABELS: dict[str, str] = {
+    WarningCode.NEAR_EXEMPT_THRESHOLD: "Doanh thu gần ngưỡng miễn thuế",
+    WarningCode.EXEMPT_THRESHOLD_EXCEEDED: "Doanh thu vượt ngưỡng miễn thuế",
+    WarningCode.NEAR_PCT_MAX: "Doanh thu gần mức tối đa của phương pháp theo tỷ lệ",
+    WarningCode.OVER_PCT_MAX: "Doanh thu vượt mức tối đa của phương pháp theo tỷ lệ",
+    WarningCode.NEGATIVE_QUARTER_VAT: "Thuế GTGT trong quý âm",
+    WarningCode.NEGATIVE_QUARTER_PIT: "Thuế TNCN trong quý âm",
+    WarningCode.NEGATIVE_QUARTER_PROVISIONAL: "Số tạm nộp trong quý âm",
+    WarningCode.NEGATIVE_NET_REVENUE: "Doanh thu ròng âm",
+    WarningCode.NEGATIVE_NET_COGS: "Giá vốn ròng âm",
+    WarningCode.UNSUPPORTED_INDUSTRY: "Ngành nghề chưa được hỗ trợ đầy đủ",
+    WarningCode.VAT_RATE_UNVERIFIED: "Thuế suất GTGT chưa được xác nhận",
+    WarningCode.VAT_REDUCTION_NOT_APPLIED: "Chưa áp dụng giảm thuế GTGT",
+    WarningCode.PROVISIONAL_IS_SUGGESTION: "Số tạm nộp chỉ là gợi ý",
+    WarningCode.PROVISIONAL_PAID_REQUIRED: "Cần nhập số thuế đã tạm nộp trong năm",
+    WarningCode.SETTLEMENT_NOT_REQUIRED: "Không phải quyết toán thuế",
+    ServiceWarningCode.PROFILE_MISSING: "Chưa có hồ sơ thuế của năm",
+    ServiceWarningCode.PRIOR_YEAR_REVENUE_MISSING: "Chưa có doanh thu năm trước",
+    ServiceWarningCode.EINVOICE_REGISTRATION_REQUIRED: "Cần đăng ký hóa đơn điện tử",
+    ServiceWarningCode.EINVOICE_REGISTRATION_OVERDUE: "Đã quá hạn đăng ký hóa đơn điện tử",
+    ServiceWarningCode.SNAPSHOT_RATE_MISMATCH: "Thuế suất trên hóa đơn khác bộ luật hiện hành",
+    ServiceWarningCode.EXPENSES_EXCLUDED: "Có khoản chi không được trừ",
+    ServiceWarningCode.DUPLICATE_DOCUMENT_REF: "Trùng số chứng từ chi phí",
+    ServiceWarningCode.METHOD_CONFLICT: "Phương pháp tính thuế trong hồ sơ khác phương pháp bắt buộc",
+    ServiceWarningCode.SOURCE_CHANGED_AFTER_FINALIZE: "Dữ liệu nguồn đã đổi sau khi chốt tờ khai",
+    ServiceWarningCode.EXPENSE_EXCEEDS_REVENUE: "Chi phí lớn hơn doanh thu",
+    ServiceWarningCode.DEDUCTION_OVERLAP_COGS: "Chi phí nhóm a) có thể trừ trùng với giá vốn hàng bán",
+}

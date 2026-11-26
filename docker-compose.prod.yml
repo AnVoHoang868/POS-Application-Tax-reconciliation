@@ -1,11 +1,32 @@
 # Chạy trên server cùng docker-compose.yml:
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 # HTTPS do Nginx trên host đảm nhiệm (api.postax.app -> 127.0.0.1:8002), xem deploy/nginx/postax.conf.
+# Mock hóa đơn điện tử đã đóng băng (ADR-M11-0002 O-02): chỉ chạy khi bật profile demo (--profile demo), không dùng cho prod.
+# Service mock bắt buộc đặt EINVOICE_MOCK_API_KEY riêng
+# (biến thiếu thì compose dừng khi bật profile demo); mock không mở cổng ra host. Backend bắt buộc JWT_SECRET_KEY (BR-SEC-04).
 services:
   backend:
     environment:
       ENVIRONMENT: production
+      # BR-SEC-04: thiếu thì compose dừng. Ứng dụng cũng không khởi động nếu còn giá trị mặc định/yếu.
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?bắt buộc đặt JWT_SECRET_KEY (ít nhất 32 ký tự ngẫu nhiên)}
+      # Hóa đơn điện tử (ADR-M11-0002 D-0002-01): prod chỉ NONE hoặc SEPAY. MOCK làm ứng dụng không khởi động.
+      EINVOICE_PROVIDER: ${EINVOICE_PROVIDER:-NONE}
+      # Khi SEPAY: compose không kiểm được điều kiện, nên factory fail-fast nếu thiếu URL prod (https, không sandbox),
+      # thiếu EINVOICE_SECRET_KEY hoặc dùng khóa phát triển. Không ghi khóa thật vào repo; xem backend/Docs/M11_SEPAY_RUNBOOK.md.
+      EINVOICE_SEPAY_BASE_URL: ${EINVOICE_SEPAY_BASE_URL:-}
+      EINVOICE_SECRET_KEY: ${EINVOICE_SECRET_KEY:-}
+      EINVOICE_SECRET_KEY_ID: ${EINVOICE_SECRET_KEY_ID:-k1}
+      EINVOICE_SECRET_KEYS_OLD: ${EINVOICE_SECRET_KEYS_OLD:-}
+      EINVOICE_SETUP_URL: ${EINVOICE_SETUP_URL:-https://my.sepay.vn}
+      EINVOICE_MOCK_API_KEY: ${EINVOICE_MOCK_API_KEY:-}  # chỉ cho profile demo; backend prod không chạy MOCK
     command: uvicorn app.server:app --host 0.0.0.0 --port 8000
+  einvoice-mock:
+    profiles: ["demo"]
+    environment:
+      MOCK_API_KEY: ${EINVOICE_MOCK_API_KEY:?bắt buộc đặt EINVOICE_MOCK_API_KEY (khóa riêng của mock)}
+      MOCK_ALLOW_DEV_KEY: "0"
+    ports: !reset []
   embedding:
     # The embedding model needs ~6 GB RAM and the server has 2 GB: start it only with `--profile ai`.
     profiles: ["ai"]

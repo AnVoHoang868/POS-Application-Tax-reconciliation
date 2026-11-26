@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.RequestQuote
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Badge
@@ -161,6 +162,11 @@ internal fun rememberToolEntries(uiState: MoreMenuUiState, onEvent: (MoreMenuUiE
         if (AppFeature.SUPPLIER_DEBTS.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.Payments, stringResource(R.string.m7_title), stringResource(R.string.m7_more_desc),
                 { onEvent(MoreMenuUiEvent.OnNavigateToSupplierDebts) })
+        )
+        // M11: "Kê khai thuế" cho người có tax.view hoặc tax.manage (không thêm tab thanh dưới).
+        if (AppFeature.TAX.isVisibleFor(permissions)) add(
+            MenuEntry(Icons.Default.RequestQuote, stringResource(R.string.nav_tax), stringResource(R.string.m11_more_desc),
+                { onEvent(MoreMenuUiEvent.OnNavigateToTax) })
         )
         if (AppFeature.AI_ASSISTANT.isVisibleFor(permissions)) add(
             MenuEntry(Icons.Default.AutoAwesome, stringResource(R.string.ai_screen_title), stringResource(R.string.more_ai_desc),

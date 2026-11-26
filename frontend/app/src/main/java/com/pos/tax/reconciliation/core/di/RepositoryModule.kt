@@ -109,4 +109,10 @@ abstract class RepositoryModule {
     abstract fun bindCashbookRepository(
         impl: com.pos.tax.reconciliation.data.repository.CashbookRepositoryImpl
     ): com.pos.tax.reconciliation.domain.repository.CashbookRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTaxRepository(
+        impl: com.pos.tax.reconciliation.data.repository.TaxRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.TaxRepository
 }

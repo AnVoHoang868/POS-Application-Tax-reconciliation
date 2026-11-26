@@ -23,15 +23,48 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pos.tax.reconciliation.ui.theme.PosSize
+import com.pos.tax.reconciliation.ui.theme.PosSpacing
 
-/** Khối nội dung có tiêu đề kèm biểu tượng: nhóm các ô của một form hoặc các dòng thông tin. */
+/**
+ * Khối nội dung có tiêu đề kèm biểu tượng: nhóm các ô của một form hoặc các dòng thông tin.
+ *
+ * Mặc định giữ diện mạo cũ. [tonal] = true (M11): dùng [AppSurfaceCard] (sáng có viền + bóng nhẹ, tối nền tonal không viền),
+ * ô biểu tượng vuông bo [PosSize.iconTileS]; [trailing] đặt phần tử (chip) bên phải tiêu đề; [titleMaxLines] giới hạn dòng tiêu đề.
+ */
 @Composable
 fun AppSectionCard(
     title: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
+    tonal: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    titleMaxLines: Int = 2,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    if (tonal) {
+        AppSurfaceCard(modifier = modifier) {
+            Column(
+                modifier = Modifier.padding(PosSpacing.l).animateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.m)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PosSpacing.m)) {
+                    AppIconTile(icon, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, size = PosSize.iconTileS)
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = titleMaxLines,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    trailing?.invoke()
+                }
+                content()
+            }
+        }
+        return
+    }
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,

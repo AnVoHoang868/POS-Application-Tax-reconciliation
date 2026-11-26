@@ -15,7 +15,6 @@ from app.db.enum import UserRole, UserStatus
 if TYPE_CHECKING:
     from app.db.models.store import Store
     from app.db.models.order import Order
-    from app.db.models.tax import TaxDeclaration
     from app.db.models.audit import AuditLog
 
 
@@ -81,5 +80,4 @@ class User(Base):
     # Relationships
     store: Mapped[Optional[Store]] = relationship("Store", back_populates="users")
     created_orders: Mapped[List[Order]] = relationship("Order", back_populates="creator")
-    tax_declarations: Mapped[List[TaxDeclaration]] = relationship("TaxDeclaration", back_populates="creator")
     audit_logs: Mapped[List[AuditLog]] = relationship("AuditLog", back_populates="user")

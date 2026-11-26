@@ -1,0 +1,43 @@
+"""BR-SEC-04: no default JWT secret outside development/test; error messages never contain a secret value."""
+import pytest
+
+from app.core.config import DEV_JWT_SECRET_KEY, Settings, is_relaxed_environment, load_settings
+
+GOOD_JWT = "J" * 48
+
+
+def build(**overrides) -> Settings:
+    """Settings that ignore the process environment and .env: only the given values count."""
+    values = dict(ENVIRONMENT="production", JWT_SECRET_KEY=GOOD_JWT)
+    values.update(overrides)
+    return load_settings(_env_file=None, **values)
+
+
+@pytest.mark.parametrize("environment", ["development", "test", "Development"])
+def test_relaxed_environments_run_with_defaults(environment):
+    cfg = load_settings(_env_file=None, ENVIRONMENT=environment, JWT_SECRET_KEY=DEV_JWT_SECRET_KEY)
+    assert is_relaxed_environment(cfg.ENVIRONMENT)
+
+
+def test_production_accepts_a_real_secret():
+    assert build().ENVIRONMENT == "production"
+
+
+@pytest.mark.parametrize("value", [DEV_JWT_SECRET_KEY, "", "short-secret"])
+def test_production_refuses_missing_or_default_secret(value):
+    with pytest.raises(RuntimeError) as exc:
+        build(JWT_SECRET_KEY=value)
+    message = str(exc.value)
+    assert "JWT_SECRET_KEY" in message and "BR-SEC-04" in message
+
+
+@pytest.mark.parametrize("environment", ["staging", "production", "PRODUCTION", ""])
+def test_every_non_development_environment_is_strict(environment):
+    with pytest.raises(RuntimeError):
+        build(ENVIRONMENT=environment, JWT_SECRET_KEY=DEV_JWT_SECRET_KEY)
+
+
+def test_error_message_never_contains_a_secret_value():
+    with pytest.raises(RuntimeError) as exc:
+        build(JWT_SECRET_KEY="short-visible-leak-check")
+    assert "short-visible-leak-check" not in str(exc.value)
