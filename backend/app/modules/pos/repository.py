@@ -50,9 +50,18 @@ async def list_invoices(
     db: AsyncSession, store_id: uuid.UUID, *, created_by: Optional[uuid.UUID], status: Optional[str],
     customer_id: Optional[uuid.UUID], from_date: Optional[date], to_date: Optional[date],
     q: Optional[str], limit: int, offset: int,
+    product_id: Optional[uuid.UUID] = None, payment_method: Optional[str] = None, date_basis: str = "created",
 ) -> tuple[list[Invoice], int]:
-    """Danh sách hóa đơn mới nhất trước. `q` tìm theo mã hóa đơn, serial hoặc số điện thoại khách."""
+    """Danh sách hóa đơn mới nhất trước. `q` tìm theo mã hóa đơn, serial hoặc số điện thoại khách.
+
+    `product_id`: có ít nhất một dòng NORMAL/COMBO_CHILD của sản phẩm (EXISTS, không nhân dòng).
+    `payment_method`: cùng điều kiện với báo cáo doanh thu (khoản đã CONFIRMED).
+    """
+    completed_basis = date_basis == "completed"
+    date_col = Invoice.completed_at if completed_basis else Invoice.created_time
     conditions = [Invoice.store_id == store_id]
+    if completed_basis:
+        conditions.append(Invoice.completed_at.is_not(None))
     if created_by is not None:
         conditions.append(Invoice.created_by == created_by)
     if status is not None:
@@ -62,9 +71,18 @@ async def list_invoices(
     start = vn_day_start_utc(from_date) if from_date is not None else None
     end = vn_day_start_utc(to_date, days_after=1) if to_date is not None else None
     if start is not None:
-        conditions.append(Invoice.created_time >= start)
+        conditions.append(date_col >= start)
     if end is not None:
-        conditions.append(Invoice.created_time < end)
+        conditions.append(date_col < end)
+    if product_id is not None or payment_method is not None:
+        # lazy import: reports.queries imports this module
+        from app.modules.reports.queries import REVENUE_LINE_TYPES, invoice_scope
+        if product_id is not None:
+            conditions.append(exists().where(
+                InvoiceDetail.invoice_id == Invoice.id, InvoiceDetail.product_id == product_id,
+                InvoiceDetail.line_type.in_(REVENUE_LINE_TYPES)))
+        if payment_method is not None:
+            conditions.extend(invoice_scope(store_id, payment_method, None))
     if q and q.strip():
         pattern = contains_pattern(q)
         has_serial = exists().where(
@@ -81,7 +99,7 @@ async def list_invoices(
         select(Invoice)
         .options(selectinload(Invoice.creator), selectinload(Invoice.customer))
         .where(*conditions)
-        .order_by(Invoice.created_time.desc(), Invoice.id)
+        .order_by(date_col.desc(), Invoice.id)
         .limit(limit).offset(offset)
     )).scalars().all()
     return list(rows), total

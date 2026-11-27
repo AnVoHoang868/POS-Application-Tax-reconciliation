@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import Page, build_page, clamp_limit, decode_cursor
-from app.db.enum import InvoiceStatus
+from app.db.enum import InvoiceStatus, PaymentMethod
 from app.db.models.user import User
 from app.dependencies.auth import require_permission
 from app.dependencies.db import get_db
@@ -59,6 +59,11 @@ async def list_invoices(
     from_date: Optional[date] = Query(None, alias="from", description="Từ ngày (YYYY-MM-DD, giờ Việt Nam)"),
     to_date: Optional[date] = Query(None, alias="to", description="Đến ngày (YYYY-MM-DD, giờ Việt Nam)"),
     q: Optional[str] = Query(None, description="Tìm theo mã hóa đơn, serial, số điện thoại khách"),
+    product_id: Optional[uuid.UUID] = Query(None, description="Hóa đơn có dòng bán sản phẩm này (kể cả dòng con combo)"),
+    payment_method: Optional[PaymentMethod] = Query(
+        None, description="Hóa đơn có khoản thanh toán đã xác nhận bằng phương thức này"),
+    date_basis: Literal["created", "completed"] = Query(
+        "created", description="Mốc ngày cho from/to và sắp xếp: created_time hoặc completed_at (khớp /reports)"),
     limit: int = Query(50, ge=1, le=200),
     cursor: Optional[str] = None,
 ):
@@ -68,7 +73,9 @@ async def list_invoices(
     rows, total = await InvoiceService.list_invoices(
         db, Actor.from_user(user), status=invoice_status.value if invoice_status else None,
         customer_id=customer_id, created_by=created_by, from_date=from_date, to_date=to_date, q=q,
-        limit=limit + 1, offset=offset,
+        limit=limit + 1, offset=offset, product_id=product_id,
+        payment_method=payment_method.value if payment_method else None,
+        date_basis=date_basis,
     )
     return build_page([mappers.to_summary(r) for r in rows], limit, offset, total)
 
