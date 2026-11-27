@@ -50,7 +50,9 @@ def to_payload(sub: Optional[StoreSubscription]) -> Optional[dict[str, Any]]:
         "plan_code": sub.plan_code,
         "trial_ends_at": sub.trial_ends_at.isoformat() if sub.trial_ends_at else None,
         "current_period_end": sub.current_period_end.isoformat() if sub.current_period_end else None,
-        "read_only": status in ("EXPIRED", "CANCELLED"),
+        # Reported to clients only while read-only is enforced; otherwise the app would show a banner and dim
+        # buttons for a restriction the server never applies.
+        "read_only": settings.ENFORCE_SUBSCRIPTION_READ_ONLY and status in ("EXPIRED", "CANCELLED"),
     }
 
 

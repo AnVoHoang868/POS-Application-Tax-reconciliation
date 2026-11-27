@@ -9,6 +9,11 @@ object PosSpacing {
     val m = 12.dp
     val l = 16.dp
     val xl = 24.dp
+
+    /** Report rhythm: between big blocks, between cards, and inside a card. */
+    val block = xl
+    val card = m
+    val inset = l
 }
 
 /** Bo góc chuẩn của M9. */
@@ -39,6 +44,19 @@ object PosSize {
     val progress = 8.dp
     val accentBar = 4.dp
 
+    /** Icon inside a button next to its label. */
+    val iconSmall = 18.dp
+
+    /** M10 reconciliation: height of the multi-line note box and the cap of a scrolling list inside a sheet. */
+    val reconNoteMinHeight = 96.dp
+    val reconInvalidListMax = 240.dp
+
+    /** M10 reconciliation: status bar thickness, transaction row minimum height, round result icon, compact empty-state art. */
+    val reconStatusBar = 14.dp
+    val reconRowMin = 72.dp
+    val reconRowIcon = 40.dp
+    val reconEmptyArt = 72.dp
+
     /** M13 chat: a bubble never gets wider than this share of the list width; the input box grows to a few lines only. */
     const val chatBubbleMaxFraction = 0.86f
     val chatInputMaxHeight = 140.dp
@@ -65,4 +83,27 @@ object PosSize {
     val bookColText = 160.dp
     val bookColMoney = 128.dp
     val bookColQty = 104.dp
+
+    /** M11 reports: chart plot height, grid line, legend dot, rank badge, height of the date range picker. */
+    val reportChartHeight = 200.dp
+    val reportGridStroke = 1.dp
+    val reportLegendDot = 10.dp
+    val reportRankBadge = 28.dp
+    val reportRangePickerHeight = 480.dp
+
+    /** Rank row of a report: share bar height, row minimum height, fade width at the cut edge of the period chips. */
+    val reportShareBar = 6.dp
+    val reportRankRowMin = 88.dp
+    val reportChipFade = 28.dp
+
+    /** Thinnest slot of a bar chart (narrower and the plot scrolls sideways) and the dash length of the average line. */
+    val reportBarMinSlot = 28.dp
+    val reportDash = 4.dp
+
+    /** Overview: line of the previous period behind the columns, waterfall and top-product bar height, donut size and ring. */
+    val reportLineStroke = 2.dp
+    val overviewBarHeight = 14.dp
+    val overviewTopBarHeight = 6.dp
+    val overviewDonut = 112.dp
+    val overviewDonutRing = 18.dp
 }

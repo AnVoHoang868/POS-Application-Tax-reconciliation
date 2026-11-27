@@ -43,7 +43,10 @@ class PosRepositoryImpl @Inject constructor(
                 status = filter.status?.code,
                 fromDate = filter.fromDate,
                 toDate = filter.toDate,
-                cursor = cursor
+                cursor = cursor,
+                productId = filter.productId,
+                paymentMethod = filter.paymentMethod,
+                dateBasis = filter.dateBasis
             )
         }.map { page -> PagedResult(page.items.map { it.toDomain() }, page.nextCursor, page.total) }
 

@@ -34,7 +34,11 @@ interface PosApiService {
         @Query("from") fromDate: String? = null,
         @Query("to") toDate: String? = null,
         @Query("limit") limit: Int = 30,
-        @Query("cursor") cursor: String? = null
+        @Query("cursor") cursor: String? = null,
+        @Query("product_id") productId: String? = null,
+        @Query("payment_method") paymentMethod: String? = null,
+        /** `completed` filters and sorts by completion day (Vietnam time), as `/reports/revenue` does; null = server default. */
+        @Query("date_basis") dateBasis: String? = null
     ): Response<ApiEnvelope<Page<InvoiceSummaryDto>>>
 
     /** Hóa đơn chờ quá hạn được máy chủ hủy ngay khi truy cập. */

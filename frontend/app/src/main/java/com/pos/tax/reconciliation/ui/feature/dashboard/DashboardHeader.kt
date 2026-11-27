@@ -29,6 +29,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
+import com.pos.tax.reconciliation.ui.feature.ai_chat.RobotMood
+import com.pos.tax.reconciliation.ui.feature.ai_chat.components.RobotMascot
+import com.pos.tax.reconciliation.ui.theme.PosSize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +48,51 @@ import com.pos.tax.reconciliation.ui.common.popIn
 import com.pos.tax.reconciliation.ui.feature.staff.roleLabelRes
 import com.pos.tax.reconciliation.ui.theme.AppWhite
 import com.pos.tax.reconciliation.ui.theme.OnBrandMuted
+import com.pos.tax.reconciliation.ui.theme.PosSpacing
+
+/**
+ * Compact header of the Dashboard tabs other than "Thêm": tab title on the left, the notification bell on the right.
+ * Same teal [AppHero] as the greeting header, so the status bar is handled the same way.
+ */
+@Composable
+fun DashboardTabHeader(
+    title: String,
+    onNotificationsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Optional button placed left of the bell (the AI assistant on the Overview tab). */
+    action: (@Composable () -> Unit)? = null
+) {
+    AppHero(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.s),
+            modifier = Modifier.padding(start = PosSpacing.l, end = PosSpacing.m, top = PosSpacing.xs, bottom = PosSpacing.m)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = AppWhite,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            action?.invoke()
+            IconButton(
+                onClick = onNotificationsClick,
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = Color.White.copy(alpha = 0.18f),
+                    contentColor = AppWhite
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Notifications,
+                    contentDescription = stringResource(id = R.string.m1_dash_notifications)
+                )
+            }
+        }
+    }
+}
 
 /**
  * Đầu trang Dashboard (nền teal đậm): ảnh đại diện bên trái (chạm để mở hồ sơ), lời chào + tên cửa hàng + vai trò
@@ -122,5 +173,20 @@ fun DashboardHeader(
         ) {
             OfflineBanner(text = stringResource(id = R.string.m1_dash_offline_banner))
         }
+    }
+}
+
+/** Small AI assistant button of the Overview header, same round look as the bell; the label is the accessibility text. */
+@Composable
+fun AiHeaderButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val description = stringResource(R.string.m13_ai_fab)
+    IconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.iconButtonColors(containerColor = Color.White.copy(alpha = 0.18f), contentColor = AppWhite),
+        modifier = modifier
+            .semantics { contentDescription = description }
+            .testTag("dashboard_ai_fab")
+    ) {
+        RobotMascot(mood = RobotMood.IDLE, size = PosSize.robotAvatar)
     }
 }

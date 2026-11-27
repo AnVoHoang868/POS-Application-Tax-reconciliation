@@ -15,6 +15,11 @@ PROD="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
    $PROD exec postgres psql -U <user> -d <db> -c "SELECT 'bank_transactions', count(*) FROM bank_transactions WHERE store_id IS NOT NULL UNION ALL SELECT 'reconciliations', count(*) FROM reconciliations WHERE store_id IS NOT NULL"
    ```
    Cả hai bằng 0 thì đi tiếp. Khác 0 thì dừng, cần kế hoạch chuyển đổi riêng. Nếu server đã có bảng M10 đúng lược đồ mới (có cột `source_transaction_id`) thì migration bỏ qua.
+   **Kiểm tra thêm lược đồ M10 đang có (quan trọng):** migration chỉ bỏ qua khi bảng đã có cột `source_transaction_id`, nhưng một bản M10 đời trước cũng có cột này mà thiếu `batch_seq`, `raw_payload` (và `reconciliations` thiếu `invoice_id`, `difference_amount`, `non_revenue_reason`, `expense_id`). DB local từng rơi đúng trường hợp này: mọi API `/reconciliation/*` trả 500 `column bank_transactions.batch_seq does not exist`.
+   ```bash
+   $PROD exec postgres psql -U <user> -d <db> -Atc "SELECT column_name FROM information_schema.columns WHERE table_name='bank_transactions' AND column_name IN ('batch_seq','raw_payload')"
+   ```
+   Có đủ hai dòng thì ổn. Thiếu thì bảng đang ở lược đồ cũ và migration sẽ không sửa: nếu bảng rỗng hoặc chỉ là dữ liệu thử, sao lưu rồi xóa `reconciliations`, `bank_transactions` và tạo lại theo mô hình (ở local đã làm bằng `Base.metadata.create_all` giới hạn hai bảng `BankTransaction`, `Reconciliation`); nếu có dữ liệu thật thì dừng, cần kế hoạch chuyển đổi riêng.
 3. **Chuẩn bị biến môi trường** trong file `.env` của server (không commit):
    | Biến | Giá trị |
    |---|---|

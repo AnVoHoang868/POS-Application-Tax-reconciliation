@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M11 Báo cáo: màn chính -->
+    <string name="rep_title">Báo cáo</string>
+    <string name="rep_retry">Thử lại</string>
+    <string name="rep_no_permission_title">Bạn không có quyền</string>
+    <string name="rep_no_permission_message">Chỉ chủ cửa hàng được xem báo cáo. Hãy liên hệ chủ cửa hàng.</string>
+    <string name="rep_banner_offline">Mất mạng: đang hiện dữ liệu đã tải, cần có mạng để cập nhật</string>
+    <string name="rep_refresh_failed">Không tải lại được, đang hiện dữ liệu cũ</string>
+    <string name="rep_loading">Đang tải báo cáo</string>
+    <string name="rep_loading_more">Đang tải thêm</string>
+
+    <!-- Thẻ của màn Báo cáo -->
+    <string name="rep_card_revenue">Doanh thu</string>
+    <string name="rep_card_profit_loss">Lãi lỗ</string>
+    <string name="rep_card_cashflow">Dòng tiền</string>
+    <string name="rep_card_products">Sản phẩm bán chạy</string>
+    <string name="rep_card_inventory">Tồn kho</string>
+    <string name="rep_card_empty_period">Chưa có số liệu trong %1$s</string>
+    <string name="rep_card_delta_up">Tăng %1$d%% so kỳ trước</string>
+    <string name="rep_card_delta_down">Giảm %1$d%% so kỳ trước</string>
+    <string name="rep_card_delta_flat">Không đổi so kỳ trước</string>
+
+    <!-- Kỳ báo cáo -->
+    <string name="rep_period_today">Hôm nay</string>
+    <string name="rep_period_7d">7 ngày</string>
+    <string name="rep_period_month">Tháng này</string>
+    <string name="rep_period_last_month">Tháng trước</string>
+    <string name="rep_period_custom">Tùy chọn</string>
+    <string name="rep_period_desc">Chọn kỳ báo cáo</string>
+    <string name="rep_period_range">%1$s – %2$s</string>
+    <string name="rep_period_today_date">Hôm nay, %1$s</string>
+    <string name="rep_period_yesterday_date">Hôm qua, %1$s</string>
+    <string name="rep_period_refused">Kỳ vừa chọn dài quá 366 ngày nên chưa áp dụng. Hãy chọn kỳ ngắn hơn.</string>
+    <string name="rep_range_title">Chọn khoảng ngày</string>
+    <string name="rep_range_apply">Áp dụng</string>
+    <string name="rep_range_too_long">Tối đa %1$d ngày. Hãy chọn kỳ ngắn hơn.</string>
+
+    <!-- Lỗi và gói -->
+    <string name="rep_error_network">Mất mạng. Kiểm tra kết nối rồi thử lại.</string>
+    <string name="rep_error_timeout">Máy chủ phản hồi chậm. Hãy thử lại.</string>
+    <string name="rep_error_generic">Có lỗi xảy ra. Hãy thử lại.</string>
+    <string name="rep_error_range">Kỳ báo cáo không hợp lệ hoặc dài quá 366 ngày. Hãy chọn lại kỳ.</string>
+    <string name="rep_error_permission">Bạn không có quyền xem phần báo cáo này.</string>
+    <string name="rep_pick_range_again">Chọn lại kỳ</string>
+    <string name="rep_entitlement_title">Gói hiện tại chưa có báo cáo</string>
+    <string name="rep_entitlement_message">Hãy nâng cấp gói để xem báo cáo doanh thu, dòng tiền, sản phẩm và tồn kho.</string>
+
+    <!-- Doanh thu -->
+    <string name="rep_group_day">Ngày</string>
+    <string name="rep_group_week">Tuần</string>
+    <string name="rep_group_month">Tháng</string>
+    <string name="rep_group_desc">Gộp doanh thu theo</string>
+    <string name="rep_pay_all">Tất cả</string>
+    <string name="rep_pay_cash">Tiền mặt</string>
+    <string name="rep_pay_vietqr">VietQR</string>
+    <string name="rep_pay_transfer">Chuyển khoản</string>
+    <string name="rep_pay_note">Đang lọc theo một phương thức: đơn trả bằng nhiều phương thức được tính ở từng phương thức, nên tổng các nhóm có thể lớn hơn tổng chung.</string>
+    <string name="rep_rev_net">Doanh thu ròng</string>
+    <string name="rep_rev_orders">Số đơn</string>
+    <string name="rep_rev_refund">Hoàn trả</string>
+    <string name="rep_rev_chart_title">Doanh thu ròng theo kỳ</string>
+    <string name="rep_rev_chart_desc">Biểu đồ doanh thu ròng theo %1$s, %2$d cột. Cao nhất %3$s (%4$s), thấp nhất %5$s (%6$s).</string>
+    <string name="rep_chart_avg">TB %1$s</string>
+    <string name="rep_rev_tooltip">%1$s · %2$d đơn</string>
+    <string name="rep_rev_total">Tổng hóa đơn</string>
+    <string name="rep_rev_orders_count">%1$d đơn</string>
+    <string name="rep_empty_revenue_title">Chưa có doanh thu trong kỳ này</string>
+
+    <!-- Danh sách hóa đơn (màn Doanh thu và hóa đơn của sản phẩm) -->
+    <string name="rep_filter">Lọc</string>
+    <string name="rep_filter_pay_title">Phương thức thanh toán</string>
+    <string name="rep_inv_list_title">Hóa đơn đã hoàn tất</string>
+    <string name="rep_inv_search_hint">Tìm mã hóa đơn hoặc SĐT khách</string>
+    <string name="rep_inv_empty_title">Chưa có hóa đơn</string>
+    <string name="rep_inv_empty_message">Chưa có hóa đơn hoàn tất nào trong %1$s. Hãy chọn kỳ khác.</string>
+    <string name="rep_inv_search_empty">Không có hóa đơn khớp “%1$s”.</string>
+    <string name="rep_inv_empty_product">Chưa có hóa đơn nào bán sản phẩm này trong %1$s. Hãy chọn kỳ khác.</string>
+
+    <!-- Lãi lỗ -->
+    <string name="rep_pl_net_revenue">Doanh thu thuần</string>
+    <string name="rep_pl_cogs">Giá vốn hàng bán</string>
+    <string name="rep_pl_gross">Lãi gộp</string>
+    <string name="rep_pl_opex">Chi phí vận hành</string>
+    <string name="rep_pl_fees">Phí thanh toán</string>
+    <string name="rep_pl_shrinkage">Hao hụt (tạm tính)</string>
+    <string name="rep_pl_net_profit">Lãi ròng</string>
+    <string name="rep_pl_note">Hao hụt và phí thanh toán đang tính tạm, số liệu có thể được điều chỉnh.</string>
+
+    <!-- Dòng tiền -->
+    <string name="rep_cf_received">Thực nhận</string>
+    <string name="rep_cf_fees">Phí</string>
+    <string name="rep_cf_refunded">Hoàn trả</string>
+    <string name="rep_cf_net">Ròng</string>
+    <string name="rep_cf_cash">Tiền mặt</string>
+    <string name="rep_cf_transfer">Chuyển khoản</string>
+    <string name="rep_cf_split_desc">Tiền mặt %1$d%%, chuyển khoản %2$d%%</string>
+    <string name="rep_cf_chart_title">Tiền thực nhận theo ngày</string>
+    <string name="rep_cf_chart_desc">Biểu đồ tiền thực nhận theo ngày, %1$d ngày. Cao nhất %2$s vào %3$s.</string>
+    <string name="rep_cf_tooltip_cash">Tiền mặt %1$s</string>
+    <string name="rep_cf_tooltip_transfer">Chuyển khoản %1$s</string>
+    <string name="rep_cf_list_title">Chi tiết theo ngày</string>
+    <string name="rep_cf_row_split">Tiền mặt %1$s, chuyển khoản %2$s</string>
+    <string name="rep_cf_row_costs">Phí %1$s, hoàn %2$s</string>
+    <string name="rep_empty_cashflow_title">Chưa có dòng tiền trong kỳ này</string>
+    <string name="rep_empty_cashflow_message">Chưa có khoản thanh toán nào được xác nhận trong %1$s. Hãy chọn kỳ khác.</string>
+
+    <!-- Sản phẩm -->
+    <string name="rep_rank_quantity">Số lượng</string>
+    <string name="rep_rank_revenue">Doanh thu</string>
+    <string name="rep_rank_profit">Lợi nhuận</string>
+    <string name="rep_rank_desc">Xếp hạng sản phẩm theo</string>
+    <string name="rep_top_sku">Mã %1$s</string>
+    <string name="rep_stat_pair">%1$s %2$s</string>
+    <string name="rep_rank_row_desc">Hạng %1$d, %2$s. %3$s</string>
+    <string name="rep_rank_share">Chiếm %1$d%% tổng %2$s</string>
+    <string name="rep_rank_share_quantity">số lượng</string>
+    <string name="rep_rank_share_revenue">doanh thu</string>
+    <string name="rep_rank_share_profit">lợi nhuận</string>
+    <string name="rep_empty_products_title">Chưa có sản phẩm bán ra</string>
+    <string name="rep_empty_products_message">Chưa bán được sản phẩm nào trong %1$s. Hãy chọn kỳ khác.</string>
+
+    <!-- Tồn kho -->
+    <string name="rep_inv_include_zero">Hiện cả hàng hết</string>
+    <string name="rep_inv_include_zero_hint">Gồm cả sản phẩm tồn bằng 0</string>
+    <string name="rep_inv_include_zero_chip">Cả hàng hết</string>
+    <string name="rep_inv_top_share">%1$d mặt hàng giá trị lớn nhất chiếm %2$d%% tổng kho</string>
+    <string name="rep_inv_row_share">%1$d%% tổng kho</string>
+    <string name="rep_inv_total_value">Giá trị tồn</string>
+    <string name="rep_inv_total_qty">Tổng số lượng</string>
+    <string name="rep_inv_products">Số sản phẩm</string>
+    <string name="rep_inv_row_detail">Tồn %1$s · giá vốn %2$s</string>
+    <string name="rep_empty_inventory_title">Kho chưa có hàng</string>
+    <string name="rep_empty_inventory_message">Nhập hàng để thấy giá trị tồn kho, hoặc bật “Hiện cả hàng hết” để xem cả sản phẩm đã hết.</string>
+
+    <!-- Đơn vị rút gọn trên trục biểu đồ -->
+    <string name="rep_unit_thousand">%1$s k</string>
+    <string name="rep_unit_million">%1$s tr</string>
+    <string name="rep_unit_billion">%1$s tỷ</string>
+</resources>

@@ -42,7 +42,10 @@ import com.pos.tax.reconciliation.ui.feature.pos.invoices.detail.components.Line
 import com.pos.tax.reconciliation.ui.feature.pos.invoices.detail.components.PaymentsBlock
 import com.pos.tax.reconciliation.ui.feature.pos.invoices.detail.components.PendingTransferCard
 
-/** Chi tiết hóa đơn; hóa đơn chờ chuyển khoản hiện QR và tự cập nhật khi tiền về. */
+/**
+ * Chi tiết hóa đơn; hóa đơn chờ chuyển khoản hiện QR và tự cập nhật khi tiền về. Ở chế độ chỉ xem (mở từ báo cáo)
+ * không có thanh nút và không có thẻ chuyển khoản chờ: màn chỉ để đối chiếu số liệu.
+ */
 @Composable
 fun InvoiceDetailScreen(
     onNavigateBack: () -> Unit,
@@ -81,7 +84,7 @@ fun InvoiceDetailScreen(
                 AppHeroTopBar(title = stringResource(R.string.pos_detail_title), onBack = onNavigateBack)
             }
         },
-        bottomBar = { if (invoice != null) ActionBar(invoice, uiState, viewModel::onEvent, onReturnInvoice) }
+        bottomBar = { if (invoice != null && !uiState.readOnly) ActionBar(invoice, uiState, viewModel::onEvent, onReturnInvoice) }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             when {
@@ -105,7 +108,7 @@ private fun DetailBody(invoice: Invoice, state: InvoiceDetailUiState, onEvent: (
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         InvoiceHeaderCard(invoice)
-        invoice.pendingTransfers.forEach { payment ->
+        if (!state.readOnly) invoice.pendingTransfers.forEach { payment ->
             PendingTransferCard(
                 payment = payment,
                 canConfirmManual = state.canConfirmManual,

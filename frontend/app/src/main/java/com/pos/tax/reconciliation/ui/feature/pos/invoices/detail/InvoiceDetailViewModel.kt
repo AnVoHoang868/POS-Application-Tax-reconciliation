@@ -56,8 +56,10 @@ class InvoiceDetailViewModel @Inject constructor(
 
     private val invoiceId: String = checkNotNull(savedStateHandle[ARG_INVOICE_ID])
 
+    private val readOnly: Boolean = savedStateHandle[ARG_READ_ONLY] ?: false
+
     private val _uiState = MutableStateFlow(
-        InvoiceDetailUiState(canConfirmManual = permissionChecker.has(Permissions.PAYMENT_CONFIRM_MANUAL))
+        InvoiceDetailUiState(canConfirmManual = permissionChecker.has(Permissions.PAYMENT_CONFIRM_MANUAL), readOnly = readOnly)
     )
     val uiState: StateFlow<InvoiceDetailUiState> = _uiState.asStateFlow()
     // Quyền nạp muộn sau am kill: cập nhật cờ khi PermissionChecker.loaded thay vì chụp một lần.
@@ -71,6 +73,7 @@ class InvoiceDetailViewModel @Inject constructor(
     private var pollJob: Job? = null
 
     fun onEvent(event: InvoiceDetailUiEvent) {
+        if (readOnly && event.changesInvoice()) return
         when (event) {
             InvoiceDetailUiEvent.OnScreenStarted -> {
                 load(showSpinner = _uiState.value.invoice == null)
