@@ -5,6 +5,13 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.reconciliation.NonRevenueReason
 import com.pos.tax.reconciliation.domain.model.reconciliation.ReconResult
 import com.pos.tax.reconciliation.domain.model.reconciliation.ResolutionAction
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.CallMade
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import com.pos.tax.reconciliation.ui.common.ChipTone
 
 /** Chip label of a reconciliation result. */
@@ -64,3 +71,16 @@ fun loadErrorRes(error: ReconLoadError): Int = when (error) {
     ReconLoadError.Timeout -> R.string.m10_rec_error_timeout
     ReconLoadError.Generic -> R.string.m10_rec_error_generic
 }
+
+/** Icon of the round badge of a bank row: by result, or "money out" for a debit line. */
+fun resultIcon(result: ReconResult?, isDebit: Boolean = false): androidx.compose.ui.graphics.vector.ImageVector = when {
+    isDebit -> Icons.Default.CallMade
+    result == ReconResult.MATCHED || result == ReconResult.MANUAL_CONFIRMED -> Icons.Default.CheckCircle
+    result == ReconResult.UNDERPAID -> Icons.Default.RemoveCircleOutline
+    result == ReconResult.OVERPAID -> Icons.Default.AddCircleOutline
+    result == ReconResult.UNMATCHED -> Icons.Default.ErrorOutline
+    else -> Icons.Default.HelpOutline
+}
+
+/** Tone of the round badge: a debit line is neutral, the rest follows [resultTone]. */
+fun rowTone(result: ReconResult?, isDebit: Boolean = false): ChipTone = if (isDebit) ChipTone.Neutral else resultTone(result)

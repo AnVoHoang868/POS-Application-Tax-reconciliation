@@ -6,6 +6,7 @@ import com.pos.tax.reconciliation.domain.model.reports.RevenuePoint
 import com.pos.tax.reconciliation.domain.model.reports.TopProduct
 import java.math.BigDecimal
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ReportsMathTest {
@@ -59,5 +60,42 @@ class ReportsMathTest {
         assertEquals(false, cashflowReport().hasNoActivity())
         assertEquals(true, cashflowReport().copy(totalReceived = 0, totalFees = 0, totalRefunded = 0).hasNoActivity())
         assertEquals(false, cashflowReport().copy(totalReceived = 0, totalFees = 0, totalRefunded = 9_000).hasNoActivity())
+    }
+
+    @Test
+    fun `percent of the listed total uses the ranked metric and ignores negatives`() {
+        val items = listOf(product("3.000", 100_000, 30_000), product("1.000", 300_000, -5_000), product("0.000", 0, null))
+        assertEquals(listOf(75, 25, 0), rankPercents(items, ProductRank.QUANTITY))
+        assertEquals(listOf(25, 75, 0), rankPercents(items, ProductRank.REVENUE))
+        assertEquals(listOf(100, 0, 0), rankPercents(items, ProductRank.PROFIT))
+        assertEquals(listOf(0, 0), rankPercents(listOf(product("0", 0), product("0", 0)), ProductRank.REVENUE))
+        assertEquals(emptyList<Int>(), rankPercents(emptyList(), ProductRank.REVENUE))
+    }
+
+    @Test
+    fun `percentOf rounds half up and clamps`() {
+        assertEquals(33, percentOf(BigDecimal.ONE, BigDecimal(3)))
+        assertEquals(67, percentOf(BigDecimal(2), BigDecimal(3)))
+        assertEquals(0, percentOf(BigDecimal.ONE, BigDecimal.ZERO))
+        assertEquals(100, percentOf(BigDecimal(5), BigDecimal(2)))
+    }
+
+    @Test
+    fun `top five share of the stock needs five rows or the whole list`() {
+        val values = listOf(500L, 300L, 100L, 50L, 30L, 20L)
+        assertEquals(0.98f, topShareOfTotal(values, 1_000L, hasMore = true)!!, 0.0001f)
+        assertEquals(1f, topShareOfTotal(listOf(60L, 40L), 100L, hasMore = false)!!, 0.0001f)
+        assertNull(topShareOfTotal(listOf(60L, 40L), 1_000L, hasMore = true))
+        assertNull(topShareOfTotal(values, 0L, hasMore = false))
+        assertNull(topShareOfTotal(emptyList(), 100L, hasMore = false))
+        assertEquals(1f, topShareOfTotal(values, 500L, hasMore = false)!!, 0.0001f)
+    }
+
+    @Test
+    fun `value share is a bar length`() {
+        assertEquals(0.25f, valueShare(25L, 100L), 0.0001f)
+        assertEquals(0f, valueShare(0L, 100L), 0f)
+        assertEquals(0f, valueShare(10L, 0L), 0f)
+        assertEquals(25, sharePercent(0.25f))
     }
 }

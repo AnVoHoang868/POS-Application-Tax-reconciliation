@@ -33,6 +33,7 @@ import com.pos.tax.reconciliation.ui.common.BarSegment
 import com.pos.tax.reconciliation.ui.common.SplitBar
 import com.pos.tax.reconciliation.ui.common.keepCurrencyTogether
 import com.pos.tax.reconciliation.ui.common.percentSplit
+import com.pos.tax.reconciliation.ui.feature.reports.components.ReportShareBar
 import com.pos.tax.reconciliation.ui.feature.reports.components.ReportStatRow
 import com.pos.tax.reconciliation.ui.feature.reports.components.amountColor
 import com.pos.tax.reconciliation.ui.feature.reports.components.charts.StackedBarChart
@@ -95,34 +96,36 @@ fun CashflowChartCard(days: List<CashflowDay>) {
     }
 }
 
-/** One active day: date, how it was paid, and the net after fees and refunds. */
+/** One active day: date, how it was paid, the net after fees and refunds, and a bar of the day's takings against the busiest day. */
 @Composable
-fun CashflowDayRow(day: CashflowDay, modifier: Modifier = Modifier) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PosSpacing.m),
+fun CashflowDayRow(day: CashflowDay, share: Float, modifier: Modifier = Modifier) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
         modifier = modifier.fillMaxWidth().heightIn(min = PosSize.rowMin).padding(vertical = PosSpacing.xs)
             .semantics(mergeDescendants = true) {}.testTag("rep_cf_day_${day.date}")
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(fullDayLabel(day.date), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                stringResource(R.string.rep_cf_row_split, money(day.cash), money(day.transfer)),
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                money(day.net).keepCurrencyTogether(),
-                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
-                color = amountColor(day.net), textAlign = TextAlign.End
-            )
-            if (day.fees != 0L || day.refunded != 0L) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(PosSpacing.m)) {
+            Column(Modifier.weight(1f)) {
+                Text(fullDayLabel(day.date), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    stringResource(R.string.rep_cf_row_costs, money(day.fees), money(day.refunded)).keepCurrencyTogether(),
+                    stringResource(R.string.rep_cf_row_split, money(day.cash), money(day.transfer)),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    money(day.net).keepCurrencyTogether(),
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                    color = amountColor(day.net), textAlign = TextAlign.End
+                )
+                if (day.fees != 0L || day.refunded != 0L) {
+                    Text(
+                        stringResource(R.string.rep_cf_row_costs, money(day.fees), money(day.refunded)).keepCurrencyTogether(),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
+        ReportShareBar(share)
     }
 }

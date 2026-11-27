@@ -59,3 +59,41 @@ fun RevenueReport.hasNoActivity(): Boolean = totalOrders == 0 && totalRefundAmou
 
 /** No money received, no fee and no refund in the period. */
 fun CashflowReport.hasNoActivity(): Boolean = totalReceived == 0L && totalFees == 0L && totalRefunded == 0L
+
+private const val PERCENT = 100
+
+/** Whole percent of [part] in [whole], rounded half up; 0 when [whole] is not positive, clamped to 0..100. */
+fun percentOf(part: BigDecimal, whole: BigDecimal): Int {
+    if (whole.signum() <= 0 || part.signum() <= 0) return 0
+    return part.multiply(BigDecimal(PERCENT)).divide(whole, 0, RoundingMode.HALF_UP).toInt().coerceIn(0, PERCENT)
+}
+
+/**
+ * "Chiếm X% tổng": each product's share of the ranked metric summed over the products listed. The server returns only
+ * the top list, so this is a share of the listed total, not of the whole shop. Negative or missing values count as 0.
+ */
+fun rankPercents(items: List<TopProduct>, rank: ProductRank): List<Int> {
+    val total = items.fold(BigDecimal.ZERO) { sum, item -> sum + item.metric(rank).max(BigDecimal.ZERO) }
+    return items.map { percentOf(it.metric(rank), total) }
+}
+
+private const val TOP_STOCK_COUNT = 5
+
+/**
+ * Stock concentration: how much of [total] the first [count] values make up (0f..1f). The inventory API pages the list
+ * by value (largest first) but reports [total] for every product, so the first page is enough as long as it holds the
+ * first [count] rows. Null when [total] is not positive or the page has fewer rows than [count] while more remain.
+ */
+fun topShareOfTotal(values: List<Long>, total: Long, hasMore: Boolean, count: Int = TOP_STOCK_COUNT): Float? {
+    if (total <= 0L || values.isEmpty()) return null
+    if (values.size < count && hasMore) return null
+    val top = values.take(count).sumOf { it.coerceAtLeast(0L) }
+    return (top.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+}
+
+/** Share of one stock row in [total] as a bar length (0f..1f). */
+fun valueShare(value: Long, total: Long): Float =
+    if (total <= 0L || value <= 0L) 0f else (value.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+
+/** Whole percent of a 0f..1f share. */
+fun sharePercent(share: Float): Int = Math.round(share * PERCENT)

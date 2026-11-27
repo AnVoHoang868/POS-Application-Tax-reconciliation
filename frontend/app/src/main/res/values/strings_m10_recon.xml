@@ -3,7 +3,6 @@
     <!-- M10 Đối soát: màn chính -->
     <string name="m10_rec_title">Đối soát</string>
     <string name="m10_rec_import_button">Nhập sao kê</string>
-    <string name="m10_rec_refresh">Tải lại</string>
     <string name="m10_rec_no_permission_title">Bạn không có quyền</string>
     <string name="m10_rec_no_permission_message">Chỉ chủ cửa hàng được xem và xử lý đối soát ngân hàng. Hãy liên hệ chủ cửa hàng.</string>
     <string name="m10_rec_banner_read_only">Gói đã hết hạn: chỉ xem được, không nhập hay xử lý đối soát</string>
@@ -193,4 +192,11 @@
     <string name="m10_rec_import_error_network">Mất mạng, chưa gửi được tệp. Hãy thử lại.</string>
     <string name="m10_rec_import_error_timeout">Máy chủ xử lý chậm. Hãy thử lại sau ít phút.</string>
     <string name="m10_rec_import_error_generic">Chưa nhập được sao kê. Hãy thử lại.</string>
+    <string name="m10_rec_status_card_desc">Tỷ lệ các khoản theo kết quả đối soát</string>
+    <string name="m10_rec_status_no_data">Chưa có dữ liệu đối soát</string>
+    <string name="m10_rec_row_status_unhandled">Cần xử lý</string>
+    <string name="m10_rec_row_status_resolved">Đã xử lý</string>
+    <string name="m10_rec_row_debit">Tiền ra</string>
+    <string name="m10_rec_row_waited_hours">Đã chờ %1$d giờ</string>
+    <string name="m10_rec_unverified_chip_hint">Xem các thanh toán chưa xác minh</string>
 </resources>

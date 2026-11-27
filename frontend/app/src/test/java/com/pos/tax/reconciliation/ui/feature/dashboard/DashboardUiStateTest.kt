@@ -29,14 +29,14 @@ class DashboardUiStateTest {
     fun `nut noi hoi tro ly chi hien tren tong quan khi co quyen ai use`() {
         assertTrue(DashboardUiState(selectedRoute = ScreenDestination.Overview.route, canUseAi = true).showAiFab)
         assertFalse(DashboardUiState(selectedRoute = ScreenDestination.Overview.route, canUseAi = false).showAiFab)
-        assertFalse(DashboardUiState(selectedRoute = ScreenDestination.Reports.route, canUseAi = true).showAiFab)
+        assertFalse(DashboardUiState(selectedRoute = ScreenDestination.Pos.route, canUseAi = true).showAiFab)
     }
 
     @Test
     fun `cac tab chinh giu nguyen khi chon`() {
         listOf(
             ScreenDestination.Overview.route, ScreenDestination.Pos.route,
-            ScreenDestination.Reconciliation.route, ScreenDestination.Reports.route,
+            ScreenDestination.Reconciliation.route,
             ScreenDestination.MoreMenu.route
         ).forEach {
             assertFalse(it, state(it).isMoreSubScreen)

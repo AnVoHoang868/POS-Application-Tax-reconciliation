@@ -11,6 +11,27 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import com.pos.tax.reconciliation.ui.feature.reconciliation.components.ReconImportHeaderButton
+import com.pos.tax.reconciliation.ui.theme.PosSize
+import com.pos.tax.reconciliation.ui.theme.cashflowTone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +53,7 @@ import com.pos.tax.reconciliation.ui.common.SkeletonRows
 import com.pos.tax.reconciliation.ui.common.rememberIsOnline
 import com.pos.tax.reconciliation.ui.common.rememberSnackMessage
 import com.pos.tax.reconciliation.ui.feature.reconciliation.components.BankTransactionRow
-import com.pos.tax.reconciliation.ui.feature.reconciliation.components.ReconHeaderRow
+import com.pos.tax.reconciliation.ui.common.AppPullRefresh
 import com.pos.tax.reconciliation.ui.feature.reconciliation.components.ReconInlineError
 import com.pos.tax.reconciliation.ui.feature.reconciliation.components.ReconListFooter
 import com.pos.tax.reconciliation.ui.feature.reconciliation.components.ReconSummaryStrip
@@ -103,9 +124,7 @@ fun ReconciliationContent(uiState: ReconciliationUiState, onEvent: (Reconciliati
         )
         else -> Column(Modifier.fillMaxSize()) {
             AppStatusBanners(
-                isReadOnly = uiState.isReadOnly,
                 isOnline = uiState.isOnline,
-                readOnlyText = stringResource(R.string.m10_rec_banner_read_only),
                 offlineText = stringResource(R.string.m10_rec_banner_offline)
             )
             ReconBody(uiState, onEvent)
@@ -128,26 +147,32 @@ private fun ReconBody(uiState: ReconciliationUiState, onEvent: (ReconciliationUi
     }
     LoadMoreOnNearEnd(listState, hasMore = hasMore, key = itemCount) { onEvent(ReconciliationUiEvent.OnLoadMore) }
 
+    val busy = uiState.dashboardLoading || uiState.pending.isLoading || uiState.done.isLoading || uiState.unverified.isLoading
+    AppPullRefresh(isLoading = busy, onRefresh = { onEvent(ReconciliationUiEvent.OnRefresh) }) {
     LazyColumn(
         state = listState,
-        verticalArrangement = Arrangement.spacedBy(PosSpacing.m),
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.card),
         contentPadding = PaddingValues(
             start = PosSpacing.l, end = PosSpacing.l, top = PosSpacing.l, bottom = PosSpacing.l + LocalContentBottomInset.current
         ),
         modifier = Modifier.fillMaxSize().testTag("recon_list")
     ) {
-        item(key = "header") {
-            ReconHeaderRow(canImport = uiState.canWrite, onImport = { onEvent(ReconciliationUiEvent.OnOpenImport) }, onRefresh = { onEvent(ReconciliationUiEvent.OnRefresh) })
-        }
         item(key = "summary") {
-            ReconSummaryStrip(uiState.dashboard, uiState.dashboardLoading, uiState.dashboardError, onRetry = { onEvent(ReconciliationUiEvent.OnRetryDashboard) })
+            ReconSummaryStrip(uiState.dashboard, uiState.dashboardLoading, uiState.dashboardError, onRetry = { onEvent(ReconciliationUiEvent.OnRetryDashboard) },
+                onOpenUnverified = { onEvent(ReconciliationUiEvent.OnTabSelected(ReconTab.Unverified)) })
         }
-        item(key = "tabs") { ReconTabs(uiState.tab, onSelect = { onEvent(ReconciliationUiEvent.OnTabSelected(it)) }) }
+        item(key = "tabs") {
+            ReconTabs(
+                uiState.tab, onSelect = { onEvent(ReconciliationUiEvent.OnTabSelected(it)) },
+                modifier = Modifier.padding(top = PosSpacing.block - PosSpacing.card)
+            )
+        }
         when (uiState.tab) {
             ReconTab.Pending -> transactionItems(uiState.pending, uiState, ReconTab.Pending, onEvent)
             ReconTab.Done -> transactionItems(uiState.done, uiState, ReconTab.Done, onEvent)
             ReconTab.Unverified -> unverifiedItems(uiState, onEvent)
         }
+    }
     }
 }
 
@@ -173,7 +198,10 @@ private fun LazyListScope.transactionItems(
         }
         else -> {
             items(list.items, key = { it.id }) { item ->
-                BankTransactionRow(item, onClick = { onEvent(ReconciliationUiEvent.OnOpenDetail(item.id)) })
+                // The detail and resolve endpoints are keyed by the reconciliation id, not the bank transaction id
+                BankTransactionRow(item, onClick = {
+                    onEvent(ReconciliationUiEvent.OnOpenDetail(item.reconciliation?.id ?: item.id))
+                })
             }
             item(key = "footer") {
                 ReconListFooter(list.isLoadingMore, list.error != null, onRetry = { onEvent(ReconciliationUiEvent.OnLoadMore) })
@@ -212,14 +240,45 @@ private fun ListSkeleton() {
     SkeletonRows(4, tag = "recon_list_skeleton", description = stringResource(R.string.m10_rec_list_loading))
 }
 
-/** Empty list: what it means and, when allowed, the next step (import a statement). */
+/**
+ * Empty list: what it means and, when allowed, the next step (import a statement). Compact art and tight spacing so the
+ * import button stays visible above the bottom bar on a small phone.
+ */
 @Composable
 private fun ReconEmpty(title: String, message: String, showImport: Boolean, onImport: () -> Unit) {
-    ArtEmptyState(
-        art = { EmptyArt(Icons.Default.AccountBalance, CashflowKind.Neutral, badges = false) },
-        title = title,
-        message = message,
-        modifier = Modifier.testTag("recon_empty"),
-        primary = if (showImport) ({ AppPrimaryButton(stringResource(R.string.m10_rec_import_button), onImport) }) else null
-    )
+    val tone = cashflowTone(CashflowKind.Neutral)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.s),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = PosSpacing.l, vertical = PosSpacing.s).testTag("recon_empty")
+    ) {
+        Box(
+            Modifier.size(PosSize.reconEmptyArt).clip(CircleShape).background(tone.container).clearAndSetSemantics {},
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.AccountBalance, contentDescription = null, tint = tone.onContainer, modifier = Modifier.size(PosSize.iconTileM))
+        }
+        Text(
+            title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() }
+        )
+        Text(
+            message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center, maxLines = 3
+        )
+        if (showImport) {
+            Spacer(Modifier.height(PosSpacing.xs))
+            AppPrimaryButton(stringResource(R.string.m10_rec_import_button), onImport)
+        }
+    }
+}
+
+/**
+ * Import button for the tab header (next to the bell). Shares the tab's ViewModel through the Dashboard's back stack
+ * entry; shown only when the user may write (owner, online, plan active).
+ */
+@Composable
+fun ReconImportHeaderAction(viewModel: ReconciliationViewModel = hiltViewModel()) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    if (uiState.canWrite) ReconImportHeaderButton(onClick = { viewModel.onEvent(ReconciliationUiEvent.OnOpenImport) })
 }

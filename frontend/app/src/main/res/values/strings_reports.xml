@@ -2,7 +2,6 @@
 <resources>
     <!-- M11 Báo cáo: màn chính -->
     <string name="rep_title">Báo cáo</string>
-    <string name="rep_refresh">Tải lại</string>
     <string name="rep_retry">Thử lại</string>
     <string name="rep_no_permission_title">Bạn không có quyền</string>
     <string name="rep_no_permission_message">Chỉ chủ cửa hàng được xem báo cáo. Hãy liên hệ chủ cửa hàng.</string>
@@ -18,10 +17,6 @@
     <string name="rep_card_products">Sản phẩm bán chạy</string>
     <string name="rep_card_inventory">Tồn kho</string>
     <string name="rep_card_empty_period">Chưa có số liệu trong %1$s</string>
-    <string name="rep_card_empty_inventory">Kho chưa có hàng</string>
-    <string name="rep_card_gross">Lãi gộp %1$s</string>
-    <string name="rep_card_cf_net">Ròng %1$s sau phí và hoàn</string>
-    <string name="rep_card_inv_products">%1$d sản phẩm</string>
     <string name="rep_card_delta_up">Tăng %1$d%% so kỳ trước</string>
     <string name="rep_card_delta_down">Giảm %1$d%% so kỳ trước</string>
     <string name="rep_card_delta_flat">Không đổi so kỳ trước</string>
@@ -34,6 +29,8 @@
     <string name="rep_period_custom">Tùy chọn</string>
     <string name="rep_period_desc">Chọn kỳ báo cáo</string>
     <string name="rep_period_range">%1$s – %2$s</string>
+    <string name="rep_period_today_date">Hôm nay, %1$s</string>
+    <string name="rep_period_yesterday_date">Hôm qua, %1$s</string>
     <string name="rep_period_refused">Kỳ vừa chọn dài quá 366 ngày nên chưa áp dụng. Hãy chọn kỳ ngắn hơn.</string>
     <string name="rep_range_title">Chọn khoảng ngày</string>
     <string name="rep_range_apply">Áp dụng</string>
@@ -114,18 +111,25 @@
     <string name="rep_rank_profit">Lợi nhuận</string>
     <string name="rep_rank_desc">Xếp hạng sản phẩm theo</string>
     <string name="rep_top_sku">Mã %1$s</string>
-    <string name="rep_top_figures">Số lượng %1$s, doanh thu %2$s</string>
-    <string name="rep_top_profit">Lợi nhuận %1$s</string>
+    <string name="rep_stat_pair">%1$s %2$s</string>
+    <string name="rep_rank_row_desc">Hạng %1$d, %2$s. %3$s</string>
+    <string name="rep_rank_share">Chiếm %1$d%% tổng %2$s</string>
+    <string name="rep_rank_share_quantity">số lượng</string>
+    <string name="rep_rank_share_revenue">doanh thu</string>
+    <string name="rep_rank_share_profit">lợi nhuận</string>
     <string name="rep_empty_products_title">Chưa có sản phẩm bán ra</string>
     <string name="rep_empty_products_message">Chưa bán được sản phẩm nào trong %1$s. Hãy chọn kỳ khác.</string>
 
     <!-- Tồn kho -->
     <string name="rep_inv_include_zero">Hiện cả hàng hết</string>
     <string name="rep_inv_include_zero_hint">Gồm cả sản phẩm tồn bằng 0</string>
-    <string name="rep_inv_total_value">Tổng giá trị tồn kho</string>
+    <string name="rep_inv_include_zero_chip">Cả hàng hết</string>
+    <string name="rep_inv_top_share">%1$d mặt hàng giá trị lớn nhất chiếm %2$d%% tổng kho</string>
+    <string name="rep_inv_row_share">%1$d%% tổng kho</string>
+    <string name="rep_inv_total_value">Giá trị tồn</string>
     <string name="rep_inv_total_qty">Tổng số lượng</string>
     <string name="rep_inv_products">Số sản phẩm</string>
-    <string name="rep_inv_row_detail">Tồn %1$s, giá vốn %2$s</string>
+    <string name="rep_inv_row_detail">Tồn %1$s · giá vốn %2$s</string>
     <string name="rep_empty_inventory_title">Kho chưa có hàng</string>
     <string name="rep_empty_inventory_message">Nhập hàng để thấy giá trị tồn kho, hoặc bật “Hiện cả hàng hết” để xem cả sản phẩm đã hết.</string>
 

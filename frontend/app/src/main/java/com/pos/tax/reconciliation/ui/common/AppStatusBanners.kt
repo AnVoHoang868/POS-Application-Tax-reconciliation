@@ -23,10 +23,10 @@ import com.pos.tax.reconciliation.ui.theme.SemanticWarning
  */
 @Composable
 fun AppStatusBanners(
-    isReadOnly: Boolean,
     isOnline: Boolean,
-    readOnlyText: String,
     offlineText: String,
+    isReadOnly: Boolean = false,
+    readOnlyText: String = "",
     modifier: Modifier = Modifier
 ) {
     Column(modifier) {

@@ -339,6 +339,8 @@ fun AppNavGraph(
                 onNavigateToTax = { navController.navigateSafely(ScreenDestination.Tax.route) },
                 onNavigateToExpenseCategories = { navController.navigateSafely(ScreenDestination.ExpenseCategories.createRoute()) },
                 onNavigateToAiChat = { navController.navigateSafely(ScreenDestination.AiChat.route) },
+                onNavigateToInvoices = { navController.navigateSafely(ScreenDestination.PosInvoices.route) },
+                onNavigateToEinvoices = { navController.navigateSafely(ScreenDestination.TaxEinvoices.createRoute("FAILED")) },
                 onNavigateToReport = { card, range -> navController.navigateSafely(reportRoute(card, range)) }
             )
         }

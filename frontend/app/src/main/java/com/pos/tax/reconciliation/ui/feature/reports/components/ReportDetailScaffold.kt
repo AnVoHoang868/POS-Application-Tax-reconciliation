@@ -71,13 +71,13 @@ fun ReportDetailScaffold(
             else -> Column(Modifier.fillMaxSize().padding(padding)) {
                 if (!isOnline) OfflineBanner(stringResource(R.string.rep_banner_offline))
                 if (isReloading) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("rep_reloading"))
-                if (period != null) ReportPeriodBar(period, onPeriod, Modifier.padding(top = PosSpacing.m))
+                if (period != null) ReportPeriodBar(period, onPeriod, Modifier.padding(top = PosSpacing.card))
                 val listState = rememberLazyListState()
                 if (paging != null) LoadMoreOnNearEnd(listState, paging.hasMore, key = paging.key, onLoadMore = paging.onLoadMore)
                 LazyColumn(
                     state = listState,
-                    verticalArrangement = Arrangement.spacedBy(PosSpacing.m),
-                    contentPadding = PaddingValues(horizontal = PosSpacing.l, vertical = PosSpacing.l),
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.card),
+                    contentPadding = PaddingValues(start = PosSpacing.inset, end = PosSpacing.inset, top = PosSpacing.inset, bottom = PosSpacing.block),
                     modifier = Modifier.fillMaxSize().testTag("rep_list"),
                     content = content
                 )

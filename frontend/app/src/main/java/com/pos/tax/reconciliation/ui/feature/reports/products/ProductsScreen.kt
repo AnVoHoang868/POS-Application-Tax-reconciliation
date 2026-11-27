@@ -12,12 +12,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.domain.model.reports.ProductRank
 import com.pos.tax.reconciliation.domain.model.reports.ReportRange
+import com.pos.tax.reconciliation.domain.model.reports.TopProduct
 import com.pos.tax.reconciliation.ui.common.AppSegmentedControl
 import com.pos.tax.reconciliation.ui.feature.reports.PeriodEvent
 import com.pos.tax.reconciliation.ui.feature.reports.components.ReportDetailScaffold
 import com.pos.tax.reconciliation.ui.feature.reports.components.ReportScreenEffects
-import com.pos.tax.reconciliation.ui.feature.reports.components.products.TopProductRow
+import com.pos.tax.reconciliation.ui.feature.reports.components.ReportRankRow
+import com.pos.tax.reconciliation.ui.feature.reports.components.ReportStat
+import com.pos.tax.reconciliation.ui.feature.reports.components.money
+import com.pos.tax.reconciliation.ui.feature.reports.formatQuantity
+import com.pos.tax.reconciliation.ui.feature.reports.rankPercents
 import com.pos.tax.reconciliation.ui.feature.reports.components.rangeText
 import com.pos.tax.reconciliation.ui.feature.reports.components.sectionItems
 import com.pos.tax.reconciliation.ui.feature.reports.rankLabelRes
@@ -73,11 +79,37 @@ fun ProductsContent(
             emptyMessage = { stringResource(R.string.rep_empty_products_message, rangeText(uiState.period.range)) }
         ) { products ->
             val shares = rankShares(products, uiState.rank)
+            val percents = rankPercents(products, uiState.rank)
             products.forEachIndexed { index, product ->
                 item(key = "top_${product.productId}") {
-                    TopProductRow(index + 1, product, shares[index], onClick = { onOpenProduct(product.productId, product.name) })
+                    TopProductItem(
+                        index + 1, product, uiState.rank, shares[index], percents[index],
+                        onClick = { onOpenProduct(product.productId, product.name) }
+                    )
                 }
             }
         }
     }
+}
+
+/** The ranking in use shows bold; profit appears only when the server sent it (`product.write`). */
+@Composable
+private fun TopProductItem(position: Int, product: TopProduct, rank: ProductRank, share: Float, percent: Int, onClick: () -> Unit) {
+    val stats = buildList {
+        add(ReportStat(stringResource(R.string.rep_rank_quantity), formatQuantity(product.quantity), rank == ProductRank.QUANTITY))
+        add(ReportStat(stringResource(R.string.rep_rank_revenue), money(product.revenue), rank == ProductRank.REVENUE))
+        product.profit?.let { add(ReportStat(stringResource(R.string.rep_rank_profit), money(it), rank == ProductRank.PROFIT)) }
+    }
+    val metricName = stringResource(
+        when (rank) {
+            ProductRank.QUANTITY -> R.string.rep_rank_share_quantity
+            ProductRank.REVENUE -> R.string.rep_rank_share_revenue
+            ProductRank.PROFIT -> R.string.rep_rank_share_profit
+        }
+    )
+    ReportRankRow(
+        position = position, name = product.name, sku = product.sku, stats = stats, share = share,
+        shareText = stringResource(R.string.rep_rank_share, percent, metricName),
+        onClick = onClick, modifier = Modifier.testTag("rep_top_${product.productId}")
+    )
 }

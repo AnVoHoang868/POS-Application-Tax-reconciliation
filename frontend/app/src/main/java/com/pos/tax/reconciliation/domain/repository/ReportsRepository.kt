@@ -3,6 +3,7 @@ package com.pos.tax.reconciliation.domain.repository
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.domain.model.reports.CashflowReport
 import com.pos.tax.reconciliation.domain.model.reports.InventoryPage
+import com.pos.tax.reconciliation.domain.model.reports.Overview
 import com.pos.tax.reconciliation.domain.model.reports.PaymentFilter
 import com.pos.tax.reconciliation.domain.model.reports.ProductRank
 import com.pos.tax.reconciliation.domain.model.reports.ProfitLoss
@@ -13,6 +14,7 @@ import com.pos.tax.reconciliation.domain.model.reports.TopProduct
 
 /** M11 management reports (read only). Every call needs the `report.view` flag. */
 interface ReportsRepository {
+    suspend fun overview(range: ReportRange): AppResult<Overview>
     suspend fun revenue(range: ReportRange, groupBy: RevenueGroupBy, payment: PaymentFilter): AppResult<RevenueReport>
     suspend fun profitLoss(range: ReportRange): AppResult<ProfitLoss>
     suspend fun cashflow(range: ReportRange): AppResult<CashflowReport>

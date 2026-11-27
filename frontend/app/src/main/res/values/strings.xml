@@ -95,7 +95,6 @@
     <string name="nav_imports">Nhập kho</string>
     <string name="nav_supplier_debts">Nợ NCC</string>
     <string name="nav_reconciliation">Đối soát</string>
-    <string name="nav_reports">Báo cáo</string>
     <string name="nav_tax">Kê khai thuế</string>
     <string name="nav_staff">Nhân viên</string>
     <string name="nav_ai">Trợ lý AI</string>
@@ -159,19 +158,6 @@
 
     <!-- Overview Tab Strings -->
     <string name="nav_overview">Tổng quan</string>
-    <string name="overview_filter_today">Hôm nay</string>
-    <string name="overview_filter_this_week">Tuần này</string>
-    <string name="overview_filter_this_month">Tháng này</string>
-    <string name="overview_metric_revenue">Doanh thu</string>
-    <string name="overview_metric_profit">Lãi</string>
-    <string name="overview_metric_expense">Chi phí</string>
-    <string name="overview_metric_net_collected">Thực thu</string>
-    <string name="overview_metric_debt">Nợ NCC</string>
-    <string name="overview_metric_stock">Tồn kho</string>
-    <string name="overview_action_sell">Bán hàng</string>
-    <string name="overview_action_import">Nhập hàng</string>
-    <string name="overview_action_expense">Phiếu chi</string>
-    <string name="overview_calendar_title">Tháng 9 năm 2026</string>
 
     <!-- Accounts & Cashbook Module Strings -->
     <string name="nav_accounts">Tài khoản &amp; Sổ quỹ</string>

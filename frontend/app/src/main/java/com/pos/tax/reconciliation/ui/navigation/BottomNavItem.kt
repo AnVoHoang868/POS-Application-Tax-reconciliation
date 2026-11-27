@@ -3,7 +3,6 @@ package com.pos.tax.reconciliation.ui.navigation
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.PointOfSale
@@ -38,12 +37,6 @@ object NavItemRegistry {
             titleRes = R.string.nav_reconciliation,
             icon = Icons.Default.AccountBalance,
             feature = AppFeature.RECONCILIATION
-        ),
-        BottomNavItem(
-            route = ScreenDestination.Reports.route,
-            titleRes = R.string.nav_reports,
-            icon = Icons.Default.Assessment,
-            feature = AppFeature.REPORTS
         ),
         BottomNavItem(
             route = ScreenDestination.MoreMenu.route,

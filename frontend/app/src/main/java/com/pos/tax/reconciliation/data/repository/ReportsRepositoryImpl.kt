@@ -7,6 +7,7 @@ import com.pos.tax.reconciliation.data.remote.api.ReportsApiService
 import com.pos.tax.reconciliation.data.remote.dto.reports.toDomain
 import com.pos.tax.reconciliation.domain.model.reports.CashflowReport
 import com.pos.tax.reconciliation.domain.model.reports.InventoryPage
+import com.pos.tax.reconciliation.domain.model.reports.Overview
 import com.pos.tax.reconciliation.domain.model.reports.PaymentFilter
 import com.pos.tax.reconciliation.domain.model.reports.ProductRank
 import com.pos.tax.reconciliation.domain.model.reports.ProfitLoss
@@ -20,6 +21,9 @@ import javax.inject.Singleton
 
 @Singleton
 class ReportsRepositoryImpl @Inject constructor(private val api: ReportsApiService) : ReportsRepository {
+
+    override suspend fun overview(range: ReportRange): AppResult<Overview> =
+        safeApiCall { api.overview(range.from.toIso(), range.to.toIso()) }.map { it.toDomain() }
 
     override suspend fun revenue(range: ReportRange, groupBy: RevenueGroupBy, payment: PaymentFilter): AppResult<RevenueReport> =
         safeApiCall { api.revenue(range.from.toIso(), range.to.toIso(), groupBy.code, payment.code) }.map { it.toDomain() }

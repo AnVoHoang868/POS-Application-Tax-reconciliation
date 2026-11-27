@@ -70,6 +70,8 @@ fun BarChartFrame(
     tooltip: List<String>,
     dataKey: Any,
     modifier: Modifier = Modifier,
+    /** Extra values the axis must fit (a line drawn behind the columns, or a ceiling for an empty chart); not columns. */
+    scaleExtra: List<Long> = emptyList(),
     drawBars: DrawScope.(BarPlot) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -78,7 +80,10 @@ fun BarChartFrame(
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = scheme.onSurfaceVariant)
     val tooltipStyle = MaterialTheme.typography.labelMedium.copy(color = scheme.inverseOnSurface)
 
-    val scale = remember(values) { niceScale(values.minOrNull() ?: 0L, values.maxOrNull() ?: 0L) }
+    val scale = remember(values, scaleExtra) {
+        val fit = values + scaleExtra
+        niceScale(fit.minOrNull() ?: 0L, fit.maxOrNull() ?: 0L)
+    }
     val tickTexts = scale.ticks.map { compactMoneyText(it) }
     val tickLayouts = remember(tickTexts, labelStyle) { tickTexts.map { measurer.measure(it, labelStyle) } }
     val xLayouts = remember(xLabels, labelStyle) { xLabels.map { measurer.measure(it, labelStyle) } }

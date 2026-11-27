@@ -25,6 +25,7 @@ import com.pos.tax.reconciliation.ui.feature.reports.components.invoices.Payment
 import com.pos.tax.reconciliation.ui.feature.reports.components.invoices.invoiceItems
 import com.pos.tax.reconciliation.ui.feature.reports.components.money
 import com.pos.tax.reconciliation.ui.feature.reports.components.rangeText
+import com.pos.tax.reconciliation.ui.feature.reports.components.reportBlockStart
 import com.pos.tax.reconciliation.ui.feature.reports.components.revenue.RevenueChartCard
 import com.pos.tax.reconciliation.ui.feature.reports.components.sectionItems
 import com.pos.tax.reconciliation.ui.feature.reports.hasNoActivity
@@ -68,7 +69,10 @@ fun RevenueContent(
             }
         }
         item(key = "inv_title") {
-            Text(stringResource(R.string.rep_inv_list_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.rep_inv_list_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                modifier = Modifier.reportBlockStart()
+            )
         }
         item(key = "inv_controls") {
             InvoiceSearchRow(

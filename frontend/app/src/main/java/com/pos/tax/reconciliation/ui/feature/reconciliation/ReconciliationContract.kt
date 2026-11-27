@@ -37,7 +37,6 @@ data class ReconciliationUiState(
     val permissionsLoaded: Boolean = false,
     val canManage: Boolean = false,
     val isOnline: Boolean = true,
-    val isReadOnly: Boolean = false,
     val tab: ReconTab = ReconTab.Pending,
     val dashboard: ReconDashboard? = null,
     val dashboardLoading: Boolean = false,
@@ -53,8 +52,8 @@ data class ReconciliationUiState(
 ) {
     val noPermission: Boolean get() = permissionsLoaded && !canManage
 
-    /** Write buttons (import, resolve) need network, a live plan and the permission. */
-    val canWrite: Boolean get() = canManage && isOnline && !isReadOnly
+    /** Write buttons (import, resolve) need network and the permission (the plan is not enforced). */
+    val canWrite: Boolean get() = canManage && isOnline
 }
 
 sealed interface ReconciliationUiEvent {

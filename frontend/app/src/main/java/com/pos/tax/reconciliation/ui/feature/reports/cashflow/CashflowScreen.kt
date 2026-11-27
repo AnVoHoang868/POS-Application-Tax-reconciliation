@@ -1,7 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.reports.cashflow
 
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -27,8 +26,10 @@ import com.pos.tax.reconciliation.ui.feature.reports.components.cashflow.Cashflo
 import com.pos.tax.reconciliation.ui.feature.reports.components.cashflow.CashflowSplitCard
 import com.pos.tax.reconciliation.ui.feature.reports.components.money
 import com.pos.tax.reconciliation.ui.feature.reports.components.rangeText
+import com.pos.tax.reconciliation.ui.feature.reports.components.reportBlockStart
 import com.pos.tax.reconciliation.ui.feature.reports.components.sectionItems
 import com.pos.tax.reconciliation.ui.feature.reports.hasNoActivity
+import com.pos.tax.reconciliation.ui.feature.reports.valueShare
 
 /** Cash flow sub screen (route `report_cashflow`). */
 @Composable
@@ -65,11 +66,15 @@ fun CashflowContent(
             item(key = "cf_split") { CashflowSplitCard(report) }
             item(key = "cf_chart") { CashflowChartCard(report.byDay) }
             item(key = "cf_list_title") {
-                Text(stringResource(R.string.rep_cf_list_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(R.string.rep_cf_list_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.reportBlockStart()
+                )
             }
-            items(report.byDay.filter { it.hasActivity() }.asReversed(), key = { "cf_${it.date}" }) { day ->
-                CashflowDayRow(day)
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            val activeDays = report.byDay.filter { it.hasActivity() }
+            val busiest = activeDays.maxOfOrNull { it.cash + it.transfer } ?: 0L
+            items(activeDays.asReversed(), key = { "cf_${it.date}" }) { day ->
+                CashflowDayRow(day, share = valueShare(day.cash + day.transfer, busiest))
             }
         }
     }

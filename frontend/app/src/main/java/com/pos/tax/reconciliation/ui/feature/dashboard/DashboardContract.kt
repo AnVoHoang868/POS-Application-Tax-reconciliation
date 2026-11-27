@@ -1,11 +1,27 @@
 package com.pos.tax.reconciliation.ui.feature.dashboard
 
+import androidx.annotation.StringRes
+import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.ui.navigation.BottomNavItem
 import com.pos.tax.reconciliation.ui.navigation.ScreenDestination
 
 /** Màn mở từ menu Thêm và hiển thị trong khung Dashboard: không có tab riêng trên thanh dưới. */
 private val MORE_SUB_ROUTES = emptySet<String>() // The AI chat (M13) is now its own route, like Warranty (M6).
+
+/** Which header the Dashboard shows: the full greeting header (More tab) or a compact one with the tab title. */
+sealed interface DashboardHeaderKind {
+    data object Greeting : DashboardHeaderKind
+    data class Tab(@StringRes val titleRes: Int) : DashboardHeaderKind
+}
+
+/** Pure choice of header by route. The More tab (and its sub screens) keeps the greeting; other tabs show their title. */
+fun dashboardHeaderKind(route: String): DashboardHeaderKind = when (route) {
+    ScreenDestination.Pos.route -> DashboardHeaderKind.Tab(R.string.nav_pos)
+    ScreenDestination.Reconciliation.route -> DashboardHeaderKind.Tab(R.string.nav_reconciliation)
+    ScreenDestination.MoreMenu.route -> DashboardHeaderKind.Greeting
+    else -> if (route in MORE_SUB_ROUTES) DashboardHeaderKind.Greeting else DashboardHeaderKind.Tab(R.string.nav_overview)
+}
 
 data class DashboardUiState(
     val currentRole: UserRole = UserRole.ADMIN,

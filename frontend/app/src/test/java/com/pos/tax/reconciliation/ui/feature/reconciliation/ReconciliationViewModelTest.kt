@@ -210,12 +210,12 @@ class ReconciliationViewModelTest {
     }
 
     @Test
-    fun `expired plan turns the write flag off`() {
+    fun `the plan state does not block writes on this tab`() {
         val vm = vm(checker(readOnly = true))
-        assertTrue(vm.uiState.value.isReadOnly)
-        assertFalse(vm.uiState.value.canWrite)
+        vm.onEvent(ReconciliationUiEvent.OnConnectivityChanged(true))
+        assertTrue(vm.uiState.value.canWrite)
         vm.onEvent(ReconciliationUiEvent.OnOpenImport)
-        assertFalse(vm.uiState.value.showImport)
+        assertTrue(vm.uiState.value.showImport)
     }
 
     @Test

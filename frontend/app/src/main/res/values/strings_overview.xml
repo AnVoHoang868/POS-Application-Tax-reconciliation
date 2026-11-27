@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tab Tổng quan của Dashboard -->
+    <string name="ov_retry">Thử lại</string>
+    <string name="ov_loading">Đang tải tổng quan</string>
+    <string name="ov_block_loading">Đang tải</string>
+    <string name="ov_period_desc">Chọn kỳ tổng quan</string>
+    <string name="ov_banner_offline">Mất mạng: đang hiện số liệu đã tải, cần có mạng để cập nhật</string>
+    <string name="ov_refresh_failed">Không tải lại được, đang hiện số liệu cũ</string>
+    <string name="ov_card_detail">Xem chi tiết</string>
+    <string name="ov_empty_period">Chưa có đơn trong kỳ này</string>
+
+    <!-- Cần xử lý -->
+    <string name="ov_attention_desc">Việc cần xử lý</string>
+    <string name="ov_att_pending">%1$d hóa đơn chờ thanh toán</string>
+    <string name="ov_att_unreconciled">%1$d chưa khớp đối soát</string>
+    <string name="ov_att_einvoice">%1$d hóa đơn điện tử lỗi</string>
+    <string name="ov_att_low_stock">%1$d tồn thấp</string>
+    <string name="ov_att_near_expiry">%1$d sắp hết hạn</string>
+    <string name="ov_att_debt">%1$d nợ quá hạn</string>
+    <string name="ov_att_debt_total">Tổng còn nợ %1$s</string>
+    <string name="ov_all_good_title">Mọi thứ đang ổn</string>
+
+    <!-- Thẻ doanh thu -->
+    <string name="ov_rev_title">Doanh thu</string>
+    <string name="ov_rev_phrase_today">Hôm nay</string>
+    <string name="ov_rev_phrase_7d">7 ngày qua</string>
+    <string name="ov_rev_phrase_month">Tháng này</string>
+    <string name="ov_rev_phrase_custom">Trong kỳ này</string>
+    <string name="ov_rev_prev_today">hôm qua</string>
+    <string name="ov_rev_prev_7d">7 ngày trước</string>
+    <string name="ov_rev_prev_other">kỳ trước</string>
+    <string name="ov_rev_sentence_plain">%1$s doanh thu %2$s</string>
+    <string name="ov_rev_sentence_up">%1$s doanh thu %2$s, tăng %3$d%% so với %4$s</string>
+    <string name="ov_rev_sentence_down">%1$s doanh thu %2$s, giảm %3$d%% so với %4$s</string>
+    <string name="ov_rev_sentence_flat">%1$s doanh thu %2$s, không đổi so với %3$s</string>
+    <string name="ov_rev_empty_sentence">Chưa có doanh thu. Tạo đơn bán đầu tiên để thấy biểu đồ ở đây.</string>
+    <string name="ov_rev_legend_current">Kỳ này</string>
+    <string name="ov_rev_legend_prev">Kỳ trước</string>
+    <string name="ov_money_billion">%1$s tỷ</string>
+    <string name="ov_money_million">%1$s triệu</string>
+    <string name="ov_money_thousand">%1$s nghìn</string>
+
+    <!-- Thẻ lãi lỗ -->
+    <string name="ov_profit_title">Lãi lỗ</string>
+    <string name="ov_profit_gain">Đang lãi %1$s</string>
+    <string name="ov_profit_loss">Đang lỗ %1$s</string>
+    <string name="ov_profit_even">Đang hòa vốn</string>
+    <string name="ov_wf_revenue">Doanh thu</string>
+    <string name="ov_wf_cost">Trừ giá vốn</string>
+    <string name="ov_wf_gross">Lãi gộp</string>
+    <string name="ov_wf_expense">Trừ chi phí</string>
+    <string name="ov_wf_net">Lãi ròng</string>
+    <string name="ov_wf_desc">Biểu đồ thác nước. Doanh thu %1$s, giá vốn %2$s, lãi gộp %3$s, chi phí %4$s, lãi ròng %5$s.</string>
+
+    <!-- Thẻ tiền về -->
+    <string name="ov_cash_title">Tiền về</string>
+    <string name="ov_cash_cash">Tiền mặt</string>
+    <string name="ov_cash_transfer">Chuyển khoản</string>
+    <string name="ov_cash_share">%1$d%%</string>
+    <string name="ov_cash_received">Tổng thu</string>
+    <string name="ov_cash_deducted">Phí và hoàn trả bị trừ</string>
+    <string name="ov_cash_net">Thực nhận</string>
+    <string name="ov_cash_empty">Chưa có tiền về trong kỳ này</string>
+    <string name="ov_payment_desc">Tiền mặt %1$s, %2$d%%. Chuyển khoản %3$s, %4$d%%.</string>
+
+    <!-- Thẻ bán chạy -->
+    <string name="ov_top_title">Bán chạy</string>
+    <string name="ov_top_desc">%1$d sản phẩm bán chạy nhất theo doanh thu</string>
+
+    <!-- Thẻ hàng tồn -->
+    <string name="ov_inv_title">Hàng tồn</string>
+    <string name="ov_inv_value">Giá trị tồn</string>
+    <string name="ov_inv_low">Tồn thấp</string>
+    <string name="ov_inv_expiry">Sắp hết hạn</string>
+    <string name="ov_inv_products">%1$d sản phẩm</string>
+
+    <!-- Thẻ nợ nhà cung cấp và trạng thái rỗng -->
+    <string name="ov_debt_title">Nợ nhà cung cấp</string>
+    <string name="ov_debt_unknown">—</string>
+    <string name="ov_no_actions_title">Chưa có số liệu để xem</string>
+    <string name="ov_no_actions_message">Tài khoản chưa được cấp quyền xem báo cáo. Hãy dùng các tab bên dưới hoặc liên hệ chủ cửa hàng để được cấp quyền.</string>
+</resources>

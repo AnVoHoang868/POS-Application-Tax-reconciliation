@@ -1,27 +1,26 @@
 package com.pos.tax.reconciliation.ui.feature.reports.components
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.reports.QuickRange
 import com.pos.tax.reconciliation.ui.common.PillChip
@@ -31,36 +30,24 @@ import com.pos.tax.reconciliation.ui.feature.reports.quickRangeLabelRes
 import com.pos.tax.reconciliation.ui.theme.PosSize
 import com.pos.tax.reconciliation.ui.theme.PosSpacing
 
-/** Title "Báo cáo" and the refresh button (the same reload as the retry buttons, for every card). */
-@Composable
-fun ReportsHeaderRow(onRefresh: () -> Unit, modifier: Modifier = Modifier) {
-    val refreshLabel = stringResource(R.string.rep_refresh)
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
-        Text(
-            stringResource(R.string.rep_title),
-            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f)
-        )
-        IconButton(onClick = onRefresh, modifier = Modifier.size(PosSize.touch).semantics { contentDescription = refreshLabel }.testTag("rep_refresh")) {
-            Icon(Icons.Default.Refresh, contentDescription = null)
-        }
-    }
-}
-
 /**
  * Period chips in one row that scrolls sideways (a null value is the "custom" chip, which opens the date range picker),
- * the range in full and, when the last pick was refused, why. The row runs edge to edge with side padding inside it, so
- * the next chip peeks out at the screen edge instead of being cut off by the page margin.
+ * the range as a small caption (12dp under the chips, 16dp above the content) and, when the last pick was refused, why.
+ * The row runs edge to edge with side padding inside it and fades out at an edge that still hides chips.
  */
 @Composable
 fun ReportPeriodBar(period: PeriodState, onEvent: (PeriodEvent) -> Unit, modifier: Modifier = Modifier) {
     val options: List<Pair<QuickRange?, String>> =
         QuickRange.entries.map { it to stringResource(quickRangeLabelRes(it)) } + (null to stringResource(R.string.rep_period_custom))
     val description = stringResource(R.string.rep_period_desc)
-    Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs), modifier = modifier.fillMaxWidth().testTag("rep_period")) {
+    val listState = rememberLazyListState()
+    Column(modifier = modifier.fillMaxWidth().testTag("rep_period")) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = PosSpacing.l),
+            state = listState,
+            contentPadding = PaddingValues(horizontal = PosSpacing.inset),
             horizontalArrangement = Arrangement.spacedBy(PosSpacing.s),
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = description }
+            modifier = Modifier.fillMaxWidth().fadingEdges(listState.canScrollBackward, listState.canScrollForward)
+                .semantics { contentDescription = description }
         ) {
             items(options.size) { i ->
                 val (quick, label) = options[i]
@@ -72,16 +59,39 @@ fun ReportPeriodBar(period: PeriodState, onEvent: (PeriodEvent) -> Unit, modifie
             }
         }
         Text(
-            rangeText(period.range),
-            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = PosSpacing.l)
+            rangeText(period.range, period.today),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = PosSpacing.inset, end = PosSpacing.inset, top = PosSpacing.card, bottom = PosSpacing.inset)
+                .testTag("rep_period_caption")
         )
         if (period.refused) {
             Text(
                 stringResource(R.string.rep_period_refused),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = PosSpacing.l).testTag("rep_period_refused")
+                modifier = Modifier.padding(start = PosSpacing.inset, end = PosSpacing.inset, bottom = PosSpacing.inset)
+                    .testTag("rep_period_refused")
             )
         }
     }
 }
+
+/** Fades the content to transparent over [PosSize.reportChipFade] at each edge that still has hidden content. */
+private fun Modifier.fadingEdges(atStart: Boolean, atEnd: Boolean): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = PosSize.reportChipFade.toPx().coerceAtMost(size.width / 2)
+        val ratio = fade / size.width
+        if (atStart) {
+            drawRect(
+                Brush.horizontalGradient(0f to Color.Transparent, ratio to Color.Black, startX = 0f, endX = size.width),
+                blendMode = BlendMode.DstIn
+            )
+        }
+        if (atEnd) {
+            drawRect(
+                Brush.horizontalGradient(1f - ratio to Color.Black, 1f to Color.Transparent, startX = 0f, endX = size.width),
+                blendMode = BlendMode.DstIn
+            )
+        }
+    }

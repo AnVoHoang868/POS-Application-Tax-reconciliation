@@ -3,6 +3,7 @@ package com.pos.tax.reconciliation.domain.usecase.reports
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.domain.model.reports.CashflowReport
 import com.pos.tax.reconciliation.domain.model.reports.InventoryPage
+import com.pos.tax.reconciliation.domain.model.reports.Overview
 import com.pos.tax.reconciliation.domain.model.reports.PaymentFilter
 import com.pos.tax.reconciliation.domain.model.reports.ProductRank
 import com.pos.tax.reconciliation.domain.model.reports.ProfitLoss
@@ -12,6 +13,10 @@ import com.pos.tax.reconciliation.domain.model.reports.RevenueReport
 import com.pos.tax.reconciliation.domain.model.reports.TopProduct
 import com.pos.tax.reconciliation.domain.repository.ReportsRepository
 import javax.inject.Inject
+
+class GetOverviewUseCase @Inject constructor(private val repository: ReportsRepository) {
+    suspend operator fun invoke(range: ReportRange): AppResult<Overview> = repository.overview(range)
+}
 
 class GetRevenueReportUseCase @Inject constructor(private val repository: ReportsRepository) {
     suspend operator fun invoke(range: ReportRange, groupBy: RevenueGroupBy, payment: PaymentFilter): AppResult<RevenueReport> =

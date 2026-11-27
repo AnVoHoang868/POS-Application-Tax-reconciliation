@@ -49,10 +49,10 @@ class ReconciliationViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(permissionChecker.loaded, permissionChecker.permissions, permissionChecker.subscriptionReadOnly) { loaded, flags, readOnly ->
-                Triple(loaded, Permissions.RECONCILIATION_MANAGE in flags, readOnly)
-            }.collect { (loaded, can, readOnly) ->
-                _uiState.update { it.copy(permissionsLoaded = loaded, canManage = can, isReadOnly = readOnly) }
+            combine(permissionChecker.loaded, permissionChecker.permissions) { loaded, flags ->
+                loaded to (Permissions.RECONCILIATION_MANAGE in flags)
+            }.collect { (loaded, can) ->
+                _uiState.update { it.copy(permissionsLoaded = loaded, canManage = can) }
                 if (loaded && can && !started) {
                     started = true
                     reloadAll()

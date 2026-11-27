@@ -19,6 +19,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.util.MoneyInput
+import com.pos.tax.reconciliation.core.util.VnDate
+import com.pos.tax.reconciliation.ui.feature.reports.RangeLabel
+import com.pos.tax.reconciliation.ui.feature.reports.rangeLabel
 import com.pos.tax.reconciliation.domain.model.reports.ReportRange
 import com.pos.tax.reconciliation.ui.common.RetryButton
 import com.pos.tax.reconciliation.ui.common.keepCurrencyTogether
@@ -70,6 +73,17 @@ fun ReportListFooter(isLoadingMore: Boolean, hasError: Boolean, onRetry: () -> U
     }
 }
 
-/** "01/11/2026 – 26/11/2026" for the period line and the empty hints. */
+/**
+ * The period line ("Hôm nay, 27/11/2026", "27/11/2026", "01/11 – 26/11/2026") for the caption and the empty hints. Pass
+ * [today] only where relative words make sense (the caption); hints get plain dates.
+ */
 @Composable
-fun rangeText(range: ReportRange): String = stringResource(R.string.rep_period_range, range.from.toDisplay(), range.to.toDisplay())
+fun rangeText(range: ReportRange, today: VnDate? = null): String = when (val label = rangeLabel(range, today)) {
+    is RangeLabel.Today -> stringResource(R.string.rep_period_today_date, label.date)
+    is RangeLabel.Yesterday -> stringResource(R.string.rep_period_yesterday_date, label.date)
+    is RangeLabel.Single -> label.date
+    is RangeLabel.Span -> stringResource(R.string.rep_period_range, label.from, label.to)
+}
+
+/** First item of a new big block in a report list: the list's 12dp gap plus this makes the 24dp block gap. */
+fun Modifier.reportBlockStart(): Modifier = padding(top = PosSpacing.block - PosSpacing.card)

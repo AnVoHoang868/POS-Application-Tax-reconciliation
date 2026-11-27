@@ -3,6 +3,7 @@ package com.pos.tax.reconciliation.data.remote.api
 import com.pos.tax.reconciliation.core.result.ApiEnvelope
 import com.pos.tax.reconciliation.data.remote.dto.reports.CashflowDto
 import com.pos.tax.reconciliation.data.remote.dto.reports.InventoryValuationDto
+import com.pos.tax.reconciliation.data.remote.dto.reports.OverviewDto
 import com.pos.tax.reconciliation.data.remote.dto.reports.ProfitLossDto
 import com.pos.tax.reconciliation.data.remote.dto.reports.RevenueReportDto
 import com.pos.tax.reconciliation.data.remote.dto.reports.TopProductsDto
@@ -12,6 +13,9 @@ import retrofit2.http.Query
 
 /** M11 reports (backend `/api/v1/reports`). `from` and `to` are Vietnam dates `yyyy-MM-dd`. All calls need `report.view`. */
 interface ReportsApiService {
+
+    @GET("reports/overview")
+    suspend fun overview(@Query("from") from: String, @Query("to") to: String): Response<ApiEnvelope<OverviewDto>>
 
     @GET("reports/revenue")
     suspend fun revenue(

@@ -126,9 +126,8 @@ sealed class ScreenDestination(val route: String) {
     data object WarrantyScan : ScreenDestination("warranty_scan")
     data object SupplierDebts : ScreenDestination("supplier_debts")
     data object Reconciliation : ScreenDestination("reconciliation")
-    data object Reports : ScreenDestination("reports")
 
-    // Report sub screens, opened from the cards of the Reports tab; the period travels as `from`/`to` (yyyy-MM-dd).
+    // Report sub screens, opened from the Overview tab; the period travels as `from`/`to` (yyyy-MM-dd).
     data object ReportRevenue : ScreenDestination("report_revenue?from={from}&to={to}") {
         fun createRoute(range: ReportRange) = "report_revenue?${periodQuery(range)}"
     }
