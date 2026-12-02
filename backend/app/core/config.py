@@ -40,6 +40,17 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours for daily cashier/staff shift
 
+    # Origin được phép gọi API từ trình duyệt (CORS). Trống = không cho origin nào; app Android không dùng CORS.
+    CORS_ORIGINS: list[str] = []
+    # Địa chỉ công khai của API, dùng để dựng link đăng nhập trong email (không lấy từ header Host của request).
+    PUBLIC_BASE_URL: str = "http://localhost:8002"
+
+    # Thông báo đẩy FCM (HTTP v1). FCM_CREDENTIALS_FILE là đường dẫn tới file JSON của tài khoản dịch vụ Firebase (không
+    # commit vào repo). Trống: không đẩy, thông báo vẫn lưu và xem được trong ứng dụng.
+    FCM_CREDENTIALS_FILE: Optional[str] = None
+    FCM_PUSH_INTERVAL_SECONDS: int = 5
+    FCM_MAX_ATTEMPTS: int = 5
+
     # Đăng nhập bằng link qua email (magic link). SMTP_HOST trống: chỉ ghi link ra log (dev/test).
     MAGIC_LINK_EXPIRE_MINUTES: int = 15
     MAGIC_LINK_APP_SCHEME: str = "postax://login"  # deep link mở app Android

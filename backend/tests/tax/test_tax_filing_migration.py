@@ -175,7 +175,7 @@ async def test_migration_chain_head_and_down_revision():
     script = ScriptDirectory.from_config(_alembic_config())
     revision = script.get_revision(S4_REVISION)
     assert revision.down_revision == PREVIOUS_REVISION
-    assert script.get_heads() == ["v6f8b0d2e4a6"]                       # merge of M10 and M11 is the head now
+    assert script.get_heads() == ["w7a9c1e3b5d8"]  # notifications (device_tokens, notifications) is the head now
 
 
 async def _exec(url, *statements: str) -> None:

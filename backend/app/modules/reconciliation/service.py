@@ -45,6 +45,7 @@ from app.modules.reconciliation.schemas import (
     InvalidRow, ManualBankTransactionRequest, MatchCounts, PaymentBrief, ReconciliationDetail, ReconciliationOut,
     ResolveRequest, ResultCount, UnverifiedPayment, UnverifiedPaymentPage,
 )
+from app.modules.notifications.service import notify
 from app.services.audit import audit
 from app.services.ledger import utcnow, vn_day_start_utc, vn_next_day_start_utc
 
@@ -304,6 +305,11 @@ class ReconciliationService:
               entity_id=import_batch_id, after=summary.model_dump(mode="json"),
               summary=(f"Nhập sao kê {filename[:100]}: {len(txns)} dòng mới, {summary.duplicate_rows} dòng đã có, "
                        f"{len(invalid)} dòng lỗi"))
+        needs_review = sum(counts.get(k, 0) for k in ("unmatched", "underpaid", "overpaid"))
+        if needs_review:
+            await notify(db, store_id=store_id, event_type="BANK_TRANSFER_REVIEW", entity_type="bank_import",
+                         entity_id=import_batch_id, permission="reconciliation.manage", exclude_user_id=user_id,
+                         data={"count": needs_review})
         await db.commit()
         return summary
 

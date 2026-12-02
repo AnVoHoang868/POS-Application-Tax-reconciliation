@@ -33,11 +33,14 @@ from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, Invoi
 from app.db.models.einvoice_secret import EinvoiceProviderSecret  # noqa: F401  (table registered; used by einvoice/secrets.py only)
 from app.db.models.audit import AuditLog
 from app.db.models.ai_document import AiDocument, AiChunk
+from app.db.models.notification import DeviceToken, Notification
 
 __all__ = [
     "Base",
     "AiDocument",
     "AiChunk",
+    "DeviceToken",
+    "Notification",
     "Store",
     "User",
     "Account",

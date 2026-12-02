@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.modules.notifications.service import notify
 from app.core.errors import AppError, is_unique_violation, not_found
 from app.db.enum import InvoiceLineType, InvoiceStatus, ReturnStatus
 from app.db.models.account import Account
@@ -287,7 +288,11 @@ class ReturnService:
 
         store_settings = await lifecycle.load_store_settings(db, store_id)
         threshold = int(store_settings.get("refund_approval_threshold") or 0)
-        needs_approval = threshold > 0 and total > threshold
+        # Owner decision: a user without `return.approve` (a cashier) needs a manager's approval (store setting
+        # `return_staff_requires_approval`, default on); users who can approve are only held by the amount threshold.
+        staff_needs_approval = bool(store_settings.get("return_staff_requires_approval", True)) and not actor.can(
+            "return.approve")
+        needs_approval = staff_needs_approval or (threshold > 0 and total > threshold)
 
         order = ReturnOrder(
             id=payload.id, store_id=store_id, return_code="", invoice_id=invoice.id, customer_id=invoice.customer_id,
@@ -303,7 +308,9 @@ class ReturnService:
             db.add(order)
             audit(db, store_id=store_id, user_id=actor.user_id, module=apply_ops.AUDIT_MODULE, action="CREATE_PENDING",
                   entity="ReturnOrder", entity_id=order.id,
-                  summary=f"Lập phiếu trả {order.return_code} chờ duyệt, hoàn {total:,} VNĐ (vượt ngưỡng {threshold:,})")
+                  summary=f"Lập phiếu trả {order.return_code} chờ duyệt, hoàn {total:,} VNĐ")
+            await notify(db, store_id=store_id, event_type="RETURN_PENDING", entity_type="return", entity_id=order.id,
+                         permission="return.approve", exclude_user_id=actor.user_id)
         else:
             await apply_ops.apply_return(db, order, invoice, actor_id=actor.user_id, now=now, action="CREATE")
             db.add(order)
@@ -332,6 +339,8 @@ class ReturnService:
         order.approved_by = actor.user_id
         order.approved_at = now
         await apply_ops.apply_return(db, order, invoice, actor_id=actor.user_id, now=now, action="APPROVE")
+        await notify(db, store_id=actor.store_id, event_type="RETURN_APPROVED", entity_type="return",
+                     entity_id=order.id, user_ids=[order.created_by])
         await db.commit()
         return await ReturnService._load(db, actor.store_id, return_id)
 
@@ -351,6 +360,8 @@ class ReturnService:
         order.reject_reason = reason
         audit(db, store_id=actor.store_id, user_id=actor.user_id, module=apply_ops.AUDIT_MODULE, action="REJECT",
               entity="ReturnOrder", entity_id=order.id, summary=f"Từ chối phiếu trả {order.return_code}: {reason}")
+        await notify(db, store_id=actor.store_id, event_type="RETURN_REJECTED", entity_type="return",
+                     entity_id=order.id, user_ids=[order.created_by])
         await db.commit()
         return await ReturnService._load(db, actor.store_id, return_id)
 
