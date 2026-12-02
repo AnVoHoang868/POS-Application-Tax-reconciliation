@@ -66,3 +66,6 @@ backend/Docs/*.md
 
 # Đầu ra của bộ sinh dữ liệu mẫu (manifest, log)
 backend/tools/seedgen/out/
+
+# Firebase client config (per-environment, not committed)
+google-services.json
