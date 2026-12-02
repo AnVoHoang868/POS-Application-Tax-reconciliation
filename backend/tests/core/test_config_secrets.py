@@ -8,7 +8,8 @@ GOOD_JWT = "J" * 48
 
 def build(**overrides) -> Settings:
     """Settings that ignore the process environment and .env: only the given values count."""
-    values = dict(ENVIRONMENT="production", JWT_SECRET_KEY=GOOD_JWT)
+    # A valid production config also names real AI parts: production refuses the fake ones (config._no_fake_ai_in_production)
+    values = dict(ENVIRONMENT="production", JWT_SECRET_KEY=GOOD_JWT, AI_LLM_PROVIDER="gemini", AI_RETRIEVER="pgvector")
     values.update(overrides)
     return load_settings(_env_file=None, **values)
 
