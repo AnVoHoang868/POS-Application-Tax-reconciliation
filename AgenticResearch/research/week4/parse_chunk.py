@@ -14,12 +14,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-CORPUS = Path(sys.argv[1] if len(sys.argv) > 1 else
+CORPUS = Path(sys.argv[1] if __name__ == "__main__" and len(sys.argv) > 1 else  # imported: default corpus
               "/home/anvo/POSTAX/DataLegal/legal_corpus-20261030T021210Z-1-001/legal_corpus")
 OUT = Path(__file__).parent / "out" / "chunks.jsonl"
 
-# Registry: every text-layer document in force. Left out: scans needing OCR (10, 13, 14, 21/21b, 22, 23, 25)
-# and history/28 (117/2025, expired 01/7/2026). Effective dates are read by hand from each document's own
+# Registry: every document in force that has a text source. Left out: scans with no text source yet (22 TT 89,
+# 23 TT 90, 25 NĐ 174/2016) and history/28 (117/2025, expired 01/7/2026). The scans 10, 13, 14, 21/21b are
+# replaced by files in text_sources/: Công báo text-layer PDFs, two consolidated texts rebuilt from their official
+# sources by consolidate.py (*_DUNG-LAI.txt), and two short resolutions typed from the page images (*_GO-TAY.txt). Effective dates are read by hand from each document's own
 # "Hiệu lực thi hành" article; consolidated texts (VBHN) use the base law's date from their header.
 # effective_to is exclusive (first day no longer in force). `appendices` lists the Phụ lục labels worth
 # indexing ("" = a single unnumbered Phụ lục); blank forms and templates are skipped.
@@ -71,6 +73,20 @@ DOCS = [
     ("B_support/27_69-2025-TT-BTC_Huong-dan-Luat-GTGT.pdf", "69/2025/TT-BTC",
      "Thông tư quy định chi tiết Luật Thuế giá trị gia tăng và hướng dẫn Nghị định 181/2025/NĐ-CP",
      "2025-07-01", None, ("I",), 10),
+    # Added 2026-11-29 (text sources instead of OCR; see text_sources/README.md)
+    ("text_sources/43-2026-QH16_NQ-giam-thue-TNCN-TNDN_GO-TAY.txt", "43/2026/QH16",
+     "Nghị quyết về giảm thuế thu nhập cá nhân, thuế thu nhập doanh nghiệp đối với cá nhân và doanh nghiệp",
+     "2026-08-24", None, (), 2),
+    ("text_sources/398-2026-ND-CP_Huong-dan-NQ43-giam-30-TNCN_CONGBAO.pdf", "398/2026/NĐ-CP",
+     "Nghị định quy định chi tiết Nghị quyết 43/2026/QH16 về giảm thuế thu nhập cá nhân, thuế thu nhập doanh "
+     "nghiệp đối với cá nhân và doanh nghiệp", "2026-10-29", None, (), 5),
+    ("text_sources/204-2025-QH15_NQ-giam-thue-GTGT_GO-TAY.txt", "204/2025/QH15",
+     "Nghị quyết về giảm thuế giá trị gia tăng", "2025-07-01", "2027-01-01", (), 2),
+    ("text_sources/24-2026-VBHN-TT-BTC_DUNG-LAI.txt", "24/2026/VBHN-TT-BTC",
+     "Thông tư quy định về hồ sơ, thủ tục quản lý thuế đối với hộ kinh doanh, cá nhân kinh doanh "
+     "(văn bản hợp nhất)", "2026-03-05", None, (), 9),
+    ("text_sources/27-2026-VBHN-ND-BTC_DUNG-LAI.txt", "27/2026/VBHN-NĐ-BTC",
+     "Nghị định quy định xử phạt vi phạm hành chính về thuế, hóa đơn (văn bản hợp nhất)", "2020-12-05", None, (), 48),
 ]
 
 MAX_CHARS = 6000     # an Article longer than this is split by Khoản
@@ -84,9 +100,13 @@ APPENDIX_RE = re.compile(r"^\s*(?:Phụ lục|PHỤ LỤC)(?:\s+(?:số\s+)?([IV
 
 
 def extract(pdf: Path, layout: bool = False) -> str:
-    """Raw mode reads paragraphs best; `-layout` keeps table columns (used for appendices)."""
-    cmd = ["pdftotext"] + (["-layout"] if layout else []) + [str(pdf), "-"]
-    text = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+    """Raw mode reads paragraphs best; `-layout` keeps table columns (used for appendices).
+    A .txt source (rebuilt or typed text) is read as it is."""
+    if pdf.suffix == ".txt":
+        text = pdf.read_text(encoding="utf-8")
+    else:
+        cmd = ["pdftotext"] + (["-layout"] if layout else []) + [str(pdf), "-"]
+        text = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
     lines = []
     for line in text.replace("\f", "\n").splitlines():
         line = re.sub(r" {3,}", "   ", line.rstrip())   # layout padding: keep column breaks, drop the bulk
@@ -114,9 +134,12 @@ def split_articles(text: str) -> tuple[list[tuple[str, str]], list[str]]:
     """
     body = text[ARTICLE_RE.search(text).start(): body_end(text)]
     # Drop chapter/section headings: a "Chương I" / "Mục 1" line and the ALL-CAPS title lines right after it.
+    # Only when nothing or an ALL-CAPS title follows the number: "Chương II và Chương III Nghị định này." is prose
+    # wrapped onto a new line.
     kept, in_title = [], False
     for line in body.splitlines():
-        if re.match(r"\s*(Chương|Mục) [IVXLC\d]+\b", line):
+        heading = re.match(r"\s*(Chương|Mục) [IVXLC\d]+\b[.:]?\s*(.*)$", line)
+        if heading and (not heading.group(2) or heading.group(2).isupper()):
             in_title = True
             continue
         if in_title and line.isupper():
