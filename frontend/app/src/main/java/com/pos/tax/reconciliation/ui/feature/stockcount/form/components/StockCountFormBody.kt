@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.ui.feature.stockcount.form.StockCountFormUiEvent
 import com.pos.tax.reconciliation.ui.feature.stockcount.form.StockCountFormUiState
 
-/** Thân form lập phiếu: loại phiếu, lý do, rồi danh sách dòng đếm (LazyColumn có key theo sản phẩm + lô). */
+/** Thân form lập phiếu: thẻ loại phiếu và lý do, rồi danh sách dòng đếm (LazyColumn có key theo sản phẩm + lô). */
 @Composable
 internal fun StockCountFormBody(
     state: StockCountFormUiState,
@@ -29,15 +29,11 @@ internal fun StockCountFormBody(
         item(key = "type") {
             CountTypeSection(
                 selected = state.type,
-                enabled = enabled && !state.isEditing,
-                onSelect = { onEvent(StockCountFormUiEvent.OnTypeSelected(it)) }
-            )
-        }
-        item(key = "reason") {
-            CountReasonField(
-                value = state.reason,
+                reason = state.reason,
                 enabled = enabled,
-                onValueChange = { onEvent(StockCountFormUiEvent.OnReasonChanged(it)) }
+                typeEnabled = enabled && !state.isEditing,
+                onSelect = { onEvent(StockCountFormUiEvent.OnTypeSelected(it)) },
+                onReasonChange = { onEvent(StockCountFormUiEvent.OnReasonChanged(it)) }
             )
         }
         item(key = "lines_header") {
@@ -49,7 +45,7 @@ internal fun StockCountFormBody(
             )
         }
         if (state.lines.isEmpty()) {
-            item(key = "lines_empty") { CountLinesEmpty(enabled = enabled, onAdd = { onEvent(StockCountFormUiEvent.OnAddProductClick) }) }
+            item(key = "lines_empty") { CountLinesEmpty() }
         } else {
             items(state.lines, key = { "${it.productId}:${it.batchId.orEmpty()}" }) { line ->
                 CountLineCard(

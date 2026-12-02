@@ -13,12 +13,15 @@ import com.pos.tax.reconciliation.ui.feature.stockcount.labelRes
 import com.pos.tax.reconciliation.ui.common.AppSectionCard
 import com.pos.tax.reconciliation.ui.common.AppSegmentedControl
 
-/** Chọn loại phiếu (đếm định kỳ / tồn đầu kỳ). Khóa khi sửa phiếu có sẵn vì loại không đổi được. */
+/** Thẻ thông tin phiếu: loại phiếu (đếm định kỳ / tồn đầu kỳ, khóa khi sửa vì loại không đổi được) và lý do. */
 @Composable
 internal fun CountTypeSection(
     selected: AdjustmentType,
+    reason: String,
     enabled: Boolean,
+    typeEnabled: Boolean,
     onSelect: (AdjustmentType) -> Unit,
+    onReasonChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     AppSectionCard(
@@ -30,7 +33,7 @@ internal fun CountTypeSection(
             options = AdjustmentType.entries.map { it to stringResource(it.labelRes()) },
             selected = selected,
             onSelect = onSelect,
-            enabled = enabled
+            enabled = typeEnabled
         )
         if (selected == AdjustmentType.OPENING_BALANCE) {
             Text(
@@ -39,5 +42,6 @@ internal fun CountTypeSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        CountReasonField(value = reason, enabled = enabled, onValueChange = onReasonChange)
     }
 }

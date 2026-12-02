@@ -51,6 +51,7 @@ private const val LOAD_MORE_THRESHOLD = 4
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun StockCountProductPickerSheet(
+    countedProductIds: Set<String>,
     onDismiss: () -> Unit,
     onPick: (Product) -> Unit,
     onScan: () -> Unit,
@@ -95,7 +96,7 @@ internal fun StockCountProductPickerSheet(
                         icon = Icons.Default.SearchOff,
                         title = stringResource(R.string.stockcount_picker_empty)
                     )
-                    else -> StockCountProductList(uiState, viewModel::onEvent, onPick)
+                    else -> StockCountProductList(uiState, countedProductIds, viewModel::onEvent, onPick)
                 }
             }
         }
@@ -105,6 +106,7 @@ internal fun StockCountProductPickerSheet(
 @Composable
 private fun StockCountProductList(
     uiState: ProductPickerUiState,
+    countedProductIds: Set<String>,
     onEvent: (ProductPickerUiEvent) -> Unit,
     onPick: (Product) -> Unit
 ) {
@@ -124,7 +126,11 @@ private fun StockCountProductList(
         modifier = Modifier.fillMaxWidth()
     ) {
         items(uiState.products, key = { it.id }) { product ->
-            StockCountProductRow(product = product, onClick = { onPick(product) })
+            StockCountProductRow(
+                product = product,
+                alreadyCounted = product.id in countedProductIds,
+                onClick = { onPick(product) }
+            )
         }
         if (uiState.isLoadingMore) {
             item(key = "loading_more") {

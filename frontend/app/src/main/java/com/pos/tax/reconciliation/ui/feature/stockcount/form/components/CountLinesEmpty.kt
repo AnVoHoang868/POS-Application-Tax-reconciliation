@@ -21,13 +21,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
-import com.pos.tax.reconciliation.ui.common.AppPrimaryButton
 
-/** Trạng thái trống của danh sách dòng đếm: hướng dẫn và nút thêm hàng nổi bật. [onAdd] mở bảng chọn sản phẩm. */
+/** Trạng thái trống của danh sách dòng đếm: chỉ hướng dẫn; nút thêm sản phẩm nằm ở tiêu đề khối phía trên. */
 @Composable
-internal fun CountLinesEmpty(enabled: Boolean, onAdd: () -> Unit, modifier: Modifier = Modifier) {
+internal fun CountLinesEmpty(modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 16.dp),
+        modifier = modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -53,12 +52,6 @@ internal fun CountLinesEmpty(enabled: Boolean, onAdd: () -> Unit, modifier: Modi
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
-        )
-        AppPrimaryButton(
-            text = stringResource(R.string.stockcount_form_add_product),
-            onClick = onAdd,
-            enabled = enabled,
-            modifier = Modifier.padding(top = 6.dp)
         )
     }
 }

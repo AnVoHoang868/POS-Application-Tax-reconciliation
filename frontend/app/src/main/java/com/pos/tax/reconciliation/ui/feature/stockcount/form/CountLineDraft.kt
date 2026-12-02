@@ -14,7 +14,9 @@ data class CountLineDraft(
     val batchCode: String?,
     val quantity: BigDecimal,
     /** ISO-8601 UTC lúc đếm; null = để máy chủ lấy lúc gửi. */
-    val countedAt: String?
+    val countedAt: String?,
+    /** Ảnh đại diện để nhận ra hàng; null với dòng nạp từ phiếu đã lưu (máy chủ không trả ảnh). */
+    val imageUrl: String? = null
 ) {
     val key: LineKey get() = LineKey(productId, batchId)
 }

@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +16,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.ui.feature.stockcount.form.components.CountLineEditorSheet
 import com.pos.tax.reconciliation.ui.feature.stockcount.form.components.DiscardChangesDialog
@@ -70,6 +75,15 @@ internal fun StockCountFormContent(
         bottomBar = {
             if (state.canWrite && !state.isLoading && state.loadError == null) {
                 AppBottomActionBar {
+                    if (state.lines.isEmpty() && !state.isSaving) {
+                        Text(
+                            text = stringResource(R.string.stockcount_form_save_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                        )
+                    }
                     AppPrimaryButton(
                         text = stringResource(
                             if (state.isEditing) R.string.stockcount_form_save_edit else R.string.stockcount_form_save_create
@@ -108,6 +122,7 @@ internal fun StockCountFormContent(
     when (val sheet = state.sheet) {
         StockCountFormSheet.None -> Unit
         StockCountFormSheet.ProductPicker -> StockCountProductPickerSheet(
+            countedProductIds = state.lines.mapTo(HashSet()) { it.productId },
             onDismiss = { onEvent(StockCountFormUiEvent.OnSheetDismiss) },
             onPick = { onEvent(StockCountFormUiEvent.OnProductPicked(it)) },
             onScan = {
