@@ -92,8 +92,13 @@ async def complete_invoice(db: AsyncSession, invoice: Invoice, *, now: datetime,
         config = loyalty_config(await load_store_settings(db, invoice.store_id))
         earned = config.points_earned(invoice.payment_amount)
         if earned > 0:
-            await adjust_points(db, invoice.store_id, invoice.customer_id, earned)
-            invoice.loyalty_points_earned = earned
+            try:
+                await adjust_points(db, invoice.store_id, invoice.customer_id, earned)
+            except AppError as exc:
+                if exc.code != "NOT_FOUND":  # customer soft-deleted after the invoice was opened: no points, still complete
+                    raise
+            else:
+                invoice.loyalty_points_earned = earned
 
     audit(db, store_id=invoice.store_id, user_id=actor_id, module=AUDIT_MODULE, action="COMPLETE",
           entity="Invoice", entity_id=invoice.id,

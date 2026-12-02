@@ -5,7 +5,7 @@ import logging
 import smtplib
 from email.message import EmailMessage
 
-from app.core.config import settings
+from app.core.config import is_relaxed_environment, settings
 
 logger = logging.getLogger("postax.email")
 
@@ -41,7 +41,11 @@ class EmailService:
     async def send_mail(to: str, subject: str, body: str) -> None:
         """Gửi mail text qua SMTP (STARTTLS) ở thread riêng. SMTP_HOST trống: chỉ ghi log để dev/test đọc link."""
         if not settings.SMTP_HOST:
-            logger.info("[EMAIL TO: %s] %s\n%s", to, subject, body)
+            # The body holds a login token: only development/test may write it to the log.
+            if is_relaxed_environment(settings.ENVIRONMENT):
+                logger.info("[EMAIL TO: %s] %s\n%s", to, subject, body)
+            else:
+                logger.warning("SMTP_HOST chưa cấu hình, không gửi được email '%s'", subject)
             return
         msg = EmailMessage()
         msg["From"], msg["To"], msg["Subject"] = settings.SMTP_FROM, to, subject

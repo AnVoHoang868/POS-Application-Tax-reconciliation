@@ -66,6 +66,14 @@ class CustomerCreate(_CustomerFields):
     address: Optional[str] = Field(default=None, max_length=500)
     note: Optional[str] = Field(default=None, max_length=2000)
 
+    @field_validator("id")
+    @classmethod
+    def _id_is_v7(cls, v: Optional[uuid.UUID]) -> Optional[uuid.UUID]:
+        # Client-generated ids must be UUIDv7 like every other idempotent document (SYSTEM_SPECIFICATION 4.7).
+        if v is not None and v.version != 7:
+            raise ValueError("id phải là UUIDv7")
+        return v
+
 
 class CustomerUpdate(_CustomerFields):
     model_config = ConfigDict(extra="forbid")

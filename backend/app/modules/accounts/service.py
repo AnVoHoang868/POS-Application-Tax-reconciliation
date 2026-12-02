@@ -127,6 +127,19 @@ class AccountService:
         if acc.status == AccountStatus.CLOSED.value:
             raise AppError("ACCOUNT_CLOSED", "Tài khoản đã đóng", 422)
         changes = data.model_dump(exclude_unset=True)
+        # These columns are NOT NULL and the Android app sends null for "unchanged": drop the key instead of writing
+        # null (a database error, 500).
+        for required in ("name", "status", "is_default", "allow_negative", "fee_rate"):
+            if required in changes and changes[required] is None:
+                del changes[required]
+        # I-12: the store must keep at least one active cash account (same rule as close).
+        if (changes.get("status") == AccountStatus.INACTIVE.value and acc.status == AccountStatus.ACTIVE.value
+                and acc.account_type == AccountType.CASH.value):
+            others = await db.scalar(select(func.count(Account.id)).where(
+                Account.store_id == user.store_id, Account.account_type == AccountType.CASH.value,
+                Account.status == AccountStatus.ACTIVE.value, Account.id != acc.id))
+            if not others:
+                raise AppError("STATE_CONFLICT", "Cửa hàng phải còn ít nhất một tài khoản tiền mặt hoạt động", 409)
         if "name" in changes and changes["name"] != acc.name:
             if await db.scalar(select(Account.id).where(
                     Account.store_id == user.store_id, Account.name == changes["name"],
