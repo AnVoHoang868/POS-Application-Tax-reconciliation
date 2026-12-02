@@ -16,10 +16,15 @@ from app.core.config import settings
 from app.modules.ai.data_tools import DATA_TOOL_RUNNERS
 from app.modules.ai.tools import (
     BreakdownParams, ComparePeriodsParams, InventoryParams, NoParams, PeriodParams, ProductStatusParams,
-    SupplierDebtParams, ToolContext, TopProductsParams, vn_date,
+    ReconciliationIssuesParams, SupplierDebtParams, TaxYearParams, ToolContext, TopProductsParams, resolve_period,
+    vn_date,
 )
+from app.modules.reports.service import ReportService
 from tests.helpers import db_execute
 from tests.m3_helpers import create_receipt, create_supplier, line, receipt_payload
+from tests.reconciliation import m10_helpers as m10
+from tests.tax.declaration_api_helpers import put_profile
+from tests.tax.declaration_helpers import insert_declaration
 from tests.pos.pos_helpers import (
     balance_of, checkout, checkout_body, item, make_batched_product, make_product, new_shop, pay, sell,
 )
@@ -38,8 +43,9 @@ async def run_tools(shop: dict, product_name: str) -> dict:
                           today=vn_today(), db=db)
         r = {name: await DATA_TOOL_RUNNERS[name](ctx, NoParams()) for name in (
             "get_today_overview", "get_low_stock_and_near_expiry", "get_account_balances",
-            "get_pending_invoices", "get_current_tax_preview")}
+            "get_pending_invoices")}
         run = lambda name, params: DATA_TOOL_RUNNERS[name](ctx, params)  # noqa: E731
+        r["get_current_tax_preview"] = await run("get_current_tax_preview", TaxYearParams())
         r["get_supplier_debt"] = await run("get_supplier_debt", SupplierDebtParams())
         r["compare"] = await run("compare_revenue_periods",
                                  ComparePeriodsParams(period="today", compare_to="previous_period"))
@@ -52,6 +58,10 @@ async def run_tools(shop: dict, product_name: str) -> dict:
         r["this_month"] = await DATA_TOOL_RUNNERS["get_revenue_by_period"](ctx, PeriodParams(period="this_month"))
         r["last_month"] = await DATA_TOOL_RUNNERS["get_revenue_by_period"](ctx, PeriodParams(period="last_month"))
         r["top"] = await DATA_TOOL_RUNNERS["get_top_products"](ctx, TopProductsParams(period="today", limit=5))
+        r["report"] = await run("get_sales_report", PeriodParams(period="this_month"))
+        r["report_last_month"] = await run("get_sales_report", PeriodParams(period="last_month"))
+        r["cashflow"] = await ReportService.cashflow(db, ctx.store_id, *resolve_period(PeriodParams(period="this_month"),
+                                                                                         ctx.today))
     await engine.dispose()
     return r
 
@@ -134,7 +144,20 @@ async def test_data_tools_return_exact_figures_per_store(client):
     assert balances["total_balance"] == sum(by_name.values())
 
     assert ra["get_pending_invoices"]["count"] == 1 and ra["get_pending_invoices"]["total_amount"] == 100_000
-    assert ra["get_current_tax_preview"] is None  # no store-scoped tax calculation until M11
+    tax = ra["get_current_tax_preview"]  # M11 engine on the same sale: 200,000 sold, 100,000 refunded, no profile yet
+    assert (tax["tax_year"], tax["revenue_cumulative"], tax["revenue_group"], tax["profile_exists"]) == (
+        vn_today().year, 100_000, "UP_TO_EXEMPT", False)
+    assert tax["current_quarter"]["is_running"] is True and tax["current_quarter"]["tax_incomplete"] is False
+    assert tax["einvoice_status"] == "NOT_REQUIRED"
+
+    report = ra["report"]  # the composite report is exactly its parts, so it can never disagree with them
+    assert {k: report[k] for k in ra["this_month"]} == ra["this_month"]
+    assert report["breakdown"] == {k: ra["by_day"][k] for k in ("group_by", "rows", "best", "worst", "average_revenue")}
+    assert report["top_products"] == [sold]
+    assert report["payments_received"] == {"cash": ra["cashflow"].total_cash, "transfer": ra["cashflow"].total_transfer,
+                                           "fees": ra["cashflow"].total_fees}
+    assert report["payments_received"]["cash"] >= 200_000  # the completed cash sale is in it
+    assert ra["report_last_month"] is None  # nothing sold before the first sale today
 
     rb = await run_tools(b, p1["name"])  # store B sees only its own sale, none of A's stock, debts or pending invoices
     assert rb["get_today_overview"]["revenue"] == 300_000 and rb["get_today_overview"]["invoice_count"] == 1
@@ -145,6 +168,7 @@ async def test_data_tools_return_exact_figures_per_store(client):
     assert rb["get_supplier_debt"]["debts"] == []
     assert rb["get_supplier_debt"]["total_remain"] == 0 and rb["get_supplier_debt"]["top_suppliers"] == []
     assert rb["get_pending_invoices"]["count"] == 0
+    assert rb["report"]["revenue"] == 300_000 and [i["product_name"] for i in rb["report"]["top_products"]] == [p_b["name"]]
     assert all(row["product_name"] != p1["name"] for row in rb["get_low_stock_and_near_expiry"]["low_stock"])
 
 
@@ -173,3 +197,86 @@ async def test_product_lookup_matches_names_typed_without_diacritics(client):
         assert await found("dau") == [oil, soy]               # ambiguous without accents: both are offered
         assert await found("nuoc mam") == []
     await engine.dispose()
+
+
+async def _m10_m11_tools(shop: dict) -> dict:
+    engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+    async with AsyncSession(engine) as db:
+        ctx = ToolContext(store_id=uuid.UUID(shop["store_id"]), user_id=uuid.UUID(shop["admin_id"]),
+                          today=vn_today(), db=db)
+        run = lambda name, params: DATA_TOOL_RUNNERS[name](ctx, params)  # noqa: E731
+        r = {
+            "tax": await run("get_current_tax_preview", TaxYearParams()),
+            "declarations": await run("get_tax_declarations", TaxYearParams()),
+            "einvoice": await run("get_einvoice_status", NoParams()),
+            "overview": await run("get_reconciliation_overview", NoParams()),
+            "pending": await run("get_reconciliation_issues", ReconciliationIssuesParams()),
+            "underpaid": await run("get_reconciliation_issues", ReconciliationIssuesParams(kind="underpaid")),
+            "overpaid": await run("get_reconciliation_issues", ReconciliationIssuesParams(kind="overpaid")),
+            "unverified": await run("get_reconciliation_issues", ReconciliationIssuesParams(kind="unverified")),
+        }
+    await engine.dispose()
+    return r
+
+
+@pytest.mark.asyncio
+async def test_tax_and_reconciliation_tools_read_m11_and_m10(client):
+    """The five M10/M11 tools return the engine's and the dashboard's own figures, only for the calling store."""
+    year = vn_today().year
+    shop = await new_shop(client)
+    await put_profile(client, shop, year=year)  # REVENUE_PERCENT, prior-year revenue 0
+    product = await make_product(client, shop["admin"], price=379_000)
+    await sell(client, shop["staff"], [item(product)], [pay("CASH", shop["cash"], 379_000)])  # taxable revenue
+    invoice = await m10.transfer_invoice(client, shop, product, 379_000, cash=100_000)   # 279,000 waits for a transfer
+    code = m10.transfer_of(invoice)["transfer_code"]
+    # statement: the transfer arrives 20,000 short, plus a 50,000 line that matches no invoice
+    await m10.imported(client, shop["admin"], shop["bank"], m10.line(259_000, code), m10.line(50_000, "chuyen khoan"))
+    await insert_declaration(shop, status="SUBMITTED", period_no=1, year=year)
+    await insert_declaration(shop, status="DRAFT", period_no=2, year=year)  # the helper's due date 30/04 has passed
+
+    r = await _m10_m11_tools(shop)
+    tax = r["tax"]
+    assert (tax["tax_year"], tax["revenue_cumulative"], tax["revenue_group"], tax["pit_method"]) == (
+        year, 379_000, "UP_TO_EXEMPT", "REVENUE_PERCENT")
+    assert tax["profile_exists"] and tax["current_quarter"]["quarter"] == (vn_today().month - 1) // 3 + 1
+    assert tax["einvoice_status"] == "NOT_REQUIRED" and tax["unsupported_products"] == []
+    assert tax["year_end_type"] == "ANNUAL_NOTICE" and tax["annual_notice_deadline"] == f"31/01/{year + 1}"
+    assert tax["started_this_year"] is False and tax["months_active"] == vn_today().month
+    assert tax["declared_quarters"] == [{"period": f"quý 1/{year}", "status": "SUBMITTED", "total_payable": 0}]
+
+    d = r["declarations"]
+    assert (d["count"], d["submitted_count"], d["draft_count"], d["overdue_count"]) == (2, 1, 1, 1)
+    assert d["next_due"]["period"] == f"quý 2/{year}" and d["next_due"]["is_overdue"]
+    assert d["next_due"]["days_to_due"] == (date(year, 4, 30) - vn_today()).days < 0
+    assert [x["status"] for x in d["declarations"]] == ["DRAFT", "SUBMITTED"]  # newest period first
+
+    e = r["einvoice"]
+    assert (e["registration_status"], e["einvoice_status"], e["missing_count"], e["missing"]) == (
+        "NONE", "NOT_REQUIRED", 0, [])
+
+    o = r["overview"]
+    assert (o["pending_count"], o["pending_amount"], o["unverified_payment_count"]) == (2, 309_000, 0)
+    assert {(c["result"], c["count"]) for c in o["results"]} == {("UNDERPAID", 1), ("UNMATCHED", 1)}
+    assert [a["account_name"] for a in o["accounts"]] == [shop["bank"]["name"]]
+    assert o["accounts"][0]["book_balance"] == 0 and o["accounts"][0]["statement_balance"] is None
+
+    assert r["pending"]["count"] == 2 and r["pending"]["total_amount"] == 309_000
+    assert r["underpaid"]["items"] == [{
+        "invoice_code": invoice["invoice_code"], "result": "UNDERPAID", "processing_status": "UNHANDLED",
+        "expected_amount": 279_000, "actual_amount": 259_000, "difference_amount": -20_000,
+        "discrepancy_reason": None, "transaction_date": vn_date(vn_today())}]
+    assert r["overpaid"] is None and r["unverified"]["count"] == 0
+    assert "description" not in str(r["pending"])  # the payer's name and account stay out of the model's view
+
+    engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+    async with AsyncSession(engine) as db:
+        ctx = ToolContext(store_id=uuid.UUID(shop["store_id"]), user_id=uuid.UUID(shop["admin_id"]),
+                          today=vn_today(), db=db)
+        by_code = await DATA_TOOL_RUNNERS["get_reconciliation_issues"](
+            ctx, ReconciliationIssuesParams(invoice_code=invoice["invoice_code"].lower()))
+        assert by_code["count"] == 1 and by_code["items"][0]["result"] == "UNDERPAID"
+    await engine.dispose()
+
+    other = await _m10_m11_tools(await new_shop(client))  # another store sees none of it
+    assert other["tax"]["revenue_cumulative"] == 0 and other["declarations"]["count"] == 0
+    assert other["overview"]["pending_count"] == 0 and other["pending"] is None and other["underpaid"] is None

@@ -62,6 +62,9 @@ class PlanArgs(BaseModel):
     group_by: Optional[str]
     product_query: Optional[str]
     due_within_days: Optional[int]
+    tax_year: Optional[int]
+    kind: Optional[str]
+    invoice_code: Optional[str]
 
 
 class PlanStep(BaseModel):
@@ -70,9 +73,9 @@ class PlanStep(BaseModel):
 
 
 class PlanOutput(BaseModel):
-    route: Literal["data", "docs", "casual", "personal", "out_of_scope"]
+    route: Literal["data", "docs", "casual", "action", "personal", "out_of_scope"]
     steps: list[PlanStep]
-    search_query: Optional[str]
+    search_queries: Optional[list[str]]  # one legal topic per query, at most 3 (planning.MAX_SEARCH_QUERIES)
 
 
 def to_messages(history: list[dict[str, str]], user_text: str) -> list[dict[str, str]]:
@@ -152,7 +155,8 @@ class GeminiLLM:
     # Finish reasons where Gemini declined the content (the counterpart of Claude's "refusal")
     BLOCKED = frozenset({"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"})
 
-    def __init__(self, *, model: str, api_key: Optional[str], timeout: float, specs: tuple[ToolSpec, ...]):
+    def __init__(self, *, model: str, api_key: Optional[str], timeout: float, specs: tuple[ToolSpec, ...],
+                 answer_model: Optional[str] = None):
         import httpx
         from google import genai  # only needed when this provider is enabled
         from google.genai import errors, types
@@ -163,6 +167,8 @@ class GeminiLLM:
         self._client = genai.Client(api_key=api_key, http_options=types.HttpOptions(
             timeout=int(timeout * 1000), retry_options=types.HttpRetryOptions(attempts=2)))
         self.model = model
+        # The answer step reasons over law excerpts and figures, so it may run a stronger model than the router
+        self.answer_model = answer_model or model
         self._plan_system = prompts.plan_system_prompt(specs)
 
     def _contents(self, history: list[dict[str, str]], user_text: str) -> list[Any]:
@@ -171,18 +177,19 @@ class GeminiLLM:
                                     parts=[self._types.Part(text=m["content"])])
                 for m in to_messages(history, user_text)]
 
-    def _usage(self, call: str, response: Any) -> LLMUsage:
+    def _usage(self, call: str, model: str, response: Any) -> LLMUsage:
         u = response.usage_metadata
         if u is None:
-            return LLMUsage(call, self.model)
-        return LLMUsage(call, self.model, u.prompt_token_count or 0,
+            return LLMUsage(call, model)
+        return LLMUsage(call, model, u.prompt_token_count or 0,
                         (u.candidates_token_count or 0) + (u.thoughts_token_count or 0),
                         u.cached_content_token_count or 0)
 
     async def _generate(self, call: str, contents: list[Any], **config: Any) -> tuple[Any, str, LLMUsage]:
+        model = self.answer_model if call == "answer" else self.model
         try:
             response = await self._client.aio.models.generate_content(
-                model=self.model, contents=contents,
+                model=model, contents=contents,
                 config=self._types.GenerateContentConfig(max_output_tokens=self.MAX_TOKENS, temperature=0, **config),
             )
         except self._errors as exc:
@@ -191,7 +198,7 @@ class GeminiLLM:
         finish = candidate.finish_reason.name if candidate and candidate.finish_reason else "NO_CANDIDATE"
         if response.prompt_feedback and response.prompt_feedback.block_reason:
             finish = "SAFETY"  # the prompt itself was blocked, no candidate comes back
-        return response, finish, self._usage(call, response)
+        return response, finish, self._usage(call, model, response)
 
     async def plan(self, *, question, history, today):
         response, finish, usage = await self._generate(

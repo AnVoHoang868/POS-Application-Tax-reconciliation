@@ -11,6 +11,7 @@ data and prints answers for manual reading (2 LLM calls/question).
 Run inside the backend container (directory /app):
     python -m evals.ai.run_eval                    # model per AI_LLM_PROVIDER, fake model by default
     python -m evals.ai.run_eval --delay 4.5        # stay under a 15 requests/minute quota (1 call/question)
+    python -m evals.ai.run_eval --ids D01,D79      # only these questions (from any set)
     AI_LLM_PROVIDER=anthropic ANTHROPIC_API_KEY=... python -m evals.ai.run_eval   # COSTS MONEY: ~105 calls
 """
 from __future__ import annotations
@@ -70,12 +71,16 @@ async def main() -> None:
     parser.add_argument("--full", action="store_true", help="chạy cả graph và in câu trả lời")
     parser.add_argument("--only", choices=SETS, help="chỉ chạy một bộ câu hỏi")
     parser.add_argument("--delay", type=float, default=0, help="giây nghỉ trước mỗi câu (gói Gemini miễn phí: 4.5)")
+    parser.add_argument("--ids", help="chỉ chạy các câu này, ví dụ D01,D79 (tiết kiệm lượt gọi)")
     args = parser.parse_args()
+    only = set((args.ids or "").split(",")) - {""}
     runtime = get_ai_runtime()
     print(f"Mô hình: {settings.AI_LLM_PROVIDER} ({runtime.llm.model}), kho văn bản: {settings.AI_RETRIEVER}\n")
 
     for name in [args.only] if args.only else SETS:
-        rows = load(name)
+        rows = [r for r in load(name) if not only or r["id"] in only]
+        if not rows:
+            continue
         results = []
         for row in rows:
             await asyncio.sleep(args.delay)

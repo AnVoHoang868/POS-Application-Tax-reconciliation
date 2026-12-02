@@ -44,7 +44,7 @@ async def ingest(db: AsyncSession, rows: list[dict], embed: Embedder = embed_tex
         doc_id = (await db.execute(doc_stmt.on_conflict_do_update(index_elements=["doc_number"], set_=fields)
                                    .returning(AiDocument.id))).scalar_one()
 
-        texts = [passage_text(number, head["doc_title"], r["text"]) for r in items]
+        texts = [settings.AI_EMBEDDING_PASSAGE_PREFIX + passage_text(number, head["doc_title"], r["text"]) for r in items]
         vectors: list[list[float]] = []
         for i in range(0, len(texts), BATCH):
             vectors += await embed(texts[i:i + BATCH])

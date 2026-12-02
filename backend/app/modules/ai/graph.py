@@ -26,31 +26,39 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.ai import pii
 from app.modules.ai.llm import LLMClient, LLMUsage
 from app.modules.ai.planning import ExecutionPlan, PlanInvalid, parse_plan
-from app.modules.ai.retrieval import Retriever
+from app.modules.ai.retrieval import Retriever, rrf
 from app.modules.ai.tools import ToolContext, ToolRegistry
 
 logger = logging.getLogger("app.ai")
 
 NO_DATA = "Không tìm thấy dữ liệu trong hệ thống"  # BR-AI-01, M13-R2: fixed sentence, returned by code
-DOCS_DISCLAIMER = "Thông tin trích từ văn bản, không thay cho tư vấn thuế."
+DOCS_DISCLAIMER = ("Thông tin trích từ văn bản pháp luật và số liệu trong hệ thống; trước khi quyết định, bạn nên "
+                   "xác nhận với cơ quan thuế quản lý hoặc kế toán.")
 SEARCH_TOOL = "search_tax_documents"
 REFUSALS = {
     "personal": ("Mình không trả lời câu hỏi về một khách hàng hay nhân viên cụ thể. "
                  "Bạn có thể hỏi sản phẩm bán chạy nhất hoặc doanh thu theo kỳ."),
     "out_of_scope": ("Câu hỏi này nằm ngoài số liệu của cửa hàng và các văn bản thuế hộ kinh doanh, "
                      "nên mình không trả lời được."),
+    # V1 is read-only (BR-AI-02): a write request gets a fixed refusal, so the model can never claim it did it
+    "action": ("Mình chỉ xem và trả lời số liệu, không thực hiện thao tác thay bạn. Việc khớp đối soát, chốt hay nộp "
+               "tờ khai, đăng ký và gửi hóa đơn điện tử bạn làm trong màn hình tương ứng của ứng dụng; mình có thể "
+               "tra giúp tình trạng hiện tại trước khi bạn làm."),
     "unsupported": ("Mình chưa hiểu rõ câu hỏi. Bạn có thể hỏi cụ thể hơn, ví dụ \"Doanh thu tháng này bao nhiêu?\" "
                     "hoặc \"Hộ kinh doanh kê khai thuế theo kỳ nào?\""),
 }
 # Greetings, thanks, "what can you do": fixed text from code, so the assistant never claims a feature it lacks
 HELP_REPLY = ("Chào bạn! Mình là trợ lý AI của PosTax và có thể giúp bạn:\n"
               "- Số liệu cửa hàng: doanh thu theo ngày, tuần, tháng; mặt hàng bán chạy; hàng sắp hết hoặc cận hạn; "
-              "nợ nhà cung cấp; số dư tiền mặt và tài khoản; hóa đơn đang chờ thanh toán.\n"
+              "nợ nhà cung cấp; số dư tiền mặt và tài khoản; hóa đơn đang chờ thanh toán; đối soát sao kê ngân "
+              "hàng; thuế tạm tính, tờ khai và hóa đơn điện tử của cửa hàng.\n"
               "- Quy định thuế hộ kinh doanh: ngưỡng doanh thu, kỳ kê khai, hạn nộp, hóa đơn điện tử, "
               "có trích dẫn văn bản.\n"
               "Bạn cứ hỏi tự nhiên, ví dụ \"Tuần này bán được bao nhiêu?\" hoặc "
               "\"Doanh thu bao nhiêu thì phải dùng hóa đơn điện tử?\"")
 _CITE_RE = re.compile(r"\[(\d+)\]")
+_MONEY = r"(\d+(?:[.,]\d+)*(?:\s*(?:nghìn|ngàn|triệu|tỷ|tỉ))?)\s*(?:đ|đồng|vnđ)?"
+_CALC_RE = re.compile(rf"{_MONEY}\s*([+\-−–])\s*{_MONEY}\s*=\s*{_MONEY}", re.IGNORECASE)
 _NUM_RE = re.compile(r"(\d+(?:[.,]\d+)*)(?:\s*(nghìn|ngàn|triệu|tỷ|tỉ)\b)?", re.IGNORECASE)
 _SCALE = {"nghìn": 1e3, "ngàn": 1e3, "triệu": 1e6, "tỷ": 1e9, "tỉ": 1e9}
 
@@ -80,6 +88,13 @@ def unsupported_numbers(answer: str, evidence: list[dict[str, Any]], *texts: str
     list numbering and item counts would drown the signal."""
     sources = [json.dumps(evidence, ensure_ascii=False, default=str), *texts]
     allowed = {v for source in sources for values in _numbers(source).values() for v in values}
+    # A sum or difference the model wrote out in full ("1.000.000.000đ - 639.154.500đ = 360.845.500đ") is checked
+    # here: both operands known and the arithmetic right → the result is accepted (D-M13-24)
+    for a, op, b, c in _CALC_RE.findall(answer):
+        va, vb, vc = (set().union(*_numbers(x).values()) for x in (a, b, c))
+        results = {x + y if op == "+" else x - y for x in va & allowed for y in vb & allowed}
+        if any(abs(r - z) < 0.5 for r in results for z in vc):
+            allowed |= vc
     return [token for token, values in _numbers(_CITE_RE.sub("", answer)).items()
             if not (token.isdigit() and len(token) == 1) and not values & allowed]
 
@@ -117,6 +132,7 @@ class GraphDependencies:
     max_plan_steps: int = 4
     rag_top_k: int = 5
     rag_min_score: float = 0.3
+    rag_max_chunks: int = 10
 
 
 # ==========================================
@@ -154,18 +170,25 @@ async def execute(state: AgentState, *, deps: GraphDependencies) -> dict[str, An
 
 
 async def retrieve(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any]:
-    """Search document chunks; a top score below the threshold counts as not found (US-AI-08).
+    """Search document chunks, one search per legal topic the plan named (D-M13-20), fused with RRF and capped.
+    A search whose top score is below the threshold counts as not found (US-AI-08).
     After `execute` (mixed question) the chunks are appended to the tool results."""
-    query = state["plan"].search_query or state["question"]
-    chunks = await deps.retriever.search(query, top_k=deps.rag_top_k, today=state["today"])
-    if not chunks or max(c.score for c in chunks) < deps.rag_min_score:  # order is RRF, score is cosine
-        chunks = []
+    queries = state["plan"].search_queries or (state["question"],)
+    by_id: dict[str, Any] = {}
+    rankings: list[list[str]] = []
+    for query in queries:
+        found = await deps.retriever.search(query, top_k=deps.rag_top_k, today=state["today"])
+        if not found or max(c.score for c in found) < deps.rag_min_score:  # order is RRF, score is cosine
+            continue
+        rankings.append([c.chunk_id for c in found])
+        by_id.update({c.chunk_id: c for c in found})
+    chunks = [by_id[i] for i in rrf(*rankings)[:deps.rag_max_chunks]] if rankings else []
     evidence = [
         {"n": n, "source": c.source, **c.citation(), "effective_from": c.effective_from.isoformat(), "text": c.text}
         for n, c in enumerate(chunks, start=1)
     ]
-    # Do not log the search query: the server does not store chat content (M13-R5)
-    call = {"tool": SEARCH_TOOL, "args": {"top_k": deps.rag_top_k}, "found": bool(chunks),
+    # Do not log the search queries: the server does not store chat content (M13-R5)
+    call = {"tool": SEARCH_TOOL, "args": {"top_k": deps.rag_top_k, "queries": len(queries)}, "found": bool(chunks),
             "sources": [c.source for c in chunks]}
     return {"evidence": [*state.get("evidence", []), *evidence],
             "tools_used": [*state.get("tools_used", []), SEARCH_TOOL],
@@ -181,6 +204,7 @@ async def answer(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any
     history = state.get("history", [])
     sent = pii.filter_evidence(evidence)
     text, usage = await deps.llm.answer(question=state["question"], history=history, evidence=sent)
+    text = text.replace(DOCS_DISCLAIMER, "").strip()  # the model may copy the line from earlier turns; code adds it once
 
     invented = unsupported_numbers(text, sent, state["question"], *(turn["content"] for turn in history))
     if invented:

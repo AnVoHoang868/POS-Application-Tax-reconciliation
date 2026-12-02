@@ -65,13 +65,42 @@ async def test_ingest_upserts_and_retriever_fuses_and_filters_expired():
         # only the marker as keyword: common words would compete with the real corpus in the shared database
         chunks = await PgVectorRetriever(sessions, embed_query).search(marker, top_k=5, today=date(2026, 11, 8))
         mine = [c for c in chunks if c.doc_number.startswith(f"TEST-{tag}")]
-        assert chunks[0].doc_number == current and chunks[0].article == "Điều 1" and chunks[0].score == 1.0
-        assert chunks[0].amended_by == "Khoản 1, Điều 1, TEST-AMENDER"   # provenance survives ingest and search
+        # Fused order depends on what else the database holds (empty test DB vs. dev DB with the corpus), so look
+        # the vector hit up instead of assuming it ranks first
+        alpha = next(c for c in mine if c.article == "Điều 1")
+        assert alpha.doc_number == current and alpha.score == 1.0
+        assert alpha.amended_by == "Khoản 1, Điều 1, TEST-AMENDER"   # provenance survives ingest and search
         assert any(c.article == "Điều 2" for c in mine)            # keyword-only hit survives fusion
         assert all(c.doc_number != expired for c in chunks)         # expired law never comes back
         assert next(c for c in mine if c.article == "Điều 2").score == 0.0  # score is cosine, not RRF
     finally:
         async with sessions() as db:
             await db.execute(delete(AiDocument).where(AiDocument.doc_number.in_((current, expired))))
+            await db.commit()
+        await engine.dispose()
+
+
+async def test_e5_style_prefixes_reach_the_embedding_service(monkeypatch):
+    """e5 models are trained with "query: " before questions and "passage: " before documents; ingest and search
+    must each add their own marker, or vector quality drops without any error."""
+    monkeypatch.setattr(settings, "AI_EMBEDDING_PASSAGE_PREFIX", "passage: ")
+    monkeypatch.setattr(settings, "AI_EMBEDDING_QUERY_PREFIX", "query: ")
+    sent: list[str] = []
+
+    async def recording(texts):
+        sent.extend(texts)
+        return await fake_embed(texts)
+
+    number = f"TEST-{uuid.uuid4().hex[:8]}/NĐ-CP"
+    engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with sessions() as db:
+            await ingest(db, [row(number, 1, "Điều 1. Ngưỡng ALPHA", "2026-01-01")], embed=recording)
+        await PgVectorRetriever(sessions, recording).search("ngưỡng doanh thu", top_k=1, today=date(2026, 11, 8))
+        assert sent == [f"passage: {number} - Văn bản thử {number}\nĐiều 1. Ngưỡng ALPHA", "query: ngưỡng doanh thu"]
+    finally:
+        async with sessions() as db:
+            await db.execute(delete(AiDocument).where(AiDocument.doc_number == number))
             await db.commit()
         await engine.dispose()

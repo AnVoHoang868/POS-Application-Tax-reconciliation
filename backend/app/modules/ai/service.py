@@ -20,7 +20,7 @@ from app.core.errors import AppError
 from app.db.models.subscription import UsageCounter
 from app.db.models.user import User
 from app.modules.ai import pii
-from app.modules.ai.graph import AgentState, GraphDependencies, build_graph
+from app.modules.ai.graph import DOCS_DISCLAIMER, AgentState, GraphDependencies, build_graph
 from app.modules.ai.llm import LLMUnavailable
 from app.modules.ai.runtime import AiRuntime
 from app.modules.ai.schemas import ChatRequest, ChatResponse, UsageResponse
@@ -49,12 +49,14 @@ async def run_agent(runtime: AiRuntime, db: Optional[AsyncSession], *, store_id:
     deps = GraphDependencies(
         llm=runtime.llm, tools=runtime.tools, retriever=runtime.retriever, db=db,
         max_plan_steps=settings.AI_MAX_PLAN_STEPS, rag_top_k=settings.AI_RAG_TOP_K,
-        rag_min_score=settings.AI_RAG_MIN_SCORE,
+        rag_min_score=settings.AI_RAG_MIN_SCORE, rag_max_chunks=settings.AI_RAG_MAX_CHUNKS,
     )
     turns = history[-settings.AI_HISTORY_TURNS:] if settings.AI_HISTORY_TURNS > 0 else []
     return await build_graph(deps).ainvoke({
         "question": pii.mask_text(message),
-        "history": [{"role": t["role"], "content": pii.mask_text(t["content"])} for t in turns],
+        # the disclaimer is code-added; left in the history the model imitates it and the answer carries it twice
+        "history": [{"role": t["role"], "content": pii.mask_text(t["content"].replace(DOCS_DISCLAIMER, "").strip())}
+                    for t in turns],
         "store_id": store_id,
         "user_id": user_id,
         "today": today,

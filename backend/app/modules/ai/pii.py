@@ -40,6 +40,22 @@ ALLOWED_KEYS = frozenset({
     "match_count", "matches", "selling_price", "overdue_count", "due_soon_remain", "debts", "receipt_code",
     "days_overdue", "is_expired", "days_to_expiry", "expired_quantity", "sellable_stock", "sold_quantity", "sold_revenue",
     "taxable_revenue", "estimated_tax", "lines", "category", "rate_percent", "tax", "is_draft",
+    "breakdown", "top_products", "payments_received", "cash", "transfer", "fees",
+    # tax status, declarations, e-invoices (M11) and bank reconciliation (M10); never the statement description
+    "tax_year", "as_of", "through_quarter", "revenue_cumulative", "exempt_threshold", "pct_method_max",
+    "revenue_group", "pit_method", "profile_exists", "scope_status", "scope_reason", "current_quarter", "quarter",
+    "computed", "is_running", "tax_incomplete", "revenue_period", "vat_period", "pit_period", "total_period", "revenue_cum", "vat_cum",
+    "pit_cum", "total_cum", "einvoice_status", "einvoice_deadline", "blocked", "warnings", "unsupported_products",
+    "declarations", "period_type", "period_no", "status", "due_date", "days_to_due", "is_overdue", "submitted_at",
+    "total_payable", "next_due", "overdue_count", "draft_count", "submitted_count",
+    "year_end_type", "annual_notice_deadline", "business_start_date", "started_this_year", "months_active",
+    "declared_quarters", "declared_total_payable",
+    "registration_status", "overdue", "setup_status", "issuing_since", "missing_count", "missing_amount",
+    "failed_count", "missing", "completed_at", "reason", "error_message",
+    "pending_count", "pending_amount", "unverified_payment_count", "results", "result", "processing_status",
+    "book_balance", "statement_balance", "last_imported_at", "kind", "invoice_code", "expected_amount",
+    "actual_amount", "difference_amount", "discrepancy_reason", "transaction_date", "hours_waiting", "confirmed_at",
+    "payment_amount",
     # document excerpts (public documents)
     "doc_number", "doc_title", "article", "clause", "effective_from", "text", "amended_by",
 })
