@@ -28,6 +28,8 @@
     <string name="m6_days_left_today">Hết hạn hôm nay</string>
     <string name="m6_days_overdue">Quá hạn %1$d ngày</string>
     <string name="m6_card_serial">Serial %1$s</string>
+    <string name="m6_card_days_unit">ngày</string>
+    <string name="m6_card_days_overdue_unit">ngày trước</string>
     <string name="m6_card_expiry_short">Hạn %1$s</string>
     <string name="m6_card_expiry_returned_short">Hạn ban đầu %1$s</string>
     <string name="m6_card_customer">%1$s · %2$s</string>

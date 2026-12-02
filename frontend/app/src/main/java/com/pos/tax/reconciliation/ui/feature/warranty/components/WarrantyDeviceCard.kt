@@ -1,21 +1,25 @@
 package com.pos.tax.reconciliation.ui.feature.warranty.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -25,7 +29,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
@@ -39,12 +45,23 @@ import com.pos.tax.reconciliation.ui.common.AppSurfaceCard
 import com.pos.tax.reconciliation.ui.feature.warranty.SpeechPart
 import com.pos.tax.reconciliation.ui.feature.warranty.cardSpeechParts
 import com.pos.tax.reconciliation.ui.feature.warranty.formatPhone
+import com.pos.tax.reconciliation.ui.feature.warranty.toKind
 import com.pos.tax.reconciliation.ui.theme.PosSpacing
+import com.pos.tax.reconciliation.ui.theme.warrantyTone
 
 /** Cỡ riêng của thẻ thiết bị. */
 private object CardDims {
     val minHeight = 72.dp
     val outline = 1.dp
+
+    /** Ô biểu tượng trạng thái bên trái. */
+    val tile = 44.dp
+    val tileRadius = 12.dp
+    val tileIcon = 24.dp
+
+    /** Bo góc chip serial và bề rộng tối thiểu của khối số ngày bên phải. */
+    val serialRadius = 8.dp
+    val daysMinWidth = 64.dp
 
     /** Nửa PosSpacing.xs: đệm dọc của nhãn nhỏ (Đã xóa, loại khớp). */
     val labelPadV = 2.dp
@@ -135,14 +152,62 @@ fun WarrantyDeviceCard(
             onClick(label = openLabel) { onClick(); true }
         }
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.m),
+            verticalAlignment = Alignment.Top,
             modifier = Modifier.fillMaxWidth().heightIn(min = CardDims.minHeight).padding(PosSpacing.l)
         ) {
-            CardIdentity(item)
-            CardStatusRow(item, showMatchChip)
-            SubLine(item, showCustomer)
+            StatusTile(item.status)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
+                CardIdentity(item)
+                SubLine(item, showCustomer)
+                if (showMatchChip) item.matchType?.let { MatchChip(matchLabel(it)) }
+            }
+            DaysBlock(item)
         }
+    }
+}
+
+/** Ô biểu tượng bên trái: màu và biểu tượng theo trạng thái, để nhận ra trạng thái trước khi đọc chữ. */
+@Composable
+private fun StatusTile(status: WarrantyStatus) {
+    val tone = warrantyTone(status.toKind())
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(CardDims.tile).clip(RoundedCornerShape(CardDims.tileRadius)).background(tone.container).clearAndSetSemantics {}
+    ) {
+        Icon(warrantyStatusIcon(status), contentDescription = null, tint = tone.content, modifier = Modifier.size(CardDims.tileIcon))
+    }
+}
+
+/**
+ * Khối bên phải: số ngày còn lại (hoặc đã quá hạn) cỡ lớn theo màu trạng thái, bên dưới là nhãn trạng thái. Trạng thái
+ * không có số ngày (đã trả, không có hạn) chỉ hiện nhãn. Bỏ ngữ nghĩa vì thẻ đã có mô tả đọc một lần.
+ */
+@Composable
+private fun DaysBlock(item: WarrantyItem) {
+    val tone = warrantyTone(item.status.toKind())
+    val scheme = MaterialTheme.colorScheme
+    val (days, unitRes) = when (val t = daysText(item)) {
+        is DaysText.Left -> t.days to R.string.m6_card_days_unit
+        DaysText.LeftOne -> 1 to R.string.m6_card_days_unit
+        DaysText.Today -> 0 to R.string.m6_card_days_unit
+        is DaysText.Overdue -> t.days to R.string.m6_card_days_overdue_unit
+        else -> null to R.string.m6_card_days_unit
+    }
+    Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(min = CardDims.daysMinWidth).clearAndSetSemantics {}) {
+        if (days != null) {
+            Text(days.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = tone.content)
+            Text(stringResource(unitRes), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+        }
+        Text(
+            stringResource(warrantyStatusLabel(item.status)),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = tone.content,
+            textAlign = TextAlign.End,
+            maxLines = 2
+        )
     }
 }
 
@@ -157,36 +222,16 @@ private fun CardIdentity(item: WarrantyItem) {
         maxLines = if (large) 3 else 2,
         overflow = TextOverflow.Ellipsis
     )
-    Text(
-        stringResource(R.string.m6_card_serial, item.serial),
-        style = MaterialTheme.typography.bodyMedium,
-        fontWeight = FontWeight.Medium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 3,
-        modifier = Modifier.padding(top = PosSpacing.xs)
-    )
-}
-
-/** Huy hiệu trạng thái + số ngày (chữ thường đậm, không tô màu) + chip loại khớp; xuống dòng khi font lớn. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CardStatusRow(item: WarrantyItem, showMatchChip: Boolean) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(PosSpacing.s),
-        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        WarrantyStatusBadge(item.status)
-        daysText(item)?.let {
-            Text(
-                daysLabel(it),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.align(Alignment.CenterVertically)
-            )
-        }
-        if (showMatchChip) item.matchType?.let { MatchChip(matchLabel(it)) }
+    // Serial dạng mã: nền nhạt, chữ monospace, ngắt ký tự bất kỳ khi quá dài.
+    Surface(shape = RoundedCornerShape(CardDims.serialRadius), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Text(
+            stringResource(R.string.m6_card_serial, item.serial),
+            style = MaterialTheme.typography.labelMedium,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 3,
+            modifier = Modifier.padding(horizontal = PosSpacing.s, vertical = CardDims.labelPadV)
+        )
     }
 }
 

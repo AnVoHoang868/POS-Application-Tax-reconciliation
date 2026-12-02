@@ -95,7 +95,8 @@ class StoreProfileViewModel @Inject constructor(
         viewModelScope.launch {
             val params = UpdateStoreParams(
                 name = name, taxCode = s.taxCode.trim(), businessType = s.businessType.trim(),
-                taxFilingPeriod = s.taxFilingPeriod, phone = phone, email = email, address = s.address.trim()
+                // The server only accepts QUARTER; a store saved earlier as MONTH is corrected on the next save.
+                taxFilingPeriod = "QUARTER", phone = phone, email = email, address = s.address.trim()
             )
             updateStore(params)
                 .onSuccess { store ->

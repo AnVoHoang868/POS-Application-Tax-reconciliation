@@ -232,7 +232,7 @@ private fun StoreBody(state: StoreProfileUiState, onEvent: (StoreProfileUiEvent)
                     leadingIcon = Icons.Default.BusinessCenter,
                     maxLength = 100, enabled = enabled
                 )
-                FilingPeriodPicker(state.taxFilingPeriod, enabled) { onEvent(StoreProfileUiEvent.OnFilingPeriodChanged(it)) }
+                FilingPeriodPicker()
             }
             AppSectionCard(
                 title = stringResource(R.string.ui_store_section_contact),
@@ -267,9 +267,9 @@ private fun StoreBody(state: StoreProfileUiState, onEvent: (StoreProfileUiEvent)
     }
 }
 
-/** Kỳ kê khai thuế: hai ô chọn một, ô đang chọn viền teal có dấu tích. */
+/** Kỳ kê khai thuế: hệ thống chỉ kê khai theo quý nên chỉ hiện một ô cố định (đã chọn, không bấm đổi được). */
 @Composable
-private fun FilingPeriodPicker(selected: String, enabled: Boolean, onSelect: (String) -> Unit) {
+private fun FilingPeriodPicker() {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(R.string.m1_store_filing_period),
@@ -278,24 +278,14 @@ private fun FilingPeriodPicker(selected: String, enabled: Boolean, onSelect: (St
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp)
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            PeriodOption(
-                title = stringResource(R.string.m1_store_period_month),
-                sub = stringResource(R.string.ui_store_period_month_sub),
-                selected = selected == "MONTH",
-                enabled = enabled,
-                onClick = { onSelect("MONTH") },
-                modifier = Modifier.weight(1f)
-            )
-            PeriodOption(
-                title = stringResource(R.string.m1_store_period_quarter),
-                sub = stringResource(R.string.ui_store_period_quarter_sub),
-                selected = selected == "QUARTER",
-                enabled = enabled,
-                onClick = { onSelect("QUARTER") },
-                modifier = Modifier.weight(1f)
-            )
-        }
+        PeriodOption(
+            title = stringResource(R.string.m1_store_period_quarter),
+            sub = stringResource(R.string.ui_store_period_quarter_sub),
+            selected = true,
+            enabled = false,
+            onClick = {},
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -343,9 +333,7 @@ private fun PeriodOption(
 @Composable
 private fun ReadOnlyCards(state: StoreProfileUiState) {
     val empty = stringResource(R.string.m4_customer_info_empty)
-    val period = stringResource(
-        if (state.taxFilingPeriod == "MONTH") R.string.m1_store_period_month else R.string.m1_store_period_quarter
-    )
+    val period = stringResource(R.string.m1_store_period_quarter)  // chỉ kê khai theo quý
     AppSectionCard(
         title = stringResource(R.string.ui_store_section_legal),
         icon = Icons.Default.Receipt,
