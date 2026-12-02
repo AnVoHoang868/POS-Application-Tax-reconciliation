@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any, Optional
 
 from pydantic import BaseModel
@@ -34,12 +35,22 @@ from app.db.models.invoice import Invoice
 from app.db.models.product import InventoryBatch, Product
 from app.db.models.return_order import ReturnOrder
 from app.db.models.store import Store
+from app.db.models.bank import BankTransaction
+from app.db.models.ledger import Reconciliation
+from app.modules.reconciliation.service import ReconciliationService
+from app.modules.tax.einvoice import queries as einvoice_queries
+from app.modules.tax.service.declaration_queries import list_declarations
+from app.modules.tax.service.inputs import find_profile
+from app.modules.tax.service.summary import build_summary
+from app.core.errors import AppError
 from app.modules.ai.tools import (
-    BreakdownParams, ComparePeriodsParams, InventoryParams, PeriodParams, ProductStatusParams, SupplierDebtParams,
-    ToolContext, ToolResult, TopProductsParams, period_label, previous_range, range_label, resolve_period, vn_date,
+    BreakdownParams, ComparePeriodsParams, InventoryParams, PeriodParams, ProductStatusParams,
+    ReconciliationIssuesParams, SupplierDebtParams, TaxYearParams, ToolContext, ToolResult, TopProductsParams,
+    period_label, previous_range, range_label, resolve_period, vn_date,
 )
 from app.modules.reports import queries as reports_queries
-from app.services.ledger import VN_TZ
+from app.modules.reports.service import ReportService
+from app.services.ledger import VN_TZ, utcnow
 
 LIST_LIMIT = 10  # rows per list in a tool result: enough to answer, small enough for the prompt
 MATCH_LIMIT = 5  # products returned by a name lookup
@@ -179,6 +190,31 @@ async def _revenue_breakdown(ctx: ToolContext, params: BreakdownParams) -> ToolR
         "period_label": period_label(params), "group_by": params.group_by, "rows": result,
         "best": pick(max(ranked, key=lambda r: r["revenue"])), "worst": pick(min(ranked, key=lambda r: r["revenue"])),
         "average_revenue": _div(sum(r["revenue"] for r in ranked), len(ranked)),
+    }
+
+
+async def _sales_report(ctx: ToolContext, params: PeriodParams) -> ToolResult:
+    """A detailed report of one period in a single call, so a small model does not have to combine four tools.
+
+    Built only from functions that already exist: the totals of get_revenue_by_period, the split of
+    get_revenue_breakdown (by day up to a month, else by month: at most 31 rows), the top 5 of get_top_products by
+    revenue, and the cash/transfer totals of the /reports/cashflow screen. The figures therefore match those tools
+    and the app's report screen. Money received is counted when the payment is confirmed, revenue when the invoice
+    completes, so the two can differ slightly; the answer prompt says so."""
+    period = params.model_dump()
+    group_by = "day" if params.max_days() <= 31 else "month"
+    split = await _revenue_breakdown(ctx, BreakdownParams(**period, group_by=group_by))
+    if split is None:  # no sale yet in the period
+        return None
+    d_from, d_to = resolve_period(params, ctx.today)
+    top = await _top_products(ctx, TopProductsParams(**period, limit=5, sort_by="revenue"))
+    cash = await ReportService.cashflow(ctx.db, ctx.store_id, d_from, d_to)
+    return {
+        "period_label": period_label(params),
+        **await _period_stats(ctx, d_from, d_to, await _first_sale_date(ctx)),
+        "breakdown": {k: split[k] for k in ("group_by", "rows", "best", "worst", "average_revenue")},
+        "top_products": top["items"] if top else [],
+        "payments_received": {"cash": cash.total_cash, "transfer": cash.total_transfer, "fees": cash.total_fees},
     }
 
 
@@ -373,10 +409,156 @@ async def _pending_invoices(ctx: ToolContext, params: BaseModel) -> ToolResult:
             "oldest_minutes": int((now - oldest).total_seconds() // 60) if oldest else 0}
 
 
-async def _current_tax_preview(ctx: ToolContext, params: BaseModel) -> ToolResult:
-    # shortcut: no store-scoped tax calculation exists yet (the legacy tax_compliance module that read all stores' orders was removed), returns
-    # "no data"; wire to the M11 tax declaration service when it lands
-    return None
+async def _current_tax_preview(ctx: ToolContext, params: TaxYearParams) -> ToolResult:
+    """`GET /tax/summary` of M11 for the store, trimmed to what an answer needs. Every figure and conclusion
+    (revenue group, e-invoice obligation, warnings) comes from the tax engine; the model only words them."""
+    try:
+        s = await build_summary(ctx.db, ctx.store_id, params.tax_year or ctx.today.year, ctx.today)
+    except AppError:  # year outside the engine's range: nothing to report
+        return None
+    q = s["current_quarter"]
+    year = s["tax_year"]
+    quarter_end = date(year + (q["quarter"] == 4), (q["quarter"] % 4) * 3 + 1, 1) - timedelta(days=1)
+    profile = await find_profile(ctx.db, ctx.store_id, year)
+    start = profile.business_start_date if profile else None
+    started_this_year = bool(start and start.year == year)
+    last_month = ctx.today.month if ctx.today.year == year else 12  # months of the year that have begun
+    page = await list_declarations(ctx.db, ctx.store_id, ctx.today, tax_year=year, period_type=None, status=None,
+                                   limit=50, cursor=None)
+    declared = [{"period": _period_label(r), "status": r["status"], "total_payable": r["total_payable"]}
+                for r in page["items"] if r["is_latest"] and r["status"] != "DRAFT"]
+    return {
+        # the year-end filing the engine's revenue group implies (NĐ 68 Điều 8): a notice below the threshold
+        "year_end_type": "ANNUAL_NOTICE" if str(s["revenue_group"]) == "UP_TO_EXEMPT" else "QUARTER",
+        "annual_notice_deadline": vn_date(date(year + 1, 1, 31)),
+        "business_start_date": vn_date(start) if start else None, "started_this_year": started_this_year,
+        "months_active": (last_month - start.month + 1) if started_this_year else last_month,
+        "declared_quarters": declared,
+        "declared_total_payable": sum(d["total_payable"] or 0 for d in declared if d["status"] == "SUBMITTED"),
+        "tax_year": s["tax_year"], "as_of": vn_date(ctx.today), "through_quarter": s["through_quarter"],
+        "revenue_cumulative": s["revenue_cumulative"], "exempt_threshold": s["exempt_threshold"],
+        "pct_method_max": s["pct_method_max"], "revenue_group": str(s["revenue_group"]),
+        "pit_method": str(s["pit_method"]), "profile_exists": s["profile_exists"],
+        "scope_status": str(s["scope_status"]), "scope_reason": s["scope_reason"] and str(s["scope_reason"]),
+        # engine `partial` = some revenue sits in an industry without a rate, so the tax figure is incomplete;
+        # `is_running` = the quarter has not ended yet (the engine does not know today), both named for the model
+        "current_quarter": {**{k: q[k] for k in ("quarter", "computed", "revenue_period", "vat_period", "pit_period",
+                                                 "total_period", "revenue_cum", "vat_cum", "pit_cum", "total_cum")},
+                            "is_running": ctx.today <= quarter_end, "tax_incomplete": q["partial"]},
+        "einvoice_status": str(s["einvoice_status"]),
+        "einvoice_deadline": vn_date(s["einvoice_deadline"]) if s["einvoice_deadline"] else None,
+        "blocked": s["blocked"],
+        "warnings": [f"{w['code']}" + (f" (quý {w['quarter']})" if w["quarter"] else "") for w in s["warnings"]],
+        "unsupported_products": [p["name"] for p in s["unsupported_products"]][:LIST_LIMIT],
+    }
+
+
+_PERIOD_TYPE_LABELS = {"QUARTER": "quý {no}/{year}", "ANNUAL_NOTICE": "thông báo cả năm {year}",
+                       "ANNUAL_SETTLEMENT": "quyết toán năm {year}"}
+
+
+def _period_label(row: dict[str, Any]) -> str:
+    return _PERIOD_TYPE_LABELS.get(row["period_type"], "{year}").format(no=row["period_no"], year=row["tax_year"])
+
+
+async def _tax_declarations(ctx: ToolContext, params: TaxYearParams) -> ToolResult:
+    """Latest version of each declaration period (M11 list), newest first, with the days left to its due date
+    computed here because the answer model has no calendar (D-M13-11)."""
+    page = await list_declarations(ctx.db, ctx.store_id, ctx.today, tax_year=params.tax_year, period_type=None,
+                                   status=None, limit=50, cursor=None)
+    rows = [r for r in page["items"] if r["is_latest"]]
+    items = [{
+        "period": _period_label(r), "status": r["status"], "due_date": vn_date(r["due_date"]), "days_to_due": (r["due_date"] - ctx.today).days,
+        "is_overdue": r["is_overdue"],
+        "submitted_at": vn_date(r["submitted_at"].astimezone(VN_TZ).date()) if r["submitted_at"] else None,
+        "total_payable": r["total_payable"],
+    } for r in rows]
+    open_items = [i for i in items if i["status"] != "SUBMITTED"]
+    return {
+        "tax_year": params.tax_year or ctx.today.year, "as_of": vn_date(ctx.today), "count": len(items),
+        "draft_count": sum(i["status"] == "DRAFT" for i in items),
+        "submitted_count": sum(i["status"] == "SUBMITTED" for i in items),
+        "overdue_count": sum(i["is_overdue"] for i in items),
+        "next_due": min(open_items, key=lambda i: i["days_to_due"]) if open_items else None,
+        "declarations": items[:LIST_LIMIT],
+    }
+
+
+async def _einvoice_status(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    """Registration state and the year's sales without an issued e-invoice (M11). The provider is not called."""
+    now = utcnow()
+    reg = await einvoice_queries.registration_view(ctx.db, ctx.store_id, ctx.today)
+    missing = await einvoice_queries.list_missing(ctx.db, ctx.store_id, date(ctx.today.year, 1, 1), ctx.today,
+                                                  ctx.today, now)
+    return {
+        "as_of": vn_date(ctx.today), "registration_status": reg["registration_status"],
+        "setup_status": str(reg["setup_status"]),
+        "einvoice_status": reg["einvoice_status"] and str(reg["einvoice_status"]),
+        "einvoice_deadline": vn_date(reg["einvoice_deadline"]) if reg["einvoice_deadline"] else None,
+        "overdue": reg["overdue"], "issuing_since": vn_date(reg["issuing_since"]) if reg["issuing_since"] else None,
+        "missing_count": missing["count"], "missing_amount": sum(i["payment_amount"] for i in missing["items"]),
+        "failed_count": sum(i["reason"] == "FAILED" for i in missing["items"]),
+        "missing": [{"invoice_code": i["invoice_code"], "completed_at": vn_date(i["completed_at"].astimezone(VN_TZ).date()),
+                     "payment_amount": i["payment_amount"], "reason": str(i["reason"]),
+                     "error_message": i["error_message"]} for i in missing["items"][:LIST_LIMIT]],
+    }
+
+
+def _store_user(ctx: ToolContext) -> Any:
+    # shortcut: the M10 service takes a User but reads only `store_id`; pass a stand-in instead of loading the
+    # row. Replace with a `store_id` parameter if the service ever reads another attribute.
+    return SimpleNamespace(store_id=ctx.store_id)
+
+
+async def _reconciliation_overview(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    """M10 dashboard for the store: no statement text reaches the model, only counts, sums and balances."""
+    d = await ReconciliationService.dashboard(ctx.db, _store_user(ctx), date_from=None, date_to=None)
+    if not d.counts and not d.accounts:
+        return None
+    return {
+        "pending_count": d.pending_count, "pending_amount": d.pending_amount,
+        "unverified_payment_count": d.unverified_payment_count,
+        "results": [{"result": c.result, "processing_status": c.processing_status, "count": c.count,
+                     "total_amount": c.amount} for c in d.counts],
+        "accounts": [{"account_name": a.account_name, "book_balance": a.book_balance,
+                      "statement_balance": a.statement_balance, "difference": a.difference,
+                      "last_imported_at": vn_date(a.last_imported_at.astimezone(VN_TZ).date()) if a.last_imported_at else None}
+                     for a in d.accounts],
+    }
+
+
+_ISSUE_RESULTS = {"underpaid": "UNDERPAID", "overpaid": "OVERPAID", "unmatched": "UNMATCHED"}
+
+
+async def _reconciliation_issues(ctx: ToolContext, params: ReconciliationIssuesParams) -> ToolResult:
+    """Unhandled bank lines with their invoice, or manually confirmed payments not yet seen on a statement (M10).
+    The bank description is left out on purpose: it carries the payer's name and account number."""
+    if params.kind == "unverified":
+        page = await ReconciliationService.unverified_payments(ctx.db, _store_user(ctx), limit=params.limit, cursor=None)
+        return {"kind": params.kind, "count": page.total, "total_amount": page.total_amount,
+                "items": [{"invoice_code": p.invoice_code, "account_name": p.account_name,
+                           "payment_amount": p.payment_amount, "hours_waiting": p.hours_waiting,
+                           "confirmed_at": vn_date(p.confirmed_at.astimezone(VN_TZ).date())} for p in page.items]}
+    conds = [Reconciliation.store_id == ctx.store_id]
+    if params.invoice_code:
+        conds.append(Invoice.invoice_code.ilike(contains_pattern(params.invoice_code), escape=LIKE_ESCAPE))
+    else:
+        conds.append(Reconciliation.processing_status == "UNHANDLED")
+        if params.kind != "pending":
+            conds.append(Reconciliation.result == _ISSUE_RESULTS[params.kind])
+    stmt = (select(Reconciliation, Invoice.invoice_code, BankTransaction.transaction_time)
+            .join(BankTransaction, BankTransaction.id == Reconciliation.bank_transaction_id)
+            .outerjoin(Invoice, Invoice.id == Reconciliation.invoice_id)
+            .where(*conds).order_by(BankTransaction.transaction_time.desc()))
+    rows = (await ctx.db.execute(stmt)).all()
+    if not rows:
+        return None
+    items = [{"invoice_code": code, "result": r.result, "processing_status": r.processing_status,
+              "expected_amount": r.expected_amount, "actual_amount": r.actual_amount,
+              "difference_amount": r.difference_amount, "discrepancy_reason": r.discrepancy_reason,
+              "transaction_date": vn_date(when.astimezone(VN_TZ).date())} for r, code, when in rows]
+    return {"kind": params.kind, "invoice_code": params.invoice_code, "count": len(items),
+            "total_amount": sum(i["actual_amount"] for i in items), "items": items[:params.limit]}
 
 
 DATA_TOOL_RUNNERS = {
@@ -384,6 +566,7 @@ DATA_TOOL_RUNNERS = {
     "get_revenue_by_period": _revenue_by_period,
     "compare_revenue_periods": _compare_revenue_periods,
     "get_revenue_breakdown": _revenue_breakdown,
+    "get_sales_report": _sales_report,
     "get_top_products": _top_products,
     "get_low_stock_and_near_expiry": _low_stock_and_near_expiry,
     "get_inventory_overview": _inventory_overview,
@@ -392,4 +575,8 @@ DATA_TOOL_RUNNERS = {
     "get_account_balances": _account_balances,
     "get_pending_invoices": _pending_invoices,
     "get_current_tax_preview": _current_tax_preview,
+    "get_tax_declarations": _tax_declarations,
+    "get_einvoice_status": _einvoice_status,
+    "get_reconciliation_overview": _reconciliation_overview,
+    "get_reconciliation_issues": _reconciliation_issues,
 }

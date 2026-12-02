@@ -8,7 +8,7 @@ from datetime import date
 
 import pytest
 
-from app.modules.ai.fakes import FakeRetriever
+from app.modules.ai.fakes import FAKE_LABEL, FakeRetriever
 from app.modules.ai.graph import DOCS_DISCLAIMER, HELP_REPLY, NO_DATA, REFUSALS, SEARCH_TOOL, unsupported_numbers
 from app.modules.ai.llm import LLMUnavailable
 from app.modules.ai.prompts import answer_user_message
@@ -32,6 +32,7 @@ async def test_today_revenue_goes_plan_execute_answer():
     assert s["route"] == "data"
     assert s["tools_used"] == ["get_today_overview"]
     assert "3.450.000đ" in s["answer"] and "12 hóa đơn" in s["answer"]
+    assert s["answer"].startswith(FAKE_LABEL)  # the offline model always says it is fake
     assert [u.call for u in s["llm_usage"]] == ["plan", "answer"]
     assert s["citations"] == []
 
@@ -212,6 +213,14 @@ async def test_expired_documents_are_never_retrieved():
     assert any(c.doc_number == "VB-GIA-02/2020" for c in before)
 
 
+async def test_detailed_statistics_question_uses_the_one_report_tool():
+    """"Thống kê doanh thu chi tiết" used to fall into the no-period rule and answer only today's three numbers."""
+    tools = SpyTools()
+    s = await ask(runtime(tools=tools), "Thống kê doanh thu chi tiết")
+    assert s["tools_used"] == ["get_sales_report"] and tools.calls[0]["params"]["period"] == "this_month"
+    assert "68.200.000đ" in s["answer"] and "chuyển khoản" in s["answer"]
+
+
 # ==========================================
 # MIXED QUESTION: STORE FIGURES + REGULATION
 # ==========================================
@@ -289,3 +298,94 @@ async def test_llm_failure_propagates(fail_on):
     llm = ScriptedLLM(plan=data_plan(("get_today_overview", {})), fail_on=fail_on)
     with pytest.raises(LLMUnavailable):
         await ask(runtime(llm), "Hôm nay bán được bao nhiêu?")
+
+
+async def test_write_request_is_refused_without_tool_calls():
+    """V1 is read-only: a request to change data gets the fixed refusal, no tool runs, no answer LLM call."""
+    tools = SpyTools()
+    s = await ask(runtime(tools=tools), "Khớp giúp tôi khoản 500.000đ với hóa đơn HD-20261026-0002")
+    assert s["route"] == "action" and s["answer"] == REFUSALS["action"]
+    assert tools.calls == [] and [u.call for u in s["llm_usage"]] == ["plan"]
+
+
+async def test_reconciliation_and_tax_questions_reach_the_new_tools():
+    tools = SpyTools()
+    s = await ask(runtime(tools=tools), "Hóa đơn HD-20261026-0005 đã khớp sao kê chưa?")
+    assert s["tools_used"] == ["get_reconciliation_issues"]
+    assert tools.calls[0]["params"] == {"kind": "pending", "invoice_code": "HD-20261026-0005", "limit": 5}
+    assert "HD-20261026-0005" in s["answer"] and "400.000đ" in s["answer"]
+    s = await ask(runtime(), "Thuế tạm tính năm 2026 của tiệm là bao nhiêu?")
+    assert s["tools_used"] == ["get_current_tax_preview"] and "1.023.000đ" in s["answer"]
+
+
+# ==========================================
+# MULTI-TOPIC RETRIEVAL (D-M13-20)
+# ==========================================
+class TopicRetriever:
+    """One fixed chunk per search query, so the test can see which queries ran and how results were fused."""
+
+    def __init__(self, by_query: dict[str, list[Chunk]]):
+        self.by_query, self.queries = by_query, []
+
+    async def search(self, query: str, *, top_k: int, today: date) -> list[Chunk]:
+        self.queries.append(query)
+        return self.by_query.get(query, [])
+
+
+def chunk(i: int, article: str, score: float = 0.8) -> Chunk:
+    return Chunk(f"c{i}", "VB-GIA-01/2026", "Văn bản giả", article, None, date(2026, 1, 1), f"Nội dung {article}", score)
+
+
+async def test_plan_with_several_search_queries_fuses_their_chunks_and_cites_across_topics():
+    """Case 1 of the tax questions needs two topics (annual notice, overpaid tax): both must reach the answer."""
+    retriever = TopicRetriever({
+        "thông báo doanh thu năm": [chunk(1, "Điều 8"), chunk(2, "Điều 9")],
+        "thuế nộp thừa": [chunk(3, "Điều 15"), chunk(2, "Điều 9")],
+        "mờ nhạt": [chunk(4, "Điều 99", score=0.1)],  # below the threshold: dropped, no chunk from it
+    })
+    plan = {"route": "docs", "steps": [], "search_queries": ["thông báo doanh thu năm", "thuế nộp thừa", "mờ nhạt"]}
+    llm = ScriptedLLM(plan=plan, answer="Thông báo trước 31/01 [1]; thuế đã nộp được bù trừ [2].")
+    s = await ask(replace(runtime(llm), retriever=retriever), "Cuối năm dưới 1 tỷ thì nộp gì, thuế đã nộp xử lý sao?")
+    assert retriever.queries == plan["search_queries"]
+    sent = [e["article"] for e in llm.answer_calls[0]["evidence"]]
+    assert sent[0] == "Điều 9" and set(sent) == {"Điều 8", "Điều 9", "Điều 15"}  # in both lists → ranked first
+    assert [c["article"] for c in s["citations"]] == ["Điều 9", "Điều 8"]  # [1] = Điều 9, [2] = Điều 8
+    assert s["tool_calls"][0]["args"]["queries"] == 3 and s["answer"].endswith(DOCS_DISCLAIMER)
+
+
+async def test_fused_chunks_are_capped():
+    retriever = TopicRetriever({"a": [chunk(i, f"Điều {i}") for i in range(1, 8)],
+                                "b": [chunk(i, f"Điều {i}") for i in range(8, 15)]})
+    llm = ScriptedLLM(plan={"route": "docs", "steps": [], "search_queries": ["a", "b"]}, answer="x [1]")
+    deps_runtime = replace(runtime(llm), retriever=retriever)
+    s = await ask(deps_runtime, "?")
+    assert len(llm.answer_calls[0]["evidence"]) == 10 and s["citations"][0]["n"] == 1
+
+
+# ==========================================
+# ARITHMETIC WRITTEN OUT, DISCLAIMER ONCE
+# ==========================================
+TAX_EVIDENCE = [{"tool": "get_current_tax_preview", "args": {}, "result": {
+    "revenue_cumulative": 639_154_500, "exempt_threshold": 1_000_000_000}}]
+
+
+@pytest.mark.parametrize("answer, question, expected", [
+    ("Còn cách ngưỡng: 1.000.000.000đ - 639.154.500đ = 360.845.500đ.", "Còn cách ngưỡng bao nhiêu?", []),
+    ("Cả năm sẽ là 639.154.500đ + 400.000.000đ = 1.039.154.500đ, vượt 1 tỷ.", "Nếu bán thêm 400 triệu?", []),
+    ("Còn cách ngưỡng: 1.000.000.000đ - 639.154.500đ = 370.845.500đ.", "?", ["370.845.500"]),  # wrong arithmetic
+    ("Còn cách ngưỡng 360.845.500đ.", "?", ["360.845.500"]),                                   # not written out
+])
+def test_a_sum_or_difference_written_in_full_is_verified_not_flagged(answer, question, expected):
+    """D-M13-24: the model may add or subtract evidence figures if it shows the calculation; code checks it."""
+    assert unsupported_numbers(answer, TAX_EVIDENCE, question) == expected
+
+
+async def test_disclaimer_is_added_once_and_removed_from_history():
+    """The UI sends earlier answers back as history; the model copies their disclaimer line, code keeps one."""
+    plan = {"route": "docs", "steps": [], "search_queries": ["ngưỡng doanh thu"]}
+    llm = ScriptedLLM(plan=plan, answer=f"Dưới 1 tỷ thì thông báo doanh thu [1].\n\n{DOCS_DISCLAIMER}")
+    history = [{"role": "user", "content": "Doanh thu năm nay?"},
+               {"role": "assistant", "content": f"639.154.500đ.\n\n{DOCS_DISCLAIMER}"}]
+    s = await ask(runtime(llm), "Cuối năm nộp gì?", history=history)
+    assert s["answer"].count(DOCS_DISCLAIMER) == 1 and s["answer"].startswith("Dưới 1 tỷ")
+    assert llm.answer_calls[0]["history"][1]["content"] == "639.154.500đ."

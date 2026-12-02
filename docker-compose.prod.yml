@@ -20,6 +20,10 @@ services:
       EINVOICE_SECRET_KEYS_OLD: ${EINVOICE_SECRET_KEYS_OLD:-}
       EINVOICE_SETUP_URL: ${EINVOICE_SETUP_URL:-https://my.sepay.vn}
       EINVOICE_MOCK_API_KEY: ${EINVOICE_MOCK_API_KEY:-}  # chỉ cho profile demo; backend prod không chạy MOCK
+      # Embedding service URL. Default: the `embedding` service (profile "ai"). Demo: a laptop GPU over Tailscale, e.g.
+      # AI_EMBEDDING_URL=http://100.x.y.z:8081 with a short timeout so a dropped tunnel fails fast (503, quota kept).
+      AI_EMBEDDING_URL: ${AI_EMBEDDING_URL:-http://embedding:80}
+      AI_EMBEDDING_TIMEOUT_SECONDS: ${AI_EMBEDDING_TIMEOUT_SECONDS:-30}
     command: uvicorn app.server:app --host 0.0.0.0 --port 8000
   einvoice-mock:
     profiles: ["demo"]

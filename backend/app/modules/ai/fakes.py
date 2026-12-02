@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from app.modules.ai.llm import LLMUsage
 from app.modules.ai.retrieval import Chunk
 from app.modules.ai.tools import (
-    PERIOD_LABELS, PeriodParams, ToolContext, ToolResult, TopProductsParams, period_label,
+    PERIOD_LABELS, BreakdownParams, PeriodParams, ToolContext, ToolResult, TopProductsParams, period_label,
 )
 
 # ==========================================
@@ -81,6 +81,16 @@ async def _revenue_breakdown(ctx: ToolContext, params: BaseModel) -> ToolResult:
             "worst": {"label": "tháng 8/2026", "revenue": 58_900_000}, "average_revenue": 60_200_000}
 
 
+async def _sales_report(ctx: ToolContext, params: PeriodParams) -> ToolResult:
+    totals = await _revenue_by_period(ctx, params)
+    if totals is None:
+        return None
+    split = await _revenue_breakdown(ctx, BreakdownParams(**params.model_dump(), group_by="month"))
+    top = await _top_products(ctx, TopProductsParams(**params.model_dump(), limit=5, sort_by="revenue"))
+    return {**totals, "breakdown": {k: split[k] for k in ("group_by", "rows", "best", "worst", "average_revenue")},
+            "top_products": top["items"], "payments_received": {"cash": 21_400_000, "transfer": 46_800_000, "fees": 0}}
+
+
 async def _inventory_overview(ctx: ToolContext, params: BaseModel) -> ToolResult:
     items = [{"product_name": n, "stock": q, "stock_value": r} for n, q, r in FAKE_TOP_PRODUCTS[: params.limit]]
     return {"sort_by": params.sort_by, "total_stock_value": 24_500_000, "sku_count": 80, "out_of_stock_count": 3,
@@ -137,11 +147,78 @@ async def _pending_invoices(ctx: ToolContext, params: BaseModel) -> ToolResult:
 
 async def _current_tax_preview(ctx: ToolContext, params: BaseModel) -> ToolResult:
     return {
-        "period_label": "quý 4/2026 (tạm tính)", "is_draft": True, "taxable_revenue": 68_200_000,
-        "estimated_tax": 1_023_000,
-        "lines": [{"category": "Phân phối, cung cấp hàng hóa (dữ liệu giả)", "rate_percent": 1.5,
-                   "taxable_revenue": 68_200_000, "tax": 1_023_000}],
+        "tax_year": 2026, "as_of": "28/10/2026", "through_quarter": 4, "revenue_cumulative": 612_400_000,
+        "exempt_threshold": 1_000_000_000, "pct_method_max": 3_000_000_000, "revenue_group": "UP_TO_EXEMPT",
+        "pit_method": "REVENUE_PERCENT", "profile_exists": True, "scope_status": "IN_SCOPE", "scope_reason": None,
+        "current_quarter": {"quarter": 4, "computed": True, "is_running": True, "tax_incomplete": False,
+                            "revenue_period": 68_200_000,
+                            "vat_period": 682_000, "pit_period": 341_000, "total_period": 1_023_000,
+                            "revenue_cum": 612_400_000, "vat_cum": 6_124_000, "pit_cum": 3_062_000,
+                            "total_cum": 9_186_000},
+        "einvoice_status": "NOT_REQUIRED", "einvoice_deadline": None, "blocked": False,
+        "warnings": ["NEAR_EXEMPT_THRESHOLD (quý 4)"], "unsupported_products": [],
+        "year_end_type": "ANNUAL_NOTICE", "annual_notice_deadline": "31/01/2027", "business_start_date": "01/04/2026",
+        "started_this_year": True, "months_active": 7,
+        "declared_quarters": [{"period": "quý 2/2026", "status": "SUBMITTED", "total_payable": 2_100_000},
+                              {"period": "quý 1/2026", "status": "SUBMITTED", "total_payable": 1_800_000}],
+        "declared_total_payable": 3_900_000,
     }
+
+
+async def _tax_declarations(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    q3 = {"period": "quý 3/2026", "status": "DRAFT", "due_date": "31/10/2026", "days_to_due": 3,
+          "is_overdue": False, "submitted_at": None, "total_payable": 2_450_000}
+    return {"tax_year": 2026, "as_of": "28/10/2026", "count": 3, "draft_count": 1, "submitted_count": 2,
+            "overdue_count": 0, "next_due": q3, "declarations": [
+                q3,
+                {"period": "quý 2/2026", "status": "SUBMITTED", "due_date": "31/07/2026", "days_to_due": -89,
+                 "is_overdue": False, "submitted_at": "25/07/2026", "total_payable": 2_100_000},
+                {"period": "quý 1/2026", "status": "SUBMITTED", "due_date": "30/04/2026", "days_to_due": -181,
+                 "is_overdue": False, "submitted_at": "28/04/2026", "total_payable": 1_800_000}]}
+
+
+async def _einvoice_status(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    return {"as_of": "28/10/2026", "registration_status": "ACCEPTED", "setup_status": "CONNECTED",
+            "einvoice_status": "REGISTERED", "einvoice_deadline": None, "overdue": False,
+            "issuing_since": "01/07/2026", "missing_count": 2, "missing_amount": 530_000, "failed_count": 1,
+            "missing": [{"invoice_code": "HD-20261027-0012", "completed_at": "27/10/2026", "payment_amount": 350_000,
+                         "reason": "FAILED", "error_message": "Nhà cung cấp từ chối: thiếu mã số thuế người mua"},
+                        {"invoice_code": "HD-20261028-0003", "completed_at": "28/10/2026", "payment_amount": 180_000,
+                         "reason": "PENDING", "error_message": None}]}
+
+
+async def _reconciliation_overview(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    return {"pending_count": 3, "pending_amount": 1_229_000, "unverified_payment_count": 1,
+            "results": [{"result": "MATCHED", "processing_status": "RESOLVED", "count": 41, "total_amount": 38_700_000},
+                        {"result": "UNDERPAID", "processing_status": "UNHANDLED", "count": 1, "total_amount": 259_000},
+                        {"result": "OVERPAID", "processing_status": "UNHANDLED", "count": 1, "total_amount": 400_000},
+                        {"result": "UNMATCHED", "processing_status": "UNHANDLED", "count": 1, "total_amount": 570_000}],
+            "accounts": [{"account_name": "Tài khoản MB", "book_balance": 52_340_000, "statement_balance": 52_910_000,
+                          "difference": 570_000, "last_imported_at": "27/10/2026"}]}
+
+
+async def _reconciliation_issues(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    if params.kind == "unverified":
+        return {"kind": "unverified", "count": 1, "total_amount": 120_000,
+                "items": [{"invoice_code": "HD-20261025-0007", "account_name": "Tài khoản MB", "payment_amount": 120_000,
+                           "hours_waiting": 70, "confirmed_at": "25/10/2026"}]}
+    rows = [{"invoice_code": "HD-20261026-0002", "result": "UNDERPAID", "processing_status": "UNHANDLED",
+             "expected_amount": 279_000, "actual_amount": 259_000, "difference_amount": -20_000,
+             "discrepancy_reason": None, "transaction_date": "26/10/2026"},
+            {"invoice_code": "HD-20261026-0005", "result": "OVERPAID", "processing_status": "UNHANDLED",
+             "expected_amount": 379_000, "actual_amount": 400_000, "difference_amount": 21_000,
+             "discrepancy_reason": None, "transaction_date": "26/10/2026"},
+            {"invoice_code": None, "result": "UNMATCHED", "processing_status": "UNHANDLED", "expected_amount": 0,
+             "actual_amount": 570_000, "difference_amount": 570_000, "discrepancy_reason": None,
+             "transaction_date": "27/10/2026"}]
+    if params.invoice_code:
+        rows = [r for r in rows if r["invoice_code"] and params.invoice_code.lower() in r["invoice_code"].lower()]
+    elif params.kind != "pending":
+        rows = [r for r in rows if r["result"] == params.kind.upper()]
+    if not rows:
+        return None
+    return {"kind": params.kind, "invoice_code": params.invoice_code, "count": len(rows),
+            "total_amount": sum(r["actual_amount"] for r in rows), "items": rows[:params.limit]}
 
 
 FAKE_TOOL_RUNNERS = {
@@ -149,6 +226,7 @@ FAKE_TOOL_RUNNERS = {
     "get_revenue_by_period": _revenue_by_period,
     "compare_revenue_periods": _compare_revenue_periods,
     "get_revenue_breakdown": _revenue_breakdown,
+    "get_sales_report": _sales_report,
     "get_top_products": _top_products,
     "get_low_stock_and_near_expiry": _low_stock_and_near_expiry,
     "get_inventory_overview": _inventory_overview,
@@ -157,6 +235,10 @@ FAKE_TOOL_RUNNERS = {
     "get_account_balances": _account_balances,
     "get_pending_invoices": _pending_invoices,
     "get_current_tax_preview": _current_tax_preview,
+    "get_tax_declarations": _tax_declarations,
+    "get_einvoice_status": _einvoice_status,
+    "get_reconciliation_overview": _reconciliation_overview,
+    "get_reconciliation_issues": _reconciliation_issues,
 }
 
 
@@ -222,6 +304,9 @@ class FakeRetriever:
 # ==========================================
 # Like the week-1 lab: keyword rules give fixed results. Known to be wrong for many questions; replaced by a real model in P3.
 PERSONAL_HINTS = ("khách ", "nhân viên", "số điện thoại", "sđt", "[sđt]", "địa chỉ", "[email]")
+# Requests to change data: the offline model refuses them like the real one is told to (route `action`)
+ACTION_HINTS = ("khớp giúp", "giúp tôi khớp", "chốt tờ khai", "nộp tờ khai giúp", "đăng ký hóa đơn điện tử giúp",
+                "gửi lại hóa đơn", "xóa giúp", "sửa giúp", "tạo giúp", "hủy giúp", "ghi nhận giúp")
 CASUAL_HINTS = ("xin chào", "chào bạn", "hello", "cảm ơn", "cám ơn", "tạm biệt", "bạn là ai",
                 "giúp được gì", "làm được gì", "hỏi được gì", "giúp gì", "chủ đề")
 PERIOD_HINTS = (
@@ -230,6 +315,17 @@ PERIOD_HINTS = (
 )
 MONTH_RE = re.compile(r"tháng\s*(\d{1,2})\s*[/-]\s*(\d{4})")
 TOOL_HINTS = (  # (phrases, tool); order matters
+    (("thống kê doanh thu", "báo cáo doanh thu", "doanh thu chi tiết", "báo cáo bán hàng", "tổng kết"),
+     "get_sales_report"),
+    # M10 / M11 phrases first: they contain generic words ("số dư", "so với", "khách") used by other hints
+    (("tờ khai", "hạn nộp tờ khai"), "get_tax_declarations"),
+    (("hóa đơn điện tử",), "get_einvoice_status"),
+    (("chuyển thiếu", "thiếu tiền", "chuyển thừa", "thừa tiền", "không khớp", "khớp sao kê chưa", "chưa thấy tiền",
+      "chờ xác minh"), "get_reconciliation_issues"),
+    (("đối soát", "sao kê"), "get_reconciliation_overview"),
+    (("thuế tạm tính", "nộp bao nhiêu thuế", "thuế phải nộp kỳ này", "thuế kỳ này", "thuế tháng này", "thuế quý này",
+      "nhóm doanh thu", "mốc 1 tỷ", "ngưỡng", "cảnh báo gì về thuế", "doanh thu tính thuế"),
+     "get_current_tax_preview"),
     (("ế nhất", "bán chậm"), "get_top_products"),
     (("bán chạy", "bán nhiều nhất", "mặt hàng nào bán"), "get_top_products"),
     (("tồn nhiều", "giá trị tồn", "giá trị hàng tồn"), "get_inventory_overview"),
@@ -239,8 +335,6 @@ TOOL_HINTS = (  # (phrases, tool); order matters
     (("nợ nhà cung cấp", "nợ ncc", "công nợ", "còn nợ"), "get_supplier_debt"),
     (("số dư", "quỹ tiền", "tiền mặt", "trong tài khoản"), "get_account_balances"),
     (("chờ thanh toán", "chưa thanh toán", "chưa trả tiền"), "get_pending_invoices"),
-    (("thuế tạm tính", "nộp bao nhiêu thuế", "thuế phải nộp kỳ này", "thuế kỳ này", "thuế tháng này", "thuế quý này"),
-     "get_current_tax_preview"),
     (("doanh thu", "doanh số", "bán được", "tiền bán"), "get_revenue_by_period"),
 )
 DOC_HINTS = ("quy định", "kê khai", "khai thuế", "thông tư", "nghị định", "luật", "hồ sơ", "hạn nộp", "thuế suất",
@@ -268,6 +362,11 @@ def _render(tool: str, r: dict[str, Any]) -> str:
     if tool == "get_revenue_breakdown":
         return (f"Trong {r['period_label']}, cao nhất là {r['best']['label']} ({_vnd(r['best']['revenue'])}), "
                 f"thấp nhất là {r['worst']['label']} ({_vnd(r['worst']['revenue'])}).")
+    if tool == "get_sales_report":
+        received = r["payments_received"]
+        return (f"Báo cáo {r['period_label']}: doanh thu {_vnd(r['revenue'])} từ {r['invoice_count']} hóa đơn, "
+                f"cao nhất {r['breakdown']['best']['label']}; tiền mặt {_vnd(received['cash'])}, "
+                f"chuyển khoản {_vnd(received['transfer'])}.")
     if tool == "get_top_products":
         items = ", ".join(f"{i['product_name']} ({i['quantity']})" for i in r["items"])
         return f"{'Bán chậm' if r.get('order') == 'bottom' else 'Bán chạy'} {r['period_label']}: {items}."
@@ -290,8 +389,26 @@ def _render(tool: str, r: dict[str, Any]) -> str:
     if tool == "get_pending_invoices":
         return f"Có {r['count']} hóa đơn chờ thanh toán, tổng {_vnd(r['total_amount'])}."
     if tool == "get_current_tax_preview":
-        return f"Thuế tạm tính {r['period_label']}: {_vnd(r['estimated_tax'])}."
+        q = r["current_quarter"]
+        return (f"Thuế tạm tính quý {q['quarter']}/{r['tax_year']}: {_vnd(q['total_period'])}; doanh thu lũy kế "
+                f"{_vnd(r['revenue_cumulative'])}, nhóm {r['revenue_group']}.")
+    if tool == "get_tax_declarations":
+        nxt = r["next_due"]
+        return (f"Có {r['count']} tờ khai, {r['submitted_count']} đã nộp, {r['overdue_count']} quá hạn"
+                + (f"; gần nhất {nxt['period']} hạn {nxt['due_date']} (còn {nxt['days_to_due']} ngày)." if nxt else "."))
+    if tool == "get_einvoice_status":
+        return (f"Hóa đơn điện tử: đăng ký {r['registration_status']}, {r['missing_count']} hóa đơn chưa xuất "
+                f"({_vnd(r['missing_amount'])}), {r['failed_count']} gửi lỗi.")
+    if tool == "get_reconciliation_overview":
+        return f"Đối soát: {r['pending_count']} khoản chờ xử lý, tổng {_vnd(r['pending_amount'])}."
+    if tool == "get_reconciliation_issues":
+        items = "; ".join(f"{i.get('invoice_code') or 'không rõ hóa đơn'} {_vnd(i.get('actual_amount') or i.get('payment_amount'))}"
+                          for i in r["items"])
+        return f"{r['count']} khoản ({r['kind']}): {items}."
     return ""
+
+
+FAKE_LABEL = "[Mô hình giả lập, không phải AI thật] "  # so a fake answer is never mistaken for a real one
 
 
 class FakeLLM:
@@ -300,7 +417,10 @@ class FakeLLM:
     async def plan(self, *, question, history, today):
         usage = LLMUsage("plan", self.model)
         q = question.lower()
-        if any(h in q for h in PERSONAL_HINTS):
+        if any(h in q for h in ACTION_HINTS):
+            return {"route": "action", "steps": [], "search_query": None}, usage
+        # "khách chuyển thiếu" is about a bank line, not a person; only the person hints outside those phrases count
+        if any(h in q for h in PERSONAL_HINTS) and not any(p in q for p in TOOL_HINTS[3][0]):
             return {"route": "personal", "steps": [], "search_query": None}, usage
         period, month = _find_period(q)
         for phrases, tool in TOOL_HINTS:
@@ -309,7 +429,16 @@ class FakeLLM:
             if tool == "get_revenue_by_period" and period in ("", "today"):
                 tool = "get_today_overview"
             args: dict[str, Any] = {}
-            if tool in ("get_revenue_by_period", "get_top_products", "compare_revenue_periods"):
+            if tool in ("get_current_tax_preview", "get_tax_declarations") and (year := re.search(r"\b20\d\d\b", q)):
+                args = {"tax_year": int(year.group(0))}
+            if tool == "get_reconciliation_issues":
+                kind = next((k for k, words in (("underpaid", ("thiếu",)), ("overpaid", ("thừa",)),
+                                                ("unmatched", ("không khớp",)),
+                                                ("unverified", ("chưa thấy tiền", "chờ xác minh")))
+                             if any(w in q for w in words)), "pending")
+                code = re.search(r"\bhd[-\w]*\d[\w-]*", q)
+                args = {"kind": kind, "invoice_code": code.group(0).upper() if code else None}
+            if tool in ("get_revenue_by_period", "get_top_products", "compare_revenue_periods", "get_sales_report"):
                 args = {"period": period or "this_month", "month": month}
             if tool == "get_top_products" and ("ế nhất" in q or "bán chậm" in q):
                 args["order"] = "bottom"
@@ -332,4 +461,4 @@ class FakeLLM:
         parts = [_render(e["tool"], e["result"]) for e in evidence if "tool" in e]
         if top := next((e for e in evidence if "n" in e), None):  # cite the best excerpt
             parts.append(f"Theo {top['source']}: {top['text']} [{top['n']}]")
-        return " ".join(parts), LLMUsage("answer", self.model)
+        return FAKE_LABEL + " ".join(parts), LLMUsage("answer", self.model)
