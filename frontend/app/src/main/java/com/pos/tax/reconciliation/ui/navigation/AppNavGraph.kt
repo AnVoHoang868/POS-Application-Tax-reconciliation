@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
@@ -36,6 +37,8 @@ import com.pos.tax.reconciliation.ui.feature.auth.forgot.ForgotPasswordScreen
 import com.pos.tax.reconciliation.ui.feature.auth.login.LoginScreen
 import com.pos.tax.reconciliation.ui.feature.auth.register.RegisterStoreScreen
 import com.pos.tax.reconciliation.ui.feature.ai_chat.AiChatScreen
+import com.pos.tax.reconciliation.ui.feature.notifications.NotificationScreen
+import com.pos.tax.reconciliation.ui.feature.reconciliation.ReconciliationPage
 import com.pos.tax.reconciliation.ui.feature.dashboard.DashboardScreen
 import com.pos.tax.reconciliation.ui.feature.pos.cart.CartScreen
 import com.pos.tax.reconciliation.ui.feature.pos.voucherpicker.VoucherPickerScreen
@@ -96,6 +99,15 @@ import com.pos.tax.reconciliation.ui.feature.cashbook.form.ExpenseFormScreen
 import com.pos.tax.reconciliation.ui.feature.cashbook.list.ExpenseListScreen
 import com.pos.tax.reconciliation.ui.feature.cashbook.report.CashbookReportScreen
 
+/** Các màn trước khi vào ứng dụng: chưa mở được màn đích của thông báo đẩy. */
+private val PRE_LOGIN_ROUTES = setOf(
+    ScreenDestination.Splash.route,
+    ScreenDestination.Login.route,
+    ScreenDestination.RegisterStore.route,
+    ScreenDestination.ForgotPassword.route,
+    ScreenDestination.ChangePasswordForced.route
+)
+
 /**
  * Root navigation graph with animated page transitions (Slide + Fade)
  * matching modern Android navigation motion standards.
@@ -149,6 +161,26 @@ fun AppNavGraph(
                     scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.m1_quota_exceeded)) }
             }
         }
+    }
+
+    // Bấm thông báo đẩy của hệ thống: mở danh sách thông báo rồi tới màn đích, nên Back về danh sách thông báo. Chỉ làm khi
+    // đã qua Splash và đăng nhập (chưa thì giữ liên kết) và cờ quyền đã nạp (không thì kiểm quyền sẽ sai).
+    val pendingLink by sessionViewModel.pendingLink.collectAsStateWithLifecycle()
+    val permissionsLoaded by sessionViewModel.permissionsLoaded.collectAsStateWithLifecycle()
+    val currentEntry by navController.currentBackStackEntryAsState()
+    LaunchedEffect(pendingLink, permissionsLoaded, currentEntry) {
+        if (pendingLink == null || !permissionsLoaded) return@LaunchedEffect
+        val route = currentEntry?.destination?.route ?: return@LaunchedEffect
+        if (route in PRE_LOGIN_ROUTES) return@LaunchedEffect
+        val link = sessionViewModel.consumePendingLink() ?: return@LaunchedEffect
+        navController.navigate(ScreenDestination.Notifications.route)
+        when (val target = NotificationRouter.targetFor(link.event, link.entityId, sessionViewModel::hasPermission)) {
+            is NotificationTarget.Open -> navController.navigate(target.route)
+            NotificationTarget.NoPermission ->
+                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.noti_no_permission)) }
+            NotificationTarget.None -> Unit
+        }
+        link.notificationId?.let(sessionViewModel::markNotificationRead)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -339,6 +371,8 @@ fun AppNavGraph(
                 onNavigateToTax = { navController.navigateSafely(ScreenDestination.Tax.route) },
                 onNavigateToExpenseCategories = { navController.navigateSafely(ScreenDestination.ExpenseCategories.createRoute()) },
                 onNavigateToAiChat = { navController.navigateSafely(ScreenDestination.AiChat.route) },
+                onNavigateToNotifications = { navController.navigateSafely(ScreenDestination.Notifications.route) },
+                onNavigateToReconciliation = { navController.navigateSafely(ScreenDestination.ReconciliationPage.route) },
                 onNavigateToInvoices = { navController.navigateSafely(ScreenDestination.PosInvoices.route) },
                 onNavigateToEinvoices = { navController.navigateSafely(ScreenDestination.TaxEinvoices.createRoute("FAILED")) },
                 onNavigateToReport = { card, range -> navController.navigateSafely(reportRoute(card, range)) }
@@ -348,6 +382,19 @@ fun AppNavGraph(
         // M13: trợ lý AI, route riêng. Back về Dashboard đúng tab đã đứng (Tổng quan hoặc menu Thêm).
         composable(route = ScreenDestination.AiChat.route) {
             AiChatScreen(onNavigateBack = { navController.popBackStackSafely() })
+        }
+
+        // Thông báo của tôi; bấm một thông báo mở màn liên quan (NotificationRouter đã kiểm quyền).
+        composable(route = ScreenDestination.Notifications.route) {
+            NotificationScreen(
+                onNavigateBack = { navController.popBackStackSafely() },
+                onNavigate = { route -> navController.navigateSafely(route) }
+            )
+        }
+
+        // Đối soát là route riêng (có nút Back); tab thanh dưới chỉ là lối vào, như tab Bán hàng.
+        composable(route = ScreenDestination.ReconciliationPage.route) {
+            ReconciliationPage(onNavigateBack = { navController.popBackStackSafely() })
         }
 
         // Sổ nợ nhà cung cấp: route riêng (không nằm trong khung Dashboard), mở từ menu Thêm.

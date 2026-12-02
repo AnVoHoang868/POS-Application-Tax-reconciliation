@@ -102,6 +102,12 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideNotificationApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.NotificationApiService {
+        return retrofit.create(com.pos.tax.reconciliation.data.remote.api.NotificationApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
     fun provideCustomerApiService(retrofit: Retrofit): com.pos.tax.reconciliation.data.remote.api.CustomerApiService {
         return retrofit.create(com.pos.tax.reconciliation.data.remote.api.CustomerApiService::class.java)
     }

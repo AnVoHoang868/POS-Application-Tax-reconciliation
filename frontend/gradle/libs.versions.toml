@@ -5,6 +5,10 @@ kotlin = "2.0.21"
 ksp = "2.0.21-1.0.27"
 composeBom = "2024.09.00"
 
+# --- Firebase Cloud Messaging (chỉ FCM, thư viện thuần Kotlin/Java: không thêm thư viện native) ---
+firebaseBom = "33.7.0"
+googleServices = "4.4.2"
+
 # --- AndroidX & UI ---
 coreKtx = "1.13.1"
 lifecycleRuntimeKtx = "2.8.2"
@@ -100,6 +104,10 @@ camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", versi
 camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "mlkitBarcode" }
 
+# --- Firebase Cloud Messaging ---
+firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
+
 # --- Utilities (Images, Animations) ---
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 lottie-compose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottie" }
@@ -119,3 +127,4 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 kotlin-parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize", version.ref = "kotlin" }
 hilt-android = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }

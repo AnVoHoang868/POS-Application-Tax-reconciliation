@@ -31,7 +31,9 @@ data class DashboardUiState(
     val availableNavItems: List<BottomNavItem> = emptyList(),
     val selectedRoute: String = "",
     /** Has the `ai.use` flag: the "Hỏi trợ lý" floating button shows on Overview. */
-    val canUseAi: Boolean = false
+    val canUseAi: Boolean = false,
+    /** Số thông báo chưa đọc, hiện trên chuông. */
+    val unreadNotifications: Int = 0
 ) {
     /** The floating AI button lives on Overview only, and only for people who may use the assistant. */
     val showAiFab: Boolean get() = canUseAi && selectedRoute == ScreenDestination.Overview.route

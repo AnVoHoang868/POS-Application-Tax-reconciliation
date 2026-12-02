@@ -94,6 +94,12 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindNotificationRepository(
+        impl: com.pos.tax.reconciliation.data.repository.NotificationRepositoryImpl
+    ): com.pos.tax.reconciliation.domain.repository.NotificationRepository
+
+    @Binds
+    @Singleton
     abstract fun bindReturnRepository(
         impl: com.pos.tax.reconciliation.data.repository.ReturnRepositoryImpl
     ): com.pos.tax.reconciliation.domain.repository.ReturnRepository

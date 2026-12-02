@@ -4,11 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pos.tax.reconciliation.core.network.SessionEvent
 import com.pos.tax.reconciliation.core.network.SessionEventBus
+import com.pos.tax.reconciliation.core.push.DeepLink
+import com.pos.tax.reconciliation.core.push.PendingDeepLinkStore
 import com.pos.tax.reconciliation.core.security.PermissionChecker
 import com.pos.tax.reconciliation.domain.usecase.auth.GetCurrentUserUseCase
 import com.pos.tax.reconciliation.domain.usecase.auth.LogoutUseCase
+import com.pos.tax.reconciliation.domain.usecase.notification.MarkNotificationReadUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -19,10 +23,25 @@ class SessionViewModel @Inject constructor(
     private val logoutUseCase: LogoutUseCase,
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
     private val permissionChecker: PermissionChecker,
-    private val tokenManager: com.pos.tax.reconciliation.data.local.datastore.TokenManager
+    private val tokenManager: com.pos.tax.reconciliation.data.local.datastore.TokenManager,
+    private val linkStore: PendingDeepLinkStore,
+    private val markNotificationRead: MarkNotificationReadUseCase
 ) : ViewModel() {
 
     val events: SharedFlow<SessionEvent> = eventBus.events
+
+    /** Thông báo đẩy vừa được bấm (chờ mở màn đích) và việc cờ quyền đã nạp chưa (kiểm quyền cần đủ cờ). */
+    val pendingLink: StateFlow<DeepLink?> = linkStore.pending
+    val permissionsLoaded: StateFlow<Boolean> = permissionChecker.loaded
+
+    fun consumePendingLink(): DeepLink? = linkStore.consume()
+
+    fun hasPermission(flag: String): Boolean = permissionChecker.has(flag)
+
+    /** Đánh dấu thông báo đã đọc khi mở từ thông báo đẩy (lỗi thì bỏ qua: danh sách sẽ đồng bộ lại). */
+    fun markNotificationRead(id: String) {
+        viewModelScope.launch { markNotificationRead.invoke(id) }
+    }
 
     init {
         ensurePermissionsLoaded()
