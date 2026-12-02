@@ -1,0 +1,12 @@
+# Laptop GPU for the embedding service: RTX 40 series = compute capability 8.9, hence the "89-" TEI image.
+# Needs the NVIDIA Container Toolkit. Enabled only through COMPOSE_FILE in the local .env.
+services:
+  embedding:
+    image: ghcr.io/huggingface/text-embeddings-inference:89-1.8
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

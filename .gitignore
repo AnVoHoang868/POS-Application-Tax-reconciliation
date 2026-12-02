@@ -66,3 +66,6 @@ backend/Docs/*.md
 
 # Đầu ra của bộ sinh dữ liệu mẫu (manifest, log)
 backend/tools/seedgen/out/
+
+# Laptop-only compose override (machine-specific Tailscale address), see docker-compose.gpu.yml for the demo setup
+docker-compose.local.yml
