@@ -46,6 +46,7 @@ class PushTokenRegistrar @Inject constructor(
 
     /** Gọi TRƯỚC khi xóa phiên: sau đó không còn token đăng nhập để gọi API. */
     suspend fun unregister() {
+        if (tokenManager.getAccessToken().isNullOrBlank()) return  // already signed out: the call would only 401
         val fcm = fetchFcmToken() ?: return
         runCatching { api.removeToken(PushTokenDto(token = fcm)) }
     }

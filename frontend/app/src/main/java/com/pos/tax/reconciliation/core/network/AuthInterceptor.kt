@@ -28,9 +28,13 @@ class AuthInterceptor @Inject constructor(
         return response
     }
 
-    /** Đăng nhập/đăng ký trả 401/403 là lỗi nhập liệu, màn hình tự hiện ngay trong form; không phát sự kiện phiên. */
+    /**
+     * Đăng nhập/đăng ký trả 401/403 là lỗi nhập liệu, màn hình tự hiện ngay trong form; không phát sự kiện phiên.
+     * Đăng ký/hủy token đẩy là việc nền, lỗi thì bỏ qua; nếu phát sự kiện thì đăng xuất lại gọi hủy token → lặp vô hạn.
+     */
     private fun isCredentialEndpoint(path: String): Boolean =
-        path.endsWith("/auth/login") || path.endsWith("/auth/register-store")
+        path.endsWith("/auth/login") || path.endsWith("/auth/register-store") ||
+            path.contains("/devices/push-token")
 
     private fun publishEvent(response: Response) {
         val snippet = try {
