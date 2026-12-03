@@ -63,7 +63,12 @@ class AiChatViewModelTest {
         update(if (canUse) listOf(Permissions.AI_USE) else emptyList())
     }
 
-    private fun vm(canUse: Boolean = true) = AiChatViewModel(checker(canUse), ask, usage)
+    private val store = FakeAiConversationRepository()
+
+    private fun vm(canUse: Boolean = true) = AiChatViewModel(
+        checker(canUse), ask, usage,
+        store.observeUseCase(), store.loadUseCase(), store.saveUseCase(), store.renameUseCase(), store.deleteUseCase()
+    )
 
     private fun AiChatViewModel.type(text: String) = onEvent(AiChatUiEvent.OnInputChanged(text))
 

@@ -1,6 +1,8 @@
 package com.pos.tax.reconciliation.ui.feature.ai_chat
 
 import com.pos.tax.reconciliation.domain.model.ai.AiCitation
+import com.pos.tax.reconciliation.domain.model.ai.AiConversationLimits
+import com.pos.tax.reconciliation.domain.model.ai.AiConversationSummary
 import com.pos.tax.reconciliation.domain.model.ai.AiLimits
 import com.pos.tax.reconciliation.domain.model.ai.AiUsage
 
@@ -19,7 +21,8 @@ sealed interface ChatItem {
 }
 
 /**
- * M13 chat screen. The conversation lives only in memory (ViewModel), is never written to disk and never logged.
+ * M13 chat screen. Finished question/answer pairs are saved on this phone (never on the server) so a chat can be
+ * reopened and continued; nothing is logged.
  */
 data class AiChatUiState(
     /** Permission flags are loaded; before that the screen shows nothing so it never flashes "no permission". */
@@ -33,8 +36,21 @@ data class AiChatUiState(
     /** Null while unknown or when loading it failed (the subtitle is then hidden). */
     val usage: AiUsage? = null,
     /** The server said the message is too long (backup of the client check); cleared when the user types. */
-    val serverTooLong: Boolean = false
+    val serverTooLong: Boolean = false,
+    /** Saved chat being shown; null for a new chat that has no answer yet (nothing is saved before the first answer). */
+    val conversationId: String? = null,
+    val showHistory: Boolean = false,
+    val conversations: List<AiConversationSummary> = emptyList(),
+    val isOpeningConversation: Boolean = false,
+    val renameTarget: AiConversationSummary? = null,
+    val renameText: String = "",
+    val deleteTarget: AiConversationSummary? = null
 ) {
+    /** Switching chat is blocked while a question is in flight or a chat is loading (history would mix). */
+    val canSwitchChat: Boolean get() = !isAnswering && !isOpeningConversation
+
+    val canConfirmRename: Boolean
+        get() = renameText.isNotBlank() && renameText.length <= AiConversationLimits.TITLE_MAX_CHARS
     val noPermission: Boolean get() = permissionsLoaded && !canUse
     val quotaExhausted: Boolean get() = usage?.exhausted == true
     val inputLength: Int get() = input.length
@@ -58,6 +74,18 @@ sealed interface AiChatUiEvent {
     data object OnSend : AiChatUiEvent
     data class OnSuggestion(val text: String) : AiChatUiEvent
     data class OnRetry(val itemId: Long) : AiChatUiEvent
+
+    data object OnHistoryClick : AiChatUiEvent
+    data object OnHistoryDismiss : AiChatUiEvent
+    data object OnNewChat : AiChatUiEvent
+    data class OnOpenConversation(val id: String) : AiChatUiEvent
+    data class OnRenameClick(val conversation: AiConversationSummary) : AiChatUiEvent
+    data class OnRenameTextChanged(val text: String) : AiChatUiEvent
+    data object OnRenameConfirm : AiChatUiEvent
+    data object OnRenameDismiss : AiChatUiEvent
+    data class OnDeleteClick(val conversation: AiConversationSummary) : AiChatUiEvent
+    data object OnDeleteConfirm : AiChatUiEvent
+    data object OnDeleteDismiss : AiChatUiEvent
 }
 
 sealed interface AiChatUiEffect {
