@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.reports
 
+import com.pos.tax.reconciliation.domain.model.reports.ReportPeriodRules
 import com.pos.tax.reconciliation.core.util.VnDate
 import com.pos.tax.reconciliation.domain.model.reports.CashflowReport
 import com.pos.tax.reconciliation.domain.model.reports.ProductRank
@@ -97,3 +98,18 @@ fun valueShare(value: Long, total: Long): Float =
 
 /** Whole percent of a 0f..1f share. */
 fun sharePercent(share: Float): Int = Math.round(share * PERCENT)
+
+/** Change of net profit against the previous period: the money difference, and a whole percent when that period was positive. */
+data class ProfitChange(val amount: Long, val percent: Int?)
+
+/** Null while the previous period is unknown. A previous loss has no base for a percent, so only the amount stays. */
+fun profitChange(current: Long, previous: Long?): ProfitChange? =
+    previous?.let { ProfitChange(current - it, ReportPeriodRules.percentChange(current, it)) }
+
+/** [part] as a whole percent of [revenue]; null when there is no revenue to compare with. */
+fun percentOfRevenue(part: Long, revenue: Long): Int? =
+    if (revenue <= 0L) null else Math.round(part.toDouble() * PERCENT / revenue.toDouble()).toInt()
+
+/** Bar length of [part] against [revenue] (0f..1f); losses and a missing revenue give an empty bar. */
+fun revenueShare(part: Long, revenue: Long): Float =
+    if (revenue <= 0L || part <= 0L) 0f else (part.toFloat() / revenue.toFloat()).coerceIn(0f, 1f)

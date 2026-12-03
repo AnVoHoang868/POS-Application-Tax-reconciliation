@@ -21,7 +21,9 @@ import com.pos.tax.reconciliation.ui.feature.reports.components.money
 import com.pos.tax.reconciliation.ui.feature.reports.formatQuantity
 import com.pos.tax.reconciliation.ui.theme.PosSpacing
 
-/** "Bán chạy": up to five products, each with name, quantity sold, revenue and a bar against the best one. */
+private const val TOP_SHOWN = 3
+
+/** "Bán chạy": the best three products, each with name, quantity sold, revenue and a bar against the best one. */
 @Composable
 fun OverviewTopCard(top: ReportSection<List<TopProduct>>, onRetry: () -> Unit, onDetail: () -> Unit, modifier: Modifier = Modifier) {
     OverviewCard(stringResource(R.string.ov_top_title), tag = "ov_top", onDetail = onDetail, modifier = modifier) {
@@ -32,13 +34,14 @@ fun OverviewTopCard(top: ReportSection<List<TopProduct>>, onRetry: () -> Unit, o
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("ov_top_empty")
                 )
             } else {
-                val shares = topShares(items)
-                val description = stringResource(R.string.ov_top_desc, items.size)
+                val shown = items.take(TOP_SHOWN)
+                val shares = topShares(shown)
+                val description = stringResource(R.string.ov_top_desc, shown.size)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(PosSpacing.m),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = description }
                 ) {
-                    items.forEachIndexed { index, item -> TopProductRow(index + 1, item, shares[index]) }
+                    shown.forEachIndexed { index, item -> TopProductRow(index + 1, item, shares[index]) }
                 }
             }
         }

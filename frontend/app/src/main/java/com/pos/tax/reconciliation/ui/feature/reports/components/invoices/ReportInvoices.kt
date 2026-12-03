@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.ui.feature.reports.components.ReportListCard
 import com.pos.tax.reconciliation.core.util.VnTime
 import com.pos.tax.reconciliation.domain.model.pos.InvoiceSummary
 import com.pos.tax.reconciliation.ui.common.AppStatusChip
@@ -71,37 +72,29 @@ fun LazyListScope.invoiceItems(
     }
 }
 
-/** Code and amount on the first line; time (Vietnam), customer and the status label on the second. */
+/** Code and amount on the first line; time (Vietnam), customer and the status label on the second. One card per invoice. */
 @Composable
 private fun InvoiceRow(invoice: InvoiceSummary, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val customer = invoice.customerName ?: stringResource(R.string.pos_customer_anonymous)
     val time = VnTime.formatDateTime(invoice.completedAt ?: invoice.createdTime)
-    Column(modifier.fillMaxWidth()) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-            modifier = Modifier.fillMaxWidth().heightIn(min = PosSize.rowMin)
-                .clickable(role = Role.Button, onClick = onClick).padding(vertical = PosSpacing.s)
-                .semantics(mergeDescendants = true) {}.testTag("rep_invoice_${invoice.id}")
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PosSpacing.m)) {
-                Text(
-                    invoice.code, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                )
-                Text(
-                    money(invoice.paymentAmount).keepCurrencyTogether(),
-                    style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.End
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PosSpacing.m)) {
-                Text(
-                    listOf(time, customer).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                )
-                AppStatusChip(stringResource(invoice.status.labelRes()), invoice.status.tone(), accessible = true)
-            }
+    ReportListCard(onClick = onClick, modifier = modifier.testTag("rep_invoice_${invoice.id}")) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PosSpacing.m)) {
+            Text(
+                invoice.code, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+            Text(
+                money(invoice.paymentAmount).keepCurrencyTogether(),
+                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.End
+            )
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PosSpacing.m)) {
+            Text(
+                listOf(time, customer).filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+            AppStatusChip(stringResource(invoice.status.labelRes()), invoice.status.tone(), accessible = true)
+        }
     }
 }

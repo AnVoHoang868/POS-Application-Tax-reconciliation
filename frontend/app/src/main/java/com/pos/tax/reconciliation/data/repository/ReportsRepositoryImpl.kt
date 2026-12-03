@@ -6,6 +6,7 @@ import com.pos.tax.reconciliation.core.result.map
 import com.pos.tax.reconciliation.data.remote.api.ReportsApiService
 import com.pos.tax.reconciliation.data.remote.dto.reports.toDomain
 import com.pos.tax.reconciliation.domain.model.reports.CashflowReport
+import com.pos.tax.reconciliation.domain.model.reports.InventoryFilter
 import com.pos.tax.reconciliation.domain.model.reports.InventoryPage
 import com.pos.tax.reconciliation.domain.model.reports.Overview
 import com.pos.tax.reconciliation.domain.model.reports.PaymentFilter
@@ -38,6 +39,6 @@ class ReportsRepositoryImpl @Inject constructor(private val api: ReportsApiServi
         safeApiCall { api.topProducts(range.from.toIso(), range.to.toIso(), rank.code, limit) }
             .map { dto -> dto.items.map { it.toDomain() } }
 
-    override suspend fun inventory(cursor: String?, includeZero: Boolean, limit: Int): AppResult<InventoryPage> =
-        safeApiCall { api.inventoryValuation(limit, cursor, includeZero) }.map { it.toDomain() }
+    override suspend fun inventory(cursor: String?, filter: InventoryFilter, search: String, limit: Int): AppResult<InventoryPage> =
+        safeApiCall { api.inventoryValuation(limit, cursor, filter.code, search.trim().ifEmpty { null }) }.map { it.toDomain() }
 }

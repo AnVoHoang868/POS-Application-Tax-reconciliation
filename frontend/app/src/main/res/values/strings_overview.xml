@@ -8,6 +8,7 @@
     <string name="ov_banner_offline">Mất mạng: đang hiện số liệu đã tải, cần có mạng để cập nhật</string>
     <string name="ov_refresh_failed">Không tải lại được, đang hiện số liệu cũ</string>
     <string name="ov_card_detail">Xem chi tiết</string>
+    <string name="ov_card_detail_desc">%1$s, xem chi tiết</string>
     <string name="ov_empty_period">Chưa có đơn trong kỳ này</string>
 
     <!-- Cần xử lý -->
@@ -45,6 +46,18 @@
     <string name="ov_profit_title">Lãi lỗ</string>
     <string name="ov_profit_gain">Đang lãi %1$s</string>
     <string name="ov_profit_loss">Đang lỗ %1$s</string>
+    <string name="ov_profit_label_gain">Đang lãi</string>
+    <string name="ov_profit_label_loss">Đang lỗ</string>
+    <string name="ov_profit_revenue_margin">Doanh thu thuần %1$s · %2$s</string>
+    <string name="ov_profit_margin">biên lãi %1$d%%</string>
+    <string name="ov_profit_margin_none">chưa có doanh thu thuần</string>
+    <string name="ov_profit_seg_cost">Giá vốn</string>
+    <string name="ov_profit_seg_expense">Chi phí</string>
+    <string name="ov_profit_seg_profit">Lãi ròng</string>
+    <string name="ov_profit_seg_loss">Lỗ vượt doanh thu</string>
+    <string name="ov_profit_legend_percent">%1$d%%</string>
+    <string name="ov_profit_legend_desc">%1$s %2$s, %3$d%% doanh thu</string>
+    <string name="ov_profit_legend_desc_plain">%1$s %2$s</string>
     <string name="ov_profit_even">Đang hòa vốn</string>
     <string name="ov_wf_revenue">Doanh thu</string>
     <string name="ov_wf_cost">Trừ giá vốn</string>

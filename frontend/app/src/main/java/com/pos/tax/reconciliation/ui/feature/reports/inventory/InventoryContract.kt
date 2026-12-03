@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.reports.inventory
 
+import com.pos.tax.reconciliation.domain.model.reports.InventoryFilter
 import com.pos.tax.reconciliation.domain.model.reports.InventoryPage
 import com.pos.tax.reconciliation.ui.feature.reports.ReportAccess
 import com.pos.tax.reconciliation.ui.feature.reports.ReportScreenState
@@ -9,7 +10,8 @@ import com.pos.tax.reconciliation.ui.feature.reports.ReportSection
 data class InventoryUiState(
     override val access: ReportAccess = ReportAccess(),
     override val isOnline: Boolean = true,
-    val includeZero: Boolean = false,
+    val filter: InventoryFilter = InventoryFilter.VALUE,
+    val search: String = "",
     val inventory: ReportSection<InventoryPage> = ReportSection(),
     val loadingMore: Boolean = false,
     val moreFailed: Boolean = false
@@ -22,7 +24,8 @@ data class InventoryUiState(
 
 sealed interface InventoryUiEvent {
     data class OnConnectivityChanged(val online: Boolean) : InventoryUiEvent
-    data class OnIncludeZeroChanged(val include: Boolean) : InventoryUiEvent
+    data class OnFilterChanged(val filter: InventoryFilter) : InventoryUiEvent
+    data class OnSearchChanged(val query: String) : InventoryUiEvent
     data object OnRetry : InventoryUiEvent
     data object OnLoadMore : InventoryUiEvent
 }

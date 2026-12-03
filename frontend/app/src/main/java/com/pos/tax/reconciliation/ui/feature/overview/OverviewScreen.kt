@@ -99,7 +99,7 @@ fun OverviewContent(uiState: OverviewUiState, onEvent: (OverviewUiEvent) -> Unit
         AppPullRefresh(isLoading = uiState.isReloading, onRefresh = { onEvent(OverviewUiEvent.OnRefresh) }) {
             // No side padding here: the "needs attention" strip scrolls edge to edge, every other block pads itself.
             Column(
-                verticalArrangement = Arrangement.spacedBy(PosSpacing.m),
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.l),
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())

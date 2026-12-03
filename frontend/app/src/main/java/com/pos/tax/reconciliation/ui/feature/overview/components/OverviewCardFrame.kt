@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.overview.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,11 +15,13 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.pos.tax.reconciliation.R
@@ -41,13 +44,23 @@ fun OverviewCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     AppSurfaceCard(modifier = modifier.fillMaxWidth().testTag(tag)) {
-        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.s), modifier = Modifier.fillMaxWidth().padding(PosSpacing.l)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.m),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = PosSpacing.l, vertical = PosSpacing.m)
+        ) {
+            val detailDescription = stringResource(R.string.ov_card_detail_desc, title)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().heightIn(min = PosSize.touch)
+                    .clickable(role = Role.Button, onClick = onDetail)
+                    .semantics { contentDescription = detailDescription }
+                    .testTag("${tag}_detail")
+            ) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = onDetail, modifier = Modifier.heightIn(min = PosSize.touch).testTag("${tag}_detail")) {
-                    Text(stringResource(R.string.ov_card_detail))
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(PosSize.iconSmall))
-                }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             content()
         }

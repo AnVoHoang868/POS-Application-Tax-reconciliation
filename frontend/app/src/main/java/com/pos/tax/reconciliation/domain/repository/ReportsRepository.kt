@@ -2,6 +2,7 @@ package com.pos.tax.reconciliation.domain.repository
 
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.domain.model.reports.CashflowReport
+import com.pos.tax.reconciliation.domain.model.reports.InventoryFilter
 import com.pos.tax.reconciliation.domain.model.reports.InventoryPage
 import com.pos.tax.reconciliation.domain.model.reports.Overview
 import com.pos.tax.reconciliation.domain.model.reports.PaymentFilter
@@ -19,7 +20,7 @@ interface ReportsRepository {
     suspend fun profitLoss(range: ReportRange): AppResult<ProfitLoss>
     suspend fun cashflow(range: ReportRange): AppResult<CashflowReport>
     suspend fun topProducts(range: ReportRange, rank: ProductRank, limit: Int = TOP_LIMIT): AppResult<List<TopProduct>>
-    suspend fun inventory(cursor: String?, includeZero: Boolean, limit: Int = INVENTORY_PAGE_SIZE): AppResult<InventoryPage>
+    suspend fun inventory(cursor: String?, filter: InventoryFilter, search: String, limit: Int = INVENTORY_PAGE_SIZE): AppResult<InventoryPage>
 
     companion object {
         const val TOP_LIMIT = 10

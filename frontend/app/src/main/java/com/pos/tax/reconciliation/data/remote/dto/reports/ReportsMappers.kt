@@ -32,7 +32,7 @@ fun CashflowDto.toDomain() = CashflowReport(
 
 fun TopProductDto.toDomain() = TopProduct(productId, name, sku, quantity.toQuantity(), revenue, profit)
 
-fun InventoryItemDto.toDomain() = InventoryItem(productId, name, sku, quantity.toQuantity(), averageCost, value)
+fun InventoryItemDto.toDomain() = InventoryItem(productId, name, sku, quantity.toQuantity(), averageCost, value, minStockAlert.toQuantity())
 
 fun InventoryValuationDto.toDomain() = InventoryPage(
     totalValue, totalQuantity.toQuantity(), productCount, items.map { it.toDomain() }, nextCursor
