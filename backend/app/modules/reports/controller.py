@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -91,6 +91,8 @@ async def cashflow(user: Viewer, db: DbSession, from_: FromDate = None, to: ToDa
 
 @router.get("/inventory-valuation", response_model=InventoryValuation, summary="Giá trị tồn kho theo giá vốn bình quân")
 async def inventory_valuation(user: Viewer, db: DbSession, limit: Annotated[int, Query(ge=1, le=200)] = 50,
-                              cursor: Optional[str] = None, include_zero: bool = False):
+                              cursor: Optional[str] = None, include_zero: bool = False,
+                              stock_filter: Literal["all", "low", "out"] = "all",
+                              search: Annotated[Optional[str], Query(max_length=100)] = None):
     return await ReportService.inventory_valuation(db, user.store_id, limit=limit, cursor=cursor,
-                                                   include_zero=include_zero)
+                                                   include_zero=include_zero, stock_filter=stock_filter, search=search)

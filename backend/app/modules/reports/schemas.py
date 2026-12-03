@@ -130,6 +130,7 @@ class InventoryItem(BaseModel):
     quantity: Quantity
     average_cost: int
     value: int
+    min_stock_alert: Quantity = Decimal("0")
 
 
 class InventoryValuation(BaseModel):

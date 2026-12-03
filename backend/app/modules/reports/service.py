@@ -73,9 +73,13 @@ def _round_value(quantity, average_cost):
     return func.round(quantity * average_cost)
 
 
-def _inventory_filter(store_id: uuid.UUID, include_zero: bool) -> list:
+def _inventory_filter(store_id: uuid.UUID, include_zero: bool, stock_filter: str = "all") -> list:
     conditions = [Product.store_id == store_id, Product.is_deleted.is_(False), Product.is_inventory_tracked.is_(True)]
-    if not include_zero:
+    if stock_filter == "low":  # still in stock but at or under its alert level
+        conditions += [Product.stock_quantity > 0, Product.stock_quantity <= Product.min_stock_alert]
+    elif stock_filter == "out":
+        conditions.append(Product.stock_quantity <= 0)
+    elif not include_zero:
         conditions.append(Product.stock_quantity > 0)
     return conditions
 
@@ -221,19 +225,27 @@ class ReportService:
     @staticmethod
     async def inventory_valuation(
         db: AsyncSession, store_id: uuid.UUID, *, limit: int, cursor: Optional[str], include_zero: bool,
+        stock_filter: str = "all", search: Optional[str] = None,
     ) -> InventoryValuation:
         limit, offset = clamp_limit(limit), decode_cursor(cursor)
-        scope = _inventory_filter(store_id, include_zero)
+        scope = _inventory_filter(store_id, include_zero, stock_filter)
+        listed = list(scope)  # the totals ignore the search box; only the listed rows narrow down
+        term = (search or "").strip()
+        if term:
+            pattern = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            listed.append(or_(Product.name.ilike(pattern, escape="\\"), Product.sku.ilike(pattern, escape="\\")))
         value = _round_value(Product.stock_quantity, Product.average_cost)
         total_value, total_qty, count = (await db.execute(
             select(func.coalesce(func.sum(value), 0), func.coalesce(func.sum(Product.stock_quantity), 0),
                    func.count(Product.id)).where(*scope))).one()
         rows = (await db.execute(
-            select(Product.id, Product.name, Product.sku, Product.stock_quantity, Product.average_cost, value)
-            .where(*scope).order_by(value.desc(), Product.name, Product.id)
+            select(Product.id, Product.name, Product.sku, Product.stock_quantity, Product.average_cost, value,
+                   Product.min_stock_alert)
+            .where(*listed).order_by(value.desc(), Product.name, Product.id)
             .limit(limit + 1).offset(offset))).all()
-        items = [InventoryItem(product_id=pid, name=name, sku=sku, quantity=qty, average_cost=int(cost), value=int(val))
-                 for pid, name, sku, qty, cost, val in rows[:limit]]
+        items = [InventoryItem(product_id=pid, name=name, sku=sku, quantity=qty, average_cost=int(cost), value=int(val),
+                              min_stock_alert=alert)
+                 for pid, name, sku, qty, cost, val, alert in rows[:limit]]
         return InventoryValuation(
             total_value=int(total_value), total_quantity=Decimal(total_qty), product_count=int(count), items=items,
             next_cursor=encode_cursor(offset + limit) if len(rows) > limit else None)
