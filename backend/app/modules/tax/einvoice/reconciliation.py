@@ -200,10 +200,12 @@ async def reconcile(
         manual_total, manual_items = _manual_items(documents, local)
         items += [*issued_items, *manual_items]
         provider_cut = provider_cut or local_cut
-        einvoice_total = None if provider_cut else issued_total + manual_total
+        einvoice_total = None if provider_cut or code is None else issued_total + manual_total
     else:
         items += _document_items(documents, local)
-        einvoice_total = None if provider_cut else sum(d["total_amount"] for d in documents)
+        einvoice_total = None if provider_cut or code is None else sum(d["total_amount"] for d in documents)
+    # A store that is not registered has no e-invoice total to compare with: "difference = all revenue" would mislead
+    # a household under the obligation threshold, so the total and the difference stay null (items are still listed).
     return {"tax_year": year, "quarter": quarter, "period_start": start, "period_end": end,
             "pos_revenue": pos_revenue, "einvoice_total": einvoice_total,
             "difference": None if einvoice_total is None else pos_revenue - einvoice_total,

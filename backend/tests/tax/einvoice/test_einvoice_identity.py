@@ -155,7 +155,7 @@ async def test_reconciliation_of_an_unregistered_store_never_calls_the_provider(
     res = await client.get(f"{BASE}/reconciliation", headers=shop["admin"],
                            params={"tax_year": today.year, "quarter": (today.month - 1) // 3 + 1})
 
-    assert res.status_code == 200 and fake.listed_with == [] and res.json()["einvoice_total"] == 0
+    assert res.status_code == 200 and fake.listed_with == [] and res.json()["einvoice_total"] is None
 
 
 # ---------------------------------------------------------------------------------------------- locked
@@ -245,7 +245,7 @@ async def test_store_b_cannot_read_or_reuse_the_identity_of_store_a(client, fake
     assert patched.status_code == 200
     assert registered.status_code == 409 and registered.json()["code"] == "TAX_CODE_TAKEN"
     assert recon.status_code == 200 and fake.listed_with == []                      # the provider was never asked for A
-    assert recon.json()["einvoice_total"] == 0 and recon.json()["items"] == []
+    assert recon.json()["einvoice_total"] is None and recon.json()["items"] == []
     assert "MOCK-A-SECRET" not in recon.text and "HD-CUA-A" not in recon.text
     assert lst.json()["items"] == [] and detail.status_code == 404
     assert fake.calls == []

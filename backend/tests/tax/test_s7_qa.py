@@ -264,7 +264,7 @@ async def test_s7qa_c1_s2c_hand_computed_with_returns_and_expense_edges(client, 
 @pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_c3_s2c_pit_line_equals_settlement_l13_above_1b(client, monkeypatch):
     shop = await shop_with_cash(client)
-    await put_profile(client, shop, PROFIT)
+    await put_profile(client, shop, {**PROFIT, "pit_reduction_enabled": True})
     product = await make_product(client, shop["admin"], price=1_000 * M, stock="5", purchase_price=400 * M)
     await sell_at(client, shop, product, vn(5, 5), quantity="2")                              # revenue 2B, COGS 800M
     bank = await create_account(client, shop["admin"], account_type="BANK", opening_balance=300 * M)
@@ -822,7 +822,7 @@ async def test_s7qa_i5_empty_period_xlsx_opens_with_header_and_zero_total(client
 # ================================================================================ J. declaration export
 async def test_s7qa_j1_export_matches_declaration_detail_and_golden_case_b(client):
     shop = await shop_with_cash(client)
-    await put_profile(client, shop, PERCENT)
+    await put_profile(client, shop, {**PERCENT, "pit_reduction_enabled": True})
     await seed_case_b(client, shop)
     made = (await create(client, shop["admin"], quarter(4))).json()
     res = await client.get(f"{DECL}/{made['id']}/export", headers=shop["admin"], params={"format": "xlsx"})
@@ -894,7 +894,7 @@ async def test_s7qa_j4_export_of_other_store_or_unknown_id_is_404_not_found(clie
 @pytest.mark.usefixtures("profit_method_on")
 async def test_s7qa_j5_settlement_export_keeps_13a_internal_and_matches_detail(client, monkeypatch):
     shop = await shop_with_cash(client)
-    await put_profile(client, shop, PROFIT)
+    await put_profile(client, shop, {**PROFIT, "pit_reduction_enabled": True})
     product = await make_product(client, shop["admin"], price=1_000 * M, stock="5", purchase_price=400 * M)
     await sell_at(client, shop, product, vn(5, 5), quantity="2")                              # revenue 2B, COGS 800M
     freeze_clock(monkeypatch, JAN_10)

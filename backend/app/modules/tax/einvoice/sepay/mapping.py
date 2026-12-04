@@ -15,6 +15,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
 
 from app.modules.tax.einvoice.documents import SCHEMA, late_issue_note
+from app.modules.tax.engine.codes import VAT_REDUCTION_LAST_DAY
 from app.modules.tax.einvoice.http_provider import valid_ref
 from app.modules.tax.einvoice.provider import (
     CheckResult, FileOut, ProviderAccountBlocked, ProviderContext, ProviderOk, ProviderPending, ProviderRejected,
@@ -231,6 +232,15 @@ def _late_note(doc: dict[str, Any], ctx: ProviderContext) -> Optional[str]:
     return late_issue_note(sold_at, ctx.sent_at, doc.get("pos_invoice_code", ""))   # sent_at checked by issued_date
 
 
+def _vat_note(doc: dict[str, Any], ctx: ProviderContext) -> Optional[str]:
+    """The reduction note, unless the invoice is dated after the reduction ended: a sale made on 31/12 but sent in the
+    new year carries the sending date, so it must not say it was reduced."""
+    note = doc.get("vat_reduction_note")
+    if note and ctx.sent_at is not None and ctx.sent_at.astimezone(VN_TZ).date() > VAT_REDUCTION_LAST_DAY:
+        return None
+    return note
+
+
 def _header(ctx: ProviderContext, reference_code: str) -> dict[str, Any]:
     if not (ctx.provider_account_id and ctx.template_code and ctx.invoice_series):
         raise ConfigIncomplete("Cửa hàng chưa chọn tài khoản, mẫu và ký hiệu hóa đơn SePay")
@@ -262,7 +272,7 @@ def build_create_body(
         body["buyer"] = doc["buyer"]
     body["payment_method"] = doc.get("payment_method") or "KHAC"
     body["items"] = _items(doc, adjust=False)
-    late, vat_note = _late_note(doc, ctx), doc.get("vat_reduction_note")
+    late, vat_note = _late_note(doc, ctx), _vat_note(doc, ctx)
     if info_lines:
         body["items"] += _info_items([vat_note, late], len(body["items"]) + 1)
     body["total_amount"] = int(doc["total_amount"])

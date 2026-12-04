@@ -2,7 +2,7 @@
 
 Fail-fast configuration (ADR-M11-0002 D-0002-01, 3.3, 7.2; BR-SEC-04): `build_provider` raises `RuntimeError` (the
 application does not start) when
-- `ENVIRONMENT=production` and the provider is MOCK;
+- the provider is MOCK and `ENVIRONMENT` is not development or test (any other name, including a typo, counts as production);
 - the provider is SEPAY and the master key `EINVOICE_SECRET_KEY` is missing (outside `development`), malformed, or the
   development key in production;
 - the SePay base URL is not a sandbox URL outside production (test data must never go to production); production may use
@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Optional
 from urllib.parse import urlparse
 
-from app.core.config import settings
+from app.core.config import is_relaxed_environment, settings
 from app.modules.tax.einvoice.http_provider import HttpEinvoiceProvider
 from app.modules.tax.einvoice.mock_adapter import MockEinvoiceAdapter
 from app.modules.tax.einvoice.provider import EinvoiceProvider
@@ -48,6 +48,13 @@ def sepay_base_url(environment: str, configured: Optional[str]) -> str:
     return url
 
 
+def sepay_uses_sandbox() -> bool:
+    """True when the configured SePay endpoint is the sandbox (an empty URL means the sandbox). Invoices it issues
+    are test documents, whatever the environment is called."""
+    url = (settings.EINVOICE_SEPAY_BASE_URL or "").strip()
+    return not url or "sandbox" in (urlparse(url).hostname or "").lower()
+
+
 def build_sepay_provider() -> EinvoiceProvider:
     from app.db.session import AsyncSessionLocal
     from app.modules.tax.einvoice.sepay.client import SepayClient
@@ -68,15 +75,14 @@ def build_sepay_provider() -> EinvoiceProvider:
 
 def build_provider() -> Optional[EinvoiceProvider]:
     kind = settings.EINVOICE_PROVIDER.upper()
-    production = settings.ENVIRONMENT.lower() == "production"
     if kind == "NONE":
         return None
     if kind == "SEPAY":
         return build_sepay_provider()
     if kind != "MOCK":
         raise RuntimeError(f"EINVOICE_PROVIDER không hợp lệ: {settings.EINVOICE_PROVIDER}")
-    if production:
-        raise RuntimeError("EINVOICE_PROVIDER=MOCK bị cấm khi ENVIRONMENT=production")
+    if not is_relaxed_environment(settings.ENVIRONMENT):  # a typo such as "prod" must not let the mock through
+        raise RuntimeError("EINVOICE_PROVIDER=MOCK bị cấm khi ENVIRONMENT không phải development hoặc test")
     key = settings.EINVOICE_MOCK_API_KEY or DEV_MOCK_API_KEY
     # The mock client stays frozen; the adapter presents it through the context-based interface (ADR-M11-0002 D-0002-05).
     return MockEinvoiceAdapter(HttpEinvoiceProvider(

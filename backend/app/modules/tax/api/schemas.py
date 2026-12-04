@@ -113,6 +113,7 @@ class ProfileOut(ScopeFields):
     prior_year_revenue: Optional[int]
     prior_year_revenue_effective: Optional[int]
     prior_year_revenue_source: PriorRevenueSource
+    prior_year_revenue_system: Optional[int] = None  # the system's own figure; the amount in use is the larger of it and the manual one
     business_start_date: Optional[date]
     location_code: Optional[str]
     provisional_mode: ProvisionalMode
@@ -261,7 +262,8 @@ class DeclarationItemOut(BaseModel):
     revenue_total: int
     vat_payable: int
     pit_payable: int
-    total_payable: int  # vat_payable + pit_payable (VND)
+    total_payable: Optional[int]  # vat_payable + pit_payable (VND); null when `payable_known` is false
+    payable_known: bool = True  # false: the quarter is partial or not computed, so the payable figures are not a total
     pit_reduction_amount: int
     deductible_total: Optional[int]
     pit_provisional_suggested: Optional[int]

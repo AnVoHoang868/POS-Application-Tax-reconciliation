@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Sequence
 from decimal import Decimal
 
-from app.modules.tax.engine.codes import ParamCode, PitMethod, ProvisionalMode, WarningCode
+from app.modules.tax.engine.codes import ParamCode, PitMethod, ProvisionalMode, ReductionCode, WarningCode
 from app.modules.tax.engine.decimals import ZERO
 from app.modules.tax.engine.industries import unsupported_industries, unverified_vat_industries
 from app.modules.tax.engine.state import QuarterState
@@ -50,6 +50,32 @@ def _threshold_warnings(
             forced = profile.pit_method == PitMethod.REVENUE_PERCENT
             params = {"method_forced_next_year": str(forced).lower()}
             found.append(TaxWarning(WarningCode.OVER_PCT_MAX, Severity.BLOCKING, quarter, params))
+    return found
+
+
+def _pit_reduction_limit_warnings(
+    totals: Sequence[Decimal], profile: ProfileIn, rules: RuleSetIn
+) -> list[TaxWarning]:
+    """30% PIT cut vs the yearly revenue cap: one warning at the first quarter near it, one at the first quarter over it.
+
+    Only when the cut is switched on and the tax year is inside the program. Once cumulative revenue passes the cap the
+    engine stops applying the cut and the quarter's period figure carries the pay-back (declared on Mẫu 03)."""
+    program = rules.reductions.get(ReductionCode.PIT_REDUCTION_30)
+    if not profile.pit_reduction_enabled or program is None:
+        return []
+    if not program.valid_from.year <= profile.tax_year <= program.valid_to.year:
+        return []
+    cap = rules.params[ParamCode.PIT_REDUCTION_MAX_REVENUE]
+    ratio = rules.params[ParamCode.WARN_RATIO]
+    found: list[TaxWarning] = []
+    lost = near = False
+    for quarter, total in enumerate(totals, start=1):
+        if total > cap and not lost:
+            lost = True
+            found.append(TaxWarning(WarningCode.PIT_REDUCTION_LOST, Severity.WARNING, quarter, {"quarter": str(quarter)}))
+        elif ratio * cap <= total <= cap and not near and not lost:
+            near = True
+            found.append(TaxWarning(WarningCode.PIT_REDUCTION_NEAR_LIMIT, Severity.WARNING, quarter))
     return found
 
 
@@ -115,6 +141,7 @@ def collect_warnings(
     """Gộp cảnh báo của các quý với `extra` (cảnh báo quyết toán), rồi sắp thứ tự."""
     buckets = states[-1].buckets
     found = _threshold_warnings([state.total for state in states], rules, profile)
+    found += _pit_reduction_limit_warnings([state.total for state in states], profile, rules)
     found += _negative_warnings(quarters)
     found += _industry_warnings(buckets, rules)
     found += _reduction_warnings(buckets, profile, rules)

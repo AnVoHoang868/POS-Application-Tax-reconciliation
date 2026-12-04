@@ -466,3 +466,21 @@ def test_qa_inputs_unmodified_and_frozen():
     b = quarterly(TY)
     with pytest.raises(Exception):
         b[0].revenue = D(1)  # type: ignore[misc]
+
+
+# ---------------------------------------------------------------- 30% cut vs the 10 billion yearly cap
+def test_qa_pit_reduction_cap_warns_near_then_lost():
+    res = _run([2 * TY, 7 * TY, 2 * TY, 0], method=PROF, pit_reduction=True)   # cumulative 2, 9, 11, 11 billion
+    assert _series(res, "revenue_cum") == [2 * TY, 9 * TY, 11 * TY, 11 * TY]
+    assert WarningCode.PIT_REDUCTION_NEAR_LIMIT in warning_codes(res, 2)
+    lost = [w for w in res.warnings if w.code == WarningCode.PIT_REDUCTION_LOST]
+    assert [(w.quarter, w.params) for w in lost] == [(3, {"quarter": "3"})] and lost[0].severity == Severity.WARNING
+    assert warning_codes(res).count(WarningCode.PIT_REDUCTION_NEAR_LIMIT) == 1
+
+
+def test_qa_pit_reduction_cap_silent_when_cut_is_off_or_far_below():
+    off = _run([2 * TY, 7 * TY, 2 * TY, 0], method=PROF, pit_reduction=False)
+    far = _run([100 * TR] * 4, method=PROF, pit_reduction=True)
+    for res in (off, far):
+        assert WarningCode.PIT_REDUCTION_NEAR_LIMIT not in warning_codes(res)
+        assert WarningCode.PIT_REDUCTION_LOST not in warning_codes(res)

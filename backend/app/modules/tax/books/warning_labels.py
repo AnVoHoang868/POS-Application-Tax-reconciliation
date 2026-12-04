@@ -9,6 +9,8 @@ WARNING_LABELS: dict[str, str] = {
     WarningCode.EXEMPT_THRESHOLD_EXCEEDED: "Doanh thu vượt ngưỡng miễn thuế",
     WarningCode.NEAR_PCT_MAX: "Doanh thu gần mức tối đa của phương pháp theo tỷ lệ",
     WarningCode.OVER_PCT_MAX: "Doanh thu vượt mức tối đa của phương pháp theo tỷ lệ",
+    WarningCode.PIT_REDUCTION_NEAR_LIMIT: "Doanh thu gần mức 10 tỷ của chính sách giảm 30% thuế TNCN",
+    WarningCode.PIT_REDUCTION_LOST: "Doanh thu vượt 10 tỷ, không còn được giảm 30% thuế TNCN",
     WarningCode.NEGATIVE_QUARTER_VAT: "Thuế GTGT trong quý âm",
     WarningCode.NEGATIVE_QUARTER_PIT: "Thuế TNCN trong quý âm",
     WarningCode.NEGATIVE_QUARTER_PROVISIONAL: "Số tạm nộp trong quý âm",

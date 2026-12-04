@@ -307,9 +307,8 @@ async def test_s4_c_case_b_golden_table_from_real_invoices(client, reduction):
     product = await make_product(client, shop["admin"], price=100 * M, stock="40")
     for month, units in ((2, 4), (5, 5), (8, 6), (11, 5)):
         await sell_at(client, shop, product, vn(month, 15), quantity=str(units))
-    if not reduction:
-        assert (await _put(client, shop["admin"], 2026, {**PERCENT, "pit_reduction_enabled": False,
-                                                         "prior_year_revenue": 0})).status_code == 200
+    assert (await _put(client, shop["admin"], 2026, {**PERCENT, "pit_reduction_enabled": reduction,
+                                                     "prior_year_revenue": 0})).status_code == 200
     body = await _summary(client, shop["admin"])
 
     assert _col(body, "revenue_cum") == [400 * M, 900 * M, 1500 * M, 2000 * M]
@@ -340,6 +339,8 @@ async def test_s4_c_case_b_golden_table_from_real_invoices(client, reduction):
 async def test_s4_c_threshold_boundaries(client, amount, near1b, over1b, near3b, over3b, vat, pit_before, pit_after,
                                          blocked):
     shop = await shop_with_cash(client)
+    assert (await _put(client, shop["admin"], 2026, {**PERCENT, "pit_reduction_enabled": True,
+                                                     "prior_year_revenue": 0})).status_code == 200
     await _sell_amount(client, shop, amount, 5)                                  # rơi vào Q2
     body = await _summary(client, shop["admin"])
     codes = _codes(body)

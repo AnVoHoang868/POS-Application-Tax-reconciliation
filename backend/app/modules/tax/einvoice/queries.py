@@ -16,6 +16,7 @@ from app.db.enum import EinvoiceKind, EinvoiceRegistrationStatus, EinvoiceStatus
 from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
 from app.modules.tax.collector import einvoice_source as source
 from app.modules.tax.einvoice import secrets
+from app.modules.tax.einvoice.factory import sepay_uses_sandbox
 from app.modules.tax.einvoice.taxcode_check import MISMATCH_MESSAGE, MISMATCH_REASON
 from app.modules.tax.einvoice.setup import setup_status
 from app.modules.tax.einvoice.codes import (
@@ -128,7 +129,7 @@ def _view(row, code: Optional[str], now: datetime) -> dict[str, Any]:
         "next_attempt_at": next_at, "outbox_state": outbox_state, "last_error": last_error,
         "needs_adjustment": bool(needs),
         "warning": EinvoiceWarning.EINVOICE_MISSING if is_alert(e.status, attempt, e.created_at, now, e.error_code) else None,
-        "provider_code": e.provider_code, "is_simulated": e.provider_code == "MOCK",
+        "provider_code": e.provider_code, "is_simulated": e.provider_code == "MOCK" or (e.provider_code == "SEPAY" and sepay_uses_sandbox()),
         "files_available": (e.status == EinvoiceStatus.ISSUED.value and e.provider_code == "SEPAY"
                             and bool(e.tracking_code or e.provider_ref)),
     }

@@ -27,7 +27,7 @@ async def _audits(store_id: str) -> list[str]:
 # ------------------------------------------------------------------ golden B through finalize
 async def test_case_b_quarters_preview_draft_and_finalize(client):
     shop = await shop_with_cash(client)
-    await put_profile(client, shop, PERCENT)
+    await put_profile(client, shop, {**PERCENT, "pit_reduction_enabled": True})  # reduced golden figures need the opt-in
     await seed_case_b(client, shop)
     expected = {1: (400_000_000, 0, 0, 0), 2: (500_000_000, 0, 0, 0), 3: (600_000_000, 15_000_000, 1_750_000, 750_000)}
 
@@ -45,7 +45,7 @@ async def test_case_b_quarters_preview_draft_and_finalize(client):
 
 async def test_case_b_quarter_4_figures_and_not_ended_block(client):
     shop = await shop_with_cash(client)
-    await put_profile(client, shop, PERCENT)
+    await put_profile(client, shop, {**PERCENT, "pit_reduction_enabled": True})  # reduced golden figures need the opt-in
     await seed_case_b(client, shop)
 
     seen = (await preview(client, shop["admin"], quarter(4))).json()
@@ -92,7 +92,7 @@ async def test_case_a_annual_notice_finalizes_and_quarter_is_all_zero(client, mo
 
     assert (done["form_code"], done["revenue_total"], done["vat_payable"], done["pit_payable"]) == (
         "01/TKN-CNKD", 800_000_000, 0, 0)
-    assert str(done["due_date"]) == "2027-01-31" and done["amendment_no"] == 0
+    assert str(done["due_date"]) == "2027-02-01" and done["amendment_no"] == 0
     assert (q4["revenue_total"], q4["vat_payable"], q4["pit_payable"]) == (200_000_000, 0, 0)
     assert "NEAR_EXEMPT_THRESHOLD" in {w["code"] for w in done["warnings"]}
 

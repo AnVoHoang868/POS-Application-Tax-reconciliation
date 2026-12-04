@@ -8,6 +8,7 @@ from app.modules.tax.engine.codes import PeriodType
 VN_TZ = timezone(timedelta(hours=7))
 QUARTERS_PER_YEAR = 4
 MONTHS_PER_QUARTER = 3
+SATURDAY = 5  # date.weekday(): Monday is 0
 _NOTICE_DUE = (1, 31)
 _SETTLEMENT_DUE = (3, 31)
 
@@ -39,13 +40,22 @@ def quarter_range_utc(year: int, quarter: int) -> tuple[datetime, datetime]:
     return start.astimezone(UTC), end.astimezone(UTC)
 
 
+def _next_working_day(day: date) -> date:
+    """A deadline that falls on a Saturday or Sunday moves to the following Monday (public holidays are not modelled:
+    they change every year, so a holiday deadline is shown one or more days early, never late)."""
+    while day.weekday() >= SATURDAY:
+        day += timedelta(days=1)
+    return day
+
+
 def due_date(year: int, period_type: PeriodType | str, period_no: int) -> date:
-    """Hạn nộp: quý = cuối tháng đầu quý sau; thông báo 31/01; quyết toán 31/03 năm sau."""
+    """Hạn nộp: quý = cuối tháng đầu quý sau; thông báo 31/01; quyết toán 31/03 năm sau. Hạn rơi vào thứ Bảy hoặc
+    Chủ nhật thì chuyển sang thứ Hai kế tiếp."""
     kind = PeriodType(period_type)
     if kind is PeriodType.ANNUAL_NOTICE:
-        return date(year + 1, *_NOTICE_DUE)
+        return _next_working_day(date(year + 1, *_NOTICE_DUE))
     if kind is PeriodType.ANNUAL_SETTLEMENT:
-        return date(year + 1, *_SETTLEMENT_DUE)
+        return _next_working_day(date(year + 1, *_SETTLEMENT_DUE))
     next_quarter_start = quarter_last_day(year, period_no) + timedelta(days=1)
     last_day = calendar.monthrange(next_quarter_start.year, next_quarter_start.month)[1]
-    return next_quarter_start.replace(day=last_day)
+    return _next_working_day(next_quarter_start.replace(day=last_day))
