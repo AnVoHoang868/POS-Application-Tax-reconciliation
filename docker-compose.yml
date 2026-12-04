@@ -66,6 +66,12 @@ services:
       EINVOICE_SECRET_KEY_ID: ${EINVOICE_SECRET_KEY_ID:-k1}
       EINVOICE_SECRET_KEYS_OLD: ${EINVOICE_SECRET_KEYS_OLD:-}
       EINVOICE_SETUP_URL: ${EINVOICE_SETUP_URL:-https://my.sepay.vn}
+      # Email (OTP / magic link): đặt SMTP_* trong .env cục bộ (đã gitignore). SMTP_HOST trống thì mail chỉ ghi ra log.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-PosTax <no-reply@pos-tax.vn>}
       # Passed through from the root .env only when set there; unset → the defaults in app/core/config.py
       AI_EMBEDDING_DIM:
       AI_EMBEDDING_QUERY_PREFIX:

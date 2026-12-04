@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
+import logging
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
 import jwt
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -19,12 +23,15 @@ from app.core.security import (
 )
 from app.db.enum import AccountType, UserRole, UserStatus
 from app.db.models.account import Account
+from app.db.models.audit import AuditLog
+from app.db.models.password_reset import PasswordResetCode
 from app.db.models.store import Store
 from app.db.models.user import User
 from app.modules.auth.schemas import (
     ChangePasswordRequest,
     LoginRequest,
     MeResponse,
+    ResetPasswordRequest,
     ProfileUpdateRequest,
     RegisterStoreRequest,
     StoreOut,
@@ -43,6 +50,20 @@ MAGIC_RESEND_SECONDS = 60
 # shortcut: chống gửi dồn theo email trong bộ nhớ tiến trình (mất khi restart, không chia sẻ giữa worker);
 # chuyển sang cột users.last_email_sent_at khi làm xác thực email (M1_EMAIL_VERIFICATION_PLAN D-EV-06)
 _magic_sent_at: dict[str, datetime] = {}
+
+logger = logging.getLogger("postax.auth")
+
+# Đặt lại mật khẩu bằng mã 6 số gửi qua email (chỉ chủ cửa hàng, vai trò ADMIN; nhân viên nhờ chủ cửa hàng đặt lại).
+RESET_CODE_MINUTES = 10
+RESET_MAX_ATTEMPTS = 5
+RESET_RESEND_SECONDS = 60
+RESET_MAX_PER_HOUR = 5
+
+
+def _hash_reset_code(user_id: uuid.UUID, code: str) -> str:
+    """HMAC với khóa máy chủ: lộ bảng DB cũng không dò ngược được mã 6 số."""
+    key = (settings.JWT_SECRET_KEY or "").encode()
+    return hmac.new(key, f"{user_id}:{code}".encode(), hashlib.sha256).hexdigest()
 
 
 def user_out(user: User) -> UserOut:
@@ -200,6 +221,77 @@ class AuthService:
         await db.refresh(user)
         store = await db.get(Store, user.store_id)
         return AuthService.issue_token(user, store, await get_payload(db, user.store_id))
+
+    @staticmethod
+    async def request_password_reset(db: AsyncSession, email: str) -> None:
+        """Gửi mã xác nhận 6 số về email chủ cửa hàng. Email lạ, không phải ADMIN, tài khoản khóa hoặc gửi dồn:
+        im lặng, để người ngoài không dò được danh sách tài khoản."""
+        user = (await db.execute(
+            select(User).where(func.lower(User.email) == email, User.deleted_at.is_(None))
+        )).scalar_one_or_none()
+        if user is None or user.role != UserRole.ADMIN.value or user.status != UserStatus.ACTIVE.value:
+            return
+        now = datetime.now(timezone.utc)
+        last_sent = await db.scalar(
+            select(func.max(PasswordResetCode.created_at)).where(PasswordResetCode.user_id == user.id))
+        if last_sent is not None and (now - last_sent).total_seconds() < RESET_RESEND_SECONDS:
+            return
+        # Mỗi lần xin mã xóa mã cũ, nên số lần xin trong giờ đếm qua nhật ký audit.
+        sent_last_hour = await db.scalar(
+            select(func.count()).select_from(AuditLog).where(
+                AuditLog.user_id == user.id, AuditLog.action_type == "REQUEST_PASSWORD_RESET",
+                AuditLog.executed_at >= now - timedelta(hours=1)))
+        if (sent_last_hour or 0) >= RESET_MAX_PER_HOUR:
+            return
+        code = f"{secrets.randbelow(10 ** 6):06d}"
+        await db.execute(delete(PasswordResetCode).where(PasswordResetCode.user_id == user.id))
+        db.add(PasswordResetCode(
+            user_id=user.id, code_hash=_hash_reset_code(user.id, code),
+            expires_at=now + timedelta(minutes=RESET_CODE_MINUTES)))
+        audit(db, store_id=user.store_id, user_id=user.id, module="AUTH", action="REQUEST_PASSWORD_RESET",
+              entity="User", entity_id=user.id, summary="Yêu cầu mã đặt lại mật khẩu")
+        await db.commit()
+        try:
+            await EmailService.send_mail(
+                user.email, "Mã đặt lại mật khẩu PosTax",
+                f"Xin chào {user.full_name},\n\n"
+                f"Mã xác nhận đặt lại mật khẩu PosTax của bạn là: {code}\n"
+                f"Mã có hiệu lực {RESET_CODE_MINUTES} phút. Không chia sẻ mã này cho bất kỳ ai.\n\n"
+                "Nếu bạn không yêu cầu, hãy bỏ qua email này.",
+            )
+        except Exception:  # noqa: BLE001 - mail lỗi không được lộ ra ngoài, tránh cho biết email có thật
+            logger.exception("Không gửi được mail đặt lại mật khẩu (user %s)", user.id)
+
+    @staticmethod
+    async def reset_password(db: AsyncSession, data: ResetPasswordRequest) -> None:
+        """Đổi mật khẩu bằng mã trong email. Mọi lỗi về mã (sai, hết hạn, quá số lần thử, email lạ) cùng một mã lỗi."""
+        bad = AppError("AUTH_RESET_CODE_INVALID", "Mã xác nhận không đúng hoặc đã hết hạn", 400)
+        user = (await db.execute(
+            select(User).where(func.lower(User.email) == data.email, User.deleted_at.is_(None))
+        )).scalar_one_or_none()
+        if user is None or user.role != UserRole.ADMIN.value or user.status != UserStatus.ACTIVE.value:
+            raise bad
+        now = datetime.now(timezone.utc)
+        row = (await db.execute(
+            select(PasswordResetCode).where(PasswordResetCode.user_id == user.id)
+            .order_by(PasswordResetCode.created_at.desc()).limit(1).with_for_update()
+        )).scalar_one_or_none()
+        if row is None or row.expires_at <= now or row.attempts >= RESET_MAX_ATTEMPTS:
+            raise bad
+        if not hmac.compare_digest(row.code_hash, _hash_reset_code(user.id, data.code)):
+            row.attempts += 1
+            await db.commit()
+            raise bad
+        check_password_strength(data.new_password)  # mã đúng nhưng mật khẩu yếu: giữ mã để nhập lại
+        user.hashed_password = hash_password(data.new_password)
+        user.must_change_password = False
+        user.token_version += 1  # đăng xuất mọi máy đang đăng nhập
+        user.failed_login_count = 0
+        user.locked_until = None
+        await db.execute(delete(PasswordResetCode).where(PasswordResetCode.user_id == user.id))
+        audit(db, store_id=user.store_id, user_id=user.id, module="AUTH", action="RESET_PASSWORD",
+              entity="User", entity_id=user.id, summary="Đặt lại mật khẩu bằng mã email")
+        await db.commit()
 
     @staticmethod
     async def me(db: AsyncSession, user: User) -> MeResponse:

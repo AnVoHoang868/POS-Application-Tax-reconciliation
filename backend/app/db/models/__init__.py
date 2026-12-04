@@ -34,6 +34,7 @@ from app.db.models.einvoice_secret import EinvoiceProviderSecret  # noqa: F401  
 from app.db.models.audit import AuditLog
 from app.db.models.ai_document import AiDocument, AiChunk
 from app.db.models.notification import DeviceToken, Notification
+from app.db.models.password_reset import PasswordResetCode
 
 __all__ = [
     "Base",
@@ -41,6 +42,7 @@ __all__ = [
     "AiChunk",
     "DeviceToken",
     "Notification",
+    "PasswordResetCode",
     "Store",
     "User",
     "Account",
