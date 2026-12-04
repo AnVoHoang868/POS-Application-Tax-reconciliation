@@ -12,7 +12,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.modules.ai.tools import ToolRegistry
 
-ROUTES = ("data", "docs", "casual", "personal", "out_of_scope")
+ROUTES = ("data", "docs", "casual", "action", "personal", "out_of_scope")
 
 
 class PlanInvalid(ValueError):
@@ -28,16 +28,29 @@ class PlannedCall:
         return self.params.model_dump(mode="json", exclude_none=True)  # dates as ISO strings: args go to the audit log
 
 
+MAX_SEARCH_QUERIES = 3  # one legal topic per query (D-M13-20); more would flood the answer prompt
+
+
 @dataclass(frozen=True)
 class ExecutionPlan:
     route: str
     calls: tuple[PlannedCall, ...] = ()
-    search_query: Optional[str] = None  # docs route: what to search; data route: also look up the regulation (D-M13-14)
+    # docs route: what to search, one query per legal topic; data route: also look up the regulation (D-M13-14)
+    search_queries: tuple[str, ...] = ()
+
+    @property
+    def search_query(self) -> Optional[str]:
+        return self.search_queries[0] if self.search_queries else None
 
 
-def _search_query(raw: dict) -> Optional[str]:
-    query = raw.get("search_query")
-    return (query.strip() or None) if isinstance(query, str) else None
+def _search_queries(raw: dict) -> tuple[str, ...]:
+    """Accepts `search_queries` (list) and the older single `search_query`; blanks and repeats dropped."""
+    found = raw.get("search_queries")
+    items = list(found) if isinstance(found, list) else []
+    if isinstance(raw.get("search_query"), str):
+        items.append(raw["search_query"])
+    clean = dict.fromkeys(q.strip() for q in items if isinstance(q, str) and q.strip())
+    return tuple(clean)[:MAX_SEARCH_QUERIES]
 
 
 def parse_plan(raw: Any, tools: ToolRegistry, max_steps: int) -> ExecutionPlan:
@@ -68,9 +81,9 @@ def parse_plan(raw: Any, tools: ToolRegistry, max_steps: int) -> ExecutionPlan:
             call = PlannedCall(spec.name, params)
             if call not in calls:  # drop duplicate calls
                 calls.append(call)
-        return ExecutionPlan("data", tuple(calls), _search_query(raw))
+        return ExecutionPlan("data", tuple(calls), _search_queries(raw))
 
     if route == "docs":
-        return ExecutionPlan("docs", search_query=_search_query(raw))  # None → search with the question itself
+        return ExecutionPlan("docs", search_queries=_search_queries(raw))  # empty → search with the question itself
 
     return ExecutionPlan(route)

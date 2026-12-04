@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from app.core.config import Settings
 from app.modules.ai import pii
 from app.modules.ai.fakes import FAKE_TOOL_RUNNERS
 from app.modules.ai.llm import to_messages
@@ -125,7 +126,7 @@ def test_plan_args_are_json_safe_for_the_audit_log():
 
 def test_registry_must_cover_exactly_the_tool_specs():
     assert ToolRegistry(FAKE_TOOL_RUNNERS).get("get_supplier_debt") is not None
-    assert len(TOOL_NAMES) == 12 and "get_expiring_warranties" not in TOOL_NAMES  # warranty deferred past V1
+    assert len(TOOL_NAMES) == 17 and "get_expiring_warranties" not in TOOL_NAMES  # warranty deferred past V1
     missing = {k: v for k, v in FAKE_TOOL_RUNNERS.items() if k != "get_supplier_debt"}
     with pytest.raises(ValueError):
         ToolRegistry(missing)
@@ -189,9 +190,35 @@ def test_plan_prompt_lists_every_tool_with_its_guidance():
         assert spec.do_not_use_when in prompt and all(e in prompt for e in spec.examples)
 
 
+@pytest.mark.parametrize("llm, retriever, ok", [
+    ("gemini", "pgvector", True), ("fake", "pgvector", False), ("gemini", "fake", False), ("FAKE", "pgvector", False),
+])
+def test_production_refuses_fake_ai_parts(llm, retriever, ok):
+    """A missing AI_* variable defaults to fake; in production that must stop the app instead of serving fake answers."""
+    kwargs = {"ENVIRONMENT": "production", "AI_LLM_PROVIDER": llm, "AI_RETRIEVER": retriever,
+              "JWT_SECRET_KEY": "x" * 40}  # production also refuses the dev JWT secret (BR-SEC-04)
+    if ok:
+        Settings(**kwargs)
+    else:
+        with pytest.raises(ValidationError):
+            Settings(**kwargs)
+    Settings(ENVIRONMENT="development", AI_LLM_PROVIDER="fake", AI_RETRIEVER="fake")  # still the dev default
+
+
 def test_to_messages_alternates_and_starts_with_user():
     history = [{"role": "assistant", "content": "Chào"}, {"role": "user", "content": "A"},
                {"role": "user", "content": "B"}, {"role": "assistant", "content": "C"}]
     assert to_messages(history, "D") == [
         {"role": "user", "content": "A\n\nB"}, {"role": "assistant", "content": "C"}, {"role": "user", "content": "D"},
     ]
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ({"search_queries": ["ngưỡng doanh thu", " ", "nộp thừa", "ngưỡng doanh thu", "hạn nộp", "thứ tư"]},
+     ("ngưỡng doanh thu", "nộp thừa", "hạn nộp")),            # blanks and repeats dropped, capped at 3
+    ({"search_query": "ngưỡng doanh thu"}, ("ngưỡng doanh thu",)),  # the older single-query key still works
+    ({"search_queries": None}, ()),
+])
+def test_parse_plan_keeps_up_to_three_distinct_search_queries(raw, expected):
+    plan = parse_plan({"route": "docs", "steps": [], **raw}, ToolRegistry(FAKE_TOOL_RUNNERS), 4)
+    assert plan.search_queries == expected and plan.search_query == (expected[0] if expected else None)

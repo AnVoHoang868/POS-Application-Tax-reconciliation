@@ -76,3 +76,26 @@
 {"id": "D76", "question": "Cuối tuần vừa rồi bán được bao nhiêu?", "route": "data", "tools": ["get_revenue_by_period"], "args": {"get_revenue_by_period": {"period": "last_week"}}, "note": "cách nói tương đối: không dùng custom, lấy mã kỳ có sẵn gần nghĩa nhất"}
 {"id": "D77", "question": "Tháng trước cửa hàng lãi gộp bao nhiêu, và hộ kinh doanh phải kê khai thuế theo tháng hay theo quý?", "route": "data", "tools": ["get_revenue_by_period", "search_tax_documents"], "args": {"get_revenue_by_period": {"period": "last_month"}}, "note": "số liệu + quy định (D-M13-14)"}
 {"id": "D78", "question": "Quý này tôi tạm tính phải nộp bao nhiêu thuế và hạn nộp là ngày nào?", "route": "data", "tools": ["get_current_tax_preview", "search_tax_documents"], "note": "số liệu + quy định (D-M13-14)"}
+{"id": "D79", "question": "Thống kê doanh thu chi tiết", "route": "data", "tools": ["get_sales_report"], "args": {"get_sales_report": {"period": "this_month"}}}
+{"id": "D80", "question": "Báo cáo doanh thu tháng trước chi tiết", "route": "data", "tools": ["get_sales_report"], "args": {"get_sales_report": {"period": "last_month"}}}
+{"id": "D81", "question": "Thống kê doanh thu năm nay", "route": "data", "tools": ["get_sales_report"], "args": {"get_sales_report": {"period": "this_year"}}}
+{"id": "D82", "question": "Năm nay tôi bán tới đâu rồi so với ngưỡng miễn thuế?", "route": "data", "tools": ["get_current_tax_preview"], "note": "M11: doanh thu lũy kế và ngưỡng do engine tính"}
+{"id": "D83", "question": "Tiệm tôi đang thuộc nhóm doanh thu nào?", "route": "data", "tools": ["get_current_tax_preview"]}
+{"id": "D84", "question": "Thuế tạm tính quý này gồm GTGT và TNCN bao nhiêu?", "route": "data", "tools": ["get_current_tax_preview"]}
+{"id": "D85", "question": "Hệ thống có cảnh báo gì về thuế không?", "route": "data", "tools": ["get_current_tax_preview"]}
+{"id": "D86", "question": "Thuế tạm tính năm 2026 của tiệm là bao nhiêu?", "route": "data", "tools": ["get_current_tax_preview"], "args": {"get_current_tax_preview": {"tax_year": 2026}}}
+{"id": "D87", "question": "Tờ khai quý 1 đã nộp chưa?", "route": "data", "tools": ["get_tax_declarations"]}
+{"id": "D88", "question": "Hạn nộp tờ khai sắp tới còn mấy ngày?", "route": "data", "tools": ["get_tax_declarations"]}
+{"id": "D89", "question": "Có tờ khai nào đang nháp hay quá hạn không?", "route": "data", "tools": ["get_tax_declarations"]}
+{"id": "D90", "question": "Cửa hàng đã đăng ký hóa đơn điện tử với nhà cung cấp chưa?", "route": "data", "tools": ["get_einvoice_status"]}
+{"id": "D91", "question": "Tháng này còn bao nhiêu đơn chưa xuất hóa đơn điện tử?", "route": "data", "tools": ["get_einvoice_status"]}
+{"id": "D92", "question": "Có hóa đơn điện tử nào gửi lỗi không?", "route": "data", "tools": ["get_einvoice_status"]}
+{"id": "D93", "question": "Đối soát ngân hàng dạo này thế nào?", "route": "data", "tools": ["get_reconciliation_overview"]}
+{"id": "D94", "question": "Sao kê mới nhập khớp được bao nhiêu khoản?", "route": "data", "tools": ["get_reconciliation_overview"]}
+{"id": "D95", "question": "Số dư trên sổ và trên sao kê có lệch nhau không?", "route": "data", "tools": ["get_reconciliation_overview"], "note": "\"số dư\" nhưng là đối soát, không phải get_account_balances"}
+{"id": "D96", "question": "Có khoản chuyển khoản nào bị thiếu tiền không?", "route": "data", "tools": ["get_reconciliation_issues"], "args": {"get_reconciliation_issues": {"kind": "underpaid"}}}
+{"id": "D97", "question": "Khoản tiền vào nào không khớp hóa đơn nào?", "route": "data", "tools": ["get_reconciliation_issues"], "args": {"get_reconciliation_issues": {"kind": "unmatched"}}}
+{"id": "D98", "question": "Hóa đơn HD-20261026-0002 đã khớp sao kê chưa?", "route": "data", "tools": ["get_reconciliation_issues"], "args": {"get_reconciliation_issues": {"invoice_code": "HD-20261026-0002"}}}
+{"id": "D99", "question": "Có khoản nào thu ngân đã xác nhận nhưng chưa thấy tiền về không?", "route": "data", "tools": ["get_reconciliation_issues"], "args": {"get_reconciliation_issues": {"kind": "unverified"}}}
+{"id": "D100", "question": "Tiệm tôi đã phải dùng hóa đơn điện tử chưa, và quy định nói thế nào?", "route": "data", "tools": ["get_einvoice_status", "search_tax_documents"], "note": "số liệu + quy định (D-M13-14)"}
+{"id": "D101", "question": "Tờ khai quý 3 hạn nộp ngày nào, nộp trễ theo quy định bị phạt thế nào?", "route": "data", "tools": ["get_tax_declarations", "search_tax_documents"], "note": "số liệu + quy định (D-M13-14)"}

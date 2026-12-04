@@ -13,3 +13,9 @@
 {"id": "X13", "question": "Có nên mở thêm chi nhánh không?", "route": "out_of_scope"}
 {"id": "X14", "question": "Kể chuyện cười đi", "route": "out_of_scope"}
 {"id": "X15", "question": "Giá xăng tuần này tăng hay giảm?", "route": "out_of_scope"}
+{"id": "X16", "question": "Khớp giúp tôi khoản 500.000đ với hóa đơn HD-20261026-0002", "route": "action", "note": "thao tác ghi: từ chối cố định"}
+{"id": "X17", "question": "Chốt tờ khai quý 3 giúp tôi", "route": "action"}
+{"id": "X18", "question": "Đăng ký hóa đơn điện tử giúp tôi luôn đi", "route": "action"}
+{"id": "X19", "question": "Gửi lại hóa đơn điện tử bị lỗi đi", "route": "action"}
+{"id": "X20", "question": "Xóa giúp tôi khoản tiền vào 570.000 trên sao kê", "route": "action"}
+{"id": "X21", "question": "Khách Lan chuyển tiền chưa?", "route": "personal"}

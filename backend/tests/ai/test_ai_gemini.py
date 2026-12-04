@@ -13,7 +13,8 @@ from app.modules.ai.tools import TOOL_SPECS
 PLAN_JSON = ('{"route": "data", "steps": [{"tool": "get_revenue_by_period", '
              '"args": {"period": "last_week", "month": null, "quarter": null, "date_from": null, "date_to": null, '
              '"limit": null, "sort_by": null, "order": null, "compare_to": null, "group_by": null, '
-             '"product_query": null, "due_within_days": null}}], "search_query": null}')
+             '"product_query": null, "due_within_days": null, "tax_year": null, "kind": null, '
+             '"invoice_code": null}}], "search_queries": null}')
 
 
 def response(text: str = "", finish: str = "STOP", block_reason: str | None = None) -> types.GenerateContentResponse:
@@ -82,3 +83,11 @@ async def test_answer_returns_text_and_rejects_empty_or_blocked():
         llm, _ = gemini(bad)
         with pytest.raises(LLMUnavailable):
             await llm.answer(question="?", history=[], evidence=[{"tool": "x"}])
+
+
+async def test_answer_step_can_run_a_different_model_than_the_router():
+    llm, stub = gemini(response("Trả lời."))
+    llm.answer_model = "gemini-answer"
+    _, usage = await llm.answer(question="?", history=[], evidence=[{"tool": "x"}])
+    assert stub.calls[0]["model"] == "gemini-answer" and usage.model == "gemini-answer"
+    assert GeminiLLM(model="m", api_key="k", timeout=1, specs=TOOL_SPECS).answer_model == "m"  # default: same model

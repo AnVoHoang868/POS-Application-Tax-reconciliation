@@ -113,15 +113,24 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: Optional[str] = None
     # Pinned instead of the "gemini-flash-lite-latest" alias so eval runs stay comparable
     AI_GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    # Model for the answer step only (reasoning over law excerpts + figures); empty = same as AI_GEMINI_MODEL.
+    # Measured 2026-11-12: flash-lite got 1/3 of reasoning answers right; try "gemini-3.5-flash" here.
+    AI_GEMINI_ANSWER_MODEL: str = ""
     GEMINI_API_KEY: Optional[str] = None
     AI_RETRIEVER: str = "fake"               # fake | pgvector (R2)
     AI_EMBEDDING_URL: str = "http://localhost:8081"  # postax-embedding service; http://embedding:80 inside Docker
     AI_EMBEDDING_TIMEOUT_SECONDS: float = 30.0
+    # Must match the model the `embedding` service runs (docker-compose EMBEDDING_MODEL) and the vectors stored in the
+    # database; switching model means re-embedding the whole corpus (steps in evals/ai/compare_embeddings.py).
+    AI_EMBEDDING_DIM: int = 1024             # AITeamVN/Vietnamese_Embedding: 1024, intfloat/multilingual-e5-base: 768
+    AI_EMBEDDING_QUERY_PREFIX: str = ""      # e5 models are trained with "query: " before questions
+    AI_EMBEDDING_PASSAGE_PREFIX: str = ""    # and "passage: " before documents
     AI_QUOTA_PER_MONTH: int = 100            # dùng khi gói chưa có aiQuotaPerMonth [NHÁP]
     AI_HISTORY_TURNS: int = 6                # N lượt lịch sử gần nhất (M13-R5) [NHÁP]
     AI_MAX_MESSAGE_CHARS: int = 1000
     AI_MAX_PLAN_STEPS: int = 4
     AI_RAG_TOP_K: int = 8                    # measured 2026-11-12 on docs.jsonl: hit@5 21/27, hit@8 23/27
+    AI_RAG_MAX_CHUNKS: int = 10              # cap after fusing the results of up to 3 search queries (D-M13-20)
     # Measured 2026-11-08 (eval_retrieval): best cosine of answerable questions 0.42–0.7, off-topic ones up to 0.49.
     # The ranges overlap, so the threshold only drops clearly unrelated questions; the plan node refuses off-topic ones.
     AI_RAG_MIN_SCORE: float = 0.3
@@ -142,6 +151,14 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore"
     )
+
+    @model_validator(mode="after")
+    def _no_fake_ai_in_production(self) -> "Settings":
+        # A missing AI_* variable silently means "fake"; on the server that would show made-up answers as real ones
+        fake = "fake" in (self.AI_LLM_PROVIDER.lower(), self.AI_RETRIEVER.lower())
+        if fake and not is_relaxed_environment(self.ENVIRONMENT):  # same rule as the dev secrets (BR-SEC-04)
+            raise ValueError(f"ENVIRONMENT={self.ENVIRONMENT} cần AI_LLM_PROVIDER và AI_RETRIEVER thật, không dùng 'fake'")
+        return self
 
 
 def load_settings(**values) -> Settings:

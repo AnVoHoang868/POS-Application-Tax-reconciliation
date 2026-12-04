@@ -98,7 +98,7 @@ class PgVectorRetriever:
         self._embed = embed
 
     async def search(self, query: str, *, top_k: int, today: date) -> list[Chunk]:
-        [vector] = await self._embed([query])
+        [vector] = await self._embed([settings.AI_EMBEDDING_QUERY_PREFIX + query])
         distance = AiChunk.embedding.cosine_distance(vector)
         in_force = and_(AiDocument.effective_from <= today,
                         or_(AiDocument.effective_to.is_(None), AiDocument.effective_to > today))

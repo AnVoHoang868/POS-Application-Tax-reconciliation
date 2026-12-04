@@ -111,6 +111,25 @@ class SupplierDebtParams(BaseModel):
     due_within_days: int = Field(7, ge=1, le=90, description="số ngày tới cần xem nợ đến hạn, 1–90; mặc định 7")
 
 
+class TaxYearParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tax_year: Optional[int] = Field(None, ge=2026, le=2100,
+                                    description="năm thuế, ví dụ 2026; để null = năm hiện tại")
+
+
+class ReconciliationIssuesParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["pending", "underpaid", "overpaid", "unmatched", "unverified"] = Field(
+        "pending", description="pending = mọi khoản tiền vào chưa xử lý | underpaid = khách chuyển thiếu | "
+                               "overpaid = chuyển thừa | unmatched = không khớp hóa đơn nào | "
+                               "unverified = thanh toán thu ngân đã xác nhận nhưng chưa thấy trên sao kê; mặc định pending")
+    invoice_code: Optional[str] = Field(None, min_length=3, max_length=30,
+                                        description="mã hóa đơn cần tra, ví dụ HD000231; chỉ điền khi người dùng nêu mã")
+    limit: int = Field(5, ge=1, le=10, description="1–10, mặc định 5")
+
+
 # ==========================================
 # CONTEXT AND RESULTS
 # ==========================================
@@ -150,7 +169,8 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         "Hỏi một kỳ khác hôm nay (hôm qua, tuần, tháng, quý, năm) → get_revenue_by_period. "
         "Hỏi số đơn hủy, số phiếu trả hàng hôm nay → get_revenue_by_period với period = today. "
         "Hỏi hôm nay hơn hay kém hôm qua → compare_revenue_periods. "
-        "Hỏi tiền đang có trong két hay tài khoản → get_account_balances.",
+        "Hỏi tiền đang có trong két hay tài khoản → get_account_balances. "
+        "Xin thống kê, báo cáo chi tiết doanh thu → get_sales_report.",
         ("Nay bán được nhiêu rồi?", "Từ sáng tới giờ có mấy đơn?", "Hôm nay lời được bao nhiêu?"),
         NoParams,
     ),
@@ -163,7 +183,8 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         "So hai kỳ không liền nhau thì gọi một lần cho mỗi kỳ.",
         "So với kỳ liền trước hoặc cùng kỳ năm trước → compare_revenue_periods. "
         "Hỏi tháng, tuần hay ngày nào cao nhất, thấp nhất → get_revenue_breakdown. "
-        "Hỏi mặt hàng nào bán chạy → get_top_products. Hỏi thuế phải nộp → get_current_tax_preview.",
+        "Hỏi mặt hàng nào bán chạy → get_top_products. Hỏi thuế phải nộp → get_current_tax_preview. "
+        "Hỏi đối soát ngân hàng → get_reconciliation_overview.",
         ("Tuần rồi bán được bao nhiêu?", "Doanh số tháng 3 năm nay thế nào?", "Quý rồi lời gộp được bao nhiêu?",
          "Từ 1/11 đến 10/11 có mấy đơn bị hủy?"),
         PeriodParams,
@@ -188,10 +209,25 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         "Hỏi tháng, tuần hoặc ngày nào bán tốt nhất hay kém nhất trong một kỳ; muốn xem doanh thu từng tháng trong "
         "năm hay quý, từng ngày trong tuần hay tháng.",
         "Chỉ cần tổng của kỳ → get_revenue_by_period. So với kỳ trước → compare_revenue_periods. "
-        "Hỏi theo mặt hàng → get_top_products.",
+        "Hỏi theo mặt hàng → get_top_products. Xin thống kê, báo cáo chi tiết cả kỳ → get_sales_report.",
         ("Năm ngoái tháng nào bán đắt nhất?", "Tuần rồi ngày nào vắng khách nhất?",
          "Cho xem doanh thu từng tháng của năm nay"),
         BreakdownParams,
+    ),
+    ToolSpec(
+        "get_sales_report",
+        "Báo cáo bán hàng chi tiết của một kỳ trong một lần gọi: doanh thu, số hóa đơn, lãi gộp, trung bình mỗi "
+        "hóa đơn và mỗi ngày, đơn hủy, trả hàng; doanh thu chia theo ngày (kỳ tối đa một tháng) hoặc theo tháng, "
+        "kèm mốc cao nhất và thấp nhất; 5 mặt hàng mang về nhiều tiền nhất; tiền thực nhận bằng tiền mặt và "
+        "chuyển khoản.",
+        "Xin thống kê, báo cáo, tổng kết hoặc xem chi tiết tình hình bán hàng, doanh thu của một kỳ; hỏi khách trả "
+        "tiền mặt hay chuyển khoản bao nhiêu. Không nêu kỳ thì period = this_month.",
+        "Chỉ hỏi một con số (doanh thu, số đơn, lãi) → get_revenue_by_period. Chỉ hỏi ngày hay tháng nào cao "
+        "nhất → get_revenue_breakdown. So với kỳ trước → compare_revenue_periods. Chỉ hỏi mặt hàng bán chạy → "
+        "get_top_products. Hỏi số dư tiền hiện có → get_account_balances.",
+        ("Tổng kết tình hình buôn bán tháng 10 giúp tôi", "Cho bản báo cáo bán hàng quý này",
+         "Tuần rồi khách trả tiền mặt bao nhiêu, chuyển khoản bao nhiêu?"),
+        PeriodParams,
     ),
     ToolSpec(
         "get_top_products",
@@ -276,13 +312,67 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         "get_current_tax_preview",
-        "Số thuế tạm tính của kỳ kê khai hiện tại của cửa hàng: doanh thu tính thuế, thuế theo từng nhóm ngành.",
-        "Hỏi kỳ này cửa hàng phải nộp bao nhiêu thuế, thuế tạm tính, doanh thu dùng để tính thuế của cửa hàng.",
+        "Tình trạng thuế của cửa hàng trong một năm, do hệ thống tính sẵn: doanh thu lũy kế, ngưỡng miễn thuế và "
+        "nhóm doanh thu hiện tại, phương pháp tính thuế, thuế tạm tính của quý hiện tại (GTGT, TNCN, tổng; quý "
+        "chưa kết thúc thì is_running = true, có mặt hàng chưa gán ngành thì tax_incomplete = true), nghĩa vụ hóa "
+        "đơn điện tử kèm hạn, cảnh báo và mặt hàng chưa gán ngành nghề.",
+        "Hỏi kỳ này cửa hàng phải nộp bao nhiêu thuế, thuế tạm tính, doanh thu tính thuế, doanh thu năm nay đã tới "
+        "đâu so với ngưỡng, cửa hàng thuộc nhóm doanh thu nào, đã phải dùng hóa đơn điện tử chưa, có cảnh báo gì về "
+        "thuế không. Hỏi năm khác thì điền tax_year.",
         "Hỏi quy định chung không gắn với số liệu cửa hàng (thuế suất, ngưỡng doanh thu, hạn nộp, cách kê khai, "
-        "hồ sơ) → route docs.",
+        "hồ sơ) → route docs. Hỏi tờ khai đã nộp chưa, hạn nộp tờ khai → get_tax_declarations. Hỏi số hóa đơn "
+        "chưa xuất hóa đơn điện tử → get_einvoice_status.",
         ("Quý này tiệm tôi đóng thuế khoảng bao nhiêu?", "Thuế tạm tính kỳ này của cửa hàng là bao nhiêu?",
-         "Tiệm mình đang tạm tính thuế theo nhóm ngành nào?"),
+         "Năm nay tôi bán tới đâu rồi so với mốc 1 tỷ?", "Tiệm mình có cảnh báo gì về thuế không?"),
+        TaxYearParams,
+    ),
+    ToolSpec(
+        "get_tax_declarations",
+        "Các tờ khai thuế của cửa hàng: từng kỳ (quý, cả năm), trạng thái nháp / đã chốt / đã nộp, hạn nộp, số ngày "
+        "còn lại tới hạn (âm là đã trễ), ngày nộp, số thuế phải nộp theo tờ khai; kèm tờ khai sắp đến hạn gần nhất.",
+        "Hỏi tờ khai quý nào đã nộp hay chưa, còn tờ khai nào đang nháp, hạn nộp tờ khai sắp tới là ngày nào, còn "
+        "mấy ngày nữa đến hạn, có tờ khai nào quá hạn không.",
+        "Hỏi số thuế tạm tính của kỳ đang chạy → get_current_tax_preview. Hỏi quy định chung về hạn nộp, kỳ kê "
+        "khai → route docs.",
+        ("Tờ khai quý 2 tôi nộp chưa?", "Còn mấy ngày nữa tới hạn nộp tờ khai?", "Có tờ khai nào quá hạn không?"),
+        TaxYearParams,
+    ),
+    ToolSpec(
+        "get_einvoice_status",
+        "Hóa đơn điện tử của cửa hàng: nghĩa vụ hiện tại và hạn đăng ký, trạng thái đăng ký với nhà cung cấp, số "
+        "hóa đơn bán trong năm chưa có hóa đơn điện tử (kèm tổng tiền, hóa đơn gửi lỗi) và danh sách vài hóa đơn gần nhất.",
+        "Hỏi đã đăng ký hóa đơn điện tử chưa, có bao nhiêu đơn chưa xuất hóa đơn điện tử, hóa đơn nào gửi lỗi, "
+        "còn hạn đăng ký hay không.",
+        "Hỏi doanh thu bao nhiêu thì phải dùng hóa đơn điện tử (quy định chung) → route docs. Hỏi hóa đơn khách "
+        "chưa trả tiền → get_pending_invoices.",
+        ("Tiệm tôi đăng ký hóa đơn điện tử chưa?", "Còn mấy đơn chưa xuất hóa đơn điện tử?",
+         "Hóa đơn điện tử nào gửi bị lỗi?"),
         NoParams,
+    ),
+    ToolSpec(
+        "get_reconciliation_overview",
+        "Tổng quan đối soát sao kê ngân hàng: số khoản tiền vào theo kết quả (khớp, chuyển thiếu, chuyển thừa, không "
+        "khớp) và đã xử lý hay chưa, tổng tiền còn chờ xử lý, số thanh toán chưa xác minh, số dư sổ so với số dư trên "
+        "sao kê mới nhất của từng tài khoản ngân hàng.",
+        "Hỏi đối soát ngân hàng thế nào, sao kê nhập vào khớp được bao nhiêu khoản, còn bao nhiêu khoản chưa xử lý, "
+        "số dư sổ và sao kê có lệch không.",
+        "Hỏi từng khoản cụ thể (khoản nào thiếu, thừa, hóa đơn nào) → get_reconciliation_issues. Hỏi số dư hiện có → "
+        "get_account_balances.",
+        ("Đối soát ngân hàng tháng này sao rồi?", "Sao kê vừa nhập khớp được mấy khoản?",
+         "Số dư sổ với sao kê có lệch nhau không?"),
+        NoParams,
+    ),
+    ToolSpec(
+        "get_reconciliation_issues",
+        "Danh sách khoản tiền vào cần xử lý trong đối soát ngân hàng: mã hóa đơn, số dự kiến, số thực nhận, chênh "
+        "lệch, ngày giao dịch; hoặc các thanh toán thu ngân đã xác nhận nhưng chưa thấy tiền về kèm số giờ chờ. Có "
+        "thể tra theo mã hóa đơn.",
+        "Hỏi khoản nào khách chuyển thiếu, chuyển thừa, khoản nào không khớp hóa đơn, hóa đơn mã X đã khớp sao kê "
+        "chưa, thanh toán nào chờ xác minh lâu nhất.",
+        "Hỏi số tổng, tình hình chung → get_reconciliation_overview. Hỏi về một khách hàng cụ thể → route personal.",
+        ("Khoản nào khách chuyển thiếu tiền?", "Hóa đơn HD000231 đã khớp với sao kê chưa?",
+         "Thanh toán nào thu ngân xác nhận mà chưa thấy tiền về?"),
+        ReconciliationIssuesParams,
     ),
 )
 TOOL_NAMES: tuple[str, ...] = tuple(s.name for s in TOOL_SPECS)

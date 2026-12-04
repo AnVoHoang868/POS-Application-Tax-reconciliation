@@ -14,10 +14,11 @@ from sqlalchemy import Computed, Date, DateTime, ForeignKey, Integer, String, Te
 from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.config import settings
 from app.core.ids import new_uuid7
 from app.db.session import Base
 
-EMBEDDING_DIM = 1024   # AITeamVN/Vietnamese_Embedding (bge-m3); changing the model means re-embedding every chunk
+EMBEDDING_DIM = settings.AI_EMBEDDING_DIM  # vector size of the configured model; the DB column must have the same size
 
 
 class AiDocument(Base):
