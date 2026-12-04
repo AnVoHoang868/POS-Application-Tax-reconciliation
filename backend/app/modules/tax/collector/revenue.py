@@ -14,10 +14,10 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import ColumnElement, and_, func, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.enum import EinvoiceKind, EinvoiceStatus
@@ -26,13 +26,18 @@ from app.db.models.invoice import Invoice, InvoiceDetail
 from app.db.models.return_order import ReturnOrder, ReturnOrderDetail
 from app.db.models.tax import TaxCategory
 from app.modules.tax.collector.window import return_line_filters, sale_line_filters, vn_quarter, window_utc
+from app.modules.tax.engine.codes import VAT_REDUCTION_LAST_DAY
 from app.modules.tax.engine.types import RevenueBucket
+from app.modules.tax.engine.periods import VN_TZ
 
 _Key = tuple[str, int, bool]
 
 
 def _as_totals(rows) -> dict[_Key, Decimal]:
     return {(code, int(quarter), bool(flag)): Decimal(total) for code, quarter, flag, total in rows}
+
+
+_REDUCTION_END_UTC = datetime.combine(VAT_REDUCTION_LAST_DAY + timedelta(days=1), time.min, VN_TZ)
 
 
 def _original_einvoice_join(invoice_id: ColumnElement[uuid.UUID], store_id: uuid.UUID) -> ColumnElement[bool]:
@@ -46,6 +51,8 @@ def _reduced_flag() -> ColumnElement[bool]:
         InvoiceDetail.vat_reduction_eligible,
         InvoiceEinvoice.status == EinvoiceStatus.ISSUED.value,
         InvoiceEinvoice.vat_reduction_noted,
+        # an invoice issued after the reduction ended is not reduced, whatever its sale date (it is not printed with the note)
+        or_(InvoiceEinvoice.issued_at.is_(None), InvoiceEinvoice.issued_at < _REDUCTION_END_UTC),
     ).is_(True)
 
 

@@ -43,7 +43,7 @@ fun ProfitLossContent(
             onRetry = { onEvent(ProfitLossUiEvent.OnRetry) }, onPickRange = { onEvent(ProfitLossUiEvent.OnPeriod(PeriodEvent.OnOpenPicker)) },
             isEmpty = { false }, emptyTitle = R.string.rep_empty_revenue_title
         ) { pl ->
-            item(key = "pl_hero") { ProfitLossHero(pl) }
+            item(key = "pl_hero") { ProfitLossHero(pl, uiState.previous) }
             item(key = "pl_table") { ProfitLossTable(pl) }
         }
     }

@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.ui.feature.reports.components.ReportListRow
 import com.pos.tax.reconciliation.domain.model.reports.CashflowDay
 import com.pos.tax.reconciliation.domain.model.reports.CashflowReport
 import com.pos.tax.reconciliation.ui.common.AppSurfaceCard
@@ -96,36 +97,14 @@ fun CashflowChartCard(days: List<CashflowDay>) {
     }
 }
 
-/** One active day: date, how it was paid, the net after fees and refunds, and a bar of the day's takings against the busiest day. */
+/** One active day in its own card: date and the net after fees and refunds, how it was paid, and a bar against the busiest day. */
 @Composable
 fun CashflowDayRow(day: CashflowDay, share: Float, modifier: Modifier = Modifier) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-        modifier = modifier.fillMaxWidth().heightIn(min = PosSize.rowMin).padding(vertical = PosSpacing.xs)
-            .semantics(mergeDescendants = true) {}.testTag("rep_cf_day_${day.date}")
-    ) {
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(PosSpacing.m)) {
-            Column(Modifier.weight(1f)) {
-                Text(fullDayLabel(day.date), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    stringResource(R.string.rep_cf_row_split, money(day.cash), money(day.transfer)),
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    money(day.net).keepCurrencyTogether(),
-                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                    color = amountColor(day.net), textAlign = TextAlign.End
-                )
-                if (day.fees != 0L || day.refunded != 0L) {
-                    Text(
-                        stringResource(R.string.rep_cf_row_costs, money(day.fees), money(day.refunded)).keepCurrencyTogether(),
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-        ReportShareBar(share)
-    }
+    val split = stringResource(R.string.rep_cf_row_split, money(day.cash), money(day.transfer))
+    val costs = if (day.fees != 0L || day.refunded != 0L) stringResource(R.string.rep_cf_row_costs, money(day.fees), money(day.refunded)) else null
+    ReportListRow(
+        title = fullDayLabel(day.date), value = money(day.net), valueColor = amountColor(day.net),
+        secondary = listOfNotNull(split, costs).joinToString("\n"), share = share,
+        modifier = modifier.testTag("rep_cf_day_${day.date}")
+    )
 }

@@ -26,6 +26,7 @@ SETTING_RULES: dict[str, tuple[type | tuple, Optional[int]]] = {
     "pending_payment_timeout_minutes": ((int,), 1),
     "manual_discount_max_percent": ((int, float), 0),
     "refund_approval_threshold": ((int,), 0),
+    "return_staff_requires_approval": ((bool,), None),
     "near_expiry_days": ((int,), 0),
     "loyalty_earn_per_amount": ((int,), 1),
     "loyalty_redeem_value": ((int,), 0),
@@ -37,6 +38,7 @@ SETTING_RULES: dict[str, tuple[type | tuple, Optional[int]]] = {
 DEFAULT_SETTINGS = {
     "pending_payment_timeout_minutes": 15,
     "refund_approval_threshold": 0,
+    "return_staff_requires_approval": True,
     "near_expiry_days": 30,
     "manual_confirm_review_hours": 48,
 }
@@ -47,7 +49,8 @@ class StoreUpdate(BaseModel):
     tax_code: Optional[str] = Field(default=None, max_length=50)
     business_type: Optional[str] = Field(default=None, max_length=100)
     default_tax_category_code: Optional[str] = Field(default=None, max_length=50)
-    tax_filing_period: Optional[str] = Field(default=None, pattern="^(MONTH|QUARTER)$")
+    # M11 only files by quarter (spec 3.3, TT89 Điều 19.1): monthly filing is out of scope, so MONTH is rejected.
+    tax_filing_period: Optional[str] = Field(default=None, pattern="^QUARTER$")
     address: Optional[str] = Field(default=None, max_length=500)
     phone: Optional[str] = Field(default=None, max_length=20)
     email: Optional[str] = Field(default=None, max_length=255)
@@ -126,7 +129,9 @@ async def put_settings(body: dict[str, Any], user: Manager, db: DbSession):
             fields.append({"field": key, "message": "unknown_key"})
             continue
         types, minimum = rule
-        if isinstance(value, bool) or not isinstance(value, types):
+        types_tuple = types if isinstance(types, tuple) else (types,)
+        # bool is an int subclass: reject it for numeric keys, accept it only where bool is declared.
+        if (isinstance(value, bool) and bool not in types_tuple) or not isinstance(value, types_tuple):
             fields.append({"field": key, "message": "invalid_type"})
         elif minimum is not None and isinstance(value, (int, float)) and value < minimum:
             fields.append({"field": key, "message": f"min_{minimum}"})

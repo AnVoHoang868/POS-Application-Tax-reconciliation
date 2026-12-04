@@ -335,11 +335,11 @@ async def test_store_profile_validation_trim_and_roles(client: AsyncClient):
         assert (await client.patch(f"{API}/store", headers=o["headers"], json={"phone": phone})).status_code == 200
     ok = await client.patch(f"{API}/store", headers=o["headers"], json={"name": "  Tạp hóa Lan  ", "email": "Lan@Shop.VN"})
     assert ok.status_code == 200 and ok.json()["name"] == "Tạp hóa Lan" and ok.json()["email"] == "lan@shop.vn"
-    for period in ("QUARTER", "MONTH"):
-        r = await client.patch(f"{API}/store", headers=o["headers"], json={"tax_filing_period": period})
-        assert r.json()["tax_filing_period"] == period
+    r = await client.patch(f"{API}/store", headers=o["headers"], json={"tax_filing_period": "QUARTER"})
+    assert r.json()["tax_filing_period"] == "QUARTER"
+    assert (await client.patch(f"{API}/store", headers=o["headers"], json={"tax_filing_period": "MONTH"})).status_code == 400
     persisted = (await client.get(f"{API}/store", headers=o["headers"])).json()
-    assert persisted["name"] == "Tạp hóa Lan" and persisted["tax_filing_period"] == "MONTH"
+    assert persisted["name"] == "Tạp hóa Lan" and persisted["tax_filing_period"] == "QUARTER"
     # partial update keeps other fields
     await client.patch(f"{API}/store", headers=o["headers"], json={"address": "1 Nguyễn Huệ"})
     final = (await client.get(f"{API}/store", headers=o["headers"])).json()

@@ -19,7 +19,6 @@ from app.controllers.health import router as health_router
 # Business Modules
 from app.modules.auth import auth_router
 from app.modules.products import products_router, categories_router, sync_router
-from app.modules.orders import orders_router
 from app.modules.reconciliation import bank_transactions_router, reconciliation_router
 from app.modules.tax import tax_router
 from app.modules.accounts import accounts_router
@@ -38,6 +37,9 @@ from app.modules.warranty import warranty_router
 from app.modules.reports import reports_router
 from app.modules.pos.expiry import run_expiry_loop
 from app.modules.ai import ai_router
+from app.modules.notifications import devices_router, notifications_router
+from app.modules.notifications.fcm import get_fcm_client
+from app.modules.notifications.worker import run_push_loop
 from app.modules.tax.einvoice.factory import get_provider
 from app.modules.tax.einvoice.worker import run_einvoice_loop
 
@@ -61,10 +63,15 @@ async def lifespan(app: FastAPI):
         einvoice_task = asyncio.create_task(run_einvoice_loop(
             AsyncSessionLocal, einvoice_provider, settings.EINVOICE_WORKER_SECONDS, settings.EINVOICE_BATCH_SIZE))
 
+    # Push notifications (FCM): only when the service-account file is configured; otherwise notifications stay in-app.
+    push_task = None
+    if get_fcm_client() is not None:
+        push_task = asyncio.create_task(run_push_loop(AsyncSessionLocal, settings.FCM_PUSH_INTERVAL_SECONDS))
+
     yield
 
     # Shutdown
-    for task in (expiry_task, einvoice_task):
+    for task in (expiry_task, einvoice_task, push_task):
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -113,8 +120,9 @@ def create_app() -> FastAPI:
     # Middlewares
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
+        # Bearer token đi trong header, không dùng cookie: không cần credentials. Danh sách origin lấy từ cấu hình.
+        allow_origins=settings.CORS_ORIGINS,
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -131,7 +139,6 @@ def create_app() -> FastAPI:
     app.include_router(products_router, prefix=settings.API_V1_STR)
     app.include_router(categories_router, prefix=settings.API_V1_STR)
     app.include_router(sync_router, prefix=settings.API_V1_STR)
-    app.include_router(orders_router, prefix=settings.API_V1_STR)
     app.include_router(reconciliation_router, prefix=settings.API_V1_STR)
     app.include_router(bank_transactions_router, prefix=settings.API_V1_STR)
     app.include_router(tax_router, prefix=settings.API_V1_STR)
@@ -152,6 +159,8 @@ def create_app() -> FastAPI:
     app.include_router(warranty_router, prefix=settings.API_V1_STR)
     app.include_router(reports_router, prefix=settings.API_V1_STR)
     app.include_router(ai_router, prefix=settings.API_V1_STR)
+    app.include_router(notifications_router, prefix=settings.API_V1_STR)
+    app.include_router(devices_router, prefix=settings.API_V1_STR)
 
     return app
 

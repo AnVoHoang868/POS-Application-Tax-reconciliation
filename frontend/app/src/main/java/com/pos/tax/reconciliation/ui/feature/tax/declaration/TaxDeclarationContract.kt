@@ -115,16 +115,22 @@ object DeclarationRules {
     fun sanitizeRef(raw: String): String = raw.filter { !it.isISOControl() }.take(MAX_SUBMISSION_REF)
 
     /**
-     * `submitted_at` gửi lên (ISO-8601 UTC): hôm nay thì thời điểm hiện tại, ngày trước thì 23:59:59 giờ Việt Nam của
-     * ngày đó (luôn từ ngày chốt trở đi và không ở tương lai; máy chủ dung sai 5 phút).
+     * `submitted_at` gửi lên (ISO-8601 UTC): hôm nay thì thời điểm hiện tại (không sớm hơn [finalizedAtMillis]), ngày
+     * trước thì 23:59:59 giờ Việt Nam của ngày đó (luôn từ ngày chốt trở đi và không ở tương lai; máy chủ dung sai 5 phút).
      */
-    fun submittedAtIso(date: VnDate, today: VnDate, nowMillis: Long): String =
-        if (date >= today) IsoDate.fromMillis(nowMillis)
+    fun submittedAtIso(date: VnDate, today: VnDate, nowMillis: Long, finalizedAtMillis: Long? = null): String =
+        if (date >= today) IsoDate.fromMillis(maxOf(nowMillis, finalizedAtMillis ?: nowMillis))
         else IsoDate.fromMillis(date.startMillis() + DAY_MS - ONE_SECOND_MS)
 
-    /** Ngày chọn được trong khoảng [ngày chốt, hôm nay]. */
-    fun isSubmitDateValid(date: VnDate, finalizedDate: VnDate?, today: VnDate): Boolean =
-        date <= today && (finalizedDate == null || date >= finalizedDate)
+    /**
+     * Ngày chọn được trong khoảng [ngày chốt, hôm nay]. Đồng hồ máy chậm hơn máy chủ (ngày chốt của máy chủ đã sau
+     * "hôm nay" của máy) thì cho phép đúng ngày chốt, nếu không sẽ không có ngày nào hợp lệ. Giờ gửi lên được nâng
+     * lên không sớm hơn lúc chốt ([submittedAtIso]) nên máy chủ không từ chối vì lệch vài phút.
+     */
+    fun isSubmitDateValid(date: VnDate, finalizedDate: VnDate?, today: VnDate): Boolean {
+        val latest = if (finalizedDate != null && finalizedDate > today) finalizedDate else today
+        return date <= latest && (finalizedDate == null || date >= finalizedDate)
+    }
 }
 
 data class TaxDeclarationUiState(

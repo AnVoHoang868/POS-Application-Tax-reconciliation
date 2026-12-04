@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Iterable, Optional
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
@@ -132,13 +132,15 @@ async def ensure_serials_available(
     """Serial đã bán (hóa đơn chờ hoặc hoàn tất) mà chưa trả thì không bán lại (M5-R5)."""
     if not pairs:
         return
+    # Serial comparison ignores case, matching the warranty lookup (M6): "SN-1" and "sn-1" are the same device.
+    lowered = [(product_id, serial.lower()) for product_id, serial in pairs]
     sold = (await db.execute(
         select(InvoiceDetail.product_id, InvoiceDetail.serial_number)
         .join(Invoice, Invoice.id == InvoiceDetail.invoice_id)
         .where(
             Invoice.store_id == store_id,
             Invoice.status.in_((InvoiceStatus.PENDING_PAYMENT.value, InvoiceStatus.COMPLETED.value)),
-            tuple_(InvoiceDetail.product_id, InvoiceDetail.serial_number).in_(pairs),
+            tuple_(InvoiceDetail.product_id, func.lower(InvoiceDetail.serial_number)).in_(lowered),
             InvoiceDetail.returned_quantity < InvoiceDetail.quantity,
         )
     )).first()

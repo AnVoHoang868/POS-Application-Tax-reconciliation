@@ -12,6 +12,7 @@ const val WARNING_PROVISIONAL_PAID_REQUIRED = "PROVISIONAL_PAID_REQUIRED"
 const val WARNING_EXPENSE_EXCEEDS = "EXPENSE_EXCEEDS_REVENUE"
 private const val WARNING_EXEMPT_EXCEEDED = "EXEMPT_THRESHOLD_EXCEEDED"
 private const val WARNING_OVER_PCT_MAX = "OVER_PCT_MAX"
+private const val WARNING_PIT_REDUCTION_LOST = "PIT_REDUCTION_LOST"
 
 /**
  * Bảng tra mã cảnh báo của máy chủ sang chuỗi tiếng Việt (khớp `books/warning_labels.py`). Mã không có trong bảng
@@ -22,6 +23,8 @@ val TAX_WARNING_LABELS: Map<String, Int> = mapOf(
     WARNING_EXEMPT_EXCEEDED to R.string.m11_warn_exempt_threshold_exceeded,
     "NEAR_PCT_MAX" to R.string.m11_warn_near_pct_max,
     WARNING_OVER_PCT_MAX to R.string.m11_warn_over_pct_max,
+    "PIT_REDUCTION_NEAR_LIMIT" to R.string.m11_warn_pit_reduction_near_limit,
+    WARNING_PIT_REDUCTION_LOST to R.string.m11_warn_pit_reduction_lost,
     "NEGATIVE_QUARTER_VAT" to R.string.m11_warn_negative_quarter_vat,
     "NEGATIVE_QUARTER_PIT" to R.string.m11_warn_negative_quarter_pit,
     "NEGATIVE_QUARTER_PROVISIONAL" to R.string.m11_warn_negative_quarter_provisional,
@@ -60,7 +63,7 @@ private fun String?.asDateParam(): String = VnDate.parse(this)?.toDisplay() ?: t
 fun taxWarningArgs(w: TaxWarning): List<String> {
     val p = w.params
     return when (w.code) {
-        WARNING_EXEMPT_EXCEEDED -> listOf(p["quarter"] ?: w.quarter?.toString().orEmpty())
+        WARNING_EXEMPT_EXCEEDED, WARNING_PIT_REDUCTION_LOST -> listOf(p["quarter"] ?: w.quarter?.toString().orEmpty())
         "UNSUPPORTED_INDUSTRY" -> listOf(p["industry_code"].orEmpty(), p["revenue"].asMoneyParam())
         "EINVOICE_REGISTRATION_REQUIRED", "EINVOICE_REGISTRATION_OVERDUE" -> listOf(p["deadline"].asDateParam())
         "EINVOICE_MISSING", "SNAPSHOT_RATE_MISMATCH", "EXPENSES_EXCLUDED" -> listOf(p["count"].orEmpty())
@@ -74,4 +77,4 @@ fun taxWarningHasForcedNextYear(w: TaxWarning): Boolean =
     w.code == WARNING_OVER_PCT_MAX && w.params["method_forced_next_year"] == "true"
 
 /** Có thêm tiền tố "Quý q:" không (EXEMPT_THRESHOLD_EXCEEDED đã nói rõ quý trong câu). */
-fun taxWarningNeedsQuarterPrefix(w: TaxWarning): Boolean = w.quarter != null && w.code != WARNING_EXEMPT_EXCEEDED
+fun taxWarningNeedsQuarterPrefix(w: TaxWarning): Boolean = w.quarter != null && w.code != WARNING_EXEMPT_EXCEEDED && w.code != WARNING_PIT_REDUCTION_LOST

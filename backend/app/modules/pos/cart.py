@@ -93,10 +93,10 @@ def build_cart(
 
         serial = _serial_for(product, item, index)
         if serial is not None:
-            if (product.id, serial) in seen_serials:
+            if (product.id, serial.lower()) in seen_serials:
                 raise AppError("SERIAL_ALREADY_SOLD", f"Serial {serial} bị nhập trùng trong hóa đơn.", 409,
                                {"product_id": str(product.id), "serial": serial})
-            seen_serials.add((product.id, serial))
+            seen_serials.add((product.id, serial.lower()))
 
         line = CartLine(
             product=product, quantity=item.quantity, list_price=product.selling_price, unit_price=unit_price,

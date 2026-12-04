@@ -83,6 +83,41 @@ fun waterfallSpan(bars: List<WaterfallBar>): Pair<Long, Long> {
 fun axisFraction(value: Long, low: Long, high: Long): Float =
     if (high <= low) 0f else ((value - low).toFloat() / (high - low).toFloat()).coerceIn(0f, 1f)
 
+/**
+ * How each unit of net revenue was used, as shares of one bar: cost of goods, other expenses, what stayed as profit.
+ * When the period lost money the bar is scaled to what was spent and the part beyond revenue is [overflowShare].
+ * [marginPercent] is net profit over net revenue, whole percent (negative for a loss).
+ */
+data class ProfitSplit(
+    val cost: Long,
+    val expense: Long,
+    val profit: Long,
+    val costShare: Float,
+    val expenseShare: Float,
+    val profitShare: Float,
+    val overflowShare: Float,
+    val marginPercent: Int
+)
+
+/** Null when there is no net revenue to split (nothing sold, or refunds took it all). */
+fun profitSplit(p: ProfitLoss): ProfitSplit? {
+    val revenue = p.netRevenue
+    if (revenue <= 0L) return null
+    val cost = p.costOfGoods.coerceAtLeast(0L)
+    val expense = (p.grossProfit - p.netProfit).coerceAtLeast(0L)
+    val margin = Math.round(p.netProfit.toDouble() * 100.0 / revenue.toDouble()).toInt()
+    val spent = cost + expense
+    if (p.netProfit >= 0L || spent <= revenue) {
+        val profit = p.netProfit.coerceAtLeast(0L)
+        val scale = (cost + expense + profit).coerceAtLeast(1L).toFloat()
+        return ProfitSplit(cost, expense, p.netProfit, cost / scale, expense / scale, profit / scale, 0f, margin)
+    }
+    val scale = spent.toFloat()
+    val costWithin = minOf(cost, revenue)
+    val expenseWithin = (revenue - cost).coerceIn(0L, expense)
+    return ProfitSplit(cost, expense, p.netProfit, costWithin / scale, expenseWithin / scale, 0f, (spent - revenue) / scale, margin)
+}
+
 enum class ProfitVerdict { Profit, Loss, Even }
 
 fun profitVerdict(netProfit: Long): ProfitVerdict = when {

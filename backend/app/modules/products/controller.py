@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from app.core.config import settings
 from datetime import date, datetime
 from typing import Annotated, List, Optional
 
@@ -174,7 +175,8 @@ async def set_combo(product_id: uuid.UUID, payload: ComboUpdate, current_user: P
              summary="[product.write] Tải ảnh (multipart, tối đa 5 ảnh, nén về WebP)")
 async def upload_image(product_id: uuid.UUID, current_user: ProductWriter, db: DbSession,
                        file: UploadFile = File(...)):
-    raw = await file.read()
+    # Read at most limit + 1 bytes: the media service rejects anything over the limit, and a huge upload never fills memory.
+    raw = await file.read(settings.PRODUCT_IMAGE_MAX_UPLOAD_BYTES + 1)
     img = await ProductService.add_image(db, product_id, current_user, raw)
     return ProductImageUploaded(image_id=img.id, url=img.image_url, is_primary=img.is_primary)
 

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -59,6 +61,8 @@ fun DashboardTabHeader(
     title: String,
     onNotificationsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Số thông báo chưa đọc hiện trên chuông (0 thì ẩn chấm). */
+    unreadCount: Int = 0,
     /** Optional button placed left of the bell (the AI assistant on the Overview tab). */
     action: (@Composable () -> Unit)? = null
 ) {
@@ -85,10 +89,7 @@ fun DashboardTabHeader(
                     contentColor = AppWhite
                 )
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Notifications,
-                    contentDescription = stringResource(id = R.string.m1_dash_notifications)
-                )
+                NotificationBell(unreadCount)
             }
         }
     }
@@ -106,6 +107,7 @@ fun DashboardHeader(
     online: Boolean,
     onNotificationsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    unreadCount: Int = 0,
     avatarUrl: String? = null,
     onProfileClick: () -> Unit = {}
 ) {
@@ -159,10 +161,7 @@ fun DashboardHeader(
                         contentColor = AppWhite
                     )
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Notifications,
-                        contentDescription = stringResource(id = R.string.m1_dash_notifications)
-                    )
+                    NotificationBell(unreadCount)
                 }
             }
         }
@@ -188,5 +187,26 @@ fun AiHeaderButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .testTag("dashboard_ai_fab")
     ) {
         RobotMascot(mood = RobotMood.IDLE, size = PosSize.robotAvatar)
+    }
+}
+
+private const val MAX_BADGE = 99
+
+/** Biểu tượng chuông; có chấm số khi còn thông báo chưa đọc (tối đa "99+"), mô tả đọc kèm số chưa đọc. */
+@Composable
+private fun NotificationBell(unreadCount: Int) {
+    val description = if (unreadCount > 0) {
+        stringResource(R.string.noti_bell_unread_cd, unreadCount)
+    } else {
+        stringResource(R.string.noti_bell_cd)
+    }
+    BadgedBox(
+        badge = {
+            if (unreadCount > 0) {
+                Badge { Text(if (unreadCount > MAX_BADGE) "$MAX_BADGE+" else unreadCount.toString()) }
+            }
+        }
+    ) {
+        Icon(imageVector = Icons.Outlined.Notifications, contentDescription = description)
     }
 }

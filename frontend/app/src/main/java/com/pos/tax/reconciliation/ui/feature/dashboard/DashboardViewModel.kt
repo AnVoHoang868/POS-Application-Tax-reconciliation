@@ -9,6 +9,7 @@ import com.pos.tax.reconciliation.core.security.PermissionChecker
 import com.pos.tax.reconciliation.core.security.Permissions
 import com.pos.tax.reconciliation.domain.model.UserRole
 import com.pos.tax.reconciliation.domain.usecase.auth.GetCurrentUserUseCase
+import com.pos.tax.reconciliation.domain.repository.NotificationRepository
 import com.pos.tax.reconciliation.domain.usecase.auth.LogoutUseCase
 import com.pos.tax.reconciliation.ui.navigation.NavItemRegistry
 import com.pos.tax.reconciliation.ui.navigation.ScreenDestination
@@ -27,7 +28,8 @@ class DashboardViewModel @Inject constructor(
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
     private val logoutUseCase: LogoutUseCase,
     private val getStoreUseCase: GetStoreUseCase,
-    private val permissionChecker: PermissionChecker
+    private val permissionChecker: PermissionChecker,
+    private val notifications: NotificationRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DashboardUiState())
@@ -40,6 +42,10 @@ class DashboardViewModel @Inject constructor(
 
     init {
         loadUserSession()
+        viewModelScope.launch {
+            notifications.unreadCount.collect { count -> _uiState.update { it.copy(unreadNotifications = count) } }
+        }
+        viewModelScope.launch { notifications.refreshUnread() }
         viewModelScope.launch {
             permissionChecker.permissions.collect { flags ->
                 _uiState.update { it.copy(canUseAi = Permissions.AI_USE in flags) }
@@ -64,7 +70,8 @@ class DashboardViewModel @Inject constructor(
                 .onSuccess { profile ->
                     val role = profile.role
                     val navItems = NavItemRegistry.getItems(permissionChecker.permissions.value)
-                    val initialRoute = navItems.firstOrNull()?.route ?: ScreenDestination.Pos.route
+                    val initialRoute = navItems.firstOrNull { it.route != ScreenDestination.Reconciliation.route }?.route
+                        ?: ScreenDestination.Pos.route
 
                     _uiState.update {
                         it.copy(
@@ -108,6 +115,7 @@ class DashboardViewModel @Inject constructor(
             DashboardUiEvent.OnResume -> {
                 // Lần resume đầu trùng với lúc khởi tạo (đã nạp ở init) nên bỏ qua.
                 if (firstResumeSeen) refreshIdentity() else firstResumeSeen = true
+                viewModelScope.launch { notifications.refreshUnread() }
             }
             DashboardUiEvent.OnLogoutClick -> {
                 viewModelScope.launch {

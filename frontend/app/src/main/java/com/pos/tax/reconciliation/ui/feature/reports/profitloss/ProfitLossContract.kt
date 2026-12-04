@@ -11,7 +11,9 @@ data class ProfitLossUiState(
     override val access: ReportAccess = ReportAccess(),
     override val isOnline: Boolean = true,
     override val period: PeriodState,
-    val profitLoss: ReportSection<ProfitLoss> = ReportSection()
+    val profitLoss: ReportSection<ProfitLoss> = ReportSection(),
+    /** The period of the same length just before; stays null if it cannot be loaded (the comparison is then left out). */
+    val previous: ProfitLoss? = null
 ) : PeriodReportState<ProfitLossUiState> {
     override fun withAccess(access: ReportAccess) = copy(access = access)
     override fun withOnline(online: Boolean) = copy(isOnline = online)

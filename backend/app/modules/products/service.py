@@ -20,7 +20,7 @@ from app.core.errors import AppError
 from app.core.ids import new_uuid7
 from app.db.models.category import Category
 from app.db.models.inventory import ImportReceipt, ImportReceiptDetail
-from app.db.models.order import OrderItem
+from app.db.models.invoice import InvoiceDetail
 from app.db.models.product import (
     ComboComponent,
     InventoryBatch,
@@ -428,7 +428,7 @@ class ProductService:
         new_type = data.get("product_type") or product.product_type
         if new_type != product.product_type:
             moved = await db.scalar(select(func.count(StockMovement.id)).where(StockMovement.product_id == product.id))
-            sold = await db.scalar(select(func.count(OrderItem.id)).where(OrderItem.product_id == product.id))
+            sold = await db.scalar(select(func.count(InvoiceDetail.id)).where(InvoiceDetail.product_id == product.id))
             if moved or sold:
                 raise AppError("PRODUCT_TYPE_LOCKED",
                                "Không đổi loại sản phẩm sau khi đã có sổ kho hoặc đã bán", 409)

@@ -32,6 +32,10 @@
     <string name="stockcount_form_reason_label">Lý do / ghi chú</string>
     <string name="stockcount_form_reason_placeholder">Ví dụ: Kiểm kê cuối ngày</string>
     <string name="stockcount_form_lines_title">Hàng đã đếm (%1$d)</string>
+    <string name="stockcount_form_lines_title_plain">Hàng đã đếm</string>
+    <string name="stockcount_form_lines_count_chip">%1$d sản phẩm</string>
+    <string name="stockcount_form_save_hint">Thêm ít nhất 1 sản phẩm để lưu phiếu</string>
+    <string name="stockcount_picker_counted">Đã đếm</string>
     <string name="stockcount_form_blind_note">Nhập số đếm thực tế. Chênh lệch được tính tại thời điểm đếm khi phiếu được duyệt.</string>
     <string name="stockcount_form_add_product">Thêm sản phẩm</string>
     <string name="stockcount_form_scan">Quét mã vạch</string>

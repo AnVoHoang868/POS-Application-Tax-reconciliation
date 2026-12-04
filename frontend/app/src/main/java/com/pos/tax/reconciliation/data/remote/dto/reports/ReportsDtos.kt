@@ -82,7 +82,8 @@ data class InventoryItemDto(
     @Json(name = "sku") val sku: String? = null,
     @Json(name = "quantity") val quantity: String = "0",
     @Json(name = "average_cost") val averageCost: Long = 0,
-    @Json(name = "value") val value: Long = 0
+    @Json(name = "value") val value: Long = 0,
+    @Json(name = "min_stock_alert") val minStockAlert: String = "0"
 )
 
 @JsonClass(generateAdapter = true)

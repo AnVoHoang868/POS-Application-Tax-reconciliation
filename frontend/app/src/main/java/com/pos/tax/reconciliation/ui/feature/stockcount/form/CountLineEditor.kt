@@ -9,6 +9,7 @@ data class CountLineEditor(
     val sku: String,
     val unit: String?,
     val trackExpiry: Boolean,
+    val imageUrl: String? = null,
     /** true khi sửa dòng có sẵn (đổi tiêu đề và nhãn nút). */
     val isEdit: Boolean,
     val batches: List<CountBatchChoice> = emptyList(),

@@ -43,6 +43,20 @@ def is_overdue(row: TaxDeclaration, today: date, is_latest: bool = True) -> bool
     return is_latest and row.status != DeclarationStatus.SUBMITTED.value and today > row.due_date
 
 
+def payable_known(period_type: str, quarters: list[dict[str, Any]]) -> bool:
+    """False when the figures of a quarter declaration leave something out: the quarter could not be computed, or only
+    part of it could (revenue of an unsupported industry has no tax). Zero payable would then be a wrong answer."""
+    if str(period_type) != PeriodType.QUARTER.value or not quarters:
+        return True
+    last = quarters[-1]
+    return bool(last.get("computed")) and not last.get("partial")
+
+
+def _payable_fields(period_type: str, quarters: list[dict[str, Any]], vat: int, pit: int) -> dict[str, Any]:
+    known = payable_known(period_type, quarters)
+    return {"payable_known": known, "total_payable": payable_total(vat, pit) if known else None}
+
+
 def item_view(row: TaxDeclaration, today: date, is_latest: bool) -> dict[str, Any]:
     """List row: no `result_json`, no lines."""
     return {
@@ -52,7 +66,8 @@ def item_view(row: TaxDeclaration, today: date, is_latest: bool) -> dict[str, An
         "submitted_at": row.submitted_at, "submission_ref": row.submission_ref, "inputs_hash": row.inputs_hash,
         "is_latest": is_latest, "is_overdue": is_overdue(row, today, is_latest),
         **{name: _int(getattr(row, name)) for name in TOTAL_COLUMNS},
-        "total_payable": payable_total(int(row.vat_payable), int(row.pit_payable)),
+        **_payable_fields(row.period_type, (row.result_json or {}).get("quarters", []),
+                          int(row.vat_payable), int(row.pit_payable)),
     }
 
 
@@ -85,7 +100,8 @@ def preview_view(ev: Evaluation, today: date) -> dict[str, Any]:
         "form_code": ev.form_code, "amendment_no": None, "supersedes_id": None, "status": None,
         "due_date": ev.due_date, "finalized_at": None, "submitted_at": None, "submission_ref": None,
         "inputs_hash": ev.inputs_hash, **{name: ev.totals[name] for name in TOTAL_COLUMNS},
-        "total_payable": payable_total(int(ev.totals["vat_payable"]), int(ev.totals["pit_payable"])),
+        **_payable_fields(spec.period_type.value, ev.result_json["quarters"],
+                          int(ev.totals["vat_payable"]), int(ev.totals["pit_payable"])),
         **_body(ev.result_json), "lines": [{name: line.get(name) for name in _LINE_FIELDS} for line in ev.lines],
         "source_changed": None, "period_ended": today > spec.period_last_day, "is_latest": None, "is_overdue": None,
     }

@@ -67,5 +67,8 @@ backend/Docs/*.md
 # Đầu ra của bộ sinh dữ liệu mẫu (manifest, log)
 backend/tools/seedgen/out/
 
+# Firebase client config (per-environment, not committed)
+google-services.json
+
 # Laptop-only compose override (machine-specific Tailscale address), see docker-compose.gpu.yml for the demo setup
 docker-compose.local.yml

@@ -84,18 +84,38 @@ async def _record_unbuildable(
         await _insert_einvoice(db, values, "invoice_id", f"kind = '{EinvoiceKind.ORIGINAL.value}'")
 
 
+async def _sale_amount_or_zero(db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID) -> int:
+    """Amount for the FAILED row; 0 when the very data that broke the build cannot be read either."""
+    try:
+        async with db.begin_nested():
+            return (await source.load_sale(db, store_id, invoice_id)).payment_amount
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+async def _return_amount_or_zero(db: AsyncSession, store_id: uuid.UUID, return_id: uuid.UUID) -> int:
+    try:
+        async with db.begin_nested():
+            doc = await source.load_return(db, store_id, return_id)
+            return sum(line.amount for line in doc.lines)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 async def _scan_originals(db: AsyncSession, store_id: uuid.UUID, registered_at: datetime, now: datetime,
                           batch: int, provider_code: str) -> tuple[int, int]:
     """(queued, unbuildable)."""
     created = failed = 0
     for invoice_id in await source.find_sale_ids_to_issue(db, store_id, registered_at, batch):
         try:
-            prepared = await documents.prepare_sale(db, store_id, invoice_id)
-        except documents.PayloadInvariantError as error:
-            logger.error("Hóa đơn %s không dựng được chứng từ điện tử (tổng không khớp), ghi nhận FAILED", invoice_id)
-            sale = await source.load_sale(db, store_id, invoice_id)
+            async with db.begin_nested():  # a failing read of one sale must not roll back the whole store's batch
+                prepared = await documents.prepare_sale(db, store_id, invoice_id)
+        except Exception as exc:  # noqa: BLE001 - any failure of one sale is recorded, never allowed to starve the rest
+            error = exc if isinstance(exc, documents.PayloadInvariantError) else documents.PayloadInvariantError(
+                f"Không dựng được chứng từ điện tử ({type(exc).__name__})")
+            logger.error("Hóa đơn %s không dựng được chứng từ điện tử (%s), ghi nhận FAILED", invoice_id, type(exc).__name__)
             await _record_unbuildable(db, store_id, provider_code, now, error, kind=EinvoiceKind.ORIGINAL,
-                                      invoice_id=invoice_id, amount=sale.payment_amount)
+                                      invoice_id=invoice_id, amount=await _sale_amount_or_zero(db, store_id, invoice_id))
             failed += 1
             continue
         einvoice_id = new_uuid7()
@@ -118,12 +138,15 @@ async def _scan_adjustments(db: AsyncSession, store_id: uuid.UUID, registered_at
         original_invoice_id = await db.scalar(select(InvoiceEinvoice.invoice_id).where(
             InvoiceEinvoice.id == original_id, InvoiceEinvoice.store_id == store_id))
         try:
-            prepared = await documents.prepare_adjustment(db, store_id, return_id)
-        except documents.PayloadInvariantError as error:
-            logger.error("Phiếu trả %s không dựng được chứng từ điện tử, ghi nhận FAILED", return_id)
-            doc = await source.load_return(db, store_id, return_id)
+            async with db.begin_nested():
+                prepared = await documents.prepare_adjustment(db, store_id, return_id)
+        except Exception as exc:  # noqa: BLE001 - see _scan_originals
+            error = exc if isinstance(exc, documents.PayloadInvariantError) else documents.PayloadInvariantError(
+                f"Không dựng được chứng từ điện tử ({type(exc).__name__})")
+            logger.error("Phiếu trả %s không dựng được chứng từ điện tử (%s), ghi nhận FAILED", return_id, type(exc).__name__)
             await _record_unbuildable(db, store_id, provider_code, now, error, kind=EinvoiceKind.ADJUSTMENT,
-                                      invoice_id=original_invoice_id, amount=sum(line.amount for line in doc.lines),
+                                      invoice_id=original_invoice_id,
+                                      amount=await _return_amount_or_zero(db, store_id, return_id),
                                       return_id=return_id, original_id=original_id)
             failed += 1
             continue

@@ -59,8 +59,6 @@ import com.pos.tax.reconciliation.ui.feature.lock.AppLockSetupPrompt
 import com.pos.tax.reconciliation.ui.feature.more.MoreMenuScreen
 import com.pos.tax.reconciliation.ui.feature.overview.OverviewScreen
 import com.pos.tax.reconciliation.ui.feature.pos.PosLandingScreen
-import com.pos.tax.reconciliation.ui.feature.reconciliation.ReconciliationScreen
-import com.pos.tax.reconciliation.ui.feature.reconciliation.ReconImportHeaderAction
 import com.pos.tax.reconciliation.domain.model.reports.ReportRange
 import com.pos.tax.reconciliation.ui.feature.reports.ReportCard
 import com.pos.tax.reconciliation.ui.navigation.ScreenDestination
@@ -90,6 +88,8 @@ fun DashboardScreen(
     onNavigateToTax: () -> Unit = {},
     onNavigateToExpenseCategories: () -> Unit = {},
     onNavigateToAiChat: () -> Unit = {},
+    onNavigateToNotifications: () -> Unit = {},
+    onNavigateToReconciliation: () -> Unit = {},
     onNavigateToReport: (ReportCard, ReportRange) -> Unit = { _, _ -> },
     onNavigateToInvoices: () -> Unit = {},
     onNavigateToEinvoices: () -> Unit = {},
@@ -137,6 +137,8 @@ fun DashboardScreen(
         onNavigateToTax = onNavigateToTax,
         onNavigateToExpenseCategories = onNavigateToExpenseCategories,
         onNavigateToAiChat = onNavigateToAiChat,
+        onNavigateToNotifications = onNavigateToNotifications,
+        onNavigateToReconciliation = onNavigateToReconciliation,
         onNavigateToReport = onNavigateToReport,
         onNavigateToInvoices = onNavigateToInvoices,
         onNavigateToEinvoices = onNavigateToEinvoices,
@@ -170,6 +172,8 @@ private fun DashboardContent(
     onNavigateToTax: () -> Unit = {},
     onNavigateToExpenseCategories: () -> Unit = {},
     onNavigateToAiChat: () -> Unit = {},
+    onNavigateToNotifications: () -> Unit = {},
+    onNavigateToReconciliation: () -> Unit = {},
     onNavigateToReport: (ReportCard, ReportRange) -> Unit = { _, _ -> },
     onNavigateToInvoices: () -> Unit = {},
     onNavigateToEinvoices: () -> Unit = {},
@@ -177,12 +181,11 @@ private fun DashboardContent(
 ) {
     val online by rememberIsOnline()
     val scope = rememberCoroutineScope()
-    val notificationsSoon = stringResource(id = R.string.m1_dash_notifications_soon)
     // The Overview tab is shown for the Overview route and as the fallback of the route switch below.
     val overviewTab: @Composable () -> Unit = {
         OverviewScreen(
             onNavigateToReport = onNavigateToReport,
-            onNavigateToReconciliation = { onEvent(DashboardUiEvent.OnTabSelected(ScreenDestination.Reconciliation.route)) },
+            onNavigateToReconciliation = onNavigateToReconciliation,
             onNavigateToInvoices = onNavigateToInvoices,
             onNavigateToEinvoices = onNavigateToEinvoices,
             onNavigateToProducts = onNavigateToProducts,
@@ -197,12 +200,7 @@ private fun DashboardContent(
         snackbarHostState = snackbarHostState,
         drawBehindStatusBar = true,
         topBar = {
-            val onNotifications: () -> Unit = {
-                scope.launch {
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar(notificationsSoon)
-                }
-            }
+            val onNotifications: () -> Unit = onNavigateToNotifications
             when (val kind = dashboardHeaderKind(uiState.selectedRoute)) {
                 DashboardHeaderKind.Greeting -> DashboardHeader(
                     storeName = uiState.storeName,
@@ -211,16 +209,15 @@ private fun DashboardContent(
                     role = uiState.currentRole,
                     online = online,
                     onProfileClick = onNavigateToProfile,
+                    unreadCount = uiState.unreadNotifications,
                     onNotificationsClick = onNotifications
                 )
                 is DashboardHeaderKind.Tab -> DashboardTabHeader(
                     title = stringResource(kind.titleRes),
                     onNotificationsClick = onNotifications,
+                    unreadCount = uiState.unreadNotifications,
                     // M13: "Hỏi trợ lý" only on Overview and only with `ai.use` (showAiFab); a small button next to the bell.
                     action = when {
-                        uiState.selectedRoute == ScreenDestination.Reconciliation.route -> {
-                            { ReconImportHeaderAction() }
-                        }
                         uiState.showAiFab -> {
                             { AiHeaderButton(onClick = onNavigateToAiChat) }
                         }
@@ -237,9 +234,12 @@ private fun DashboardContent(
                     },
                     selectedKey = uiState.bottomBarSelectedRoute,
                     onSelect = {
-                        // Bán hàng mở màn riêng toàn màn hình thay vì chiếm khung Dashboard.
-                        if (it == ScreenDestination.Pos.route) onNavigateToPosSale()
-                        else onEvent(DashboardUiEvent.OnTabSelected(it))
+                        // Bán hàng và Đối soát mở màn riêng toàn màn hình thay vì chiếm khung Dashboard.
+                        when (it) {
+                            ScreenDestination.Pos.route -> onNavigateToPosSale()
+                            ScreenDestination.Reconciliation.route -> onNavigateToReconciliation()
+                            else -> onEvent(DashboardUiEvent.OnTabSelected(it))
+                        }
                     }
                 )
             }
@@ -257,7 +257,6 @@ private fun DashboardContent(
             when (uiState.selectedRoute) {
                 ScreenDestination.Overview.route -> overviewTab()
                 ScreenDestination.Pos.route -> PosLandingScreen(onOpenSale = onNavigateToPosSale)
-                ScreenDestination.Reconciliation.route -> ReconciliationScreen()
                 ScreenDestination.MoreMenu.route -> MoreMenuScreen(
                     onNavigateToStaff = onNavigateToStaff,
                     onNavigateToWarranty = onNavigateToWarranty,

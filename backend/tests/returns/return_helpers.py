@@ -12,6 +12,15 @@ from tests.pos.pos_helpers import *  # noqa: F401,F403
 RET = "/api/v1/returns"
 
 
+async def new_shop(client: AsyncClient, **kwargs) -> dict:  # noqa: F811
+    """Shop for the return tests: a cashier's return completes at once, because these tests cover the return
+    mechanics. The approval rule itself is covered by tests/returns/test_staff_approval.py (which uses the default)."""
+    from tests.pos import pos_helpers
+    shop = await pos_helpers.new_shop(client, **kwargs)
+    await set_settings(client, shop, return_staff_requires_approval=False)
+    return shop
+
+
 async def add_manager(client: AsyncClient, shop: dict) -> dict:
     m = await create_staff(client, shop["admin"], role="MANAGER")
     shop["manager"], shop["manager_id"] = m["headers"], m["user_id"]

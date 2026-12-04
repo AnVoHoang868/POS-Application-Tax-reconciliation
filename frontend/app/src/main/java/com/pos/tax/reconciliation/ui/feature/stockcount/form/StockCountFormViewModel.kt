@@ -188,6 +188,7 @@ class StockCountFormViewModel @Inject constructor(
             sku = product.sku,
             unit = product.unit,
             trackExpiry = product.trackExpiry,
+            imageUrl = product.primaryImageUrl,
             isEdit = false
         )
         if (!product.trackExpiry) {
@@ -222,6 +223,7 @@ class StockCountFormViewModel @Inject constructor(
                     sku = line.sku,
                     unit = line.unit,
                     trackExpiry = line.trackExpiry,
+                    imageUrl = line.imageUrl,
                     isEdit = true,
                     batches = batches,
                     selectedBatchId = line.batchId,
@@ -305,7 +307,8 @@ class StockCountFormViewModel @Inject constructor(
             batchId = editor.selectedBatchId,
             batchCode = batch?.code,
             quantity = quantity,
-            countedAt = IsoDate.fromMillis(System.currentTimeMillis())
+            countedAt = IsoDate.fromMillis(System.currentTimeMillis()),
+            imageUrl = editor.imageUrl
         )
         val current = _uiState.value.lines
         val index = current.indexOfFirst { it.key == draft.key }

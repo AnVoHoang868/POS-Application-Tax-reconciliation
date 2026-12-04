@@ -155,10 +155,11 @@ private fun FinalizeSummary(d: TaxDeclaration) {
             Modifier.fillMaxWidth().clip(RoundedCornerShape(PosSpacing.m))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = PosSpacing.m)
         ) {
+            val known = d.item.payableKnown
             TaxKeyValueRow(stringResource(R.string.m11_decl_revenue), formatTaxMoney(d.item.revenueTotal, dash))
-            if (d.periodType == TaxPeriodType.QUARTER) TaxKeyValueRow(stringResource(R.string.m11_decl_vat), formatTaxMoney(d.item.vatPayable, dash))
+            if (d.periodType == TaxPeriodType.QUARTER) TaxKeyValueRow(stringResource(R.string.m11_decl_vat), if (known) formatTaxMoney(d.item.vatPayable, dash) else dash)
             if (d.periodType != TaxPeriodType.ANNUAL_NOTICE) {
-                TaxKeyValueRow(stringResource(R.string.m11_decl_pit), formatTaxMoney(d.item.pitPayable, dash), divider = false)
+                TaxKeyValueRow(stringResource(R.string.m11_decl_pit), if (known) formatTaxMoney(d.item.pitPayable, dash) else dash, divider = false)
             }
         }
         if (warningsLeft > 0) AppStatusChip(stringResource(R.string.m11_fin_warnings_left, warningsLeft), ChipTone.Warning, icon = Icons.Default.WarningAmber, accessible = true)
@@ -208,12 +209,15 @@ private fun SubmitDialog(dialog: DeclarationDialog.Submit, state: TaxDeclaration
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.m), modifier = Modifier.padding(top = PosSpacing.xs)) {
             // Dòng tóm tắt: kỳ nào, phải nộp bao nhiêu (chỉ dữ liệu sẵn có).
-            val payable = d.item.totalPayable ?: (d.item.vatPayable + d.item.pitPayable)
+            val payable = if (d.item.payableKnown) d.item.totalPayable ?: (d.item.vatPayable + d.item.pitPayable) else null
             Text(
                 stringResource(R.string.m11_sub_summary, taxPeriodTitle(d.item), formatTaxMoney(payable, dash)),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold
             )
+            if (d.sourceChanged == true) {
+                TaxAlertCard(ChipTone.Warning, Icons.Default.WarningAmber, stringResource(R.string.m11_sub_source_changed))
+            }
             VnDateField(
                 label = stringResource(R.string.m11_sub_date_label),
                 value = dialog.date,

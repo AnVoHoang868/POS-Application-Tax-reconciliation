@@ -43,6 +43,7 @@ interface ReportsApiService {
     suspend fun inventoryValuation(
         @Query("limit") limit: Int,
         @Query("cursor") cursor: String? = null,
-        @Query("include_zero") includeZero: Boolean = false
+        @Query("stock_filter") stockFilter: String = "all",
+        @Query("search") search: String? = null
     ): Response<ApiEnvelope<InventoryValuationDto>>
 }

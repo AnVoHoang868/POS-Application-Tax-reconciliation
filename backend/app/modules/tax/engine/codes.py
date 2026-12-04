@@ -1,5 +1,6 @@
 """Mã dùng chung của engine (ADR-M11-0001 mục 5)."""
 
+from datetime import date
 from enum import StrEnum
 
 
@@ -45,6 +46,8 @@ class WarningCode(StrEnum):
     NEAR_EXEMPT_THRESHOLD = "NEAR_EXEMPT_THRESHOLD"
     EXEMPT_THRESHOLD_EXCEEDED = "EXEMPT_THRESHOLD_EXCEEDED"
     NEAR_PCT_MAX = "NEAR_PCT_MAX"
+    PIT_REDUCTION_NEAR_LIMIT = "PIT_REDUCTION_NEAR_LIMIT"
+    PIT_REDUCTION_LOST = "PIT_REDUCTION_LOST"
     OVER_PCT_MAX = "OVER_PCT_MAX"
     NEGATIVE_QUARTER_VAT = "NEGATIVE_QUARTER_VAT"
     NEGATIVE_QUARTER_PIT = "NEGATIVE_QUARTER_PIT"
@@ -57,3 +60,8 @@ class WarningCode(StrEnum):
     PROVISIONAL_IS_SUGGESTION = "PROVISIONAL_IS_SUGGESTION"
     PROVISIONAL_PAID_REQUIRED = "PROVISIONAL_PAID_REQUIRED"
     SETTLEMENT_NOT_REQUIRED = "SETTLEMENT_NOT_REQUIRED"
+
+
+# Last day an invoice may carry the 20% VAT reduction (ND174 Điều 2). It is the invoice's own date, which for SePay is
+# the day it is sent, that counts, not the sale date. Mirrors `valid_to` of VAT_REDUCTION_20 in the rule seed.
+VAT_REDUCTION_LAST_DAY = date(2026, 12, 31)

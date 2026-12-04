@@ -44,3 +44,14 @@ object AiLimits {
     /** The character counter appears once the remaining room drops below this. */
     const val COUNTER_THRESHOLD = 100
 }
+
+/** A saved chat as listed in the history. [updatedAt] is epoch millis of the last answer. */
+data class AiConversationSummary(val id: String, val title: String, val updatedAt: Long)
+
+/** One saved message; [citations] is empty for user messages. */
+data class AiStoredMessage(val role: AiRole, val text: String, val citations: List<AiCitation>)
+
+/** History title limits. */
+object AiConversationLimits {
+    const val TITLE_MAX_CHARS = 60
+}

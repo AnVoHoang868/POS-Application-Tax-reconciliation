@@ -26,6 +26,7 @@ from app.modules.pos.stock import lock_batches_by_id, lock_products
 from app.modules.stock_adjustments.schemas import (
     CancelAdjustmentRequest, CountLineInput, CreateAdjustmentRequest, UpdateAdjustmentRequest,
 )
+from app.modules.notifications.service import notify
 from app.services.audit import audit
 from app.services.ledger import next_document_code, post_stock_movement, utcnow
 from app.services.subscription import ensure_writable
@@ -205,6 +206,8 @@ class AdjustmentService:
         audit(db, store_id=actor.store_id, user_id=actor.user_id, module=AUDIT_MODULE, action="CREATE",
               entity="StockAdjustment", entity_id=adjustment.id,
               summary=f"Lập phiếu kiểm kê {code} ({payload.adjustment_type.value}), {len(built)} dòng")
+        await notify(db, store_id=actor.store_id, event_type="STOCK_COUNT_PENDING", entity_type="stock_adjustment",
+                     entity_id=adjustment.id, permission="stock.adjust.approve", exclude_user_id=actor.user_id)
         await db.commit()
         return True
 
@@ -296,6 +299,9 @@ class AdjustmentService:
         audit(db, store_id=actor.store_id, user_id=actor.user_id, module=AUDIT_MODULE, action="APPROVE",
               entity="StockAdjustment", entity_id=adjustment.id,
               summary=f"Duyệt phiếu kiểm kê {adjustment.adjustment_code}: {seq} dòng chênh lệch")
+        if adjustment.created_by != actor.user_id:
+            await notify(db, store_id=actor.store_id, event_type="STOCK_COUNT_APPROVED", entity_type="stock_adjustment",
+                         entity_id=adjustment.id, user_ids=[adjustment.created_by])
         await db.commit()
         return await AdjustmentService._load(db, actor.store_id, adjustment_id)
 
@@ -317,6 +323,9 @@ class AdjustmentService:
         audit(db, store_id=actor.store_id, user_id=actor.user_id, module=AUDIT_MODULE, action="CANCEL",
               entity="StockAdjustment", entity_id=adjustment.id,
               summary=f"Hủy phiếu kiểm kê {adjustment.adjustment_code}")
+        if adjustment.created_by != actor.user_id:  # an approver cancelled someone else's draft
+            await notify(db, store_id=actor.store_id, event_type="STOCK_COUNT_CANCELLED",
+                         entity_type="stock_adjustment", entity_id=adjustment.id, user_ids=[adjustment.created_by])
         await db.commit()
         return await AdjustmentService._load(db, actor.store_id, adjustment_id)
 

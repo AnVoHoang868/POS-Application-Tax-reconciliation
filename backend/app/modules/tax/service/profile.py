@@ -85,6 +85,7 @@ def _view(
         "prior_year_revenue": int(row.prior_year_revenue) if row and row.prior_year_revenue is not None else None,
         "prior_year_revenue_effective": None if prior is None else int(prior),
         "prior_year_revenue_source": ctx.prior.source,
+        "prior_year_revenue_system": None if ctx.prior.system is None else int(ctx.prior.system),
         "business_start_date": row.business_start_date if row else None,
         "location_code": row.location_code if row else None,
         "provisional_mode": ctx.profile.provisional_mode,

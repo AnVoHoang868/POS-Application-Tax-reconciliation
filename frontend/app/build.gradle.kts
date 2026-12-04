@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.google.services)
 }
 
 android {
@@ -36,7 +37,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            buildConfigField("String", "BASE_URL", "\"https://api.pos-tax.vn/api/v1/\"")
+
+            buildConfigField("String", "BASE_URL", "\"https://api.postax.app/api/v1/\"")
         }
         debug {
             isMinifyEnabled = false
@@ -102,6 +104,10 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
+
+    // --- 3b. THÔNG BÁO ĐẨY (FCM) ---
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     // --- 4. DEPENDENCY INJECTION (HILT) ---
     implementation(libs.hilt.android)

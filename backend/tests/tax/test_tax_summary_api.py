@@ -261,7 +261,9 @@ async def test_unsupported_industry_still_returns_draft_with_blocking_warning_an
         (service["id"], "SERVICE_NO_MATERIAL")]
     q1 = body["quarters"][0]                    # ngưỡng và khoản trừ 1 tỷ xét trên TỔNG 1,8 tỷ; thuế chỉ phần DISTRIBUTION
     assert (q1["computed"], q1["partial"]) == (True, True)
-    assert (q1["vat_cum"], q1["pit_before_reduction_cum"], q1["pit_cum"]) == (12_000_000, 4_000_000, 2_800_000)
+    # revenue of the unsupported industry has no tax in it, so no figure is shown rather than a figure that is too low
+    assert all(q1[name] is None for name in (
+        "vat_cum", "vat_period", "pit_before_reduction_cum", "pit_cum", "pit_period", "total_cum", "total_period"))
 
 
 async def test_returns_reduce_the_quarter_of_the_return(client):

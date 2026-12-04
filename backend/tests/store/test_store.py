@@ -14,8 +14,10 @@ async def test_store_profile_read_update_and_secrets_hidden(client: AsyncClient)
 
     upd = await client.patch("/api/v1/store", headers=o["headers"], json={
         "name": "Tạp hóa An Vỡ", "tax_code": "0312345678", "business_type": "RETAIL",
-        "tax_filing_period": "MONTH"})
-    assert upd.status_code == 200 and upd.json()["tax_filing_period"] == "MONTH"
+        "tax_filing_period": "QUARTER"})
+    assert upd.status_code == 200 and upd.json()["tax_filing_period"] == "QUARTER"
+    monthly = await client.patch("/api/v1/store", headers=o["headers"], json={"tax_filing_period": "MONTH"})
+    assert monthly.status_code == 400  # only quarterly filing is supported
     denied = await client.patch("/api/v1/store", headers=staff["headers"], json={"name": "Hacked"})
     assert denied.status_code == 403
     bad = await client.patch("/api/v1/store", headers=o["headers"], json={"tax_filing_period": "YEAR"})

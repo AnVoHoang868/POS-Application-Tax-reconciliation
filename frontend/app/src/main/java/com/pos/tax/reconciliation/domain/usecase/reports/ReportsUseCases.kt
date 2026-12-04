@@ -2,6 +2,7 @@ package com.pos.tax.reconciliation.domain.usecase.reports
 
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.domain.model.reports.CashflowReport
+import com.pos.tax.reconciliation.domain.model.reports.InventoryFilter
 import com.pos.tax.reconciliation.domain.model.reports.InventoryPage
 import com.pos.tax.reconciliation.domain.model.reports.Overview
 import com.pos.tax.reconciliation.domain.model.reports.PaymentFilter
@@ -37,6 +38,6 @@ class GetTopProductsUseCase @Inject constructor(private val repository: ReportsR
 }
 
 class GetInventoryValuationUseCase @Inject constructor(private val repository: ReportsRepository) {
-    suspend operator fun invoke(cursor: String?, includeZero: Boolean): AppResult<InventoryPage> =
-        repository.inventory(cursor, includeZero)
+    suspend operator fun invoke(cursor: String?, filter: InventoryFilter, search: String): AppResult<InventoryPage> =
+        repository.inventory(cursor, filter, search)
 }

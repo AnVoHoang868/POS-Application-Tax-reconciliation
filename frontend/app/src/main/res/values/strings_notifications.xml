@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Màn hình thông báo -->
+    <string name="noti_title">Thông báo</string>
+    <string name="noti_subtitle">Phiếu chờ duyệt, kết quả duyệt và giao dịch cần xem lại</string>
+    <string name="noti_filter_all">Tất cả</string>
+    <string name="noti_filter_unread">Chưa đọc</string>
+    <string name="noti_mark_all_read">Đánh dấu tất cả đã đọc</string>
+    <string name="noti_confirm_title">Đánh dấu tất cả đã đọc?</string>
+    <string name="noti_confirm_message">Tất cả thông báo hiện có sẽ được chuyển sang đã đọc.</string>
+    <string name="noti_confirm_action">Đánh dấu đã đọc</string>
+    <string name="noti_confirm_cancel">Hủy</string>
+    <string name="noti_open_cd">Mở thông báo</string>
+    <string name="noti_unread_cd">Chưa đọc</string>
+    <string name="noti_bell_cd">Thông báo</string>
+    <string name="noti_bell_unread_cd">Thông báo, %1$d chưa đọc</string>
+    <string name="noti_retry">Thử lại</string>
+    <string name="noti_offline_banner">Không có kết nối mạng. Thông báo có thể chưa mới nhất.</string>
+    <string name="noti_error_load">Không tải được thông báo. Kiểm tra kết nối rồi thử lại.</string>
+    <string name="noti_empty_title">Chưa có thông báo</string>
+    <string name="noti_empty_message">Phiếu chờ duyệt và giao dịch cần xem lại sẽ hiện ở đây.</string>
+    <string name="noti_empty_unread_title">Không có thông báo chưa đọc</string>
+    <string name="noti_no_permission">Bạn không còn quyền mở mục này.</string>
+    <string name="noti_all_read_done">Đã đánh dấu tất cả là đã đọc.</string>
+    <string name="noti_mark_failed">Không thực hiện được, vui lòng thử lại.</string>
+
+    <!-- Nhóm theo ngày và thời gian -->
+    <string name="noti_day_today">Hôm nay</string>
+    <string name="noti_day_yesterday">Hôm qua</string>
+    <string name="noti_day_earlier">Trước đó</string>
+    <string name="noti_time_just_now">Vừa xong</string>
+    <string name="noti_time_minutes">%1$d phút trước</string>
+    <string name="noti_time_hours">%1$d giờ trước</string>
+
+    <!-- Nội dung theo loại sự kiện (dịch cục bộ; loại lạ dùng chữ do máy chủ gửi) -->
+    <string name="noti_ev_return_pending_title">Phiếu trả chờ duyệt</string>
+    <string name="noti_ev_return_pending_body">Có phiếu trả hàng đang chờ bạn duyệt.</string>
+    <string name="noti_ev_return_approved_title">Phiếu trả đã được duyệt</string>
+    <string name="noti_ev_return_approved_body">Phiếu trả hàng của bạn đã được duyệt.</string>
+    <string name="noti_ev_return_rejected_title">Phiếu trả bị từ chối</string>
+    <string name="noti_ev_return_rejected_body">Phiếu trả hàng của bạn đã bị từ chối.</string>
+    <string name="noti_ev_stock_pending_title">Phiếu kiểm kê chờ duyệt</string>
+    <string name="noti_ev_stock_pending_body">Có phiếu kiểm kê đang chờ bạn duyệt.</string>
+    <string name="noti_ev_stock_approved_title">Phiếu kiểm kê đã được duyệt</string>
+    <string name="noti_ev_stock_approved_body">Phiếu kiểm kê của bạn đã được duyệt.</string>
+    <string name="noti_ev_stock_cancelled_title">Phiếu kiểm kê đã bị hủy</string>
+    <string name="noti_ev_stock_cancelled_body">Phiếu kiểm kê của bạn đã bị hủy.</string>
+    <string name="noti_ev_bank_review_title">Giao dịch cần xem lại</string>
+    <string name="noti_ev_bank_review_body">Có giao dịch chuyển khoản chưa khớp với hóa đơn, cần bạn xử lý.</string>
+
+    <!-- Màn Đối soát mở từ thông báo hoặc từ thanh dưới -->
+    <string name="noti_recon_title">Đối soát</string>
+</resources>

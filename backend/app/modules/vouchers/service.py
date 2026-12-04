@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.core.ids import new_uuid7
 from app.db.models.customer import Customer
-from app.db.models.order import Order
+from app.db.models.invoice import Invoice
 from app.db.models.user import User
 from app.db.models.voucher import Voucher
 from app.modules.vouchers.schemas import (
@@ -164,8 +164,9 @@ class VoucherService:
     async def delete(db: AsyncSession, user: User, voucher_id: uuid.UUID) -> None:
         """Xóa cứng, chỉ khi chưa từng được dùng (used_count = 0 và không có đơn nào gắn voucher). Đã dùng thì chỉ tắt."""
         voucher = await VoucherService.get(db, user, voucher_id)
+        # Any invoice (even a cancelled or expired one) keeps a foreign key to the voucher, so it blocks the delete.
         linked = (await db.execute(
-            select(Order.id).where(Order.store_id == user.store_id, Order.voucher_id == voucher.id).limit(1)
+            select(Invoice.id).where(Invoice.store_id == user.store_id, Invoice.voucher_id == voucher.id).limit(1)
         )).first()
         if voucher.used_count > 0 or linked is not None:
             raise AppError(*VOUCHER_IN_USE)

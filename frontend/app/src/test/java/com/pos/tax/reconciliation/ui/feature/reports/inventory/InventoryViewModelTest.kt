@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.pos.tax.reconciliation.core.result.AppError
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.security.Permissions
+import com.pos.tax.reconciliation.domain.model.reports.InventoryFilter
 import com.pos.tax.reconciliation.domain.model.reports.InventoryPage
 import com.pos.tax.reconciliation.domain.usecase.reports.GetInventoryValuationUseCase
 import com.pos.tax.reconciliation.ui.feature.reports.ReportError
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -39,7 +41,7 @@ class InventoryViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        coEvery { getInventory(null, any()) } returns AppResult.Success(inventoryPage(listOf("i1", "i2"), cursor = null))
+        coEvery { getInventory(null, any(), any()) } returns AppResult.Success(inventoryPage(listOf("i1", "i2"), cursor = null))
     }
 
     @After
@@ -52,19 +54,19 @@ class InventoryViewModelTest {
     @Test
     fun `it loads the first page`() {
         assertEquals(listOf("i1", "i2"), vm().uiState.value.inventory.data?.items?.map { it.productId })
-        coVerify(exactly = 1) { getInventory(null, false) }
+        coVerify(exactly = 1) { getInventory(null, InventoryFilter.VALUE, "") }
     }
 
     @Test
     fun `without report view nothing is requested`() {
         assertTrue(vm(listOf(Permissions.SALE_CREATE)).uiState.value.access.noPermission)
-        coVerify(exactly = 0) { getInventory(any(), any()) }
+        coVerify(exactly = 0) { getInventory(any(), any(), any()) }
     }
 
     @Test
     fun `load more follows the cursor, appends and stops at the last page`() {
-        coEvery { getInventory(null, false) } returns AppResult.Success(inventoryPage(listOf("i1"), cursor = "c1"))
-        coEvery { getInventory("c1", false) } returns AppResult.Success(inventoryPage(listOf("i2"), cursor = null, totalValue = 999))
+        coEvery { getInventory(null, InventoryFilter.VALUE, "") } returns AppResult.Success(inventoryPage(listOf("i1"), cursor = "c1"))
+        coEvery { getInventory("c1", InventoryFilter.VALUE, "") } returns AppResult.Success(inventoryPage(listOf("i2"), cursor = null, totalValue = 999))
         val vm = vm()
         assertTrue(vm.uiState.value.hasMore)
 
@@ -76,27 +78,27 @@ class InventoryViewModelTest {
         assertFalse(s.loadingMore)
 
         vm.onEvent(InventoryUiEvent.OnLoadMore)
-        coVerify(exactly = 1) { getInventory("c1", false) }
+        coVerify(exactly = 1) { getInventory("c1", InventoryFilter.VALUE, "") }
     }
 
     @Test
     fun `a second load more while one runs sends one request`() {
-        coEvery { getInventory(null, false) } returns AppResult.Success(inventoryPage(listOf("i1"), cursor = "c1"))
+        coEvery { getInventory(null, InventoryFilter.VALUE, "") } returns AppResult.Success(inventoryPage(listOf("i1"), cursor = "c1"))
         val gate = CompletableDeferred<AppResult<InventoryPage>>()
-        coEvery { getInventory("c1", false) } coAnswers { gate.await() }
+        coEvery { getInventory("c1", InventoryFilter.VALUE, "") } coAnswers { gate.await() }
         val vm = vm()
         vm.onEvent(InventoryUiEvent.OnLoadMore)
         assertTrue(vm.uiState.value.loadingMore)
         vm.onEvent(InventoryUiEvent.OnLoadMore)
         gate.complete(AppResult.Success(inventoryPage(listOf("i2"), cursor = null)))
-        coVerify(exactly = 1) { getInventory("c1", false) }
+        coVerify(exactly = 1) { getInventory("c1", InventoryFilter.VALUE, "") }
         assertEquals(2, vm.uiState.value.inventory.data?.items?.size)
     }
 
     @Test
     fun `a failed page keeps the items and marks the footer for retry`() {
-        coEvery { getInventory(null, false) } returns AppResult.Success(inventoryPage(listOf("i1"), cursor = "c1"))
-        coEvery { getInventory("c1", false) } returns AppResult.Failure(AppError.Network())
+        coEvery { getInventory(null, InventoryFilter.VALUE, "") } returns AppResult.Success(inventoryPage(listOf("i1"), cursor = "c1"))
+        coEvery { getInventory("c1", InventoryFilter.VALUE, "") } returns AppResult.Failure(AppError.Network())
         val vm = vm()
         vm.onEvent(InventoryUiEvent.OnLoadMore)
         val s = vm.uiState.value
@@ -105,30 +107,44 @@ class InventoryViewModelTest {
         assertEquals(1, s.inventory.data?.items?.size)
         assertNull(s.inventory.error)
 
-        coEvery { getInventory("c1", false) } returns AppResult.Success(inventoryPage(listOf("i2"), cursor = null))
+        coEvery { getInventory("c1", InventoryFilter.VALUE, "") } returns AppResult.Success(inventoryPage(listOf("i2"), cursor = null))
         vm.onEvent(InventoryUiEvent.OnLoadMore)
         assertFalse(vm.uiState.value.moreFailed)
         assertEquals(2, vm.uiState.value.inventory.data?.items?.size)
     }
 
     @Test
-    fun `include zero reloads from the first page`() {
-        coEvery { getInventory(null, true) } returns AppResult.Success(inventoryPage(listOf("z1", "z2", "z3"), cursor = null))
+    fun `switching tab reloads from the first page with that filter`() {
+        coEvery { getInventory(null, InventoryFilter.LOW, "") } returns AppResult.Success(inventoryPage(listOf("l1", "l2", "l3"), cursor = null))
         val vm = vm()
-        vm.onEvent(InventoryUiEvent.OnIncludeZeroChanged(true))
-        assertTrue(vm.uiState.value.includeZero)
+        vm.onEvent(InventoryUiEvent.OnFilterChanged(InventoryFilter.LOW))
+        assertEquals(InventoryFilter.LOW, vm.uiState.value.filter)
         assertEquals(3, vm.uiState.value.inventory.data?.items?.size)
-        coVerify(exactly = 1) { getInventory(null, true) }
+        coVerify(exactly = 1) { getInventory(null, InventoryFilter.LOW, "") }
+
+        vm.onEvent(InventoryUiEvent.OnFilterChanged(InventoryFilter.LOW)) // same tab again: nothing to do
+        coVerify(exactly = 1) { getInventory(null, InventoryFilter.LOW, "") }
+    }
+
+    @Test
+    fun `search reloads after the debounce with the typed text`() = runTest {
+        coEvery { getInventory(null, InventoryFilter.VALUE, "ca phe") } returns AppResult.Success(inventoryPage(listOf("s1"), cursor = null))
+        val vm = vm()
+        vm.onEvent(InventoryUiEvent.OnSearchChanged("ca phe"))
+        assertEquals("ca phe", vm.uiState.value.search)
+        coVerify(exactly = 0) { getInventory(null, InventoryFilter.VALUE, "ca phe") }
+        advanceTimeBy(1_000)
+        assertEquals(listOf("s1"), vm.uiState.value.inventory.data?.items?.map { it.productId })
     }
 
     @Test
     fun `first page failure is a blocking error and retry loads again`() {
-        coEvery { getInventory(null, false) } returns AppResult.Failure(api("ENTITLEMENT_REQUIRED", 403))
+        coEvery { getInventory(null, InventoryFilter.VALUE, "") } returns AppResult.Failure(api("ENTITLEMENT_REQUIRED", 403))
         val vm = vm()
         assertEquals(ReportError.Entitlement, vm.uiState.value.inventory.error)
         assertNull(vm.uiState.value.inventory.data)
 
-        coEvery { getInventory(null, false) } returns AppResult.Success(inventoryPage(listOf("i1"), cursor = null))
+        coEvery { getInventory(null, InventoryFilter.VALUE, "") } returns AppResult.Success(inventoryPage(listOf("i1"), cursor = null))
         vm.onEvent(InventoryUiEvent.OnRetry)
         assertNotNull(vm.uiState.value.inventory.data)
     }
@@ -136,7 +152,7 @@ class InventoryViewModelTest {
     @Test
     fun `a failed reload with data on screen only warns`() = runTest {
         val vm = vm()
-        coEvery { getInventory(null, false) } returns AppResult.Failure(AppError.Network())
+        coEvery { getInventory(null, InventoryFilter.VALUE, "") } returns AppResult.Failure(AppError.Network())
         vm.uiEffect.test {
             vm.onEvent(InventoryUiEvent.OnRetry)
             assertEquals(ReportsUiEffect.ShowMessage(ReportMessage.RefreshFailed), awaitItem())
@@ -147,9 +163,9 @@ class InventoryViewModelTest {
 
     @Test
     fun `back online retries a failed first page`() {
-        coEvery { getInventory(null, false) } returns AppResult.Failure(AppError.Network())
+        coEvery { getInventory(null, InventoryFilter.VALUE, "") } returns AppResult.Failure(AppError.Network())
         val vm = vm()
-        coEvery { getInventory(null, false) } returns AppResult.Success(inventoryPage(listOf("i1"), cursor = null))
+        coEvery { getInventory(null, InventoryFilter.VALUE, "") } returns AppResult.Success(inventoryPage(listOf("i1"), cursor = null))
         vm.onEvent(InventoryUiEvent.OnConnectivityChanged(false))
         vm.onEvent(InventoryUiEvent.OnConnectivityChanged(true))
         assertNotNull(vm.uiState.value.inventory.data)

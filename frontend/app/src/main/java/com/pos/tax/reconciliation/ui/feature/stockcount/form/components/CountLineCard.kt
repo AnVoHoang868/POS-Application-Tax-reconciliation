@@ -7,11 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,10 +28,10 @@ import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.util.toDisplayString
 import com.pos.tax.reconciliation.ui.common.AppStatusChip
 import com.pos.tax.reconciliation.ui.common.ChipTone
-import com.pos.tax.reconciliation.ui.feature.stockcount.components.AdjustmentIconTile
+import com.pos.tax.reconciliation.ui.feature.products.components.ProductThumb
 import com.pos.tax.reconciliation.ui.feature.stockcount.form.CountLineDraft
 
-/** Một dòng đã đếm: ô biểu tượng, tên, mã, lô và nhãn số đếm. Chạm để sửa; có nút sửa và xóa (vùng chạm 48dp). */
+/** Một dòng đã đếm: ảnh sản phẩm, tên, mã, lô và nhãn số đếm. Chạm để sửa; có nút sửa và xóa (vùng chạm 48dp). */
 @Composable
 internal fun CountLineCard(
     line: CountLineDraft,
@@ -49,9 +49,9 @@ internal fun CountLineCard(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
+            modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp)
         ) {
-            AdjustmentIconTile(Icons.Default.Inventory2)
+            ProductThumb(url = line.imageUrl, name = line.productName, modifier = Modifier.size(56.dp), cornerRadius = 14.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = line.productName,

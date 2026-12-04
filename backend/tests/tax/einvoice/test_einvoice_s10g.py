@@ -542,8 +542,9 @@ async def test_no_transaction_is_open_while_the_file_is_downloaded(client, shop,
     assert res.status_code == 200 and seen == [0]
 
 
-async def test_the_list_says_which_documents_have_files(client, shop, session_factory, world, use_provider):
+async def test_the_list_says_which_documents_have_files(client, shop, session_factory, world, use_provider, monkeypatch):
     use_provider(world.provider)
+    monkeypatch.setattr("app.core.config.settings.EINVOICE_SEPAY_BASE_URL", "https://einvoice-api.sepay.vn")  # non-sandbox host
     einvoice_id = await issued_document(client, shop, session_factory, world)
 
     (item,) = (await client.get(BASE, headers=shop["admin"])).json()["items"]

@@ -44,4 +44,23 @@
     <string name="m13_ai_quota_title">Bạn đã dùng hết %1$d lượt tháng này</string>
     <string name="m13_ai_quota_title_period">Bạn đã dùng hết %1$d lượt của tháng %2$d/%3$d</string>
     <string name="m13_ai_quota_message">Lượt hỏi được làm mới vào đầu tháng sau.</string>
+
+    <!-- Lịch sử trò chuyện (lưu trên máy) -->
+    <string name="m13_ai_history_cd">Lịch sử trò chuyện</string>
+    <string name="m13_ai_new_chat_cd">Đoạn chat mới</string>
+    <string name="m13_ai_history_title">Lịch sử trò chuyện</string>
+    <string name="m13_ai_history_new">Đoạn chat mới</string>
+    <string name="m13_ai_history_note">Lịch sử chỉ lưu trên máy này, không đồng bộ sang máy khác.</string>
+    <string name="m13_ai_history_empty">Chưa có đoạn chat nào</string>
+    <string name="m13_ai_history_empty_hint">Các câu hỏi đã được trả lời sẽ được lưu ở đây.</string>
+    <string name="m13_ai_conv_menu_cd">Tùy chọn đoạn chat</string>
+    <string name="m13_ai_conv_rename">Đổi tên</string>
+    <string name="m13_ai_conv_delete">Xóa</string>
+    <string name="m13_ai_rename_title">Đổi tên đoạn chat</string>
+    <string name="m13_ai_rename_label">Tên đoạn chat</string>
+    <string name="m13_ai_rename_confirm">Lưu</string>
+    <string name="m13_ai_delete_title">Xóa đoạn chat?</string>
+    <string name="m13_ai_delete_message">Đoạn chat sẽ bị xóa khỏi máy này và không khôi phục được.</string>
+    <string name="m13_ai_delete_confirm">Xóa</string>
+    <string name="m13_ai_cancel">Hủy</string>
 </resources>

@@ -101,6 +101,33 @@ class OverviewChartMathTest {
     }
 
     @Test
+    fun `profit split of a profitable period sums to one bar`() {
+        val split = profitSplit(profitLoss())!!  // revenue 1,000,000, cost 600,000, expense 65,000, net 335,000
+        assertEquals(0.6f, split.costShare, 0.0001f)
+        assertEquals(0.065f, split.expenseShare, 0.0001f)
+        assertEquals(0.335f, split.profitShare, 0.0001f)
+        assertEquals(0f, split.overflowShare, 0f)
+        assertEquals(34, split.marginPercent)  // 33.5 rounds up
+    }
+
+    @Test
+    fun `profit split of a loss scales to the spend and marks the overflow`() {
+        val loss = ProfitLoss(500_000, 0, 500_000, 400_000, 100_000, 300_000, 0, 0, -200_000)
+        val split = profitSplit(loss)!!  // spent 700,000 against 500,000 of revenue
+        assertEquals(400_000 / 700_000f, split.costShare, 0.0001f)
+        assertEquals(100_000 / 700_000f, split.expenseShare, 0.0001f)
+        assertEquals(0f, split.profitShare, 0f)
+        assertEquals(200_000 / 700_000f, split.overflowShare, 0.0001f)
+        assertEquals(1f, split.costShare + split.expenseShare + split.overflowShare, 0.0001f)
+        assertEquals(-40, split.marginPercent)
+    }
+
+    @Test
+    fun `profit split is null without net revenue`() {
+        assertNull(profitSplit(ProfitLoss(0, 0, 0, 0, 0, 0, 0, 0, 0)))
+    }
+
+    @Test
     fun `axis fraction maps the value on the span and is flat for an empty axis`() {
         assertEquals(0.5f, axisFraction(0, -100, 100), 0.0001f)
         assertEquals(0f, axisFraction(-100, -100, 100), 0f)

@@ -71,9 +71,11 @@ fun ReportShareBar(
 }
 
 /**
- * A ranked line: position badge, bold name with the SKU under it, the [stats] with labels, an optional [shareText]
- * line and a [share] bar. [compact] drops the SKU and the share line (Overview). With [onClick] the whole row is a button.
- * Read aloud as one sentence ("Hạng 1, name. Số lượng 19, Doanh thu ...").
+ * A ranked line. Full version (report screens): its own card with the position badge, the name, the figure the list is
+ * ranked by on the right (the [stats] entry marked `emphasized`), one muted line with the SKU and the other figures, and
+ * the [share] bar. [shareText] and the other labelled figures stay on the product's detail screen. [compact] (Overview)
+ * is a light row inside the card around it: badge, name, ranked figure and the bar. With [onClick] the whole row is a
+ * button. Read aloud as one sentence ("Hạng 1, name. Số lượng 19, Doanh thu ...").
  */
 @Composable
 fun ReportRankRow(
@@ -89,33 +91,34 @@ fun ReportRankRow(
 ) {
     val statsText = stats.map { stringResource(R.string.rep_stat_pair, it.label, it.value) }.joinToString(", ")
     val description = stringResource(R.string.rep_rank_row_desc, position, name, statsText)
+    val main = stats.firstOrNull { it.emphasized } ?: stats.firstOrNull()
+    if (!compact) {
+        val others = stats.filter { it !== main }.map { stringResource(R.string.rep_stat_pair, it.label, it.value) }
+        val skuText = sku?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.rep_top_sku, it) }
+        ReportListRow(
+            title = name, value = main?.value.orEmpty(),
+            secondary = (listOfNotNull(skuText) + others).joinToString(" · ").takeIf { it.isNotBlank() },
+            share = share, leading = { RankBadge(position) }, onClick = onClick,
+            modifier = modifier.semantics { contentDescription = description }
+        )
+        return
+    }
     val rowModifier = modifier.fillMaxWidth()
-        .heightIn(min = if (compact) PosSize.rowMin else PosSize.reportRankRowMin)
+        .heightIn(min = PosSize.rowMin)
         .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }
         .padding(vertical = PosSpacing.xs)
         .semantics(mergeDescendants = true) { contentDescription = description }
     Row(horizontalArrangement = Arrangement.spacedBy(PosSpacing.m), modifier = rowModifier) {
         RankBadge(position)
-        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs), modifier = Modifier.weight(1f)) {
-            Column {
+        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.s), modifier = Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(PosSpacing.m), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                    maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                 )
-                if (!compact) {
-                    sku?.takeIf { it.isNotBlank() }?.let {
-                        Text(
-                            stringResource(R.string.rep_top_sku, it),
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                main?.let { Text(it.value.keepCurrencyTogether(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
             }
-            ReportStatTrio(stats)
-            if (!compact && shareText != null) {
-                Text(shareText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            ReportShareBar(share, Modifier.padding(top = PosSpacing.xs))
+            ReportShareBar(share)
         }
     }
 }

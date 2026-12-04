@@ -14,6 +14,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +39,7 @@ class InventoryViewModel @Inject constructor(
     val uiEffect = _uiEffect.receiveAsFlow()
 
     private var job: Job? = null
+    private var searchJob: Job? = null
     private val core = ReportScreenCore(viewModelScope, _uiState, permissionChecker, onReady = { load(more = false) }, onBackOnline = ::retryFailed)
 
     init {
@@ -47,9 +49,19 @@ class InventoryViewModel @Inject constructor(
     fun onEvent(event: InventoryUiEvent) {
         when (event) {
             is InventoryUiEvent.OnConnectivityChanged -> core.onConnectivity(event.online)
-            is InventoryUiEvent.OnIncludeZeroChanged -> {
-                _uiState.update { it.copy(includeZero = event.include, inventory = ReportSection()) }
+            is InventoryUiEvent.OnFilterChanged -> {
+                if (event.filter == _uiState.value.filter) return
+                searchJob?.cancel()
+                _uiState.update { it.copy(filter = event.filter, inventory = ReportSection()) }
                 load(more = false)
+            }
+            is InventoryUiEvent.OnSearchChanged -> {
+                _uiState.update { it.copy(search = event.query) }
+                searchJob?.cancel()
+                searchJob = viewModelScope.launch {
+                    delay(SEARCH_DEBOUNCE_MS)
+                    load(more = false)
+                }
             }
             InventoryUiEvent.OnRetry -> load(more = false)
             InventoryUiEvent.OnLoadMore -> load(more = true)
@@ -70,7 +82,7 @@ class InventoryViewModel @Inject constructor(
             else it.copy(inventory = it.inventory.copy(isLoading = true, error = null), loadingMore = false, moreFailed = false)
         }
         job = viewModelScope.launch {
-            when (val result = getInventory(cursor, s.includeZero)) {
+            when (val result = getInventory(cursor, s.filter, s.search)) {
                 is AppResult.Success -> _uiState.update { cur ->
                     val previous = if (more) cur.inventory.data?.items.orEmpty() else emptyList()
                     cur.copy(inventory = ReportSection(result.data.copy(items = previous + result.data.items)), loadingMore = false)
@@ -90,5 +102,9 @@ class InventoryViewModel @Inject constructor(
             )
         }
         if (hadData && !more) _uiEffect.trySend(ReportsUiEffect.ShowMessage(ReportMessage.RefreshFailed))
+    }
+
+    private companion object {
+        const val SEARCH_DEBOUNCE_MS = 350L
     }
 }

@@ -27,8 +27,10 @@ def test_quarter_out_of_range_raises(quarter):
 
 
 def test_due_dates():
+    # 31/10/2026 is a Saturday and 31/01/2027 a Sunday: both move to the next Monday.
     assert [due_date(2026, "QUARTER", q) for q in (1, 2, 3, 4)] == [
-        date(2026, 4, 30), date(2026, 7, 31), date(2026, 10, 31), date(2027, 1, 31),
+        date(2026, 4, 30), date(2026, 7, 31), date(2026, 11, 2), date(2027, 2, 1),
     ]
-    assert due_date(2026, "ANNUAL_NOTICE", 0) == date(2027, 1, 31)
-    assert due_date(2026, "ANNUAL_SETTLEMENT", 0) == date(2027, 3, 31)
+    assert due_date(2026, "ANNUAL_NOTICE", 0) == date(2027, 2, 1)
+    assert due_date(2026, "ANNUAL_SETTLEMENT", 0) == date(2027, 3, 31)       # Wednesday: unchanged
+    assert due_date(2027, "QUARTER", 4) == date(2028, 1, 31)                  # Monday: unchanged

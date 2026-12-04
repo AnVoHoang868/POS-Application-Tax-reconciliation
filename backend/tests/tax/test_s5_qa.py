@@ -76,9 +76,9 @@ async def test_s5_a_case_a_800m_year_every_quarter_and_notice_are_zero(client, m
     for no, detail in done.items():
         assert (detail["vat_payable"], detail["pit_payable"], detail["pit_reduction_amount"]) == (0, 0, 0), no
         assert detail["revenue_total"] == 200 * M and detail["status"] == "FINALIZED" and detail["form_code"] == "01/CNKD"
-    assert [done[n]["due_date"] for n in (1, 2, 3, 4)] == ["2026-04-30", "2026-07-31", "2026-10-31", "2027-01-31"]
+    assert [done[n]["due_date"] for n in (1, 2, 3, 4)] == ["2026-04-30", "2026-07-31", "2026-11-02", "2027-02-01"]
     assert notice["form_code"] == "01/TKN-CNKD" and notice["revenue_total"] == 800 * M
-    assert (notice["vat_payable"], notice["pit_payable"], notice["due_date"]) == (0, 0, "2027-01-31")
+    assert (notice["vat_payable"], notice["pit_payable"], notice["due_date"]) == (0, 0, "2027-02-01")
 
 
 @pytest.mark.parametrize("reduction", [True, False])
@@ -266,7 +266,7 @@ async def test_s5_b_annual_notice_applies_only_when_year_revenue_is_not_above_1b
 async def test_s5_c_settlement_line_17_exemption_boundary_50000(client):
     """With the 30% cut: [13] 90M - [13a] 27M = 63M. [17] = 63M - paid; [17] <= 50.000 is exempt ([19] = 0)."""
     shop = await shop_with_cash(client)
-    await put_profile(client, shop, PROFIT)
+    await put_profile(client, shop, {**PROFIT, "pit_reduction_enabled": True})
     await seed_case_d(client, shop)
     expected = {
         0: (63_000_000, 0), 62_949_999: (50_001, 0), 62_950_000: (0, 0), 62_950_001: (0, 0),

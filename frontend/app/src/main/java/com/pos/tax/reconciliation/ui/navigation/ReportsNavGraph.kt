@@ -53,7 +53,10 @@ fun NavGraphBuilder.reportsGraph(navController: NavHostController) {
         )
     }
     composable(route = ScreenDestination.ReportInventory.route) {
-        InventoryScreen(onNavigateBack = { back() })
+        InventoryScreen(
+            onNavigateBack = { back() },
+            onOpenProduct = { id -> navController.navigateSafely(ScreenDestination.ProductDetail.createRoute(id)) }
+        )
     }
     composable(
         route = ScreenDestination.ReportProductInvoices.route,

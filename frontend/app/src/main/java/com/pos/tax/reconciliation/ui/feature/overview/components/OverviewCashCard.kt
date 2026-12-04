@@ -60,8 +60,6 @@ fun OverviewCashCard(overview: ReportSection<Overview>, onRetry: () -> Unit, onD
                 )
             }
             val summary = data.cashSummary()
-            SummaryRow(stringResource(R.string.ov_cash_received), money(summary.received), MaterialTheme.colorScheme.onSurface)
-            SummaryRow(stringResource(R.string.ov_cash_deducted), money(-summary.deducted), MaterialTheme.colorScheme.onSurface)
             SummaryRow(stringResource(R.string.ov_cash_net), money(summary.net), amountColor(summary.net), strong = true)
         }
     }

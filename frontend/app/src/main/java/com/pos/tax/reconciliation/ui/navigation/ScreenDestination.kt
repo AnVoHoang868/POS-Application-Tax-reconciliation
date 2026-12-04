@@ -175,6 +175,10 @@ sealed class ScreenDestination(val route: String) {
     data object TaxEinvoiceSetup : ScreenDestination("tax_einvoice_setup")
     data object TaxEinvoiceReconcile : ScreenDestination("tax_einvoice_reconcile")
     data object AiChat : ScreenDestination("ai_chat")
+    data object Notifications : ScreenDestination("notifications")
+
+    /** Màn Đối soát độc lập (có nút Back), mở từ tab thanh dưới hoặc từ thông báo; tab "reconciliation" chỉ là lối vào. */
+    data object ReconciliationPage : ScreenDestination("reconciliation_page")
     data object MoreMenu : ScreenDestination("more_menu")
 }
 

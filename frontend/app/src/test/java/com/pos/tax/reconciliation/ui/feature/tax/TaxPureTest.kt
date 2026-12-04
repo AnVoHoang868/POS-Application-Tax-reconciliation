@@ -63,6 +63,21 @@ class TaxPureTest {
     }
 
     @Test
+    fun `gio nop khong som hon luc chot ke ca khi dong ho may cham`() {
+        val now = IsoDate.toMillis("2026-11-17T03:00:00Z")!!
+        val finalizedLater = IsoDate.toMillis("2026-11-17T03:04:00Z")!!
+        assertEquals("2026-11-17T03:04:00Z", DeclarationRules.submittedAtIso(today, today, now, finalizedLater))
+        assertEquals("2026-11-17T03:00:00Z", DeclarationRules.submittedAtIso(today, today, now, now - 60_000))
+    }
+
+    @Test
+    fun `may cham hon may chu thi van chon duoc dung ngay chot`() {
+        val finalized = VnDate(2026, 11, 18)   // today is 2026-11-17 on the phone
+        assertTrue(DeclarationRules.isSubmitDateValid(VnDate(2026, 11, 18), finalized, today))
+        assertFalse(DeclarationRules.isSubmitDateValid(VnDate(2026, 11, 19), finalized, today))
+    }
+
+    @Test
     fun `ngay nop hop le trong khoang tu ngay chot den hom nay`() {
         val finalized = VnDate(2026, 11, 10)
         assertTrue(DeclarationRules.isSubmitDateValid(VnDate(2026, 11, 10), finalized, today))
@@ -76,7 +91,8 @@ class TaxPureTest {
 
     /** Mọi mã cảnh báo của máy chủ (engine `WarningCode` và service `ServiceWarningCode`) phải có chuỗi. */
     private val backendWarningCodes = listOf(
-        "NEAR_EXEMPT_THRESHOLD", "EXEMPT_THRESHOLD_EXCEEDED", "NEAR_PCT_MAX", "OVER_PCT_MAX", "NEGATIVE_QUARTER_VAT",
+        "NEAR_EXEMPT_THRESHOLD", "EXEMPT_THRESHOLD_EXCEEDED", "NEAR_PCT_MAX", "OVER_PCT_MAX", "PIT_REDUCTION_NEAR_LIMIT",
+        "PIT_REDUCTION_LOST", "NEGATIVE_QUARTER_VAT",
         "NEGATIVE_QUARTER_PIT", "NEGATIVE_QUARTER_PROVISIONAL", "NEGATIVE_NET_REVENUE", "NEGATIVE_NET_COGS",
         "UNSUPPORTED_INDUSTRY", "VAT_RATE_UNVERIFIED", "VAT_REDUCTION_NOT_APPLIED", "PROVISIONAL_IS_SUGGESTION",
         "PROVISIONAL_PAID_REQUIRED", "SETTLEMENT_NOT_REQUIRED", "PROFILE_MISSING", "PRIOR_YEAR_REVENUE_MISSING",

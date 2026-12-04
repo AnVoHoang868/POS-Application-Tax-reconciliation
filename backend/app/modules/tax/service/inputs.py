@@ -35,6 +35,7 @@ MAX_TAX_YEAR = 2100
 class PriorRevenue(NamedTuple):
     amount: Decimal | None
     source: PriorRevenueSource
+    system: Decimal | None = None  # what the system's own data says, shown beside the amount in use
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,8 +100,8 @@ async def resolve_prior_revenue(
     if data is None and manual is None:
         return PriorRevenue(None, PriorRevenueSource.NONE)
     if manual is None or (data is not None and data >= manual):
-        return PriorRevenue(data, PriorRevenueSource.DATA)
-    return PriorRevenue(manual, PriorRevenueSource.MANUAL)
+        return PriorRevenue(data, PriorRevenueSource.DATA, data)
+    return PriorRevenue(manual, PriorRevenueSource.MANUAL, data)
 
 
 async def is_einvoice_registered(db: AsyncSession, store_id: uuid.UUID) -> bool:

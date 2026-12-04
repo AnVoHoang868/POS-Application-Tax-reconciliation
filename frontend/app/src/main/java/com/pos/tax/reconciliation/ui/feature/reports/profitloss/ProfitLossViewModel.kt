@@ -1,5 +1,9 @@
 package com.pos.tax.reconciliation.ui.feature.reports.profitloss
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import com.pos.tax.reconciliation.domain.model.reports.ReportPeriodRules
+import com.pos.tax.reconciliation.core.result.AppResult
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -42,6 +46,7 @@ class ProfitLossViewModel @Inject constructor(
     private val loader = SectionLoader(viewModelScope, _uiState) {
         _uiEffect.trySend(ReportsUiEffect.ShowMessage(ReportMessage.RefreshFailed))
     }
+    private var previousJob: Job? = null
     private val core = ReportScreenCore(viewModelScope, _uiState, permissionChecker, onReady = ::load, onBackOnline = ::retryFailed)
 
     init {
@@ -63,11 +68,25 @@ class ProfitLossViewModel @Inject constructor(
     private fun onPeriod(event: PeriodEvent) {
         if (!_uiState.reducePeriod(event, savedStateHandle)) return
         loader.cancel(KEY)
-        _uiState.update { it.copy(profitLoss = ReportSection()) }
+        previousJob?.cancel()
+        _uiState.update { it.copy(profitLoss = ReportSection(), previous = null) }
         if (core.started) load()
     }
 
-    private fun load() = loader.load(KEY, { it.profitLoss }, { s, v -> s.copy(profitLoss = v) }) { s -> getProfitLoss(s.period.range) }
+    private fun load() {
+        loader.load(KEY, { it.profitLoss }, { s, v -> s.copy(profitLoss = v) }) { s -> getProfitLoss(s.period.range) }
+        loadPrevious()
+    }
+
+    /** Best effort: a failure only means no comparison line, so it never raises an error or a message. */
+    private fun loadPrevious() {
+        previousJob?.cancel()
+        val range = ReportPeriodRules.previous(_uiState.value.period.range)
+        previousJob = viewModelScope.launch {
+            val result = runCatching { getProfitLoss(range) }.getOrNull()
+            if (result is AppResult.Success) _uiState.update { it.copy(previous = result.data) }
+        }
+    }
 
     private companion object {
         const val KEY = "profit_loss"

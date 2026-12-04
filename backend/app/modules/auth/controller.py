@@ -43,7 +43,9 @@ async def login(data: LoginRequest, db: DbSession):
 @router.post("/magic-link", response_model=MessageResponse,
              summary="Gửi link đăng nhập qua email (không cần mật khẩu)")
 async def request_magic_link(data: MagicLinkRequest, request: Request, db: DbSession):
-    await AuthService.request_magic_link(db, data.email, str(request.url_for("open_magic_link")))
+    # The public base URL comes from settings, never from the request Host header (host-header poisoning).
+    open_url = settings.PUBLIC_BASE_URL.rstrip("/") + request.app.url_path_for("open_magic_link")
+    await AuthService.request_magic_link(db, data.email, open_url)
     return MessageResponse(message="Nếu email tồn tại, link đăng nhập đã được gửi. Vui lòng kiểm tra hộp thư")
 
 
@@ -83,5 +85,5 @@ async def update_me(data: ProfileUpdateRequest, current_user: CurrentUserAny, db
 @router.post("/me/avatar", response_model=UserOut,
              summary="Tải ảnh đại diện của chính mình (multipart, cắt vuông, nén WebP)")
 async def upload_my_avatar(current_user: CurrentUserAny, db: DbSession, file: UploadFile = File(...)):
-    raw = await file.read()
+    raw = await file.read(settings.PRODUCT_IMAGE_MAX_UPLOAD_BYTES + 1)  # bounded read, see products upload
     return await AuthService.set_avatar(db, current_user, raw)

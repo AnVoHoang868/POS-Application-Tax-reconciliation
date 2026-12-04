@@ -1,6 +1,6 @@
 <resources>
     <!-- Tên ứng dụng -->
-    <string name="app_name">POS &amp; Đối Soát Thuế</string>
+    <string name="app_name">PosTax</string>
 
     <!-- Thao tác dùng chung -->
     <string name="common_confirm">Xác nhận</string>

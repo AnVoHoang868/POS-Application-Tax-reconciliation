@@ -234,7 +234,8 @@ async def test_inventory_valuation_sorted_paginated_and_include_zero(client):
     assert (first["total_value"], first["product_count"]) == (280_000, 3)  # totals cover every page
     assert Decimal(first["total_quantity"]) == 8 and first["next_cursor"]
     assert first["items"][0] == {"product_id": products[0]["id"], "name": products[0]["name"], "sku": products[0]["sku"],
-                                 "quantity": "2.000", "average_cost": 100_000, "value": 200_000}
+                                 "quantity": "2.000", "average_cost": 100_000, "value": 200_000,
+                                 "min_stock_alert": "0.000"}
     second = await ok(client, h, "inventory-valuation", limit=2, cursor=first["next_cursor"])
     assert [i["value"] for i in second["items"]] == [30_000] and second["next_cursor"] is None
     everything = await ok(client, h, "inventory-valuation", include_zero=True)
@@ -249,3 +250,27 @@ async def test_unmatched_reconciliation_is_counted(client):
     shop = await new_shop(client)
     await imported(client, shop["admin"], shop["bank"], line(123_000, "khong ro nguon"))
     assert (await ok(client, shop["admin"], "overview"))["unmatched_reconciliation_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_inventory_stock_filter_and_search(client):
+    shop = await new_shop(client)
+    h = shop["admin"]
+    ok_item = await make_product(client, h, price=100_000, stock="20", min_stock_alert="5")
+    low = await make_product(client, h, price=100_000, stock="3", min_stock_alert="5")
+    out = await make_product(client, h, price=100_000, stock="0", min_stock_alert="5", name="Hang het XYZ")
+    for p in (ok_item, low):
+        await set_cost(p, 1_000)
+
+    def ids(res):
+        return {i["product_id"] for i in res["items"]}
+
+    assert ids(await ok(client, h, "inventory-valuation")) == {ok_item["id"], low["id"]}
+    res = await ok(client, h, "inventory-valuation", stock_filter="low")
+    assert ids(res) == {low["id"]} and res["product_count"] == 1
+    assert res["items"][0]["min_stock_alert"] == "5.000"
+    assert ids(await ok(client, h, "inventory-valuation", stock_filter="out")) == {out["id"]}
+    # the search narrows the rows but not the totals of the chosen scope
+    res = await ok(client, h, "inventory-valuation", include_zero="true", search="xyz")
+    assert ids(res) == {out["id"]} and res["product_count"] == 3
+    assert ids(await ok(client, h, "inventory-valuation", search="100%")) == set()

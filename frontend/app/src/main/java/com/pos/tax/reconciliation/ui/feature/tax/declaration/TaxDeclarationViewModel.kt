@@ -8,6 +8,7 @@ import com.pos.tax.reconciliation.core.result.AppError
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.security.PermissionChecker
 import com.pos.tax.reconciliation.core.share.TaxExportSharer
+import com.pos.tax.reconciliation.core.util.IsoDate
 import com.pos.tax.reconciliation.core.util.AppClock
 import com.pos.tax.reconciliation.core.util.VnDate
 import com.pos.tax.reconciliation.core.util.VnTime
@@ -427,7 +428,7 @@ class TaxDeclarationViewModel @Inject constructor(
             return
         }
         setDialog(dialog.copy(loading = true, error = null, dateErrorRes = null, refErrorRes = null))
-        val iso = DeclarationRules.submittedAtIso(dialog.date, s.today, clock.nowMillis())
+        val iso = DeclarationRules.submittedAtIso(dialog.date, s.today, clock.nowMillis(), IsoDate.toMillis(d.finalizedAt))
         viewModelScope.launch {
             when (val result = markSubmitted(id, iso, ref)) {
                 is AppResult.Success -> {

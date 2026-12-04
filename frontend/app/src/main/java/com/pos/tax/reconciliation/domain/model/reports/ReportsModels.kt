@@ -69,8 +69,15 @@ data class InventoryItem(
     val sku: String?,
     val quantity: BigDecimal,
     val averageCost: Long,
-    val value: Long
+    val value: Long,
+    /** Stock level at or under which the product counts as running low; 0 when the owner set none. */
+    val minStockAlert: BigDecimal = BigDecimal.ZERO
 )
+
+/** Which products the stock report lists: by value (in stock), running low, or sold out. */
+enum class InventoryFilter(val code: String) {
+    VALUE("all"), LOW("low"), OUT("out")
+}
 
 /** One page of the stock valuation; the totals cover every product, not just this page. */
 data class InventoryPage(
