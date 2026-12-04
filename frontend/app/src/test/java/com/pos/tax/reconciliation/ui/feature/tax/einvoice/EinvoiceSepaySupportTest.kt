@@ -68,6 +68,7 @@ class EinvoiceSepaySupportTest {
         assertEquals(SetupError.AccountTaken, map("EINVOICE_PROVIDER_ACCOUNT_TAKEN", 409))
         assertEquals(SetupError.CredentialsRequired, map("EINVOICE_CREDENTIALS_REQUIRED"))
         assertEquals(SetupError.NotSepay, map("EINVOICE_PROVIDER_NOT_SEPAY"))
+        assertEquals(SetupError.TaxCodeRequired, map("TAX_CODE_REQUIRED"))
         assertEquals(SetupError.HttpsRequired, map("EINVOICE_HTTPS_REQUIRED", 400))
         assertEquals(SetupError.ProviderUnavailable, map("EINVOICE_PROVIDER_UNAVAILABLE", 503))
         assertEquals(SetupError.Generic, map("SOMETHING_ELSE"))

@@ -35,13 +35,14 @@ import com.pos.tax.reconciliation.ui.feature.products.form.ProductFormUiEvent
 import com.pos.tax.reconciliation.ui.feature.products.form.ProductFormUiState
 import com.pos.tax.reconciliation.ui.feature.products.labelRes
 
-/** Ba thẻ chọn loại sản phẩm (hàng hóa / dịch vụ / combo) kèm mô tả ngắn. */
+/** Thẻ chọn loại sản phẩm (hàng hóa / combo; dịch vụ chỉ hiện với sản phẩm cũ) kèm mô tả ngắn. */
 @Composable
 internal fun TypeSelector(uiState: ProductFormUiState, onEvent: (ProductFormUiEvent) -> Unit) {
     val enabled = !uiState.isEdit && !uiState.isSaving
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            ProductType.entries.forEach { type ->
+            // Loại Dịch vụ không còn cho tạo mới; chỉ hiện khi đang xem sản phẩm cũ thuộc loại này.
+            ProductType.entries.filter { it != ProductType.SERVICE || uiState.productType == ProductType.SERVICE }.forEach { type ->
                 TypeTile(
                     type = type,
                     selected = uiState.productType == type,

@@ -295,13 +295,29 @@ private fun FormBody(
                     enabled = !busy
                 )
             }
+            var showUnsupportedTax by remember { mutableStateOf(false) }
             PickerField(
                 label = stringResource(R.string.m2_form_tax_group),
                 valueText = stringResource(taxGroupLabelRes(uiState.taxCode)),
                 options = TaxGroups.map { it.code to stringResource(it.labelRes) },
                 onSelect = { code -> code?.let { onEvent(ProductFormUiEvent.OnTaxCodeChanged(it)) } },
-                enabled = !busy
+                enabled = !busy,
+                blockedKeys = TaxGroups.filter { !it.supported }.map { it.code }.toSet(),
+                blockedBadge = stringResource(R.string.m2_tax_unsupported_badge),
+                onBlockedClick = { showUnsupportedTax = true }
             )
+            if (showUnsupportedTax) {
+                AppDialog(
+                    title = stringResource(R.string.m2_tax_unsupported_title),
+                    icon = Icons.Default.Info,
+                    centered = true,
+                    onDismiss = { showUnsupportedTax = false },
+                    confirmLabel = stringResource(R.string.m2_tax_unsupported_ok),
+                    onConfirm = { showUnsupportedTax = false }
+                ) {
+                    DialogMessage(stringResource(R.string.m2_tax_unsupported_message), centered = true)
+                }
+            }
         }
 
         if (uiState.isGoods) {
