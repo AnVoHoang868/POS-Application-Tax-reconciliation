@@ -118,6 +118,9 @@ private fun PriorRevenueCard(
                 TaxKeyValueRow(stringResource(R.string.m11_prof_prior_using), effective, emphasis = RowEmphasis.Strong, divider = false)
             }
         }
+        profile.priorYearRevenueSystem?.let {
+            TaxKeyValueRow(stringResource(R.string.m11_prof_prior_system), MoneyInput.format(it), divider = false)
+        }
         AppStatusChip(stringResource(source), tone, accessible = true)
     }
 }

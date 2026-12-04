@@ -233,7 +233,9 @@ data class TaxProfile(
     val einvoiceStatus: EinvoiceStatus,
     val einvoiceDeadline: VnDate?,
     val warnings: List<TaxWarning>,
-    val scope: TaxScope = TaxScope.DEFAULT
+    val scope: TaxScope = TaxScope.DEFAULT,
+    /** Doanh thu năm trước do hệ thống tính từ hóa đơn (null khi chưa có dữ liệu); khác với số nhập tay. */
+    val priorYearRevenueSystem: Long? = null
 )
 
 /** PUT hồ sơ thay toàn bộ: luôn gửi đủ 7 trường. */
@@ -265,6 +267,8 @@ data class DeclarationItem(
     val pitOverpaid: Long?,
     /** Tổng VAT + TNCN phải nộp do máy chủ cộng; null (bản cũ, xem thử) thì không tự cộng. */
     val totalPayable: Long? = null,
+    /** False khi máy chủ chưa tính được số phải nộp (tờ khai bị chặn, quý chưa đủ dữ liệu): không được hiện 0 hay tự cộng. */
+    val payableKnown: Boolean = true,
     /** `is_overdue` của máy chủ (chưa nộp và quá hạn theo giờ Việt Nam); null ở bản xem thử. */
     val serverOverdue: Boolean? = null,
     /** `is_latest` của máy chủ (bản có số bổ sung cao nhất của kỳ); null ở bản xem thử. */

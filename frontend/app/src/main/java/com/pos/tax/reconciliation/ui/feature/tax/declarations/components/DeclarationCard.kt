@@ -135,10 +135,10 @@ private fun AmountsRow(item: DeclarationItem) {
     val none = stringResource(R.string.m11_placeholder_none)
     val total = item.totalPayable
     val overpaid = item.pitOverpaid
-    if (total != null) {
+    if (!item.payableKnown || total != null) {
         Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
             Text(stringResource(R.string.m11_decl_total_payable), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            MoneyText(formatTaxMoney(total, none), MoneyTextStyles.large(), MaterialTheme.colorScheme.onSurface, autoSize = true)
+            MoneyText(if (total == null) stringResource(R.string.m11_decl_payable_unknown) else formatTaxMoney(total, none), MoneyTextStyles.large(), MaterialTheme.colorScheme.onSurface, autoSize = true)
             Text(
                 stringResource(R.string.m11_list_revenue) + ": " + formatTaxMoney(item.revenueTotal, none),
                 style = MaterialTheme.typography.labelMedium,

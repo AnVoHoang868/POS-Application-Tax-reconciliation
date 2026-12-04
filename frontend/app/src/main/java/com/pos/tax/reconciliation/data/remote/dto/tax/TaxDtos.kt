@@ -130,11 +130,12 @@ data class TaxProfileDto(
     @Json(name = "prior_year_revenue") val priorYearRevenue: Long? = null,
     @Json(name = "prior_year_revenue_effective") val priorYearRevenueEffective: Long? = null,
     @Json(name = "prior_year_revenue_source") val priorYearRevenueSource: String = "NONE",
+    @Json(name = "prior_year_revenue_system") val priorYearRevenueSystem: Long? = null,
     @Json(name = "business_start_date") val businessStartDate: String? = null,
     @Json(name = "location_code") val locationCode: String? = null,
     @Json(name = "provisional_mode") val provisionalMode: String = "INDUSTRY_RATE_ON_REVENUE",
     @Json(name = "vat_reduction_enabled") val vatReductionEnabled: Boolean = false,
-    @Json(name = "pit_reduction_enabled") val pitReductionEnabled: Boolean = false,
+    @Json(name = "pit_reduction_enabled") val pitReductionEnabled: Boolean = true,
     @Json(name = "einvoice_status") val einvoiceStatus: String = "NOT_REQUIRED",
     @Json(name = "einvoice_deadline") val einvoiceDeadline: String? = null,
     @Json(name = "warnings") val warnings: List<TaxWarningDto> = emptyList(),
@@ -152,6 +153,7 @@ data class TaxProfileDto(
         priorYearRevenue = priorYearRevenue,
         priorYearRevenueEffective = priorYearRevenueEffective,
         priorYearRevenueSource = PriorRevenueSource.fromCode(priorYearRevenueSource),
+        priorYearRevenueSystem = priorYearRevenueSystem,
         businessStartDate = VnDate.parse(businessStartDate),
         locationCode = locationCode,
         provisionalMode = ProvisionalMode.fromCode(provisionalMode),
@@ -206,6 +208,7 @@ data class DeclarationItemDto(
     @Json(name = "pit_reduction_amount") val pitReductionAmount: Long = 0,
     @Json(name = "pit_overpaid") val pitOverpaid: Long? = null,
     @Json(name = "total_payable") val totalPayable: Long? = null,
+    @Json(name = "payable_known") val payableKnown: Boolean = true,
     @Json(name = "is_overdue") val isOverdue: Boolean? = null,
     @Json(name = "is_latest") val isLatest: Boolean? = null
 ) {
@@ -225,6 +228,7 @@ data class DeclarationItemDto(
         pitReductionAmount = pitReductionAmount,
         pitOverpaid = pitOverpaid,
         totalPayable = totalPayable,
+        payableKnown = payableKnown,
         serverOverdue = isOverdue,
         isLatest = isLatest
     )
@@ -369,6 +373,7 @@ data class TaxDeclarationDto(
     @Json(name = "source_changed") val sourceChanged: Boolean? = null,
     @Json(name = "period_ended") val periodEnded: Boolean? = null,
     @Json(name = "total_payable") val totalPayable: Long? = null,
+    @Json(name = "payable_known") val payableKnown: Boolean = true,
     @Json(name = "is_overdue") val isOverdue: Boolean? = null,
     @Json(name = "is_latest") val isLatest: Boolean? = null
 ) {
@@ -377,7 +382,8 @@ data class TaxDeclarationDto(
         formCode = formCode, amendmentNo = amendmentNo, supersedesId = supersedesId,
         status = DeclarationStatus.fromCode(status), dueDate = VnDate.parse(dueDate), revenueTotal = revenueTotal,
         vatPayable = vatPayable, pitPayable = pitPayable, pitReductionAmount = pitReductionAmount,
-        pitOverpaid = pitOverpaid, totalPayable = totalPayable, serverOverdue = isOverdue, isLatest = isLatest
+        pitOverpaid = pitOverpaid, totalPayable = totalPayable, payableKnown = payableKnown,
+        serverOverdue = isOverdue, isLatest = isLatest
     )
 
     fun toDomain() = TaxDeclaration(

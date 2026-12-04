@@ -98,7 +98,7 @@
     <string name="m11_prof_prov_note">Số tạm nộp chỉ là gợi ý, chưa có hướng dẫn thống nhất về công thức, cần đối chiếu với cơ quan thuế.</string>
     <string name="m11_prof_reduction_title">Giảm thuế</string>
     <string name="m11_prof_pit_reduction" formatted="false">Giảm 30% thuế TNCN</string>
-    <string name="m11_prof_pit_reduction_desc">Theo quy định giảm thuế đang áp dụng</string>
+    <string name="m11_prof_pit_reduction_desc">Mặc định bật. Chỉ giữ bật khi bạn là cá nhân cư trú và dự kiến doanh thu cả năm 2026 hoặc 2027 không quá 10 tỷ đồng. Nếu doanh thu vượt 10 tỷ, ứng dụng sẽ bỏ phần giảm và báo số phải nộp bù.</string>
     <string name="m11_prof_einvoice_title">Hóa đơn điện tử</string>
     <string name="m11_prof_save">Lưu hồ sơ</string>
     <string name="m11_prof_saved">Đã lưu hồ sơ thuế năm %1$d</string>
@@ -176,6 +176,8 @@
     <string name="m11_warn_unknown">Cảnh báo (mã %1$s)</string>
     <string name="m11_warn_near_exempt_threshold">Doanh thu gần ngưỡng miễn thuế</string>
     <string name="m11_warn_exempt_threshold_exceeded">Doanh thu vượt ngưỡng miễn thuế từ quý %1$s</string>
+    <string name="m11_warn_pit_reduction_near_limit">Doanh thu năm sắp chạm 10 tỷ đồng. Vượt mức này sẽ không còn được giảm 30% thuế TNCN và phải nộp bù phần đã giảm.</string>
+    <string name="m11_warn_pit_reduction_lost">Doanh thu lũy kế vượt 10 tỷ đồng từ quý %1$s: không còn được giảm 30% thuế TNCN, phải nộp bù phần đã giảm và khai điều chỉnh theo Mẫu số 03. Số nộp bù không bị tính tiền chậm nộp đến hạn nộp hồ sơ của kỳ này.</string>
     <string name="m11_warn_near_pct_max">Doanh thu gần mức tối đa của phương pháp theo tỷ lệ</string>
     <string name="m11_warn_over_pct_max">Doanh thu vượt mức tối đa của phương pháp theo tỷ lệ. Hệ thống không tính tự động phần vượt.</string>
     <string name="m11_warn_over_pct_max_forced">Năm sau bắt buộc tính theo lợi nhuận.</string>
@@ -325,6 +327,7 @@
     <!-- D2 Ghi nhận đã nộp -->
     <string name="m11_sub_title">Ghi nhận đã nộp trên cổng thuế</string>
     <string name="m11_sub_date_label">Ngày nộp</string>
+    <string name="m11_sub_source_changed">Dữ liệu bán hàng của kỳ này đã thay đổi sau khi chốt, nên số trên tờ khai có thể không còn khớp. Hãy lập tờ khai bổ sung nếu bạn chưa nộp, hoặc kiểm tra lại trước khi ghi nhận.</string>
     <string name="m11_sub_ref_label">Mã tiếp nhận</string>
     <string name="m11_sub_ref_helper">Mã bạn nhận được trên cổng thuế điện tử.</string>
     <string name="m11_sub_confirm">Ghi nhận</string>
@@ -399,6 +402,7 @@
     <string name="m11_ov_open_profile">Mở hồ sơ thuế</string>
     <string name="m11_prof_prior_label_short">Số bạn nhập (đồng)</string>
     <string name="m11_prof_prior_using">Hệ thống đang dùng</string>
+    <string name="m11_prof_prior_system">Doanh thu hệ thống tính</string>
     <string name="m11_prof_save_why_no_change">Chưa có thay đổi để lưu</string>
     <string name="m11_prof_save_why_error">Có lỗi nhập, hãy sửa trước khi lưu</string>
     <string name="m11_prof_save_why_unknown">Hồ sơ có giá trị lạ, chưa lưu được</string>
@@ -430,7 +434,9 @@
     <string name="m11_new_err_profit_unsupported">Phương pháp theo lợi nhuận hiện chưa được hỗ trợ, hệ thống chỉ tính theo doanh thu.</string>
     <string name="m11_fin_err_scope_out">Doanh thu năm trước trên 3 tỷ đồng, ngoài phạm vi hỗ trợ nên chưa chốt được.</string>
     <string name="m11_fin_err_profit_unsupported">Phương pháp theo lợi nhuận hiện chưa được hỗ trợ, hệ thống chỉ tính theo doanh thu nên chưa chốt được.</string>
+    <string name="m11_decl_estimate_disclaimer">Số liệu được ước tính từ dữ liệu bán hàng trong ứng dụng, không phải số do cơ quan thuế xác nhận. Bạn tự chịu trách nhiệm về số liệu khai trên cổng thuế.</string>
     <string name="m11_decl_total_payable">Thuế phải nộp</string>
+    <string name="m11_decl_payable_unknown">Chưa tính được</string>
     <string name="m11_sub_summary">%1$s · Phải nộp %2$s</string>
     <string name="m11_sub_why_ref">Nhập mã tiếp nhận</string>
     <string name="m11_amend_replace_note">Bản hiện tại sẽ bị thay thế nhưng vẫn xem lại được trong danh sách.</string>

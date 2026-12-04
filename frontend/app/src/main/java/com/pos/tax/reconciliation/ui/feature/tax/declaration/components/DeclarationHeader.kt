@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
@@ -81,6 +82,7 @@ fun DeclarationBanners(state: TaxDeclarationUiState, d: TaxDeclaration) {
         if (d.blocked && d.blockingWarnings.isEmpty()) {
             TaxAlertCard(ChipTone.Error, Icons.Default.Block, stringResource(R.string.m11_decl_banner_blocked))
         }
+        TaxAlertCard(ChipTone.Neutral, Icons.Default.Info, stringResource(R.string.m11_decl_estimate_disclaimer))
     }
 }
 
@@ -100,27 +102,28 @@ private fun submittedText(d: TaxDeclaration): String {
 fun DeclarationSummaryCard(d: TaxDeclaration, today: VnDate, modifier: Modifier = Modifier) {
     val dash = stringResource(R.string.m11_placeholder_none)
     val item = d.item
+    val unknown = !item.payableKnown && d.periodType != TaxPeriodType.ANNUAL_NOTICE
     val total = item.totalPayable?.takeIf { d.periodType != TaxPeriodType.ANNUAL_NOTICE }
     val label = stringResource(
         when {
-            total != null -> R.string.m11_decl_total_payable
+            unknown || total != null -> R.string.m11_decl_total_payable
             d.periodType == TaxPeriodType.ANNUAL_NOTICE -> R.string.m11_decl_notice_revenue
             else -> R.string.m11_decl_revenue
         }
     )
     TaxHeroAmountCard(
         label = label,
-        amount = formatTaxMoney(total ?: item.revenueTotal, dash),
+        amount = if (unknown) stringResource(R.string.m11_decl_payable_unknown) else formatTaxMoney(total ?: item.revenueTotal, dash),
         modifier = modifier
     ) {
-        if (total != null) TaxKeyValueRow(stringResource(R.string.m11_decl_revenue), formatTaxMoney(item.revenueTotal, dash), divider = false)
+        if (unknown || total != null) TaxKeyValueRow(stringResource(R.string.m11_decl_revenue), formatTaxMoney(item.revenueTotal, dash), divider = false)
         when (d.periodType) {
             TaxPeriodType.QUARTER -> TaxStatPair(
-                TaxStat(Icons.Default.AccountBalance, stringResource(R.string.m11_ov_vat), formatTaxMoney(item.vatPayable, dash), ChipTone.Info),
-                TaxStat(Icons.Default.Payments, stringResource(R.string.m11_ov_pit), formatTaxMoney(item.pitPayable, dash), ChipTone.Warning)
+                TaxStat(Icons.Default.AccountBalance, stringResource(R.string.m11_ov_vat), if (unknown) dash else formatTaxMoney(item.vatPayable, dash), ChipTone.Info),
+                TaxStat(Icons.Default.Payments, stringResource(R.string.m11_ov_pit), if (unknown) dash else formatTaxMoney(item.pitPayable, dash), ChipTone.Warning)
             )
             TaxPeriodType.ANNUAL_SETTLEMENT -> TaxStatPair(
-                TaxStat(Icons.Default.Payments, stringResource(R.string.m11_decl_pit), formatTaxMoney(item.pitPayable, dash), ChipTone.Warning),
+                TaxStat(Icons.Default.Payments, stringResource(R.string.m11_decl_pit), if (unknown) dash else formatTaxMoney(item.pitPayable, dash), ChipTone.Warning),
                 if (item.pitReductionAmount > 0) {
                     TaxStat(Icons.Default.Savings, stringResource(R.string.m11_decl_pit_reduction), formatTaxMoney(item.pitReductionAmount, dash), ChipTone.Success)
                 } else null
