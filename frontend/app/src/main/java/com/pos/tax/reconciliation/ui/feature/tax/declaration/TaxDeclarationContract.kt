@@ -157,6 +157,10 @@ data class TaxDeclarationUiState(
     /** 403 ENTITLEMENT_REQUIRED khi xuất: thay khối "Xuất tệp" bằng báo gói cao hơn. */
     val exportNeedsUpgrade: Boolean = false
 ) {
+    /** Tờ khai quý xuất Word theo mẫu 01/CNKD, thông báo năm theo mẫu 01/TKN-CNKD; quyết toán chưa có mẫu Word nên vẫn xuất bảng đối chiếu Excel. */
+    val exportsAsWord: Boolean
+        get() = declaration?.periodType.let { it == TaxPeriodType.QUARTER || it == TaxPeriodType.ANNUAL_NOTICE }
+    val exportsNoticeForm: Boolean get() = declaration?.periodType == TaxPeriodType.ANNUAL_NOTICE
     val canView: Boolean get() = access.canView
     val canManage: Boolean get() = access.canManage
     val isReadOnly: Boolean get() = access.isReadOnly

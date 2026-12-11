@@ -171,13 +171,13 @@ class TaxRepositoryImplTest {
             okhttp3.Headers.headersOf("Content-Disposition", "attachment; filename=\"tokhai-2026-quarter-3-abc.xlsx\"")
         )
         coEvery { api.exportDeclaration("d1", any()) } returns raw
-        val ok = repo.exportDeclaration("d1") as AppResult.Success
+        val ok = repo.exportDeclaration("d1", false) as AppResult.Success
         assertEquals("tokhai-2026-quarter-3-abc.xlsx", ok.data.fileName)
         assertEquals(listOf<Byte>(1, 2, 3), ok.data.bytes.toList())
 
         val json = """{"success":false,"data":null,"message":"x","error":{"code":"RATE_LIMITED"}}"""
         coEvery { api.exportDeclaration("d1", any()) } returns Response.error(429, json.toResponseBody("application/json".toMediaType()))
-        val failure = (repo.exportDeclaration("d1") as AppResult.Failure).error as AppError.Api
+        val failure = (repo.exportDeclaration("d1", false) as AppResult.Failure).error as AppError.Api
         assertEquals(429, failure.httpStatus)
         assertEquals("RATE_LIMITED", failure.code)
         assertTrue(xlsx.code == 200)

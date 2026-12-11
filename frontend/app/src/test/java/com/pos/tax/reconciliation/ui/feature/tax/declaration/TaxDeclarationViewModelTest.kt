@@ -496,7 +496,7 @@ class TaxDeclarationViewModelTest {
 
     @Test
     fun `xuat thanh cong luu tep qua sharer roi mo bang chia se`() = runTest {
-        coEvery { export("d1") } returns AppResult.Success(ExportedTaxFile("a.xlsx", byteArrayOf(1)))
+        coEvery { export("d1", true) } returns AppResult.Success(ExportedTaxFile("a.xlsx", byteArrayOf(1)))
         coEvery { sharer.save(any()) } returns SharedTaxFile("content://x/a.xlsx", "application/xlsx")
         val v = vm()
         v.uiEffect.test {
@@ -507,23 +507,42 @@ class TaxDeclarationViewModelTest {
     }
 
     @Test
+    fun `to khai quy va thong bao nam xuat Word, quyet toan van xuat Excel doi chieu`() {
+        coEvery { export(any(), any()) } returns AppResult.Success(ExportedTaxFile("a", byteArrayOf(1)))
+        coEvery { sharer.save(any()) } returns SharedTaxFile("u", "m")
+        val quarter = vm()
+        assertTrue(quarter.uiState.value.exportsAsWord)
+        quarter.send(TaxDeclarationUiEvent.OnExport)
+        coVerify(exactly = 1) { export("d1", true) }
+
+        for ((type, word) in listOf(TaxPeriodType.ANNUAL_NOTICE to true, TaxPeriodType.ANNUAL_SETTLEMENT to false)) {
+            coEvery { getDecl("d2") } returns AppResult.Success(detail(id = "d2", type = type, no = 0, status = DeclarationStatus.DRAFT))
+            val other = vm(handle = SavedStateHandle(mapOf(ARG_TAX_DECLARATION_ID to "d2")))
+            assertEquals(word, other.uiState.value.exportsAsWord)
+            other.send(TaxDeclarationUiEvent.OnExport)
+        }
+        coVerify(exactly = 1) { export("d2", true) }
+        coVerify(exactly = 1) { export("d2", false) }
+    }
+
+    @Test
     fun `xuat dung duoc khi thue bao het han nhung khong khi mat mang hoac xem thu`() {
-        coEvery { export("d1") } returns AppResult.Success(ExportedTaxFile("a.xlsx", byteArrayOf(1)))
+        coEvery { export("d1", true) } returns AppResult.Success(ExportedTaxFile("a.xlsx", byteArrayOf(1)))
         coEvery { sharer.save(any()) } returns SharedTaxFile("u", "m")
         vm(taxChecker(view = true, readOnly = true)).send(TaxDeclarationUiEvent.OnExport)
-        coVerify(exactly = 1) { export("d1") }
+        coVerify(exactly = 1) { export("d1", true) }
         val offline = vm()
         offline.send(TaxDeclarationUiEvent.OnConnectivityChanged(false))
         offline.send(TaxDeclarationUiEvent.OnExport)
-        coVerify(exactly = 1) { export("d1") }
+        coVerify(exactly = 1) { export("d1", true) }
         coEvery { preview(any(), any()) } returns AppResult.Success(detail(id = null, status = null))
         vm(handle = SavedStateHandle(mapOf(ARG_TAX_YEAR to 2026, ARG_TAX_PREVIEW_TYPE to "QUARTER", ARG_TAX_PREVIEW_NO to 3))).send(TaxDeclarationUiEvent.OnExport)
-        coVerify(exactly = 1) { export(any()) }
+        coVerify(exactly = 1) { export(any(), any()) }
     }
 
     @Test
     fun `429 hien snackbar thu lai, nut mo 3 giay roi bam lai duoc`() = runTest {
-        coEvery { export("d1") } returns AppResult.Failure(apiError("RATE_LIMITED", 429))
+        coEvery { export("d1", true) } returns AppResult.Failure(apiError("RATE_LIMITED", 429))
         val v = vm()
         v.uiEffect.test {
             v.send(TaxDeclarationUiEvent.OnExport)
@@ -531,7 +550,7 @@ class TaxDeclarationViewModelTest {
         }
         assertTrue(v.uiState.value.exportCoolingDown)
         v.send(TaxDeclarationUiEvent.OnExport)
-        coVerify(exactly = 1) { export("d1") }
+        coVerify(exactly = 1) { export("d1", true) }
         advanceTimeBy(EXPORT_COOLDOWN_MS + 100)
         assertFalse(v.uiState.value.exportCoolingDown)
     }
@@ -539,7 +558,7 @@ class TaxDeclarationViewModelTest {
     @Test
     fun `loi xuat khac, 403 quyen, thieu goi, 404, mat mang, 500`() = runTest {
         suspend fun case(error: AppError, expected: TaxDeclarationUiEffect?): TaxDeclarationViewModel {
-            coEvery { export("d1") } returns AppResult.Failure(error)
+            coEvery { export("d1", true) } returns AppResult.Failure(error)
             val v = vm()
             if (expected == null) {
                 v.send(TaxDeclarationUiEvent.OnExport)

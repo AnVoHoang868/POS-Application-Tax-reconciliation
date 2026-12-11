@@ -178,6 +178,9 @@ class StoreSim:
         self.api.tokens[self.admin] = data["access_token"]
         self.store_id = data["store"]["id"]
         await self.call(t + timedelta(minutes=1), self.admin, "PATCH", "/store", {"address": p.address})
+        # Cashier returns default to PENDING_APPROVAL; the generated history models returns that complete at the till.
+        await self.call(t + timedelta(minutes=1, seconds=30), self.admin, "PUT", "/store/settings",
+                        {"return_staff_requires_approval": False})
 
         accounts, _ = await self.call(t + timedelta(minutes=2), self.admin, "GET", "/accounts")
         cash = next(a for a in accounts if a["account_type"] == "CASH")

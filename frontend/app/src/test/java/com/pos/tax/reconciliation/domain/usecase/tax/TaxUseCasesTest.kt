@@ -72,11 +72,11 @@ class TaxUseCasesTest {
         coEvery { repo.finalizeDeclaration("d1", "h") } returns AppResult.Success(detail(status = DeclarationStatus.FINALIZED))
         coEvery { repo.amendDeclaration("d1") } returns AppResult.Success(detail(id = "d2", amendment = 1))
         coEvery { repo.markSubmitted("d1", "t", "r") } returns AppResult.Success(detail(status = DeclarationStatus.SUBMITTED))
-        coEvery { repo.exportDeclaration("d1") } returns AppResult.Success(ExportedTaxFile("a.xlsx", byteArrayOf(1)))
+        coEvery { repo.exportDeclaration("d1", false) } returns AppResult.Success(ExportedTaxFile("a.xlsx", byteArrayOf(1)))
         assertEquals("d1", (GetTaxDeclarationUseCase(repo)("d1") as AppResult.Success).data.id)
         assertEquals(DeclarationStatus.FINALIZED, (FinalizeTaxDeclarationUseCase(repo)("d1", "h") as AppResult.Success).data.status)
         assertEquals("d2", (AmendTaxDeclarationUseCase(repo)("d1") as AppResult.Success).data.id)
         assertEquals(DeclarationStatus.SUBMITTED, (MarkTaxDeclarationSubmittedUseCase(repo)("d1", "t", "r") as AppResult.Success).data.status)
-        assertEquals("a.xlsx", (ExportTaxDeclarationUseCase(repo)("d1") as AppResult.Success).data.fileName)
+        assertEquals("a.xlsx", (ExportTaxDeclarationUseCase(repo)("d1", false) as AppResult.Success).data.fileName)
     }
 }

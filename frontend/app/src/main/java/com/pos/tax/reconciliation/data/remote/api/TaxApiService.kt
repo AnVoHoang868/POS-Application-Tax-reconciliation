@@ -82,7 +82,7 @@ interface TaxApiService {
         @Body body: SubmittedRequestDto
     ): Response<ApiEnvelope<TaxDeclarationDto>>
 
-    /** Trả nhị phân .xlsx (200); lỗi vẫn là JSON bọc envelope. */
+    /** Trả nhị phân (200): `format=docx` là tờ khai quý theo mẫu 01/CNKD, `xlsx` là bảng đối chiếu; lỗi vẫn là JSON bọc envelope. */
     @GET("tax/declarations/{id}/export")
     suspend fun exportDeclaration(
         @Path("id") id: String,

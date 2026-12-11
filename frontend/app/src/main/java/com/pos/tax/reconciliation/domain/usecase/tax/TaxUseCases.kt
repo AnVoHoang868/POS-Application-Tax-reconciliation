@@ -69,7 +69,7 @@ class MarkTaxDeclarationSubmittedUseCase @Inject constructor(private val reposit
 }
 
 class ExportTaxDeclarationUseCase @Inject constructor(private val repository: TaxRepository) {
-    suspend operator fun invoke(id: String): AppResult<ExportedTaxFile> = repository.exportDeclaration(id)
+    suspend operator fun invoke(id: String, word: Boolean): AppResult<ExportedTaxFile> = repository.exportDeclaration(id, word)
 }
 
 class GetEinvoicesUseCase @Inject constructor(private val repository: TaxRepository) {

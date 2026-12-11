@@ -55,8 +55,8 @@ interface TaxRepository {
     /** Ghi nhận đã nộp; `submittedAtIso` là ISO-8601 UTC. */
     suspend fun markSubmitted(id: String, submittedAtIso: String, submissionRef: String): AppResult<TaxDeclaration>
 
-    /** Bảng đối chiếu .xlsx (không phải mẫu nộp thuế). */
-    suspend fun exportDeclaration(id: String): AppResult<ExportedTaxFile>
+    /** `word` = true: tờ khai quý theo mẫu 01/CNKD (.docx); false: bảng đối chiếu .xlsx (không phải mẫu nộp thuế). */
+    suspend fun exportDeclaration(id: String, word: Boolean): AppResult<ExportedTaxFile>
     /** Danh sách hóa đơn điện tử theo bộ lọc; `cursor` là chuỗi mờ của máy chủ. */
     suspend fun einvoices(filter: EinvoiceFilter, cursor: String?): AppResult<EinvoicePage>
 

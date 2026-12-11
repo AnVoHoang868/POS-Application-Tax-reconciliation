@@ -6,9 +6,13 @@ from tests.tax.declaration_api_helpers import clock, preview, quarter
 from tests.tax.source_helpers import shop_with_cash
 
 __all__ = ["clock"]
-REF = "(tham khảo, chưa xét ngưỡng miễn thuế 1 tỷ, khoản trừ và giảm thuế)"
-VAT_LINE, PIT_LINE = f"Thuế GTGT tính theo tỷ lệ {REF}", f"Thuế TNCN tính theo tỷ lệ {REF}"
-VAT_TOTAL, PIT_TOTAL = f"Tổng thuế GTGT tính theo tỷ lệ {REF}", f"Tổng thuế TNCN tính theo tỷ lệ {REF}"
+VAT_LINE, PIT_LINE = "Thuế GTGT tính như tờ khai", "Thuế TNCN tính như tờ khai, trước giảm thuế"
+VAT_TOTAL, PIT_TOTAL = "Tổng thuế GTGT phải nộp tính như tờ khai", "Tổng thuế TNCN phải nộp tính như tờ khai"
+PIT_CUT = "Thuế TNCN được giảm 30%"
+
+
+def _tax_of(res) -> dict:
+    return {r["description"]: r["amount"] for r in res.json()["rows"] if r["row_type"] in ("SUBTOTAL", "TOTAL")}
 
 
 async def test_s1a_quarter_total_equals_declaration_revenue(client):
@@ -61,20 +65,62 @@ async def test_return_is_subtracted_on_the_return_day(client):
     assert total_of(august) == 500 * MIL
 
 
-async def test_s2a_blocks_tax_lines_and_totals(client):
+async def test_s2a_blocks_and_documents(client):
     shop, _ = await seed_seven_invoices(client)
 
     res = await get_book(client, shop["admin"], "S2A", "2026-07-01", "2026-09-30")
     rows = res.json()["rows"]
-    by_label = {r["description"]: r["amount"] for r in rows if r["row_type"] in ("SUBTOTAL", "TOTAL")}
 
     assert rows[0]["row_type"] == "SECTION" and "Phân phối" in rows[0]["description"]
-    assert by_label["Tổng cộng (1)"] == 500 * MIL
-    assert (by_label[VAT_LINE], by_label[PIT_LINE]) == (5 * MIL, 2_500_000)             # reference: 500M x 1%, x 0,5%
-    assert (by_label[VAT_TOTAL], by_label[PIT_TOTAL]) == (5 * MIL, 2_500_000)
-    assert not any("phải nộp" in label for label in by_label)
+    assert _tax_of(res)["Tổng cộng (1)"] == 500 * MIL
     assert [r["amount"] for r in rows_of(res, "DATA")] == [600 * MIL, -100 * MIL]
     assert [c["ref"] for c in res.json()["columns"]] == ["A", "B", "C", "1"]
+
+
+async def test_s2a_tax_equals_the_declaration_of_the_same_quarter(client):
+    """The book prices a quarter with the declaration engine: below 1 billion nothing, above it the cumulative
+    figures of the two quarter ends, with the 1 billion deduction and the PIT cut."""
+    shop, _ = await seed_seven_invoices(client)
+
+    for no, (start, end) in enumerate((("2026-01-01", "2026-03-31"), ("2026-04-01", "2026-06-30"),
+                                       ("2026-07-01", "2026-09-30")), start=1):
+        book = _tax_of(await get_book(client, shop["admin"], "S2A", start, end))
+        declared = (await preview(client, shop["admin"], quarter(no))).json()
+
+        assert book[VAT_TOTAL] == declared["vat_payable"] == book[VAT_LINE], no
+        assert book[PIT_TOTAL] == declared["pit_payable"], no
+        assert book.get(PIT_CUT, 0) == declared["pit_reduction_amount"], no
+
+
+async def test_s2a_below_one_billion_has_no_tax_and_above_it_has_some(client):
+    shop, _ = await seed_seven_invoices(client)
+
+    first = _tax_of(await get_book(client, shop["admin"], "S2A", "2026-01-01", "2026-03-31"))
+    third = _tax_of(await get_book(client, shop["admin"], "S2A", "2026-07-01", "2026-09-30"))
+
+    assert (first[VAT_TOTAL], first[PIT_TOTAL]) == (0, 0)            # 500M so far: exempt
+    assert third[VAT_TOTAL] == 5 * MIL                                # 1,6 billion x 1% minus 1,1 billion x 1%
+    assert third[PIT_LINE] == 2_500_000                               # (1,6 - 1) billion x 0,5% minus (1,1 - 1) x 0,5%
+
+
+async def test_s2a_period_inside_a_quarter_uses_the_two_day_cumulatives(client):
+    shop, _ = await seed_seven_invoices(client)
+
+    august = _tax_of(await get_book(client, shop["admin"], "S2A", "2026-08-01", "2026-08-31"))
+    quarter_three = _tax_of(await get_book(client, shop["admin"], "S2A", "2026-07-01", "2026-09-30"))
+
+    assert august[VAT_TOTAL] == quarter_three[VAT_TOTAL]               # every sale of the quarter is in August
+    assert august[PIT_TOTAL] == quarter_three[PIT_TOTAL]
+
+
+async def test_s2a_period_across_two_years_has_no_tax_amounts(client):
+    shop, _ = await seed_seven_invoices(client)
+
+    res = await get_book(client, shop["admin"], "S2A", "2026-12-15", "2027-01-14")
+
+    assert res.status_code == 200, res.text
+    taxes = [r["amount"] for r in res.json()["rows"] if r.get("description") in (VAT_LINE, PIT_LINE, VAT_TOTAL, PIT_TOTAL)]
+    assert all(amount is None for amount in taxes)
 
 
 async def test_s2b_has_vat_only(client):

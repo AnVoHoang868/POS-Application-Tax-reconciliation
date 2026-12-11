@@ -352,9 +352,12 @@
 
     <!-- X1 Xuất Excel -->
     <string name="m11_exp_btn">Xuất Excel đối chiếu</string>
+    <string name="m11_exp_btn_word">Xuất tờ khai (Word)</string>
     <string name="m11_exp_btn_busy">Đang xuất...</string>
     <string name="m11_exp_note">Bảng đối chiếu, không phải mẫu nộp thuế. Bản nháp có chữ NHÁP.</string>
-    <string name="m11_exp_share_title">Chia sẻ bảng đối chiếu</string>
+    <string name="m11_exp_note_word">Theo mẫu 01/CNKD, số liệu lấy từ tờ khai đã lưu. Bản nháp có chữ NHÁP.</string>
+    <string name="m11_exp_note_word_notice">Theo mẫu 01/TKN-CNKD, chỉ ghi doanh thu năm. Bản nháp có chữ NHÁP.</string>
+    <string name="m11_exp_share_title">Chia sẻ tệp đã xuất</string>
     <string name="m11_exp_err_rate">Đang có lượt xuất khác. Hãy thử lại sau vài giây.</string>
     <string name="m11_exp_err_permission">Bạn không có quyền xuất tờ khai.</string>
     <string name="m11_exp_err_not_found">Không tìm thấy tờ khai.</string>

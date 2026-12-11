@@ -514,15 +514,16 @@ class TaxDeclarationViewModel @Inject constructor(
         if (!busy) setDialog(null)
     }
 
-    // ---- X1: xuất Excel ----
+    // ---- X1: xuất tệp (Word cho tờ khai quý, Excel đối chiếu cho loại còn lại) ----
 
     private fun export() {
         val s = _uiState.value
         val id = s.declaration?.id ?: return
+        val word = s.exportsAsWord
         if (!s.canView || !s.isOnline || s.isExporting || s.exportCoolingDown) return
         _uiState.update { it.copy(isExporting = true) }
         viewModelScope.launch {
-            when (val result = exportDeclaration(id)) {
+            when (val result = exportDeclaration(id, word)) {
                 is AppResult.Success -> {
                     val shared = runCatching { exportSharer.save(result.data) }.getOrNull()
                     _uiState.update { it.copy(isExporting = false) }

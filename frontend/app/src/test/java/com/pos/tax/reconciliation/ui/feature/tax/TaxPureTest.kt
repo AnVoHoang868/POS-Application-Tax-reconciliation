@@ -1,6 +1,8 @@
 package com.pos.tax.reconciliation.ui.feature.tax
 
 import com.pos.tax.reconciliation.core.network.parseContentDispositionFileName
+import com.pos.tax.reconciliation.core.share.TaxExportSharer
+import com.pos.tax.reconciliation.core.share.mimeOfTaxExport
 import com.pos.tax.reconciliation.core.share.safeTaxExportFileName
 import com.pos.tax.reconciliation.core.util.IsoDate
 import com.pos.tax.reconciliation.core.util.VnDate
@@ -149,6 +151,14 @@ class TaxPureTest {
         assertEquals("tokhai.xlsx", safeTaxExportFileName("..."))
         assertEquals("a_b.xlsx", safeTaxExportFileName("a b"))
         assertTrue(safeTaxExportFileName("x".repeat(300)).length <= 90)
+    }
+
+    @Test
+    fun `tep Word giu duoi docx va co MIME Word, tep khac la Excel`() {
+        assertEquals("tokhai-2026-quarter-3-abc.docx", safeTaxExportFileName("tokhai-2026-quarter-3-abc.docx"))
+        assertEquals("passwd.xlsx", safeTaxExportFileName("../../etc/passwd"))
+        assertEquals(TaxExportSharer.DOCX_MIME, mimeOfTaxExport("tokhai.DOCX"))
+        assertEquals(TaxExportSharer.XLSX_MIME, mimeOfTaxExport("so-s1a.xlsx"))
     }
 
     @Test

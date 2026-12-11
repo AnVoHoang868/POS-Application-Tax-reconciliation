@@ -89,11 +89,13 @@ async def _returns_by_key(
     return _as_totals((await db.execute(stmt)).all())
 
 
-async def collect_revenue_buckets(
-    db: AsyncSession, store_id: uuid.UUID, year: int, through_quarter: int,
+async def collect_revenue_buckets_between(
+    db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime,
 ) -> tuple[RevenueBucket, ...]:
-    """Bucket doanh thu ròng từng quý từ Q1 đến `through_quarter` (có thể âm), sắp theo (quý, ngành, cờ)."""
-    start, end = window_utc(year, through_quarter)
+    """Net revenue buckets of any [start, end) window, grouped by the VN quarter of each document (can be negative).
+
+    The books use it to price a period: the window runs from 1 January to a day inside the year, so the buckets keep
+    the quarter of every sale (the 20% VAT reduction is decided per quarter)."""
     net: dict[_Key, Decimal] = defaultdict(Decimal)
     for key, amount in (await _sales_by_key(db, store_id, start, end)).items():
         net[key] += amount
@@ -104,6 +106,14 @@ async def collect_revenue_buckets(
         RevenueBucket(industry_code=code, quarter=quarter, is_vat_reduced_20=flag, revenue=amount)
         for (code, quarter, flag), amount in ordered
     )
+
+
+async def collect_revenue_buckets(
+    db: AsyncSession, store_id: uuid.UUID, year: int, through_quarter: int,
+) -> tuple[RevenueBucket, ...]:
+    """Bucket doanh thu ròng từng quý từ Q1 đến `through_quarter` (có thể âm), sắp theo (quý, ngành, cờ)."""
+    start, end = window_utc(year, through_quarter)
+    return await collect_revenue_buckets_between(db, store_id, start, end)
 
 
 async def collect_net_revenue_by_industry(
