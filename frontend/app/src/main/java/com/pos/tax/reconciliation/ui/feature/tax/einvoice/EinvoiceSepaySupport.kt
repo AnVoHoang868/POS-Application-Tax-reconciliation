@@ -140,6 +140,7 @@ sealed interface SetupError {
     data object AccountTaken : SetupError
     data object CredentialsRequired : SetupError
     data object NotSepay : SetupError
+    data object TaxCodeRequired : SetupError
     data object HttpsRequired : SetupError
     data object ProviderUnavailable : SetupError
     data object InvalidFormat : SetupError
@@ -155,6 +156,7 @@ fun AppError.toSetupError(): SetupError = when {
         EinvoiceErrorCode.EINVOICE_PROVIDER_ACCOUNT_TAKEN -> SetupError.AccountTaken
         EinvoiceErrorCode.EINVOICE_CREDENTIALS_REQUIRED -> SetupError.CredentialsRequired
         EinvoiceErrorCode.EINVOICE_PROVIDER_NOT_SEPAY -> SetupError.NotSepay
+        EinvoiceErrorCode.TAX_CODE_REQUIRED -> SetupError.TaxCodeRequired
         EinvoiceErrorCode.EINVOICE_HTTPS_REQUIRED -> SetupError.HttpsRequired
         EinvoiceErrorCode.EINVOICE_PROVIDER_UNAVAILABLE -> SetupError.ProviderUnavailable
         TaxErrorCode.VALIDATION_FAILED -> SetupError.InvalidFormat
@@ -170,6 +172,7 @@ fun SetupError.messageRes(): Int = when (this) {
     SetupError.AccountTaken -> R.string.m11_sepay_err_account_taken
     SetupError.CredentialsRequired -> R.string.m11_sepay_err_credentials_required
     SetupError.NotSepay -> R.string.m11_sepay_err_not_sepay
+    SetupError.TaxCodeRequired -> R.string.m11_einv_reg_err_tax_code_required
     SetupError.HttpsRequired -> R.string.m11_sepay_err_https
     SetupError.ProviderUnavailable -> R.string.m11_einv_err_provider_unavailable
     SetupError.InvalidFormat -> R.string.m11_sepay_err_format

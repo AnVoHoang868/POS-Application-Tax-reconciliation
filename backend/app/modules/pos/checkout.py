@@ -99,6 +99,15 @@ class CheckoutService:
     # GIAO DỊCH CHỐT ĐƠN
     # ==========================================
     @staticmethod
+    def _buyer_columns(payload: CheckoutRequest) -> dict:
+        """Invoice columns of the buyer block; empty for a retail sale."""
+        buyer = payload.buyer
+        if buyer is None:
+            return {}
+        return dict(buyer_type=buyer.type, buyer_name=buyer.name, buyer_tax_code=buyer.tax_code,
+                    buyer_address=buyer.address, buyer_email=buyer.email)
+
+    @staticmethod
     async def _create(db: AsyncSession, actor: Actor, payload: CheckoutRequest, request_hash: str) -> bool:
         """Ghi hóa đơn và commit. False: hóa đơn cùng id đã được request trước đó ghi xong (gửi lại)."""
         store_id = actor.store_id
@@ -146,6 +155,7 @@ class CheckoutService:
             discount_amount=discounts.total, payment_amount=payment_amount, paid_amount=0,
             loyalty_points_redeemed=discounts.loyalty_points, status=InvoiceStatus.PENDING_PAYMENT.value,
             manual_discount_reason=discounts.manual_reason, note=payload.note, request_hash=request_hash,
+            **CheckoutService._buyer_columns(payload),
         )
         db.add(invoice)
         await db.flush()

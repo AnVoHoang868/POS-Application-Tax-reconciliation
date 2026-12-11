@@ -39,7 +39,10 @@ internal fun PickerField(
     onSelect: (String?) -> Unit,
     enabled: Boolean,
     footerLabel: String? = null,
-    onFooterClick: (() -> Unit)? = null
+    onFooterClick: (() -> Unit)? = null,
+    blockedKeys: Set<String> = emptySet(),
+    blockedBadge: String? = null,
+    onBlockedClick: ((String) -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     Column {
@@ -66,7 +69,22 @@ internal fun PickerField(
             }
             AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 options.forEach { (key, text) ->
-                    DropdownMenuItem(text = { Text(text) }, onClick = { expanded = false; onSelect(key) })
+                    if (key != null && key in blockedKeys) {
+                        // Mục chưa hỗ trợ: hiện mờ kèm nhãn, bấm vào không chọn mà báo lý do.
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (blockedBadge != null) {
+                                        Text(blockedBadge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            },
+                            onClick = { expanded = false; onBlockedClick?.invoke(key) }
+                        )
+                    } else {
+                        DropdownMenuItem(text = { Text(text) }, onClick = { expanded = false; onSelect(key) })
+                    }
                 }
                 if (footerLabel != null && onFooterClick != null) {
                     HorizontalDivider()

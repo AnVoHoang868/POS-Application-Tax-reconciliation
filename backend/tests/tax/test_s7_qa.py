@@ -716,6 +716,32 @@ def _compare_sheet_with_json(res_json, res_xlsx) -> list[str]:
     return problems
 
 
+FORM_CODES = ("S1A", "S2A")
+_FORM_COLUMN_CODES = (["A", "B", 1], ["A", "B", "C", 1])   # the code "1" is a number, so Excel shows no text-number flag
+
+
+def _compare_form_with_json(res_json, res_xlsx) -> list[str]:
+    """The form sheet has one row per JSON row after the column-code row; amounts and dates must match."""
+    from app.modules.tax.books.form_xlsx import vn_day
+    data, rows = res_json.json(), _sheet_rows(res_xlsx.content)
+    if not any(isinstance(c, str) and c.startswith(f"Mẫu số {data['form_ref']}") for r in rows[:4] for c in r):
+        return ["form number missing"]
+    idx = [i for i, r in enumerate(rows) if [c for c in r if c is not None] in _FORM_COLUMN_CODES]
+    if len(idx) != 1:
+        return ["column-code row not found once"]
+    body, problems = rows[idx[0] + 1: idx[0] + 1 + len(data["rows"])], []
+    if len(body) < len(data["rows"]):
+        return ["fewer sheet rows than JSON rows"]
+    for n, (j, x) in enumerate(zip(data["rows"], body)):
+        numbers = [c for c in x if isinstance(c, (int, float)) and not isinstance(c, bool)]
+        want = j.get("amount")
+        if numbers != ([] if want is None else [want]):
+            problems.append(f"row {n} amount: json={want!r} xlsx={numbers!r}")
+        if j.get("date") and vn_day(j["date"]) not in x:
+            problems.append(f"row {n} date: json={j['date']!r} not in {x!r}")
+    return problems
+
+
 async def test_s7qa_i1_xlsx_cells_equal_json_for_all_eight_books(client):
     shop = await _full_dataset(client)
     problems = {}
@@ -727,6 +753,11 @@ async def test_s7qa_i1_xlsx_cells_equal_json_for_all_eight_books(client):
         assert as_xlsx.headers["content-type"].startswith(XLSX) and as_xlsx.content[:2] == b"PK"
         assert int(as_xlsx.headers["content-length"]) == len(as_xlsx.content)
         rows = _sheet_rows(as_xlsx.content)
+        if code in FORM_CODES:   # S1a and S2a follow the state form, so they are compared by amounts and dates
+            bad = _compare_form_with_json(as_json, as_xlsx)
+            if bad:
+                problems[code] = bad[:3]
+            continue
         assert rows[0][0].startswith(as_json.json()["title"][:20]) and any(
             isinstance(c, str) and c.startswith("Hộ kinh doanh:") for r in rows[:8] for c in r)
         bad = _compare_sheet_with_json(as_json, as_xlsx)
@@ -816,7 +847,14 @@ async def test_s7qa_i5_empty_period_xlsx_opens_with_header_and_zero_total(client
     for code in ("S1A", "S2A", "S2C", "S2D", "S2E"):
         res = await get_book(client, shop["admin"], code, "2026-01-01", "2026-01-31", format="xlsx")
         rows = _sheet_rows(res.content)
-        assert res.status_code == 200 and rows and rows[0][0], code
+        assert res.status_code == 200 and rows, code
+        if code in FORM_CODES:   # state-form layout: starts with an empty row, the form number sits in the identity row
+            assert any(isinstance(c, str) and c.startswith("Mẫu số " + code[:2].upper() + code[2].lower())
+                       for r in rows[:4] for c in r), code
+            if code == "S1A":
+                assert any("Tổng cộng" in r for r in rows), code
+        else:
+            assert rows[0][0], code
 
 
 # ================================================================================ J. declaration export
@@ -1061,12 +1099,12 @@ async def test_s7qa_k6_quarter_preview_has_no_settlement_only_warnings(client, m
 
 
 # ================================================================================ L. S2a / S2b "tax payable" lines vs declaration
-REF = "(tham khảo, chưa xét ngưỡng miễn thuế 1 tỷ, khoản trừ và giảm thuế)"
-VAT_REF, PIT_REF = f"Tổng thuế GTGT tính theo tỷ lệ {REF}", f"Tổng thuế TNCN tính theo tỷ lệ {REF}"
+VAT_TOTAL, PIT_TOTAL = "Tổng thuế GTGT phải nộp tính như tờ khai", "Tổng thuế TNCN phải nộp tính như tờ khai"
+PIT_LINE = "Thuế TNCN tính như tờ khai, trước giảm thuế"
 
 
-async def test_s7qa_l1_s2a_tax_lines_are_labelled_reference_and_the_declaration_keeps_the_official_figure(client):
-    """Owner decision: keep revenue x rate but never call it payable; the declaration holds the official number."""
+async def test_s7qa_l1_s2a_tax_lines_come_from_the_declaration_engine(client):
+    """The book takes its tax from the declaration engine: exempt under 1B, then the cumulative figures."""
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PERCENT)
     await seed_case_b(client, shop)                                                         # spec 3.8 case B
@@ -1076,15 +1114,15 @@ async def test_s7qa_l1_s2a_tax_lines_are_labelled_reference_and_the_declaration_
     year_book = _figures(await get_book(client, shop["admin"], "S2A", "2026-01-01", "2026-12-31"))
 
     assert (q1["vat_payable"], q1["pit_payable"]) == (0, 0)                                  # 400M <= 1B: spec 3.4, 3.5
-    assert (q1_book[VAT_REF], q1_book[PIT_REF]) == (4 * M, 2 * M), q1_book                    # hand: 400M x 1%, x 0,5%
-    assert (year_book[VAT_REF], year_book[PIT_REF]) == (20 * M, 10 * M), year_book           # hand: 2B x 1%, x 0,5%
-    assert not any("phải nộp" in key for key in {**q1_book, **year_book})
+    assert (q1_book[VAT_TOTAL], q1_book[PIT_TOTAL]) == (0, 0), q1_book
     declared = year["result"]["quarters"][3]
     assert (declared["vat_cum"], declared["pit_cum"]) == (20 * M, 5_000_000)                 # official: (2B - 1B) x 0,5%
+    assert (year_book[VAT_TOTAL], year_book[PIT_LINE]) == (20 * M, 5_000_000), year_book
+    assert year_book[PIT_TOTAL] == declared["pit_after_reduction_cum"]                      # after the 30% cut, if any
 
 
 @pytest.mark.usefixtures("profit_method_on")
-async def test_s7qa_l2_s2b_vat_line_is_a_reference_while_the_declaration_is_zero_under_1b(client):
+async def test_s7qa_l2_s2b_vat_is_zero_under_1b_like_the_declaration(client):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, PROFIT)
     product = await make_product(client, shop["admin"], price=100 * M, stock="9")
@@ -1094,5 +1132,4 @@ async def test_s7qa_l2_s2b_vat_line_is_a_reference_while_the_declaration_is_zero
     declared = (await preview(client, shop["admin"], quarter(2))).json()
 
     assert book["Tổng cộng (1)"] == 400 * M
-    assert book[VAT_REF] == 4 * M == 400 * M // 100, book                                    # reference: revenue x 1%
-    assert declared["vat_payable"] == 0 and not any("phải nộp" in key for key in book)
+    assert book[VAT_TOTAL] == 0 == declared["vat_payable"], book                             # under 1B: exempt

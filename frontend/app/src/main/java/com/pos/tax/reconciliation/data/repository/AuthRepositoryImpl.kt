@@ -7,6 +7,8 @@ import com.pos.tax.reconciliation.core.security.PermissionChecker
 import com.pos.tax.reconciliation.data.local.datastore.TokenManager
 import com.pos.tax.reconciliation.data.remote.api.AuthApiService
 import com.pos.tax.reconciliation.data.remote.dto.auth.ChangePasswordRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.auth.ForgotPasswordRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.auth.ResetPasswordRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.LoginRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.RegisterStoreRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.TokenResponseDto
@@ -64,6 +66,14 @@ class AuthRepositoryImpl @Inject constructor(
         )
         return persistSession(safeApiCall { apiService.changePassword(dto) })
     }
+
+    override suspend fun requestPasswordReset(email: String): AppResult<Unit> =
+        safeApiCall { apiService.forgotPassword(ForgotPasswordRequestDto(email.trim().lowercase())) }.map { }
+
+    override suspend fun resetPassword(email: String, code: String, newPassword: String): AppResult<Unit> =
+        safeApiCall {
+            apiService.resetPassword(ResetPasswordRequestDto(email.trim().lowercase(), code.trim(), newPassword))
+        }.map { }
 
     override suspend fun getCurrentUserProfile(): AppResult<UserProfile> {
         return when (val result = safeApiCall { apiService.getCurrentUserProfile() }) {

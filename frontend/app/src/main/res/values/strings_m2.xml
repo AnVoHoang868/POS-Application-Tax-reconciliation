@@ -94,6 +94,10 @@
     <string name="m2_tax_services_construction">Dịch vụ, xây dựng không bao thầu nguyên vật liệu</string>
     <string name="m2_tax_manufacturing_transport">Sản xuất, vận tải, dịch vụ gắn với hàng hóa</string>
     <string name="m2_tax_other_activities">Hoạt động kinh doanh khác</string>
+    <string name="m2_tax_unsupported_badge">Chưa hỗ trợ</string>
+    <string name="m2_tax_unsupported_title">Nhóm ngành chưa được hỗ trợ</string>
+    <string name="m2_tax_unsupported_message">Nhóm này chưa được hỗ trợ tính thuế tự động. Nếu bán, doanh thu nhóm này sẽ không vào tờ khai chính xác. Bạn nên chọn \"Phân phối, cung cấp hàng hóa\" nếu đây là hàng bán lẻ, hoặc làm tờ khai nhóm này ngoài ứng dụng.</string>
+    <string name="m2_tax_unsupported_ok">Đã hiểu</string>
 
     <!-- Ảnh -->
     <string name="m2_image_take_photo">Chụp ảnh</string>

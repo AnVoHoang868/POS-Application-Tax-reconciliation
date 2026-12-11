@@ -99,8 +99,11 @@ class TaxRepositoryImpl @Inject constructor(
     override suspend fun markSubmitted(id: String, submittedAtIso: String, submissionRef: String): AppResult<TaxDeclaration> =
         safeApiCall { api.markSubmitted(id, SubmittedRequestDto(submittedAtIso, submissionRef)) }.map { it.toDomain() }
 
-    override suspend fun exportDeclaration(id: String): AppResult<ExportedTaxFile> =
-        safeApiCallBinary { api.exportDeclaration(id) }.map { ExportedTaxFile(it.fileName ?: DEFAULT_EXPORT_NAME, it.bytes) }
+    override suspend fun exportDeclaration(id: String, word: Boolean): AppResult<ExportedTaxFile> {
+        val format = if (word) "docx" else "xlsx"
+        return safeApiCallBinary { api.exportDeclaration(id, format) }
+            .map { ExportedTaxFile(it.fileName ?: "tokhai.$format", it.bytes) }
+    }
 
     override suspend fun einvoices(filter: EinvoiceFilter, cursor: String?): AppResult<EinvoicePage> =
         safeApiCall {
@@ -162,7 +165,6 @@ class TaxRepositoryImpl @Inject constructor(
         const val HTTP_CREATED = 201
         /** Số tờ khai mỗi trang (keyset); máy chủ cho phép tới MAX_LIMIT. */
         const val DECLARATION_PAGE_SIZE = 50
-        const val DEFAULT_EXPORT_NAME = "tokhai.xlsx"
         /** Số hóa đơn điện tử mỗi trang (keyset). */
         const val EINVOICE_PAGE_SIZE = 50
     }

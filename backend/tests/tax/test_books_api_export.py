@@ -112,11 +112,15 @@ async def test_s1a_xlsx_opens_with_title_and_numbers(client):
 
     assert res.status_code == 200 and res.headers["content-type"].startswith(XLSX)
     assert "attachment" in res.headers["content-disposition"] and ".xlsx" in res.headers["content-disposition"]
-    assert cells[0].startswith("Sổ doanh thu bán hàng hóa, dịch vụ (S1a-HKD)")
-    assert any(isinstance(c, str) and c.startswith("Hộ kinh doanh:") for c in cells)
-    assert any(c == "Kỳ: từ 2026-04-01 đến 2026-06-30" for c in cells)
-    assert 600 * MIL in cells and cells.count(200 * MIL) == 2 and "2026-05-05" in cells
+    # layout of the state form (Thông tư 152/2025/TT-BTC): identity block, form number, title, period, column header
+    assert any(isinstance(c, str) and c.startswith("HỘ, CÁ NHÂN KINH DOANH:") for c in cells)
+    assert any(isinstance(c, str) and c.startswith("Mẫu số S1a-HKD") for c in cells)
+    assert "SỔ CHI TIẾT DOANH THU BÁN HÀNG HÓA, DỊCH VỤ" in cells
+    assert "Kỳ kê khai: từ ngày 01/04/2026 đến ngày 30/06/2026" in cells
+    assert ["Ngày tháng", "Giao dịch", "Số tiền"] == [c for c in cells if c in ("Ngày tháng", "Giao dịch", "Số tiền")]
+    assert 600 * MIL in cells and cells.count(200 * MIL) == 2 and "05/05/2026" in cells
     assert "Tổng cộng" in cells
+    assert any(isinstance(c, str) and c.startswith("(Ký, ghi rõ họ tên") for c in cells)
 
 
 async def test_text_that_looks_like_a_formula_is_escaped(client):

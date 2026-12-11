@@ -118,7 +118,8 @@ def build_sale_document(
     payload = {
         "schema": SCHEMA, "kind": EinvoiceKind.ORIGINAL.value, "pos_invoice_id": str(doc.invoice_id),
         "pos_invoice_code": doc.invoice_code, "sold_at": doc.completed_at.isoformat(), "seller": _seller(seller),
-        "buyer": None, "lines": lines, "invoice_discounts": _invoice_discounts(doc), "total_amount": doc.payment_amount,
+        "buyer": doc.buyer, "lines": lines, "invoice_discounts": _invoice_discounts(doc),
+        "total_amount": doc.payment_amount,
         "payment_methods": list(payment_methods), "payment_method": payment_method_code(payment_methods),
         "vat_reduction_note": VAT_REDUCTION_NOTE if vat_reduction_noted else None, "late_reason": None,
     }

@@ -34,7 +34,8 @@ M = 1_000_000
 ALL_CODES = tuple(BookCode)
 PERIOD_CODES = tuple(c for c in BookCode if c not in (BookCode.BK_STK, BookCode.BK_HTK))
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-REF = "(tham khảo, chưa xét ngưỡng miễn thuế 1 tỷ, khoản trừ và giảm thuế)"
+VAT_LINE, PIT_LINE = "Thuế GTGT tính như tờ khai", "Thuế TNCN tính như tờ khai, trước giảm thuế"
+VAT_TOTAL, PIT_TOTAL = "Tổng thuế GTGT phải nộp tính như tờ khai", "Tổng thuế TNCN phải nộp tính như tờ khai"
 
 
 async def _get(client, headers, code: BookCode, fmt: str | None = None, **query):
@@ -234,7 +235,7 @@ async def test_combo_parent_is_left_out_of_s1a_s2c_and_the_cost_of_goods(client)
     assert _figures(s2c)["a) Chi phí nguyên liệu, vật liệu, nhiên liệu, năng lượng, hàng hóa"] == 100_000
 
 
-async def test_two_industries_get_their_own_block_rate_and_reference_tax(client):
+async def test_two_industries_get_their_own_block_and_rate(client):
     shop = await shop_with_cash(client)
     goods = await make_product(client, shop["admin"], price=100_000, stock="5")
     service = await make_product(client, shop["admin"], price=200_000, stock="5",
@@ -245,14 +246,13 @@ async def test_two_industries_get_their_own_block_rate_and_reference_tax(client)
     s2a = await get_book(client, shop["admin"], "S2A", "2026-05-01", "2026-05-31")
     s2b = await get_book(client, shop["admin"], "S2B", "2026-05-01", "2026-05-31")
     sections = [r["description"] for r in s2a.json()["rows"] if r["row_type"] == "SECTION"]
-    vat_lines = [r["amount"] for r in s2a.json()["rows"] if r["description"] == f"Thuế GTGT tính theo tỷ lệ {REF}"]
-    pit_lines = [r["amount"] for r in s2a.json()["rows"] if r["description"] == f"Thuế TNCN tính theo tỷ lệ {REF}"]
+    vat_lines = [r["amount"] for r in s2a.json()["rows"] if r["description"] == VAT_LINE]
+    pit_lines = [r["amount"] for r in s2a.json()["rows"] if r["description"] == PIT_LINE]
 
     assert len(sections) == 2 and "GTGT 1%, TNCN 0.5%" in sections[0] and "GTGT 5%, TNCN 2%" in sections[1]
-    assert vat_lines == [1_000, 10_000] and pit_lines == [500, 4_000]                    # hand: 100k x 1%, 200k x 5% ...
-    assert _figures(s2a)[f"Tổng thuế GTGT tính theo tỷ lệ {REF}"] == 11_000
-    assert _figures(s2a)[f"Tổng thuế TNCN tính theo tỷ lệ {REF}"] == 4_500
-    assert _figures(s2b)[f"Tổng thuế GTGT tính theo tỷ lệ {REF}"] == 11_000
+    assert vat_lines == [0, None] and pit_lines == [0, None]       # exempt under 1B; the engine has no tax for services
+    assert _figures(s2a)[VAT_TOTAL] == 0 and _figures(s2a)[PIT_TOTAL] == 0
+    assert _figures(s2b)[VAT_TOTAL] == 0
     assert [r["amount"] for r in rows_of(await get_book(client, shop["admin"], "S1A", "2026-05-01", "2026-05-31"),
                                          "DATA")] == [100_000, 200_000]
 
@@ -333,6 +333,7 @@ async def test_book_and_export_responses_are_never_cached(client):
     assert export.headers["content-type"].startswith(XLSX) and int(export.headers["content-length"]) == len(export.content)
 
 
+# S2C is used here on purpose: S1A and S2A are built by `render_form`, not by `render`.
 async def test_the_workbook_is_built_in_a_worker_thread(client, monkeypatch):
     shop = await shop_with_cash(client)
     seen = []
@@ -343,7 +344,7 @@ async def test_the_workbook_is_built_in_a_worker_thread(client, monkeypatch):
 
     monkeypatch.setattr(books_controller, "render", spy)
 
-    res = await _get(client, shop["admin"], BookCode.S1A, "xlsx")
+    res = await _get(client, shop["admin"], BookCode.S2C, "xlsx")
 
     assert res.status_code == 200 and seen == [True]
 
@@ -395,8 +396,8 @@ async def test_both_counters_return_to_zero_when_building_the_workbook_fails(cli
 
     monkeypatch.setattr(books_controller, "render", broken)
     with pytest.raises(RuntimeError):
-        await _get(client, shop["admin"], BookCode.S1A, "xlsx")
+        await _get(client, shop["admin"], BookCode.S2C, "xlsx")
 
     assert books_controller._running_xlsx == 0 and books_controller._running_by_store == {}
     monkeypatch.undo()
-    assert (await _get(client, shop["admin"], BookCode.S1A, "xlsx")).status_code == 200
+    assert (await _get(client, shop["admin"], BookCode.S2C, "xlsx")).status_code == 200

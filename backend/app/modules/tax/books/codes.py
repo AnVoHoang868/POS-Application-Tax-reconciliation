@@ -20,6 +20,11 @@ class BookFormat(StrEnum):
     XLSX = "xlsx"
 
 
+class DeclarationFormat(StrEnum):
+    XLSX = "xlsx"
+    DOCX = "docx"
+
+
 class RowType(StrEnum):
     """DATA is a document line, SECTION a block heading, SUBTOTAL a block figure, TOTAL a closing figure."""
 

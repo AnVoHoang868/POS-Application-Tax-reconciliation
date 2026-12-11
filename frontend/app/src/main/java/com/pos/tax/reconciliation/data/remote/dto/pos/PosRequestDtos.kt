@@ -14,7 +14,17 @@ data class CheckoutRequestDto(
     @Json(name = "loyalty_points_to_redeem") val loyaltyPointsToRedeem: Int = 0,
     @Json(name = "items") val items: List<CheckoutItemDto>,
     @Json(name = "payments") val payments: List<PaymentInputDto> = emptyList(),
-    @Json(name = "note") val note: String? = null
+    @Json(name = "note") val note: String? = null,
+    @Json(name = "buyer") val buyer: BuyerDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class BuyerDto(
+    @Json(name = "type") val type: String,
+    @Json(name = "name") val name: String,
+    @Json(name = "tax_code") val taxCode: String? = null,
+    @Json(name = "address") val address: String? = null,
+    @Json(name = "email") val email: String? = null
 )
 
 @JsonClass(generateAdapter = true)

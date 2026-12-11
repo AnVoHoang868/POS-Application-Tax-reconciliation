@@ -5,9 +5,9 @@ POS bán hàng di động cho hộ kinh doanh Việt Nam: bán hàng, đối so�
 đang vừa học nghiệp vụ bán lẻ/thuế vừa xây dựng, nên giải thích nghiệp vụ ngắn gọn khi nó quyết định cách code.
 
 ## Phạm vi
-- **Người dùng chỉ làm backend.** Không sửa bất kỳ file nào trong `frontend/`; đội Android làm phần đó.
-  Khi backend đổi hợp đồng API, viết phần "Android cần sửa" trong câu trả lời (endpoint, DTO, mã lỗi) để bàn giao.
-- `frontend/doc/agent/` vẫn là tài liệu đặc tả dùng chung, đọc được nhưng không sửa.
+- Được sửa cả backend (`backend/`) lẫn Android (`frontend/`) khi người dùng yêu cầu. Khi backend đổi hợp đồng API,
+  cập nhật luôn phần Android tương ứng (endpoint, DTO, mã lỗi) và nói rõ đã sửa file nào.
+- `frontend/doc/agent/` là tài liệu đặc tả dùng chung: sửa khi hợp đồng thay đổi, nhớ ghi rõ trong câu trả lời.
 
 ## An toàn
 - **Không tự `git commit` / `git push`.** Chỉ làm khi được yêu cầu bằng câu rõ ràng ("commit code này").
@@ -22,7 +22,7 @@ POS bán hàng di động cho hộ kinh doanh Việt Nam: bán hàng, đối so�
 | Virtualenv | `/home/anvo/POSTAX/.venv` |
 | Chạy test backend | `cd backend && /home/anvo/POSTAX/.venv/bin/pytest -q tests/<module>` (`make test` chạy toàn bộ) |
 | Docker | `make up` / `make stop` / `make logs` (xem `dev.sh`) |
-| Android | `frontend/`, do đội khác làm; máy này không có Android SDK |
+| Android | `frontend/`, build bằng `./gradlew` (`:app:installDebug`, test `:app:testDebugUnitTest`), điện thoại thật qua adb |
 | AI (M13) | code trong `AgenticResearch/`, tài liệu trong `backend/Docs/` |
 
 Test `test_upload_avatar` fail sẵn vì thư mục `backend/media/` không có quyền ghi; không phải lỗi của thay đổi mới.

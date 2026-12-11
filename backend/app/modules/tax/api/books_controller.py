@@ -26,19 +26,24 @@ from app.db.models.user import User
 from app.dependencies.auth import user_can_view_balances
 from app.modules.tax.api.books_schemas import BookOut, book_view
 from app.modules.tax.api.deps import DbSession, TaxViewer, ensure_product_write
-from app.modules.tax.books.codes import BookCode, BookFormat
+from app.modules.tax.books.codes import BookCode, BookFormat, DeclarationFormat
+from app.modules.tax.books.declaration_form import UNSUPPORTED, declaration_form, quarter_end
 from app.modules.tax.books.declaration_sheet import declaration_sheet
+from app.modules.tax.books.form_xlsx import FORM_BOOKS, render_form
 from app.modules.tax.books.registry import (
     BALANCE_BOOKS, DEFAULT_ROW_LIMIT, MAX_JSON_ROWS, MAX_XLSX_ROWS, PRODUCT_WRITE_BOOKS, BookRequest, check_period,
     load_book, parse_code,
 )
 from app.modules.tax.books.xlsx import SheetSpec, book_sheet, render
 from app.modules.tax.collector.books_cash import collect_store_header
+from app.modules.tax.engine.codes import ParamCode, PeriodType
+from app.modules.tax.rules.repository import find_active_rule_set, to_rule_set_in
 from app.modules.tax.service.declaration_queries import get_declaration
 from app.services.ledger import utcnow, vn_date
 
 router = APIRouter(tags=["Sổ sách và bảng kê (M11)"])
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 NO_STORE = {"Cache-Control": "no-store"}
 MAX_CONCURRENT_XLSX = 2            # per worker process, all stores together
 MAX_XLSX_PER_STORE = 1             # per worker process, one store
@@ -105,24 +110,39 @@ async def get_book(
         response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
         return book_view(await load_book(db, store_id, request))
     with _xlsx_slot(store_id):
-        spec = book_sheet(await load_book(db, store_id, request))
-        content = await _build_xlsx(spec)
+        book = await load_book(db, store_id, request)
+        if book.code in FORM_BOOKS:   # S1a and S2a follow the layout of the state form
+            content = await run_in_threadpool(render_form, book)
+        else:
+            content = await _build_xlsx(book_sheet(book))
     span = f"{period_from}-{period_to}" if period_from and period_to else "all"
     return _xlsx_response(content, f"{book_code.value.lower()}-{span}.xlsx")
 
 
 @router.get("/declarations/{declaration_id}/export", response_class=Response,
-            responses={200: {"content": {XLSX_TYPE: {}}}}, summary="Bảng đối chiếu tờ khai (Excel)")
+            responses={200: {"content": {XLSX_TYPE: {}, DOCX_TYPE: {}}}},
+            summary="Tờ khai: bảng đối chiếu Excel hoặc mẫu Word (01/CNKD quý, 01/TKN-CNKD thông báo năm)")
 async def export_declaration(
-    declaration_id: uuid.UUID, user: TaxViewer, db: DbSession, format: BookFormat = Query(BookFormat.XLSX),
+    declaration_id: uuid.UUID, user: TaxViewer, db: DbSession, format: DeclarationFormat = Query(DeclarationFormat.XLSX),
 ):
+    """`format=xlsx` is the reconciliation sheet of any declaration; `format=docx` is the state form filled in: 01/CNKD
+    for a quarterly declaration, 01/TKN-CNKD for an annual notice (the settlement has no Word form yet)."""
     store_id = user.store_id
-    if format != BookFormat.XLSX:
-        raise validation_error("format", "Chỉ hỗ trợ format=xlsx")
     await begin_snapshot(db)
     with _xlsx_slot(store_id):
         declaration = await get_declaration(db, store_id, declaration_id, vn_date(utcnow()))
-        spec = declaration_sheet(declaration, await collect_store_header(db, store_id, declaration["tax_year"]))
-        content = await _build_xlsx(spec)
-    name = f"tokhai-{declaration['tax_year']}-{declaration['period_type'].lower()}-{declaration['period_no']}"
-    return _xlsx_response(content, f"{name}-{str(declaration_id)[-8:]}.xlsx")
+        header = await collect_store_header(db, store_id, declaration["tax_year"])
+        name = f"tokhai-{declaration['tax_year']}-{declaration['period_type'].lower()}-{declaration['period_no']}"
+        suffix = str(declaration_id)[-8:]
+        if format == DeclarationFormat.DOCX:
+            if declaration["period_type"] not in (PeriodType.QUARTER, PeriodType.ANNUAL_NOTICE):
+                raise validation_error("format", UNSUPPORTED)
+            limit = None                    # only the quarterly form tells how much of the 1 billion deduction is unused
+            if declaration["period_type"] == PeriodType.QUARTER:
+                rule_set = await find_active_rule_set(db, quarter_end(declaration["tax_year"], declaration["period_no"]))
+                limit = None if rule_set is None else int(to_rule_set_in(rule_set).params[ParamCode.EXEMPT_THRESHOLD])
+            content = await run_in_threadpool(declaration_form, declaration, header, limit)
+            return Response(content=content, media_type=DOCX_TYPE, headers={
+                "Content-Disposition": f'attachment; filename="{name}-{suffix}.docx"', **NO_STORE})
+        content = await _build_xlsx(declaration_sheet(declaration, header))
+    return _xlsx_response(content, f"{name}-{suffix}.xlsx")

@@ -14,6 +14,10 @@ interface AuthRepository {
     suspend fun registerStore(params: RegisterStoreParams): AppResult<UserSession>
     /** Thành công trả về token mới (tăng tokenVersion); máy hiện tại không bị đăng xuất. */
     suspend fun changePassword(params: ChangePasswordParams): AppResult<UserSession>
+    /** Gửi mã xác nhận 6 số về email chủ cửa hàng (máy chủ luôn báo thành công, không lộ email có tồn tại). */
+    suspend fun requestPasswordReset(email: String): AppResult<Unit>
+    /** Đặt mật khẩu mới bằng mã trong email. Lỗi mã dùng chung `AUTH_RESET_CODE_INVALID`. */
+    suspend fun resetPassword(email: String, code: String, newPassword: String): AppResult<Unit>
     suspend fun getCurrentUserProfile(): AppResult<UserProfile>
     /** Tự sửa họ tên, số điện thoại, email (đổi email cần mật khẩu hiện tại). Trả hồ sơ mới. */
     suspend fun updateProfile(params: UpdateProfileParams): AppResult<UserProfile>

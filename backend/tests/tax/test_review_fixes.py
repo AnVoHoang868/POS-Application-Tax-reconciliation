@@ -158,7 +158,7 @@ async def test_xlsx_slot_is_released_when_the_request_is_cancelled(client, monke
         await never.wait()
 
     monkeypatch.setattr(books_controller, "_build_xlsx", hang)
-    task = asyncio.create_task(get_book(client, shop["admin"], "S1A", "2026-01-01", "2026-01-31", format="xlsx"))
+    task = asyncio.create_task(get_book(client, shop["admin"], "S2C", "2026-01-01", "2026-01-31", format="xlsx"))
     await asyncio.wait_for(started.wait(), 20)
     assert books_controller._running_xlsx == 1 and len(books_controller._running_by_store) == 1
 
@@ -168,7 +168,7 @@ async def test_xlsx_slot_is_released_when_the_request_is_cancelled(client, monke
 
     assert books_controller._running_xlsx == 0 and books_controller._running_by_store == {}
     monkeypatch.setattr(books_controller, "_build_xlsx", real_build)
-    assert (await get_book(client, shop["admin"], "S1A", "2026-01-01", "2026-01-31", format="xlsx")).status_code == 200
+    assert (await get_book(client, shop["admin"], "S2C", "2026-01-01", "2026-01-31", format="xlsx")).status_code == 200
 
 
 async def test_xlsx_slot_is_released_when_the_export_fails(client, monkeypatch):
@@ -179,7 +179,7 @@ async def test_xlsx_slot_is_released_when_the_export_fails(client, monkeypatch):
 
     monkeypatch.setattr(books_controller, "_build_xlsx", boom)
     with pytest.raises(RuntimeError):
-        await get_book(client, shop["admin"], "S1A", "2026-01-01", "2026-01-31", format="xlsx")
+        await get_book(client, shop["admin"], "S2C", "2026-01-01", "2026-01-31", format="xlsx")
 
     assert books_controller._running_xlsx == 0 and books_controller._running_by_store == {}
 

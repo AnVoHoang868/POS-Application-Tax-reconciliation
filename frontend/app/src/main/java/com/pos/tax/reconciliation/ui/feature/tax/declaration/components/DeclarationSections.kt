@@ -161,7 +161,7 @@ private fun MetaText(text: String) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** Khối "Xuất tệp" (chỉ khi đã lưu): nút xuất Excel đối chiếu, dùng được cả khi hết hạn; thiếu gói thì báo gói cao hơn. */
+/** Khối "Xuất tệp" (chỉ khi đã lưu): tờ khai quý xuất Word, loại khác xuất Excel đối chiếu; dùng được cả khi hết hạn, thiếu gói thì báo gói cao hơn. */
 @Composable
 fun ExportBlock(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -> Unit) {
     if (state.exportNeedsUpgrade) {
@@ -172,14 +172,27 @@ fun ExportBlock(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -
     }
     Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.s)) {
         AppOutlinedButton(
-            text = stringResource(if (state.isExporting) R.string.m11_exp_btn_busy else R.string.m11_exp_btn),
+            text = stringResource(
+                when {
+                    state.isExporting -> R.string.m11_exp_btn_busy
+                    state.exportsAsWord -> R.string.m11_exp_btn_word
+                    else -> R.string.m11_exp_btn
+                }
+            ),
             onClick = { onEvent(TaxDeclarationUiEvent.OnExport) },
             enabled = state.isOnline && !state.isExporting && !state.exportCoolingDown,
             leadingIcon = Icons.Default.Download,
             modifier = Modifier.fillMaxWidth().testTag("tax_decl_export")
         )
         Text(
-            stringResource(if (state.isOnline) R.string.m11_exp_note else R.string.m11_exp_needs_network),
+            stringResource(
+                when {
+                    !state.isOnline -> R.string.m11_exp_needs_network
+                    state.exportsNoticeForm -> R.string.m11_exp_note_word_notice
+                    state.exportsAsWord -> R.string.m11_exp_note_word
+                    else -> R.string.m11_exp_note
+                }
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

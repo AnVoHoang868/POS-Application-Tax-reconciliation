@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Business
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -24,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +40,7 @@ import com.pos.tax.reconciliation.ui.common.AppTextField
 import com.pos.tax.reconciliation.ui.common.EmptyState
 import com.pos.tax.reconciliation.ui.common.ErrorState
 import com.pos.tax.reconciliation.ui.common.LoadingState
+import com.pos.tax.reconciliation.ui.common.SwitchRow
 import com.pos.tax.reconciliation.ui.common.rememberIsOnline
 import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatter
 import com.pos.tax.reconciliation.ui.feature.pos.checkout.components.PaymentDraftCard
@@ -168,6 +172,7 @@ private fun CheckoutBody(state: CheckoutUiState, onEvent: (CheckoutUiEvent) -> U
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        BuyerSection(state, onEvent)
         AppTextField(
             value = state.note,
             onValueChange = { onEvent(CheckoutUiEvent.OnNoteChanged(it)) },
@@ -188,11 +193,6 @@ private fun PayableHeader(state: CheckoutUiState) {
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
-        Text(
-            text = stringResource(R.string.pos_summary_estimate_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         val remaining = state.remaining
         if (remaining != 0L) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -210,4 +210,48 @@ private fun PayableHeader(state: CheckoutUiState) {
             }
         }
     }
+}
+
+/** Switch "Xuất hóa đơn điện tử": off = retail e-invoice ("Khách lẻ"); on = tax code, name, address, email. */
+@Composable
+private fun BuyerSection(state: CheckoutUiState, onEvent: (CheckoutUiEvent) -> Unit) {
+    SwitchRow(
+        title = stringResource(R.string.pos_buyer_toggle),
+        supporting = null,
+        checked = state.buyerEnabled,
+        onCheckedChange = { onEvent(CheckoutUiEvent.OnBuyerToggled(it)) },
+        leadingIcon = Icons.Default.Business
+    )
+    if (!state.buyerEnabled) return
+    AppTextField(
+        value = state.buyerTaxCode,
+        onValueChange = { onEvent(CheckoutUiEvent.OnBuyerTaxCodeChanged(it)) },
+        label = stringResource(R.string.pos_buyer_tax_code),
+        error = if (state.buyerTaxCodeInvalid) stringResource(R.string.pos_buyer_tax_code_invalid) else null,
+        keyboardType = KeyboardType.Number,
+        maxLength = 14
+    )
+    AppTextField(
+        value = state.buyerName,
+        onValueChange = { onEvent(CheckoutUiEvent.OnBuyerNameChanged(it)) },
+        label = stringResource(R.string.pos_buyer_name),
+        capitalization = KeyboardCapitalization.Words,
+        maxLength = 255
+    )
+    AppTextField(
+        value = state.buyerAddress,
+        onValueChange = { onEvent(CheckoutUiEvent.OnBuyerAddressChanged(it)) },
+        label = stringResource(R.string.pos_buyer_address),
+        helper = stringResource(R.string.m1_field_optional),
+        maxLength = 500
+    )
+    AppTextField(
+        value = state.buyerEmail,
+        onValueChange = { onEvent(CheckoutUiEvent.OnBuyerEmailChanged(it)) },
+        label = stringResource(R.string.pos_buyer_email),
+        helper = stringResource(R.string.m1_field_optional),
+        error = if (state.buyerEmailInvalid) stringResource(R.string.pos_buyer_email_invalid) else null,
+        keyboardType = KeyboardType.Email,
+        maxLength = 255
+    )
 }

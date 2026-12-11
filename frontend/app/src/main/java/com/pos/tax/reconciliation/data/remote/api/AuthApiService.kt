@@ -2,6 +2,9 @@ package com.pos.tax.reconciliation.data.remote.api
 
 import com.pos.tax.reconciliation.core.result.ApiEnvelope
 import com.pos.tax.reconciliation.data.remote.dto.auth.ChangePasswordRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.auth.ForgotPasswordRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.auth.MessageResponseDto
+import com.pos.tax.reconciliation.data.remote.dto.auth.ResetPasswordRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.LoginRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.MeResponseDto
 import com.pos.tax.reconciliation.data.remote.dto.auth.RegisterStoreRequestDto
@@ -27,6 +30,14 @@ interface AuthApiService {
 
     @POST("auth/change-password")
     suspend fun changePassword(@Body request: ChangePasswordRequestDto): Response<ApiEnvelope<TokenResponseDto>>
+
+    /** Gửi mã 6 số về email chủ cửa hàng; luôn trả 200 dù email có tồn tại hay không. */
+    @POST("auth/forgot-password")
+    suspend fun forgotPassword(@Body request: ForgotPasswordRequestDto): Response<ApiEnvelope<MessageResponseDto>>
+
+    /** Đặt mật khẩu mới bằng mã trong email; không trả token, người dùng đăng nhập lại. */
+    @POST("auth/reset-password")
+    suspend fun resetPassword(@Body request: ResetPasswordRequestDto): Response<ApiEnvelope<MessageResponseDto>>
 
     @GET("auth/me")
     suspend fun getCurrentUserProfile(): Response<ApiEnvelope<MeResponseDto>>

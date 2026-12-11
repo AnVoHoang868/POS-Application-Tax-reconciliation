@@ -17,6 +17,7 @@ from app.core.errors import validation_error
 from app.modules.tax.books.bk_forms import build_bk_htk, build_bk_stk
 from app.modules.tax.books.codes import BookCode
 from app.modules.tax.books.common import vn_window
+from app.modules.tax.books.period_tax import load_period_tax
 from app.modules.tax.books.s1a import build_s1a
 from app.modules.tax.books.s2a import build_s2a, build_s2b
 from app.modules.tax.books.s2c import build_s2c
@@ -105,12 +106,16 @@ async def _s1a(db, store_id, ctx, request) -> Book:
 
 async def _s2a(db, store_id, ctx, request) -> Book:
     revenue = await collect_revenue_rows(db, store_id, request.window())
-    return build_s2a(ctx, revenue, await _rules_for(db, request))
+    rules = await _rules_for(db, request)
+    tax = await load_period_tax(db, store_id, request.start, request.end, rules)
+    return build_s2a(ctx, revenue, rules, tax)
 
 
 async def _s2b(db, store_id, ctx, request) -> Book:
     revenue = await collect_revenue_rows(db, store_id, request.window())
-    return build_s2b(ctx, revenue, await _rules_for(db, request))
+    rules = await _rules_for(db, request)
+    tax = await load_period_tax(db, store_id, request.start, request.end, rules)
+    return build_s2b(ctx, revenue, rules, tax)
 
 
 async def _s2c(db, store_id, ctx, request) -> Book:

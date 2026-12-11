@@ -12,6 +12,7 @@ from app.dependencies.auth import CurrentUserAny
 from app.dependencies.db import get_db
 from app.modules.auth.schemas import (
     ChangePasswordRequest,
+    ForgotPasswordRequest,
     LoginRequest,
     MagicLinkRequest,
     MagicLinkVerifyRequest,
@@ -19,6 +20,7 @@ from app.modules.auth.schemas import (
     MessageResponse,
     ProfileUpdateRequest,
     RegisterStoreRequest,
+    ResetPasswordRequest,
     TokenResponse,
     UserOut,
 )
@@ -47,6 +49,20 @@ async def request_magic_link(data: MagicLinkRequest, request: Request, db: DbSes
     open_url = settings.PUBLIC_BASE_URL.rstrip("/") + request.app.url_path_for("open_magic_link")
     await AuthService.request_magic_link(db, data.email, open_url)
     return MessageResponse(message="Nếu email tồn tại, link đăng nhập đã được gửi. Vui lòng kiểm tra hộp thư")
+
+
+@router.post("/forgot-password", response_model=MessageResponse,
+             summary="Gửi mã xác nhận đặt lại mật khẩu về email chủ cửa hàng")
+async def forgot_password(data: ForgotPasswordRequest, db: DbSession):
+    await AuthService.request_password_reset(db, data.email)
+    return MessageResponse(message="Nếu email là của chủ cửa hàng, mã xác nhận đã được gửi. Vui lòng kiểm tra hộp thư")
+
+
+@router.post("/reset-password", response_model=MessageResponse,
+             summary="Đặt mật khẩu mới bằng mã xác nhận trong email")
+async def reset_password(data: ResetPasswordRequest, db: DbSession):
+    await AuthService.reset_password(db, data)
+    return MessageResponse(message="Đã đặt lại mật khẩu. Vui lòng đăng nhập bằng mật khẩu mới")
 
 
 @router.get("/magic-link/open", include_in_schema=False, name="open_magic_link")

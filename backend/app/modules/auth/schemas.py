@@ -62,6 +62,26 @@ class MagicLinkRequest(BaseModel):
         return v.strip().lower()
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(..., max_length=255, description="Email chủ cửa hàng nhận mã xác nhận")
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str = Field(..., max_length=255)
+    code: str = Field(..., min_length=6, max_length=6, pattern=r"^\d{6}$", description="Mã 6 số trong email")
+    new_password: str = Field(..., max_length=128, description="Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, chữ số")
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return v.strip().lower()
+
+
 class MagicLinkVerifyRequest(BaseModel):
     token: str = Field(..., min_length=1, max_length=2000, description="Token trong link email")
 

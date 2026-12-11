@@ -40,6 +40,45 @@ class ManualDiscountInput(BaseModel):
     reason: RequiredText
 
 
+class BuyerInput(BaseModel):
+    """Buyer of the e-invoice. A company needs a tax code (10 digits, or 13 digits for a branch)."""
+    model_config = ConfigDict(extra="forbid")
+
+    type: str = Field("company", pattern="^(personal|company)$")
+    name: RequiredText
+    tax_code: Optional[str] = Field(None, max_length=20)
+    address: Optional[str] = Field(None, max_length=500)
+    email: Optional[str] = Field(None, max_length=255)
+
+    @field_validator("tax_code", "address", "email")
+    @classmethod
+    def blank_to_none(cls, value: Optional[str]) -> Optional[str]:
+        return (value.strip() or None) if value is not None else None
+
+    @field_validator("tax_code")
+    @classmethod
+    def check_tax_code(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        digits = value.replace("-", "")
+        if not digits.isdigit() or len(digits) not in (10, 13):
+            raise ValueError("Mã số thuế phải gồm 10 hoặc 13 chữ số.")
+        return digits
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and ("@" not in value or " " in value):
+            raise ValueError("Email không hợp lệ.")
+        return value
+
+    @model_validator(mode="after")
+    def company_needs_tax_code(self) -> "BuyerInput":
+        if self.type == "company" and self.tax_code is None:
+            raise ValueError("Hóa đơn cho công ty cần mã số thuế.")
+        return self
+
+
 class PriceOverrideInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -107,6 +146,7 @@ class CheckoutRequest(BaseModel):
     items: list[CheckoutItem] = Field(..., min_length=1, max_length=200)
     payments: list[PaymentInput] = Field(default_factory=list, max_length=10)
     note: Optional[str] = Field(None, max_length=1000)
+    buyer: Optional[BuyerInput] = None
 
     @field_validator("voucher_code")
     @classmethod
@@ -213,6 +253,7 @@ class InvoiceResponse(InvoiceSummaryResponse):
     cancelled_at: Optional[datetime] = None
     cancelled_by: Optional[uuid.UUID] = None
     cancel_reason: Optional[str] = None
+    buyer: Optional[BuyerInput] = None
     note: Optional[str] = None
     lines: list[InvoiceLineResponse]
     payments: list[PaymentResponse]

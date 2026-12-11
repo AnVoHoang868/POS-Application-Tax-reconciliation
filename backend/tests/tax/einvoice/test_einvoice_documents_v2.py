@@ -243,3 +243,11 @@ async def test_adapter_refuses_a_reference_code_that_is_not_a_uuid():
     result = await adapter.issue(CTX, {}, "not-a-uuid")
 
     assert result.code == "INVALID_REFERENCE_CODE"
+
+
+def test_buyer_of_the_sale_goes_into_the_document():
+    import dataclasses
+    buyer = {"type": "company", "name": "CÔNG TY TNHH THỬ NGHIỆM", "tax_code": "0102030405"}
+    doc = dataclasses.replace(_sale([_line()], total=300_000), buyer=buyer)
+
+    assert build_sale_document(doc, SELLER, ("CASH",), False)["buyer"] == buyer

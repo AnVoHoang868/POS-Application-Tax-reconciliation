@@ -25,6 +25,18 @@
     <string name="forgot_btn_send">Gửi mã xác nhận</string>
     <string name="forgot_staff_note">Bạn là nhân viên? Hãy liên hệ chủ cửa hàng để được đặt lại mật khẩu.</string>
     <string name="forgot_coming_soon">Tính năng đang được phát triển</string>
+    <string name="forgot_code_info">Nếu %1$s là email của chủ cửa hàng, mã xác nhận 6 số đã được gửi. Mã có hiệu lực 10 phút.</string>
+    <string name="forgot_code_label">Mã xác nhận</string>
+    <string name="forgot_code_placeholder">6 chữ số trong email</string>
+    <string name="forgot_new_password_label">Mật khẩu mới</string>
+    <string name="forgot_confirm_label">Nhập lại mật khẩu mới</string>
+    <string name="forgot_btn_reset">Đặt lại mật khẩu</string>
+    <string name="forgot_resend">Gửi lại mã</string>
+    <string name="forgot_resend_in">Gửi lại mã sau %1$d giây</string>
+    <string name="forgot_change_email">Đổi email khác</string>
+    <string name="forgot_code_resent">Đã gửi lại mã xác nhận</string>
+    <string name="forgot_error_code_required">Nhập đủ 6 chữ số của mã xác nhận</string>
+    <string name="forgot_reset_done">Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.</string>
 
     <!-- Splash -->
     <string name="splash_tagline">Bán hàng · Đối soát · Thuế</string>

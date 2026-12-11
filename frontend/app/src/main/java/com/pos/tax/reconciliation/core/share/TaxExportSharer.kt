@@ -12,7 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Ghi bảng đối chiếu thuế vào `cacheDir/tax_export/` và mở bảng chia sẻ hệ thống (FileProvider). Không dùng
+ * Ghi tệp thuế đã xuất (tờ khai Word hoặc bảng đối chiếu/sổ Excel) vào `cacheDir/tax_export/` và mở bảng chia sẻ hệ thống (FileProvider). Không dùng
  * [ReceiptSharer] vì nó xóa sạch thư mục biên lai. Không ghi nội dung tệp ra log.
  */
 @Singleton
@@ -28,7 +28,7 @@ open class TaxExportSharer @Inject constructor(
         target.writeBytes(file.bytes)
         SharedTaxFile(
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target).toString(),
-            XLSX_MIME
+            mimeOfTaxExport(target.name)
         )
     }
 
@@ -36,10 +36,15 @@ open class TaxExportSharer @Inject constructor(
     companion object {
         const val DIR_NAME = "tax_export"
         const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        const val DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     }
 }
 
-/** Tên tệp an toàn: chỉ chữ, số và `-_.`, đuôi .xlsx, tối đa 80 ký tự; không cho `..` hay đường dẫn. */
+/** Loại MIME theo đuôi tệp đã làm sạch: .docx là Word, còn lại là Excel. */
+fun mimeOfTaxExport(fileName: String): String =
+    if (fileName.endsWith(".docx", ignoreCase = true)) TaxExportSharer.DOCX_MIME else TaxExportSharer.XLSX_MIME
+
+/** Tên tệp an toàn: chỉ chữ, số và `-_.`, đuôi .docx hoặc .xlsx (mặc định .xlsx), tối đa 80 ký tự; không cho `..` hay đường dẫn. */
 fun safeTaxExportFileName(raw: String): String {
     val base = raw.substringAfterLast('/').substringAfterLast('\\')
         .map { if (it.isLetterOrDigit() || it == '-' || it == '_' || it == '.') it else '_' }
@@ -48,5 +53,5 @@ fun safeTaxExportFileName(raw: String): String {
         .trim('.', '_')
         .take(80)
     val name = base.ifEmpty { "tokhai" }
-    return if (name.endsWith(".xlsx", ignoreCase = true)) name else "$name.xlsx"
+    return if (name.endsWith(".xlsx", ignoreCase = true) || name.endsWith(".docx", ignoreCase = true)) name else "$name.xlsx"
 }
