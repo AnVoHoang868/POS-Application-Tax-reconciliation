@@ -1,12 +1,14 @@
 """Chuyển đối tượng hóa đơn (đã nạp đủ quan hệ) sang schema phản hồi."""
 from __future__ import annotations
 
+from typing import Optional
+
 from app.db.enum import PaymentStatus
 from app.db.models.invoice import Invoice, InvoiceDetail, InvoicePayment
 from app.db.models.store import Store
 from app.modules.pos import payments as payment_ops
 from app.modules.pos.schemas import (
-    InvoiceLineResponse, InvoiceResponse, InvoiceSummaryResponse, PaymentResponse, ReceiptLine, ReceiptPayment,
+    BuyerInput, InvoiceLineResponse, InvoiceResponse, InvoiceSummaryResponse, PaymentResponse, ReceiptLine, ReceiptPayment,
     ReceiptResponse, ReceiptStore,
 )
 
@@ -60,6 +62,14 @@ def to_summary(invoice: Invoice) -> InvoiceSummaryResponse:
     return InvoiceSummaryResponse(**_summary_fields(invoice))
 
 
+def _buyer(invoice: Invoice) -> Optional[BuyerInput]:
+    if invoice.buyer_name is None:
+        return None
+    return BuyerInput.model_construct(
+        type=invoice.buyer_type or "company", name=invoice.buyer_name, tax_code=invoice.buyer_tax_code,
+        address=invoice.buyer_address, email=invoice.buyer_email)
+
+
 def to_response(invoice: Invoice) -> InvoiceResponse:
     return InvoiceResponse(
         **_summary_fields(invoice),
@@ -72,7 +82,7 @@ def to_response(invoice: Invoice) -> InvoiceResponse:
         loyalty_points_earned=invoice.loyalty_points_earned,
         loyalty_points_redeemed=invoice.loyalty_points_redeemed,
         cancelled_at=invoice.cancelled_at, cancelled_by=invoice.cancelled_by, cancel_reason=invoice.cancel_reason,
-        note=invoice.note, lines=[to_line(d) for d in invoice.details],
+        note=invoice.note, buyer=_buyer(invoice), lines=[to_line(d) for d in invoice.details],
         payments=[to_payment(p) for p in invoice.payments],
     )
 

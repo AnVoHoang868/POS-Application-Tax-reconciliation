@@ -89,6 +89,13 @@ class CheckoutViewModel @Inject constructor(
             is CheckoutUiEvent.OnFillRemaining -> fillRemaining(event.id)
             is CheckoutUiEvent.OnTenderedChanged -> updateDraft(event.id) { it.copy(tenderedAmount = event.tendered) }
             is CheckoutUiEvent.OnNoteChanged -> _uiState.update { it.copy(note = event.value.take(NOTE_MAX)) }
+            is CheckoutUiEvent.OnBuyerToggled -> _uiState.update { it.copy(buyerEnabled = event.enabled) }
+            is CheckoutUiEvent.OnBuyerTaxCodeChanged ->
+                _uiState.update { it.copy(buyerTaxCode = event.value.filter { c -> c.isDigit() || c == '-' }.take(TAX_CODE_MAX)) }
+            is CheckoutUiEvent.OnBuyerNameChanged -> _uiState.update { it.copy(buyerName = event.value.take(BUYER_NAME_MAX)) }
+            is CheckoutUiEvent.OnBuyerAddressChanged ->
+                _uiState.update { it.copy(buyerAddress = event.value.take(BUYER_ADDRESS_MAX)) }
+            is CheckoutUiEvent.OnBuyerEmailChanged -> _uiState.update { it.copy(buyerEmail = event.value.take(BUYER_EMAIL_MAX)) }
             CheckoutUiEvent.OnSubmit -> submit()
         }
     }
@@ -224,7 +231,8 @@ class CheckoutViewModel @Inject constructor(
             CheckoutItemParams(it.product.id, it.quantity, it.serial, it.priceOverride)
         },
         payments = PaymentPlanner.toParams(state.drafts),
-        note = state.note.trim().takeIf { it.isNotEmpty() }
+        note = state.note.trim().takeIf { it.isNotEmpty() },
+        buyer = state.buyerParams()
     )
 
     /** Bỏ mã id (hóa đơn, từng khoản) để so nội dung giữa hai lần gửi. */
@@ -241,5 +249,9 @@ class CheckoutViewModel @Inject constructor(
 
     private companion object {
         const val NOTE_MAX = 1000
+        const val TAX_CODE_MAX = 14
+        const val BUYER_NAME_MAX = 255
+        const val BUYER_ADDRESS_MAX = 500
+        const val BUYER_EMAIL_MAX = 255
     }
 }

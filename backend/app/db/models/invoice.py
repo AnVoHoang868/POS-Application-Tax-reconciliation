@@ -90,6 +90,12 @@ class Invoice(Base):
     manual_discount_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     request_hash: Mapped[str] = mapped_column(String(64), nullable=False)  # SHA-256 nội dung request chốt đơn
+    # Buyer of the e-invoice (company invoice request). All None = retail sale, issued to "Khách lẻ".
+    buyer_type: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    buyer_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    buyer_tax_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    buyer_address: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    buyer_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), default=_now, onupdate=_now, nullable=False
     )

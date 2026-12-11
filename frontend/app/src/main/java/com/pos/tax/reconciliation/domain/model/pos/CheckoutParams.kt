@@ -31,5 +31,29 @@ data class CheckoutParams(
     val loyaltyPointsToRedeem: Int,
     val items: List<CheckoutItemParams>,
     val payments: List<PaymentParams>,
-    val note: String?
+    val note: String?,
+    val buyer: BuyerParams? = null
 )
+
+/** Buyer of the e-invoice when the customer asks for a company invoice. `type` is "company" or "personal". */
+data class BuyerParams(
+    val type: String,
+    val name: String,
+    val taxCode: String?,
+    val address: String?,
+    val email: String?
+)
+
+/** Client-side checks that mirror the server rules, so the cashier sees the error before submitting. */
+object BuyerRules {
+    private val TAX_CODE_LENGTHS = setOf(10, 13)
+
+    /** Tax code without the branch hyphen, or null when it is not 10 or 13 digits. */
+    fun normalizeTaxCode(raw: String): String? {
+        val clean = raw.trim().replace("-", "")
+        return clean.takeIf { it.isNotEmpty() && it.all(Char::isDigit) && it.length in TAX_CODE_LENGTHS }
+    }
+
+    fun isValidEmail(raw: String): Boolean = raw.isBlank() || ('@' in raw && ' ' !in raw.trim())
+}
+

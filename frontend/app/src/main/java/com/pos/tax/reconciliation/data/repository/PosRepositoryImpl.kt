@@ -4,6 +4,7 @@ import com.pos.tax.reconciliation.core.network.safeApiCall
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.core.result.map
 import com.pos.tax.reconciliation.data.remote.api.PosApiService
+import com.pos.tax.reconciliation.data.remote.dto.pos.BuyerDto
 import com.pos.tax.reconciliation.data.remote.dto.pos.CancelPendingDto
 import com.pos.tax.reconciliation.data.remote.dto.pos.CheckoutItemDto
 import com.pos.tax.reconciliation.data.remote.dto.pos.CheckoutRequestDto
@@ -12,6 +13,7 @@ import com.pos.tax.reconciliation.data.remote.dto.pos.ManualDiscountDto
 import com.pos.tax.reconciliation.data.remote.dto.pos.PaymentInputDto
 import com.pos.tax.reconciliation.data.remote.dto.pos.PriceOverrideDto
 import com.pos.tax.reconciliation.domain.model.PagedResult
+import com.pos.tax.reconciliation.domain.model.pos.BuyerRules
 import com.pos.tax.reconciliation.domain.model.pos.CheckoutParams
 import com.pos.tax.reconciliation.domain.model.pos.Invoice
 import com.pos.tax.reconciliation.domain.model.pos.InvoiceFilter
@@ -94,7 +96,14 @@ private fun CheckoutParams.toDto() = CheckoutRequestDto(
         )
     },
     payments = payments.map { it.toDto() },
-    note = note?.trim()?.takeIf { it.isNotEmpty() }
+    note = note?.trim()?.takeIf { it.isNotEmpty() },
+    buyer = buyer?.let {
+        BuyerDto(
+            type = it.type, name = it.name.trim(), taxCode = it.taxCode?.let { c -> BuyerRules.normalizeTaxCode(c) },
+            address = it.address?.trim()?.takeIf { a -> a.isNotEmpty() },
+            email = it.email?.trim()?.takeIf { e -> e.isNotEmpty() }
+        )
+    }
 )
 
 private const val QUANTITY_SCALE = 3

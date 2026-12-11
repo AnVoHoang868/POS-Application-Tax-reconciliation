@@ -99,6 +99,13 @@
     <string name="pos_checkout_create_pending">Tạo hóa đơn chờ chuyển khoản</string>
     <string name="pos_checkout_pending_hint">Có khoản chuyển khoản: hóa đơn sẽ ở trạng thái chờ thanh toán cho đến khi bạn xác nhận đã nhận tiền.</string>
     <string name="pos_checkout_note">Ghi chú hóa đơn</string>
+    <string name="pos_buyer_toggle">Xuất hóa đơn điện tử</string>
+    <string name="pos_buyer_tax_code">Mã số thuế</string>
+    <string name="pos_buyer_tax_code_invalid">Mã số thuế gồm 10 hoặc 13 chữ số</string>
+    <string name="pos_buyer_name">Tên công ty</string>
+    <string name="pos_buyer_address">Địa chỉ</string>
+    <string name="pos_buyer_email">Email nhận hóa đơn</string>
+    <string name="pos_buyer_email_invalid">Email không hợp lệ</string>
 
     <!-- Danh sách hóa đơn -->
     <string name="pos_invoices_subtitle">Hóa đơn bán hàng</string>

@@ -50,6 +50,7 @@ class SaleDoc:
     voucher_discount: int = 0
     manual_discount: int = 0
     loyalty_discount: int = 0
+    buyer: Optional[dict] = None        # SePay-style buyer block; None = retail sale ("Khách lẻ")
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,7 +152,16 @@ async def load_sale(db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID
     return SaleDoc(invoice_id=inv.id, invoice_code=inv.invoice_code, completed_at=inv.completed_at,
                    payment_amount=inv.payment_amount, lines=lines, total_amount=inv.total_amount,
                    voucher_discount=inv.voucher_discount_amount, manual_discount=inv.manual_discount_amount,
-                   loyalty_discount=inv.loyalty_discount_amount)
+                   loyalty_discount=inv.loyalty_discount_amount, buyer=_buyer_block(inv))
+
+
+def _buyer_block(inv: Invoice) -> Optional[dict]:
+    """Buyer of the e-invoice from the sale columns. Empty keys are omitted (sandbox accepts type+name)."""
+    if inv.buyer_name is None:
+        return None
+    block = {"type": inv.buyer_type or "company", "name": inv.buyer_name, "tax_code": inv.buyer_tax_code,
+             "address": inv.buyer_address, "email": inv.buyer_email}
+    return {k: v for k, v in block.items() if v}
 
 
 async def load_payment_methods(db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID) -> tuple[str, ...]:
