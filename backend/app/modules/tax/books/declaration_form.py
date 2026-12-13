@@ -27,9 +27,10 @@ Left out of both forms, because PosTax does not support them (M11 decision D6 an
 revenue and invoices issued by occurrence. Their sample rows are removed so the printed form has no placeholder text; the
 headings of sections II and III of table A stay, as in the form.
 
-[NHÁP] The 30% PIT reduction (Nghị định 398) is not a line of the form; it is shown in row V "Số thuế được miễn" under
+[NHÁP] The 30% PIT reduction (Nghị định 398) is not a line of 01/CNKD; it is shown in row V "Số thuế được miễn" under
 [17], because the notes of the form define that row as tax "được miễn theo mức quy định của Chính phủ". Confirm with
-the tax office before filing. For households on the profit method the PIT columns of the industry rows stay empty and
+the tax office before filing. The reduction has its own form, Mẫu số 01 of the Phụ lục of Nghị định 398/2026/NĐ-CP
+(`pit_reduction_form`), exported for the quarters that have a reduction. For households on the profit method the PIT columns of the industry rows stay empty and
 the quarter's provisional PIT is shown only in rows IV to VI.
 """
 from __future__ import annotations
@@ -51,6 +52,8 @@ from app.modules.tax.engine.codes import PeriodType, PitMethod
 FORMS = Path(__file__).resolve().parent.parent / "forms"
 TEMPLATE = FORMS / "01-CNKD.docx"
 NOTICE_TEMPLATE = FORMS / "01-TKN-CNKD.docx"
+REDUCTION_TEMPLATE = FORMS / "01-GIAM-THUE-TNCN.docx"   # Mẫu số 01, Phụ lục Nghị định 398/2026/NĐ-CP
+NO_PIT_REDUCTION = "Kỳ này không có số thuế TNCN được giảm 30% nên không có Mẫu số 01 để xuất"
 DRAFT_LABEL = "BẢN NHÁP - chưa chốt, số liệu còn có thể thay đổi"
 UNSUPPORTED = "Chỉ xuất được tờ khai quý (mẫu 01/CNKD) và thông báo doanh thu năm (mẫu 01/TKN-CNKD) sang Word"
 CHECKED, BLANK_BOX = "☑", "□"
@@ -70,6 +73,10 @@ PLACEHOLDER_ROWS = (11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 23)
 COL_REVENUE, COL_VAT, COL_PIT_REVENUE, COL_DEDUCTED, COL_PIT = 3, 6, 7, 8, 9   # [11] [14] [15] [16] [17]
 COL_NOT_VAT, COL_ZERO_RATE = 4, 5                                                # [12] [13]
 _DOTS = re.compile(r"[.…]{2,}")   # the form writes some dotted lines as "…." (two characters)
+
+
+REDUCTION_ACTIVITY = "Sản xuất, kinh doanh hàng hóa, cung cấp dịch vụ có địa điểm kinh doanh cố định"
+REDUCTION_INDUSTRY = "Phân phối, cung cấp hàng hóa"
 
 
 def _day(value: date) -> str:
@@ -443,4 +450,42 @@ def _set_quarter(cell, quarter: int, year: int) -> None:
         run.text = ""
 
 
-__all__ = ["declaration_form", "quarter_end", "unused_deduction"]
+REDUCTION_SIZE = 11   # points; the narrow columns of the form hold a few words per line
+
+
+def pit_reduction_form(declaration: dict[str, Any], store: StoreHeader) -> bytes:
+    """Bytes of the .docx of Mẫu số 01 (Nghị định 398/2026/NĐ-CP, Phụ lục): the 30% PIT reduction that goes with the
+    quarterly declaration. One row for the head office; [11] is the PIT of the quarter before the reduction, [12] the
+    amount removed by it and [13], [14] their totals. Only the quarters that have a reduction can be exported."""
+    if declaration["period_type"] != PeriodType.QUARTER or declaration["pit_reduction_amount"] <= 0:
+        raise validation_error("format", NO_PIT_REDUCTION)
+    from docx import Document
+    document = Document(str(REDUCTION_TEMPLATE))
+    reduction = declaration["pit_reduction_amount"]
+    before = declaration["pit_payable"] + reduction
+
+    period = _find_paragraph(document, "(Kèm theo Tờ khai thuế TNCN")
+    period.runs[1].text = f"\nKỳ tính thuế: Quý {declaration['period_no']} năm {declaration['tax_year']})"
+    _fill_tab(_find_paragraph(document, "[01]"), " " + store.name)      # the dotted leader of the form is replaced
+    _fill_tab(_find_paragraph(document, "[02]"), " " + (store.tax_code or ""))
+
+    table = document.tables[0]
+    data_row, filler_row, total_row = table.rows[3], table.rows[4], table.rows[5]
+    like = data_row.cells[0].paragraphs[0].runs[0]
+    texts = (store.location_code or "", store.name, REDUCTION_ACTIVITY, REDUCTION_INDUSTRY)
+    for cell, text in zip(data_row.cells[1:5], texts):
+        _set_cell(cell, text, like=like, size=REDUCTION_SIZE)
+    for cell, value in zip(data_row.cells[5:7], (before, reduction)):
+        _set_cell(cell, _amount(value), right=True, like=like, size=REDUCTION_SIZE)
+    filler_row._tr.getparent().remove(filler_row._tr)                    # the "…" row of the form
+    for cell, value in zip(total_row.cells[5:7], (before, reduction)):
+        _set_cell(cell, _amount(value), bold=True, right=True, like=like, size=REDUCTION_SIZE)
+
+    if declaration["status"] == DeclarationStatus.DRAFT:
+        _add_draft_label(document, "GIẢM THUẾ THU NHẬP CÁ NHÂN")
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
+__all__ = ["declaration_form", "pit_reduction_form", "quarter_end", "unused_deduction"]

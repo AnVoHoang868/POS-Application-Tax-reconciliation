@@ -112,20 +112,19 @@ class TaxProfileViewModelTest {
     }
 
     @Test
-    fun `luu gui du bay truong, rong thanh null, cat khoang trang, giu nguyen co giam VAT da luu`() = runTest {
+    fun `luu gui du bay truong, rong thanh null, cat khoang trang, giu nguyen co giam VAT va TNCN da luu`() = runTest {
         coEvery { getProfile(2026) } returns AppResult.Success(profileOf(vatReduction = true))
         val body = slot<TaxProfileUpdate>()
         coEvery { saveProfile(2026, capture(body)) } returns AppResult.Success(profileOf())
         val vm = vm()
         vm.onEvent(TaxProfileUiEvent.OnLocationChanged("  HN-01 "))
         vm.onEvent(TaxProfileUiEvent.OnStartDateChanged(VnDate(2020, 1, 2)))
-        vm.onEvent(TaxProfileUiEvent.OnPitReductionChanged(true))
         vm.uiEffect.test {
             vm.onEvent(TaxProfileUiEvent.OnSaveClick)
             assertEquals(TaxProfileUiEffect.Saved(2026), awaitItem())
         }
         assertEquals(
-            TaxProfileUpdate(PitMethod.REVENUE_PERCENT, null, VnDate(2020, 1, 2), "HN-01", ProvisionalMode.INDUSTRY_RATE_ON_REVENUE, true, true),
+            TaxProfileUpdate(PitMethod.REVENUE_PERCENT, null, VnDate(2020, 1, 2), "HN-01", ProvisionalMode.INDUSTRY_RATE_ON_REVENUE, true, false),
             body.captured
         )
     }

@@ -119,7 +119,6 @@ class TaxProfileViewModel @Inject constructor(
                 edit { d, _ -> d.copy(locationCode = TaxProfileRules.sanitizeLocation(event.value)) }
                 _uiState.update { it.copy(locationErrorRes = null) }
             }
-            is TaxProfileUiEvent.OnPitReductionChanged -> edit { d, _ -> d.copy(pitReductionEnabled = event.enabled) }
             TaxProfileUiEvent.OnSaveClick -> onSaveClick()
             TaxProfileUiEvent.OnBackClick -> onBack()
             TaxProfileUiEvent.OnDiscardConfirm -> {
@@ -168,7 +167,8 @@ class TaxProfileViewModel @Inject constructor(
                 provisionalMode = draft.provisionalMode,
                 // Công tắc giảm VAT 20% không hiện cho người dùng: gửi lại đúng giá trị đã lưu.
                 vatReductionEnabled = original.vatReductionEnabled,
-                pitReductionEnabled = draft.pitReductionEnabled
+                // Giảm 30% TNCN không có công tắc: gửi lại đúng giá trị đã lưu.
+                pitReductionEnabled = original.pitReductionEnabled
             )
             when (val result = saveProfile(year, update)) {
                 is AppResult.Success -> {

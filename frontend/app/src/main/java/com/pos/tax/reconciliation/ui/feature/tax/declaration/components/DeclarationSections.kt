@@ -184,6 +184,20 @@ fun ExportBlock(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -
             leadingIcon = Icons.Default.Download,
             modifier = Modifier.fillMaxWidth().testTag("tax_decl_export")
         )
+        if (state.exportsPitReductionForm) {
+            AppOutlinedButton(
+                text = stringResource(R.string.m11_exp_btn_pit_reduction),
+                onClick = { onEvent(TaxDeclarationUiEvent.OnExportPitReduction) },
+                enabled = state.isOnline && !state.isExporting && !state.exportCoolingDown,
+                leadingIcon = Icons.Default.Download,
+                modifier = Modifier.fillMaxWidth().testTag("tax_decl_export_pit_reduction")
+            )
+            Text(
+                stringResource(R.string.m11_exp_note_pit_reduction),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Text(
             stringResource(
                 when {

@@ -152,3 +152,37 @@ async def test_unknown_format_is_rejected_and_the_settlement_has_no_word_form(cl
 
     assert bad.status_code == 400
     assert error.value.status_code == 400 and error.value.code == "VALIDATION_FAILED"
+
+
+def _reduction_table(res):
+    return docx.Document(io.BytesIO(res.content)).tables[0]
+
+
+async def test_pit_reduction_form_is_filled_with_the_reduction_of_the_quarter(client):
+    shop, _ = await seed_seven_invoices(client)
+    await put_profile(client, shop, PERCENT)
+    final = await draft_and_finalize(client, shop, quarter(3))
+    reduction = final["pit_reduction_amount"]
+
+    res = await _export(client, shop["admin"], final["id"], format="docx_pit_reduction")
+    text, table = _text(res), _reduction_table(res)
+    row, total = table.rows[3], table.rows[4]
+
+    assert reduction > 0 and res.status_code == 200 and res.headers["content-type"].startswith(DOCX)
+    assert "giam-thue-tncn" in res.headers["content-disposition"] and "BẢN NHÁP" not in text
+    assert "GIẢM THUẾ THU NHẬP CÁ NHÂN THEO NGHỊ QUYẾT SỐ 43/2026/QH16" in text and "Kỳ tính thuế: Quý 3 năm 2026" in text
+    assert row.cells[0].text == "1" and row.cells[4].text == "Phân phối, cung cấp hàng hóa"
+    assert row.cells[5].text == money_text(final["pit_payable"] + reduction)       # [11] before the reduction
+    assert row.cells[6].text == money_text(reduction)                              # [12] the reduction
+    assert total.cells[5].text == row.cells[5].text and total.cells[6].text == row.cells[6].text   # [13], [14]
+    assert len(table.rows) == 5                                                    # the "…" row of the form is gone
+
+
+async def test_pit_reduction_form_is_refused_when_the_quarter_has_no_reduction(client):
+    shop, _ = await seed_seven_invoices(client)
+    await put_profile(client, shop, {**PERCENT, "pit_reduction_enabled": False})
+    final = await draft_and_finalize(client, shop, quarter(3))
+
+    res = await _export(client, shop["admin"], final["id"], format="docx_pit_reduction")
+
+    assert final["pit_reduction_amount"] == 0 and res.status_code == 400
