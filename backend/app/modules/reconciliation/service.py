@@ -17,7 +17,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import and_, case, exists, func, or_, select, tuple_
+from sqlalchemy import and_, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, not_found, validation_error
@@ -40,6 +40,9 @@ from app.modules.expenses.service import ExpenseService, ExpenseSpec
 from app.modules.pos import lifecycle, payments as payment_ops, repository as pos_repository
 from app.modules.pos.identifiers import TRANSFER_CODE_ALPHABET, TRANSFER_CODE_PREFIX, TRANSFER_CODE_RANDOM_LENGTH
 from app.modules.reconciliation import statement
+from app.modules.reconciliation.review import (
+    DEFAULT_REVIEW_HOURS, SEEN_RESULTS, open_amount, open_amount_sql, seen_on_statement, unverified_manual_conditions,
+)
 from app.modules.reconciliation.schemas import (
     AccountBalanceCheck, BankTransactionOut, BankTransactionPage, ColumnMapping, Dashboard, ImportSummary,
     InvalidRow, ManualBankTransactionRequest, MatchCounts, PaymentBrief, ReconciliationDetail, ReconciliationOut,
@@ -50,15 +53,12 @@ from app.services.audit import audit
 from app.services.ledger import utcnow, vn_day_start_utc, vn_next_day_start_utc
 
 AUDIT_MODULE = "RECONCILIATION"
-DEFAULT_REVIEW_HOURS = 48  # Store.settings.manual_confirm_review_hours (BR-POS-08)
 MAX_INVALID_ROWS_RETURNED = 100
 SUGGESTION_LIMIT = 5
 
 R = ReconciliationResult
 UNHANDLED = ProcessingStatus.UNHANDLED.value
 RESOLVED = ProcessingStatus.RESOLVED.value
-# Results that prove the payment's money arrived on a statement
-SEEN_RESULTS = (R.MATCHED.value, R.MANUAL_CONFIRMED.value, R.OVERPAID.value)
 MANUAL_SHORT = "MANUAL_CONFIRMED_SHORT"
 
 _CLOSING_ACTIONS = [ResolutionAction.RECORD_OTHER_INCOME.value, ResolutionAction.REFUND_CUSTOMER.value,
@@ -73,8 +73,9 @@ def transfer_code_candidates(description: Optional[str]) -> list[str]:
     return list(dict.fromkeys(m.group(1) for m in _TRANSFER_CODE.finditer(text)))
 
 
-def allowed_actions(rec: Reconciliation) -> list[str]:
-    """What the owner may do with a result (M10-R6)."""
+def allowed_actions(rec: Reconciliation, *, remainder_collectable: bool = True) -> list[str]:
+    """What the owner may do with a result (M10-R6). `remainder_collectable` = the invoice of an UNDERPAID line is
+    still waiting (see `_remainder_collectable`); once it expired, COLLECT_REMAINDER is no longer offered."""
     if rec.processing_status != UNHANDLED:
         return []
     if rec.result == R.UNMATCHED.value:
@@ -83,17 +84,8 @@ def allowed_actions(rec: Reconciliation) -> list[str]:
         if rec.discrepancy_reason == MANUAL_SHORT:
             # the full payment is already in the cashbook: posting an income here would count the money twice
             return [ResolutionAction.CLASSIFY_NON_REVENUE.value]
-        return [ResolutionAction.COLLECT_REMAINDER.value, *_CLOSING_ACTIONS]
+        return [*([ResolutionAction.COLLECT_REMAINDER.value] if remainder_collectable else []), *_CLOSING_ACTIONS]
     return list(_CLOSING_ACTIONS)
-
-
-def open_amount(rec: Reconciliation) -> int:
-    """Money of the bank line not yet explained: the excess once the payment was honored, else all of it."""
-    return rec.difference_amount if rec.result in SEEN_RESULTS else rec.actual_amount
-
-
-def _seen_on_statement():
-    return exists().where(Reconciliation.payment_id == InvoicePayment.id, Reconciliation.result.in_(SEEN_RESULTS))
 
 
 def _out(txn: BankTransaction, rec: Optional[Reconciliation]) -> dict:
@@ -126,6 +118,20 @@ class ReconciliationService:
             raise AppError("IMPORT_ACCOUNT_NOT_BANK", "Chỉ nhập sao kê cho tài khoản ngân hàng.", 422,
                            {"account_type": account.account_type})
         return account
+
+    @staticmethod
+    async def _remainder_collectable(db: AsyncSession, store_id: uuid.UUID, rec: Reconciliation,
+                                     now: datetime) -> bool:
+        """COLLECT_REMAINDER needs the invoice still waiting and its transfer payment still pending (M10-R6).
+        Read only: an overdue invoice is reported as not collectable here and expired by the next write."""
+        if (rec.result != R.UNDERPAID.value or rec.discrepancy_reason == MANUAL_SHORT
+                or rec.processing_status != UNHANDLED or rec.invoice_id is None):
+            return False
+        invoice = await pos_repository.load_invoice(db, store_id, rec.invoice_id)
+        if invoice is None or not invoice.is_pending or lifecycle.is_due(invoice, now):
+            return False
+        payment = next((p for p in invoice.payments if p.id == rec.payment_id), None)
+        return payment is not None and payment.status == PaymentStatus.PENDING.value
 
     @staticmethod
     async def _reconcile(
@@ -407,15 +413,18 @@ class ReconciliationService:
             waiting = or_(
                 InvoicePayment.status == PaymentStatus.PENDING.value,
                 and_(InvoicePayment.status == PaymentStatus.CONFIRMED.value,
-                     InvoicePayment.confirmation_source == ConfirmationSource.MANUAL.value, ~_seen_on_statement()))
+                     InvoicePayment.confirmation_source == ConfirmationSource.MANUAL.value, ~seen_on_statement()))
             distance = func.abs(func.extract("epoch", InvoicePayment.created_at - txn.transaction_time))
             rows = (await db.execute(brief.where(
                 InvoicePayment.account_id == txn.account_id, InvoicePayment.transfer_code.is_not(None),
                 InvoicePayment.payment_amount == txn.amount, waiting,
             ).order_by(distance).limit(SUGGESTION_LIMIT))).all()
             suggestions = [_payment_brief(*row) for row in rows]
-        return ReconciliationDetail(**_out(txn, rec), payment=payment, suggestions=suggestions,
-                                    allowed_actions=allowed_actions(rec) if rec is not None else [])
+        actions: list[str] = []
+        if rec is not None:
+            collectable = await ReconciliationService._remainder_collectable(db, store_id, rec, utcnow())
+            actions = allowed_actions(rec, remainder_collectable=collectable)
+        return ReconciliationDetail(**_out(txn, rec), payment=payment, suggestions=suggestions, allowed_actions=actions)
 
     @staticmethod
     async def get(db: AsyncSession, user: User, reconciliation_id: uuid.UUID) -> ReconciliationDetail:
@@ -436,11 +445,7 @@ class ReconciliationService:
         settings = await lifecycle.load_store_settings(db, store_id)
         now = utcnow()
         deadline = now - timedelta(hours=settings.get("manual_confirm_review_hours", DEFAULT_REVIEW_HOURS))
-        conds = [
-            InvoicePayment.store_id == store_id, InvoicePayment.status == PaymentStatus.CONFIRMED.value,
-            InvoicePayment.confirmation_source == ConfirmationSource.MANUAL.value,
-            InvoicePayment.confirmed_at <= deadline, ~_seen_on_statement(),
-        ]
+        conds = unverified_manual_conditions(store_id, deadline)
         total, total_amount = (await db.execute(select(
             func.count(), func.coalesce(func.sum(InvoicePayment.payment_amount), 0)).where(*conds))).one()
         rows = (await db.execute(
@@ -470,9 +475,7 @@ class ReconciliationService:
             conds.append(BankTransaction.transaction_time >= vn_day_start_utc(date_from))
         if date_to is not None:
             conds.append(BankTransaction.transaction_time < vn_next_day_start_utc(date_to))
-        waiting = func.sum(case(
-            (Reconciliation.result.in_(SEEN_RESULTS), Reconciliation.difference_amount),
-            else_=Reconciliation.actual_amount))
+        waiting = func.sum(open_amount_sql())
         grouped = (await db.execute(
             select(Reconciliation.result, Reconciliation.processing_status, func.count(),
                    func.sum(Reconciliation.actual_amount), waiting)
@@ -521,7 +524,9 @@ class ReconciliationService:
             raise not_found("Không tìm thấy kết quả đối soát.")
         if rec.processing_status != UNHANDLED:
             raise AppError("RECONCILIATION_ALREADY_RESOLVED", "Kết quả đối soát này đã được xử lý.", 409)
-        allowed = allowed_actions(rec)
+        now = utcnow()
+        allowed = allowed_actions(
+            rec, remainder_collectable=await ReconciliationService._remainder_collectable(db, store_id, rec, now))
         action = payload.action
         if action.value not in allowed:
             raise AppError("RESOLUTION_NOT_ALLOWED", "Hành động không phù hợp với kết quả đối soát.", 422,
@@ -529,7 +534,6 @@ class ReconciliationService:
         txn = await db.get(BankTransaction, rec.bank_transaction_id)
         before = {"result": rec.result, "processing_status": rec.processing_status,
                   "payment_id": str(rec.payment_id) if rec.payment_id else None}
-        now = utcnow()
         status = RESOLVED
 
         if action == ResolutionAction.MATCH_TO_PAYMENT:

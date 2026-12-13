@@ -1,4 +1,5 @@
-"""Router M10 Đối soát ngân hàng (roadmap 6.10). Mọi API cần cờ `reconciliation.manage` (chỉ ADMIN)."""
+"""Router M10 Đối soát ngân hàng (roadmap 6.10). Mọi API cần cờ `reconciliation.manage` (chỉ ADMIN) và tính năng
+`BANK_RECONCILIATION` của gói (M12, roadmap 6.10 mục 9)."""
 from __future__ import annotations
 
 import uuid
@@ -20,13 +21,24 @@ from app.modules.reconciliation.schemas import (
 )
 from app.modules.reconciliation.service import ReconciliationService
 from app.modules.reconciliation.statement import MAX_FILE_BYTES
+from app.services.entitlements import ensure_feature
 
 TAGS = ["Đối soát ngân hàng (M10)"]
 router = APIRouter(prefix="/reconciliation", tags=TAGS)
 bank_transactions_router = APIRouter(prefix="/bank-transactions", tags=TAGS)
 
+RECONCILIATION_FEATURE = "BANK_RECONCILIATION"
 DbSession = Annotated[AsyncSession, Depends(get_db)]
-Manager = Annotated[User, Depends(require_permission("reconciliation.manage"))]
+
+
+async def _manager(user: Annotated[User, Depends(require_permission("reconciliation.manage"))],
+                   db: DbSession) -> User:
+    """`reconciliation.manage` first (403 PERMISSION_DENIED), then the plan feature (403 ENTITLEMENT_REQUIRED)."""
+    await ensure_feature(db, user.store_id, RECONCILIATION_FEATURE)
+    return user
+
+
+Manager = Annotated[User, Depends(_manager)]
 # Declared AFTER `user` so the permission check (403) wins over the read-only plan check
 WritableStore = Annotated[User, Depends(require_writable_store)]
 Limit = Annotated[int, Query(ge=1, le=200)]
