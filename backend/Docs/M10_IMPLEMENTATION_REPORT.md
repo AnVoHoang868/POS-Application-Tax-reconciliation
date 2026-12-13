@@ -195,3 +195,49 @@ Chạy trên một bản checkout sạch của nhánh (không lẫn phần M13 �
 1. Dựng lại container backend để có thư viện mới và chạy migration: `docker compose up -d --build backend`. Migration sẽ chạy trên database mà `POSTAX_DB` đang trỏ tới (hiện là `postax_seed`, ba bảng cũ ở đó đang rỗng).
 2. Migration M10 nối sau `c0e2a4b6d8f1_m13_unaccent_extension.py`. Tệp đó thuộc phần M13 đang làm dở và đã được đưa vào nhánh này bằng một commit riêng (`00b988e`) để chuỗi Alembic liền mạch. Khi commit M13, tệp đó sẽ xuất hiện ở cả hai nhánh với cùng nội dung.
 3. Lấy 2 đến 3 tệp sao kê thật (xlsx tải từ app ngân hàng) để thử bộ dò cột.
+
+---
+
+## 8. Bổ sung 2026-12-07: sửa lỗi review và nối M10 với các module khác
+
+Rà soát lại trên `main` (67b21ad) trước khi viết báo cáo. Sơ đồ luồng chi tiết của module (5 trang: tổng quan và liên kết
+module, nhập sao kê, thuật toán khớp, xử lý sai lệch, rà soát và nối sang thuế) nằm ở `Docs/diagrams/M10_LUONG_XU_LY.drawio`.
+
+### 8.1. Sửa trong M10
+
+| Lỗi | Sửa | Test |
+|---|---|---|
+| Tiêu đề tiếng Anh `No.` (số thứ tự) bị dò thành cột tiền ra vì `fold("No.") == fold("Nợ")` | `statement.py`: alias một từ `no` / `co` chỉ khớp khi tiêu đề gốc có chữ `nợ` / `có` (có dấu) | `test_english_row_number_column_is_not_the_debit_column` |
+| `allowed_actions` vẫn trả `COLLECT_REMAINDER` sau khi hóa đơn hết hạn, app hiện nút rồi nhận 409 | `_remainder_collectable`: chỉ đưa `COLLECT_REMAINDER` khi hóa đơn còn chờ và khoản còn `PENDING`; chọn sai thì 422 `RESOLUTION_NOT_ALLOWED` kèm `allowed_actions` (app đã xử lý mã này) | `test_collect_remainder_is_offered_only_while_the_invoice_waits` |
+| Chưa kiểm gói `BANK_RECONCILIATION` (nghiệm thu 10, vế gói) | `controller.py`: cờ `reconciliation.manage` trước, rồi `ensure_feature("BANK_RECONCILIATION")`; `entitlements.KNOWN_FEATURES` thêm tính năng này (M12 vẫn cấp mọi tính năng cho tới khi có gói) | `test_plan_without_bank_reconciliation_is_refused_after_the_permission_check` |
+
+### 8.2. Mã nguồn nối M10 với module khác
+
+| Hướng | Tệp | Nội dung |
+|---|---|---|
+| M10 → M11, bảng đối chiếu | `app/modules/reconciliation/review.py` (mới) | Phần M10 **xuất** cho module khác, chỉ đọc, không import service: `SEEN_RESULTS`, `seen_on_statement()`, `open_amount_sql()`, `unresolved_bank_lines()`, `unverified_manual_payments()`, `unclassified_other_income()`. `service.py` dùng lại các hàm này thay vì bản riêng |
+| M11 ← M10 | `app/modules/tax/service/warnings.py` `reconciliation_warnings()` | Tờ khai (xem trước và tạo nháp) có thêm 3 cảnh báo mức `WARNING`, không chặn, không đổi số (BR-TAX-04, BR-REC-09): `BANK_LINES_UNRESOLVED`, `MANUAL_PAYMENTS_UNVERIFIED`, `OTHER_INCOME_UNCLASSIFIED`, mỗi cái có `params {count, amount}`. Nhãn tiếng Việt trong `warning_labels.py` |
+| M9 ← kế hoạch M10+M11 mục 5 | `expense_categories.tax_category_code` (migration `x8b0d2f4a6c8`), `expenses/schemas.py`, `categories.py` | Danh mục `OTHER_INCOME` gắn được nhóm thuế (`tax_categories.id`, ví dụ `DISTRIBUTION_GOODS`); danh mục `EXPENSE` bị từ chối (400 `VALIDATION_FAILED`); mã nhóm không có → 422 `TAX_CATEGORY_UNKNOWN`. Chưa seed danh mục hệ thống "Bán hàng ngoài POS": chủ cửa hàng tự tạo và gắn nhóm |
+| M11 ← M9/M10 | `tax/collector/revenue.py`, `window.py`, `digest.py`, `books_revenue.py`, `books/s1a.py`, `revenue_blocks.py` | Phiếu thu khác `ACTIVE` của danh mục có nhóm thuế được **cộng vào doanh thu** của nhóm đó theo `expense_time` (kế hoạch 6.2, T7); không giảm VAT. Sổ S1a và các khối doanh thu có dòng "Thu khác …". `inputs_hash` có thêm digest `other_income` (khóa gồm mã nhóm thuế), nên bản nháp đã chốt trước ngày này sẽ báo `source_changed` một lần |
+| M10 ↔ M11 | `app/modules/reconciliation/bridge.py` (mới), `GET /reconciliation/period-bridge?period=2026-Q3` | Bảng đối chiếu nguồn thu của kỳ (kế hoạch 6.3), theo từng tài khoản ngân hàng và tổng: tiền vào = đã khớp hóa đơn + thu khác + không phải doanh thu (theo lý do) + hoàn khách + chưa xử lý; chuyển khoản theo hóa đơn hoàn tất trong kỳ: đã thấy / chưa thấy trên sao kê; độ phủ (ngày không có dòng, lần nhập gần nhất); `declared_revenue` lấy từ collector M11; `unclassified_other_income`, `unverified_manual_payments` |
+
+Ví dụ: hóa đơn 379.000 (100.000 tiền mặt + 279.000 VietQR), sao kê có 279.000 đúng mã, 100.000 không mã, tiền ra 50.000; chủ
+ghi 100.000 là thu khác vào danh mục chưa gắn nhóm thuế. Bảng đối chiếu quý: tiền vào 379.000 = 279.000 đã khớp + 100.000
+thu khác; `declared_revenue` 379.000, `unclassified_other_income` 100.000. Gắn nhóm `DISTRIBUTION_GOODS` cho danh mục:
+`declared_revenue` 479.000, cảnh báo `OTHER_INCOME_UNCLASSIFIED` biến mất.
+
+Test đi kèm: 4 test ghim head Alembic (`test_tax_filing_migration.py`, 3 test `einvoice/*_migration.py`) chuyển sang `x8b0d2f4a6c8`; test phiếu thu khác lùi ngày bằng `UPDATE expenses.expense_time` như helper chung của `tests/tax`, vì M9 chỉ cho lùi 30 ngày (`EXPENSE_TIME_OUT_OF_RANGE`).
+
+Chưa làm, giữ nguyên quyết định cũ: `rematch`, gán phần thừa `OVERPAID` sang đơn khác, mẫu cột theo từng ngân hàng, webhook
+SePay (vẫn ở nhánh `feature/sepay-sandbox`, cần merge riêng và có migration gộp).
+
+### 8.3. Android cần sửa
+
+| Việc | Chi tiết |
+|---|---|
+| Mã lỗi mới của mọi API M10 | 403 `ENTITLEMENT_REQUIRED` (`details.feature = "BANK_RECONCILIATION"`) khi gói không có tính năng; xử lý như `PERMISSION_DENIED` nhưng thông điệp "gói chưa có tính năng" |
+| `COLLECT_REMAINDER` có thể biến mất khỏi `allowed_actions` | Khi hóa đơn của dòng `UNDERPAID` đã hết hạn. App đã dựng nút từ `allowed_actions` nên không phải đổi; chỉ cần tải lại chi tiết khi nhận 422 `RESOLUTION_NOT_ALLOWED` (đã có) |
+| Danh mục thu chi (M9) | `CategoryOut` thêm `tax_category_code` (null với danh mục chi). `POST /expense-categories` và `PATCH /expense-categories/{id}` nhận `tax_category_code` (chỉ loại `OTHER_INCOME`). Màn tạo/sửa danh mục thu khác nên có ô chọn nhóm thuế; màn chọn danh mục khi `RECORD_OTHER_INCOME` nên hiện danh mục chưa gắn nhóm kèm ghi chú "chưa vào doanh thu kê khai" |
+| Tờ khai thuế (M11) | 3 mã cảnh báo mới `BANK_LINES_UNRESOLVED`, `MANUAL_PAYMENTS_UNVERIFIED`, `OTHER_INCOME_UNCLASSIFIED` với `params.count`, `params.amount`; bấm vào nên mở màn Đối soát (tab cần xử lý / chưa thấy tiền về) hoặc danh mục thu chi |
+| API mới `GET /reconciliation/period-bridge?period=YYYY-Qn` | Response `PeriodBridge` (xem `schemas.py`): dùng cho màn "đối chiếu kỳ" trước khi chốt tờ khai. Chưa bắt buộc cho V1 |
+| Còn thiếu so với roadmap 6.10 mục 8 (không đổi hợp đồng API) | nhập tay giao dịch (`POST /bank-transactions`), nhận tệp chia sẻ từ app khác, màn chọn cột theo `details.preview` khi `IMPORT_MAPPING_REQUIRED` (app đang luôn gửi `mapping`), mở hóa đơn từ danh sách chưa thấy tiền về, hiện "lần nhập gần nhất" ở tổng quan |
