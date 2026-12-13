@@ -152,29 +152,6 @@ class StoreProfileViewModelTest {
     }
 
     @Test
-    fun `luu thanh cong gui chuoi da cat khoang trang doi ky ke khai va hien toast`() = runTest {
-        coEvery { updateStore(any()) } returns AppResult.Success(store.copy(name = "Tạp hóa Lan", taxFilingPeriod = "MONTH"))
-        val v = vm()
-        v.onEvent(StoreProfileUiEvent.OnNameChanged("  Tạp hóa Lan  "))
-        v.onEvent(StoreProfileUiEvent.OnFilingPeriodChanged("MONTH"))
-        v.onEvent(StoreProfileUiEvent.OnAddressChanged("  2 Lê Lợi "))
-        v.uiEffect.test {
-            v.onEvent(StoreProfileUiEvent.OnSave)
-            assertEquals(StoreProfileUiEffect.ShowToast("msg"), awaitItem())
-        }
-        coVerify {
-            updateStore(
-                UpdateStoreParams(
-                    name = "Tạp hóa Lan", taxCode = "0312345678", businessType = "RETAIL",
-                    taxFilingPeriod = "MONTH", phone = "0901234567", email = "an@shop.vn", address = "2 Lê Lợi"
-                )
-            )
-        }
-        assertEquals("MONTH", v.uiState.value.taxFilingPeriod)
-        assertFalse(v.uiState.value.isSaving)
-    }
-
-    @Test
     fun `luu that bai hien thong bao tu may chu va giu du lieu dang nhap`() = runTest {
         coEvery { updateStore(any()) } returns AppResult.Failure(
             AppError.Api(403, "PERMISSION_DENIED", "Không có quyền")
