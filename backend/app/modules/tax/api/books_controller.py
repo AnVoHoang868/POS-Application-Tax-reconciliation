@@ -27,7 +27,7 @@ from app.dependencies.auth import user_can_view_balances
 from app.modules.tax.api.books_schemas import BookOut, book_view
 from app.modules.tax.api.deps import DbSession, TaxViewer, ensure_product_write
 from app.modules.tax.books.codes import BookCode, BookFormat, DeclarationFormat
-from app.modules.tax.books.declaration_form import UNSUPPORTED, declaration_form, quarter_end
+from app.modules.tax.books.declaration_form import UNSUPPORTED, declaration_form, pit_reduction_form, quarter_end
 from app.modules.tax.books.declaration_sheet import declaration_sheet
 from app.modules.tax.books.form_xlsx import FORM_BOOKS, render_form
 from app.modules.tax.books.registry import (
@@ -134,6 +134,10 @@ async def export_declaration(
         header = await collect_store_header(db, store_id, declaration["tax_year"])
         name = f"tokhai-{declaration['tax_year']}-{declaration['period_type'].lower()}-{declaration['period_no']}"
         suffix = str(declaration_id)[-8:]
+        if format == DeclarationFormat.DOCX_PIT_REDUCTION:
+            content = await run_in_threadpool(pit_reduction_form, declaration, header)
+            return Response(content=content, media_type=DOCX_TYPE, headers={
+                "Content-Disposition": f'attachment; filename="{name}-giam-thue-tncn-{suffix}.docx"', **NO_STORE})
         if format == DeclarationFormat.DOCX:
             if declaration["period_type"] not in (PeriodType.QUARTER, PeriodType.ANNUAL_NOTICE):
                 raise validation_error("format", UNSUPPORTED)

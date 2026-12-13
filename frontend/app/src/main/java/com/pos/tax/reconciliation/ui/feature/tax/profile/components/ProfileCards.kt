@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Discount
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Store
@@ -77,7 +76,6 @@ fun ProfileForm(
         uiState.formErrorRes?.let { TaxAlertCard(ChipTone.Error, Icons.Default.Block, stringResource(it)) }
         PriorRevenueCard(uiState, profile, draft, focus, onEvent)
         BusinessCard(uiState, draft, focus, onEvent)
-        ReductionCard(uiState.editable, draft, onEvent)
         EinvoiceCard(profile)
         // Cảnh báo của hồ sơ (PROFILE_MISSING, METHOD_CONFLICT...) đặt sau các thẻ nhập; trạng thái phạm vi đã ưu tiên ở trên.
         TaxWarningGroup(profile.warnings)
@@ -162,20 +160,6 @@ private fun BusinessCard(uiState: TaxProfileUiState, draft: ProfileDraft, focus:
     }
 }
 
-/** Chỉ công tắc giảm 30% TNCN; công tắc giảm VAT 20% không hiện cho người dùng (cờ cấu hình backend đang tắt). */
-@Composable
-private fun ReductionCard(editable: Boolean, draft: ProfileDraft, onEvent: (TaxProfileUiEvent) -> Unit) {
-    AppSectionCard(title = stringResource(R.string.m11_prof_reduction_title), icon = Icons.Default.Discount, tonal = true) {
-        SwitchRow(
-            title = stringResource(R.string.m11_prof_pit_reduction),
-            supporting = stringResource(R.string.m11_prof_pit_reduction_desc),
-            checked = draft.pitReductionEnabled,
-            onCheckedChange = { onEvent(TaxProfileUiEvent.OnPitReductionChanged(it)) },
-            leadingIcon = Icons.Default.Discount,
-            enabled = editable
-        )
-    }
-}
 
 /** Hóa đơn điện tử: chip và hạn trên một hàng; cần đăng ký thì hàng có nền cảnh báo. */
 @Composable

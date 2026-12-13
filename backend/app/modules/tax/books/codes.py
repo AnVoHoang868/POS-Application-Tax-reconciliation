@@ -23,6 +23,7 @@ class BookFormat(StrEnum):
 class DeclarationFormat(StrEnum):
     XLSX = "xlsx"
     DOCX = "docx"
+    DOCX_PIT_REDUCTION = "docx_pit_reduction"
 
 
 class RowType(StrEnum):

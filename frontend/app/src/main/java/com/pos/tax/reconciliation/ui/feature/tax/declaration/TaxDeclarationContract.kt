@@ -161,6 +161,9 @@ data class TaxDeclarationUiState(
     val exportsAsWord: Boolean
         get() = declaration?.periodType.let { it == TaxPeriodType.QUARTER || it == TaxPeriodType.ANNUAL_NOTICE }
     val exportsNoticeForm: Boolean get() = declaration?.periodType == TaxPeriodType.ANNUAL_NOTICE
+    /** Mẫu số 01 giảm thuế TNCN chỉ có cho quý đã có số thuế được giảm. */
+    val exportsPitReductionForm: Boolean
+        get() = declaration?.let { it.periodType == TaxPeriodType.QUARTER && it.item.pitReductionAmount > 0 } == true
     val canView: Boolean get() = access.canView
     val canManage: Boolean get() = access.canManage
     val isReadOnly: Boolean get() = access.isReadOnly
@@ -238,6 +241,7 @@ sealed interface TaxDeclarationUiEvent {
     data class OnDialogOpenProfile(val year: Int) : TaxDeclarationUiEvent
 
     data object OnExport : TaxDeclarationUiEvent
+    data object OnExportPitReduction : TaxDeclarationUiEvent
     data object OnBack : TaxDeclarationUiEvent
     data object OnOpenProfile : TaxDeclarationUiEvent
 }
