@@ -226,3 +226,32 @@ async def test_category_permissions_matrix(client):
     acc = await shop.account(100)
     res, _ = await shop.expense(cat, acc, 10, headers=shop.staff_w)
     assert res.status_code == 201
+
+
+@pytest.mark.asyncio
+async def test_other_income_category_can_carry_a_tax_group(client):
+    """Kế hoạch M10+M11 mục 5: `tax_category_code` chỉ cho danh mục thu khác và phải là nhóm thuế có thật."""
+    shop = await Shop.create(client, roles=False)
+    res = await client.post(CATS, headers=shop.admin, json={
+        "name": "Bán hàng ngoài POS", "type": "OTHER_INCOME", "is_tax_deductible": False,
+        "tax_category_code": "DISTRIBUTION_GOODS"})
+    assert res.status_code == 201, res.text
+    assert res.json()["tax_category_code"] == "DISTRIBUTION_GOODS"
+    assert (await audit_rows(res.json()["id"]))[0]["after"]["tax_category_code"] == "DISTRIBUTION_GOODS"
+
+    on_expense = await client.post(CATS, headers=shop.admin, json={
+        "name": "Tiền điện", "type": "EXPENSE", "is_tax_deductible": True, "tax_category_code": "DISTRIBUTION_GOODS"})
+    assert on_expense.status_code == 400 and on_expense.json()["code"] == "VALIDATION_FAILED"
+    unknown = await client.post(CATS, headers=shop.admin, json={
+        "name": "Thu lạ", "type": "OTHER_INCOME", "is_tax_deductible": False, "tax_category_code": "NO_SUCH_GROUP"})
+    assert unknown.status_code == 422 and unknown.json()["code"] == "TAX_CATEGORY_UNKNOWN"
+
+    plain = await shop.category("Thu khác", "OTHER_INCOME")
+    assert plain["tax_category_code"] is None
+    patched = await client.patch(f"{CATS}/{plain['id']}", headers=shop.admin,
+                                 json={"tax_category_code": "DISTRIBUTION_GOODS"})
+    assert patched.status_code == 200 and patched.json()["tax_category_code"] == "DISTRIBUTION_GOODS"
+    expense_cat = await shop.category("Chi", "EXPENSE")
+    refused = await client.patch(f"{CATS}/{expense_cat['id']}", headers=shop.admin,
+                                 json={"tax_category_code": "DISTRIBUTION_GOODS"})
+    assert refused.status_code == 400 and refused.json()["code"] == "VALIDATION_FAILED"

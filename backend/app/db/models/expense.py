@@ -45,6 +45,10 @@ class ExpenseCategory(Base):
     type: Mapped[str] = mapped_column(String(20), nullable=False)
     is_tax_deductible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="ACTIVE", server_default=text("'ACTIVE'"))
+    # OTHER_INCOME only (plan M10+M11 section 5): the tax group its vouchers are declared under. NULL = not declared
+    # as revenue yet; M11 lists such vouchers as "to review" (OTHER_INCOME_UNCLASSIFIED). Always NULL for EXPENSE.
+    tax_category_code: Mapped[Optional[str]] = mapped_column(
+        String(50), ForeignKey("tax_categories.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(),
         default=lambda: datetime.now(timezone.utc), nullable=False,
