@@ -41,6 +41,9 @@ _ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("description", ("noi dung", "dien giai", "mo ta", "description", "details", "remark", "content")),
     ("amount", ("so tien", "amount")),
 )
+# A bare "no" / "co" is only the Vietnamese "Nợ" / "Có" (debit / credit): the English header "No." (row number) folds
+# to the same letters and must not become the debit column.
+_BARE_VIETNAMESE = {"no": "nợ", "co": "có"}
 _DATE_FORMATS = (
     "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y", "%d-%m-%Y %H:%M:%S", "%d-%m-%Y %H:%M", "%d-%m-%Y",
     "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d", "%Y-%m-%dT%H:%M:%S",
@@ -133,14 +136,22 @@ def preview(grid: Grid) -> list[dict]:
 
 
 # --------------------------------------------------------------------------------------------- columns
+def _header_has(raw: str, folded: str, alias: str) -> bool:
+    if not re.search(rf"\b{alias}\b", folded):
+        return False
+    bare = _BARE_VIETNAMESE.get(alias)
+    return bare is None or bare in unicodedata.normalize("NFC", raw.lower())
+
+
 def detect_mapping(grid: Grid) -> Optional[ColumnMapping]:
     """Find the header row and its columns by well-known header words; None when not sure."""
     for row_no, cells in grid[:HEADER_SCAN_ROWS]:
-        headers = [fold(str(c)) if c is not None else "" for c in cells]
+        raws = ["" if c is None else str(c) for c in cells]
+        headers = [fold(raw) for raw in raws]
         found: dict[str, int] = {}
         for field, aliases in _ALIASES:
             for index, header in enumerate(headers):
-                if index not in found.values() and any(re.search(rf"\b{alias}\b", header) for alias in aliases):
+                if index not in found.values() and any(_header_has(raws[index], header, a) for a in aliases):
                     found[field] = index
                     break
         if "date" in found and "description" in found and ("credit" in found or "amount" in found):

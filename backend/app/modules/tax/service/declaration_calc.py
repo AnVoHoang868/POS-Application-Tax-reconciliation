@@ -32,7 +32,8 @@ from app.modules.tax.service.inputs import TaxContext, check_tax_year, load_cont
 from app.modules.tax.service.obligations import obligation_of
 from app.modules.tax.service.scope import ensure_supported, profit_method_enabled, profit_unsupported
 from app.modules.tax.service.warnings import (
-    einvoice_warnings, method_warnings, profile_warnings, settlement_cross_warnings, source_warnings,
+    einvoice_warnings, method_warnings, profile_warnings, reconciliation_warnings, settlement_cross_warnings,
+    source_warnings,
 )
 
 
@@ -134,7 +135,8 @@ async def _all_warnings(db: AsyncSession, store_id: uuid.UUID, ctx: TaxContext, 
     obligation = obligation_of(ctx, result, today)
     sources = await source_warnings(db, store_id, ctx, with_expenses=collected is not None, collected=collected)
     return [*result.warnings, *profile_warnings(ctx), *einvoice_warnings(obligation),
-            *await method_warnings(db, store_id, ctx), *sources, *settlement_cross_warnings(result, collected)]
+            *await method_warnings(db, store_id, ctx), *sources, *settlement_cross_warnings(result, collected),
+            *await reconciliation_warnings(db, store_id, ctx, today)]
 
 
 async def _collect_settlement_inputs(

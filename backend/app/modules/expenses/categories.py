@@ -8,11 +8,12 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError, is_unique_violation, not_found
+from app.core.errors import AppError, is_unique_violation, not_found, validation_error
 from app.core.ids import new_uuid7
 from app.core.pagination import decode_time_id_cursor, encode_keyset
 from app.db.enum import ExpenseCategoryStatus, ExpenseType
 from app.db.models.expense import ExpenseCategory
+from app.db.models.tax import TaxCategory
 from app.db.models.user import User
 from app.modules.expenses.common import iso_utc
 from app.modules.expenses.schemas import CategoryCreateRequest, CategoryOut, CategoryPage, CategoryUpdateRequest
@@ -23,7 +24,13 @@ UNIQUE_NAME_INDEX = "uq_expense_categories_store_type_name_ci"
 
 def to_out(c: ExpenseCategory) -> CategoryOut:
     return CategoryOut(id=c.id, name=c.name, type=c.type, is_tax_deductible=c.is_tax_deductible,
-                       status=c.status, created_at=c.created_at)
+                       status=c.status, tax_category_code=c.tax_category_code, created_at=c.created_at)
+
+
+async def _check_tax_code(db: AsyncSession, code: str) -> None:
+    """Same rule as products (M2-R8): the tax group must exist. 422 TAX_CATEGORY_UNKNOWN otherwise."""
+    if not await db.scalar(select(TaxCategory.id).where(TaxCategory.id == code)):
+        raise AppError("TAX_CATEGORY_UNKNOWN", f"Nhóm thuế '{code}' không tồn tại", 422, {"tax_category_code": code})
 
 
 def _name_conflict(name: str, type_: str) -> AppError:
@@ -60,9 +67,12 @@ class CategoryService:
     @staticmethod
     async def create(db: AsyncSession, user: User, data: CategoryCreateRequest,
                      device_id: Optional[str]) -> CategoryOut:
+        if data.tax_category_code is not None:
+            await _check_tax_code(db, data.tax_category_code)
         cat = ExpenseCategory(
             id=new_uuid7(), store_id=user.store_id, name=data.name, type=data.type.value,
-            is_tax_deductible=data.is_tax_deductible, status=ExpenseCategoryStatus.ACTIVE.value)
+            is_tax_deductible=data.is_tax_deductible, status=ExpenseCategoryStatus.ACTIVE.value,
+            tax_category_code=data.tax_category_code)
         db.add(cat)
         try:
             await db.flush()
@@ -73,7 +83,8 @@ class CategoryService:
             raise
         audit(db, store_id=user.store_id, user_id=user.id, module="EXPENSE_CATEGORY", action="CREATE",
               entity="ExpenseCategory", entity_id=cat.id, summary=f"Tạo danh mục thu chi '{cat.name}'",
-              after={"name": cat.name, "type": cat.type, "is_tax_deductible": cat.is_tax_deductible},
+              after={"name": cat.name, "type": cat.type, "is_tax_deductible": cat.is_tax_deductible,
+                     **({"tax_category_code": cat.tax_category_code} if cat.tax_category_code else {})},
               device_id=device_id)
         await db.commit()
         await db.refresh(cat)
@@ -88,8 +99,13 @@ class CategoryService:
             .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
         if cat is None:
             raise not_found("Không tìm thấy danh mục.")
+        if data.tax_category_code is not None:
+            if cat.type != ExpenseType.OTHER_INCOME.value:
+                raise validation_error("tax_category_code", "only for OTHER_INCOME categories")
+            await _check_tax_code(db, data.tax_category_code)
         wanted = {"name": data.name, "is_tax_deductible": data.is_tax_deductible,
-                  "status": data.status.value if data.status is not None else None}
+                  "status": data.status.value if data.status is not None else None,
+                  "tax_category_code": data.tax_category_code}
         before: dict = {}
         after: dict = {}
         for key, value in wanted.items():

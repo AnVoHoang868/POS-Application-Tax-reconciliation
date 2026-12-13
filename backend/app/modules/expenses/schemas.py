@@ -58,27 +58,40 @@ DocumentRef = Annotated[Optional[str], AfterValidator(_optional_text(100))]
 # ==========================================
 # REQUEST
 # ==========================================
+# Tax group (`tax_categories.id`, e.g. DISTRIBUTION_GOODS) of an OTHER_INCOME category: its vouchers are declared as
+# revenue of that group (M11). Not allowed on EXPENSE categories.
+TaxCategoryCode = Annotated[str, Field(min_length=1, max_length=50, pattern=r"^[A-Z0-9_]+$")]
+
+
 class CategoryCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: CategoryName
     type: ExpenseType
     is_tax_deductible: StrictBool
+    tax_category_code: Optional[TaxCategoryCode] = None
+
+    @model_validator(mode="after")
+    def tax_group_only_for_other_income(self):
+        if self.tax_category_code is not None and self.type != ExpenseType.OTHER_INCOME:
+            raise ValueError("tax_category_code is only for OTHER_INCOME categories")
+        return self
 
 
 class CategoryUpdateRequest(BaseModel):
-    """PATCH: ít nhất một trong name, is_tax_deductible, status. `type` bị từ chối (extra=forbid)."""
+    """PATCH: ít nhất một trong name, is_tax_deductible, status, tax_category_code. `type` bị từ chối (extra=forbid)."""
     model_config = ConfigDict(extra="forbid")
 
     name: Optional[CategoryName] = None
     is_tax_deductible: Optional[StrictBool] = None
     status: Optional[ExpenseCategoryStatus] = None
+    tax_category_code: Optional[TaxCategoryCode] = None
 
     @model_validator(mode="after")
     def at_least_one(self):
         provided = {k for k in self.model_fields_set if getattr(self, k) is not None}
         if not provided or self.model_fields_set - provided:
-            raise ValueError("send at least one non-null field of name, is_tax_deductible, status")
+            raise ValueError("send at least one non-null field of name, is_tax_deductible, status, tax_category_code")
         return self
 
 
@@ -143,6 +156,7 @@ class CategoryOut(BaseModel):
     type: str
     is_tax_deductible: StrictBool
     status: str
+    tax_category_code: Optional[str] = None  # OTHER_INCOME only: tax group its vouchers are declared under (M11)
     created_at: UtcDatetime
 
 

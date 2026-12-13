@@ -30,8 +30,12 @@ TAX_NOTE = ("Các dòng thuế là doanh thu của kỳ chọn nhân tỷ lệ %
 
 
 def document_row(item: RevenueRow) -> Row:
-    text = (f"Doanh thu bán hàng {item.doc_code}" if item.kind == RevenueKind.SALE
-            else f"Hàng trả (hóa đơn {item.ref_code})")
+    if item.kind == RevenueKind.SALE:
+        text = f"Doanh thu bán hàng {item.doc_code}"
+    elif item.kind == RevenueKind.RETURN:
+        text = f"Hàng trả (hóa đơn {item.ref_code})"
+    else:
+        text = f"Thu khác ({item.ref_code})"
     return row(DATA, doc=item.doc_code, date=day_text(item.moment), description=text, amount=item.amount)
 
 

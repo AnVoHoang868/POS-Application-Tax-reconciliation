@@ -37,6 +37,10 @@ class ServiceWarningCode(StrEnum):
     # Q-I (spec 16): informational cross-checks of the annual settlement, never blocking
     EXPENSE_EXCEEDS_REVENUE = "EXPENSE_EXCEEDS_REVENUE"
     DEDUCTION_OVERLAP_COGS = "DEDUCTION_OVERLAP_COGS"
+    # M10 "to review" list (BR-TAX-04, BR-REC-09): bank data that may hide revenue; figures are never changed
+    BANK_LINES_UNRESOLVED = "BANK_LINES_UNRESOLVED"
+    MANUAL_PAYMENTS_UNVERIFIED = "MANUAL_PAYMENTS_UNVERIFIED"
+    OTHER_INCOME_UNCLASSIFIED = "OTHER_INCOME_UNCLASSIFIED"
 
 
 class EinvoiceObligation(StrEnum):

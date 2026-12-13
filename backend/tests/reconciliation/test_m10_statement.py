@@ -86,3 +86,18 @@ def test_unknown_columns_and_bad_files():
 def test_transfer_code_is_found_whatever_the_bank_does_to_the_content():
     assert transfer_code_candidates("MBVCB.123.pt 2345 abcd.Nguyễn Văn A chuyển tiền") == ["PT2345ABCD"]
     assert transfer_code_candidates("chuyen tien an trua") == []
+
+
+def test_english_row_number_column_is_not_the_debit_column():
+    """`No.` (row number) folds to the same letters as `Nợ`; only the Vietnamese word with its diacritic is a debit column."""
+    english = [(1, ["No.", "Transaction Date", "Description", "Debit", "Credit", "Balance"]),
+               (2, ["1", "01/09/2026", "PT7K2M9XQA khach ck", "", "279,000", "1,000,000"]),
+               (3, ["2", "01/09/2026", "Phi SMS", "11,000", "", "989,000"])]
+    mapping = statement.detect_mapping(english)
+    assert (mapping.date, mapping.description, mapping.debit, mapping.credit, mapping.balance) == (1, 2, 3, 4, 5)
+    rows, invalid = statement.parse_rows(english, mapping)
+    assert invalid == [] and [(r.transaction_type, r.amount) for r in rows] == [("CREDIT", 279_000), ("DEBIT", 11_000)]
+
+    vietnamese = [(1, ["STT", "Ngày", "Nợ", "Có", "Nội dung"]), (2, ["1", "01/09/2026", "", "279.000", "ck"])]
+    mapping = statement.detect_mapping(vietnamese)
+    assert (mapping.debit, mapping.credit, mapping.date) == (2, 3, 1)

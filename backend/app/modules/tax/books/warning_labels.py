@@ -33,4 +33,7 @@ WARNING_LABELS: dict[str, str] = {
     ServiceWarningCode.SOURCE_CHANGED_AFTER_FINALIZE: "Dữ liệu nguồn đã đổi sau khi chốt tờ khai",
     ServiceWarningCode.EXPENSE_EXCEEDS_REVENUE: "Chi phí lớn hơn doanh thu",
     ServiceWarningCode.DEDUCTION_OVERLAP_COGS: "Chi phí nhóm a) có thể trừ trùng với giá vốn hàng bán",
+    ServiceWarningCode.BANK_LINES_UNRESOLVED: "Có tiền vào trên sao kê chưa được xử lý",
+    ServiceWarningCode.MANUAL_PAYMENTS_UNVERIFIED: "Có khoản chuyển khoản xác nhận tay chưa thấy tiền về",
+    ServiceWarningCode.OTHER_INCOME_UNCLASSIFIED: "Có khoản thu khác chưa gắn nhóm thuế nên chưa vào doanh thu",
 }

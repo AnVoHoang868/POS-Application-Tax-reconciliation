@@ -17,7 +17,7 @@ from app.db.models.einvoice import InvoiceEinvoice
 from app.db.models.expense import Expense, ExpenseCategory
 from app.db.models.invoice import Invoice
 from app.db.models.return_order import ReturnOrder
-from app.modules.tax.collector.window import window_utc
+from app.modules.tax.collector.window import other_income_filters, window_utc
 
 _COMMA = literal_column("','")
 _COLON = literal_column("':'")
@@ -36,9 +36,11 @@ def _text(column: ColumnElement) -> ColumnElement[str]:
 async def collect_source_digests(
     db: AsyncSession, store_id: uuid.UUID, year: int, through_quarter: int, *, with_expenses: bool, with_einvoices: bool,
 ) -> dict[str, str]:
-    """Digests of sales, returns and (optionally) expenses of the year and original einvoices of the sales.
+    """Digests of sales, returns, other income and (optionally) expenses of the year and original einvoices of the sales.
 
-    Sales and returns cover Q1..`through_quarter`; expenses cover the whole year (annual settlement only).
+    Sales, returns and other income cover Q1..`through_quarter`; expenses cover the whole year (annual settlement only).
+    Other income: the vouchers the revenue collector counts (category with a tax group); the key carries the tax group,
+    so moving a category to another group changes the digest.
     """
     start, end = window_utc(year, through_quarter)
     invoices = _digest(_text(Invoice.id))
@@ -51,6 +53,11 @@ async def collect_source_digests(
             ReturnOrder.store_id == store_id, ReturnOrder.status == ReturnStatus.COMPLETED.value,
             ReturnOrder.return_time >= start, ReturnOrder.return_time < end)),
     }
+    income_key = func.concat(_text(Expense.id), _COLON, ExpenseCategory.tax_category_code)
+    out["other_income"] = await db.scalar(
+        select(_digest(income_key)).select_from(Expense)
+        .join(ExpenseCategory, (ExpenseCategory.id == Expense.category_id) & (ExpenseCategory.store_id == store_id))
+        .where(*other_income_filters(store_id, start, end)))
     if with_einvoices:
         # Only documents that carry the VAT reduction note matter for tax, and only whether they are ISSUED (the revenue
         # collector grants the reduction on ISSUED + noted). A document without the note moving PENDING -> FAILED ->

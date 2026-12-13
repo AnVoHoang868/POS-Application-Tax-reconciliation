@@ -1,4 +1,5 @@
-"""Router M10 Đối soát ngân hàng (roadmap 6.10). Mọi API cần cờ `reconciliation.manage` (chỉ ADMIN)."""
+"""Router M10 Đối soát ngân hàng (roadmap 6.10). Mọi API cần cờ `reconciliation.manage` (chỉ ADMIN) và tính năng
+`BANK_RECONCILIATION` của gói (M12, roadmap 6.10 mục 9)."""
 from __future__ import annotations
 
 import uuid
@@ -14,19 +15,32 @@ from app.db.enum import BankTxnType, ProcessingStatus, ReconciliationResult
 from app.db.models.user import User
 from app.dependencies.auth import require_permission, require_writable_store
 from app.dependencies.db import get_db
+from app.modules.reconciliation.bridge import build_period_bridge
 from app.modules.reconciliation.schemas import (
     BankTransactionPage, ColumnMapping, Dashboard, ImportMappingRequest, ImportSummary,
-    ManualBankTransactionRequest, ReconciliationDetail, ResolveRequest, UnverifiedPaymentPage,
+    ManualBankTransactionRequest, PeriodBridge, ReconciliationDetail, ResolveRequest, UnverifiedPaymentPage,
 )
 from app.modules.reconciliation.service import ReconciliationService
+from app.services.ledger import utcnow
 from app.modules.reconciliation.statement import MAX_FILE_BYTES
+from app.services.entitlements import ensure_feature
 
 TAGS = ["Đối soát ngân hàng (M10)"]
 router = APIRouter(prefix="/reconciliation", tags=TAGS)
 bank_transactions_router = APIRouter(prefix="/bank-transactions", tags=TAGS)
 
+RECONCILIATION_FEATURE = "BANK_RECONCILIATION"
 DbSession = Annotated[AsyncSession, Depends(get_db)]
-Manager = Annotated[User, Depends(require_permission("reconciliation.manage"))]
+
+
+async def _manager(user: Annotated[User, Depends(require_permission("reconciliation.manage"))],
+                   db: DbSession) -> User:
+    """`reconciliation.manage` first (403 PERMISSION_DENIED), then the plan feature (403 ENTITLEMENT_REQUIRED)."""
+    await ensure_feature(db, user.store_id, RECONCILIATION_FEATURE)
+    return user
+
+
+Manager = Annotated[User, Depends(_manager)]
 # Declared AFTER `user` so the permission check (403) wins over the read-only plan check
 WritableStore = Annotated[User, Depends(require_writable_store)]
 Limit = Annotated[int, Query(ge=1, le=200)]
@@ -111,6 +125,14 @@ async def unverified_payments(user: Manager, db: DbSession, limit: Limit = 50, c
 @router.get("/dashboard", response_model=Dashboard, summary="Tổng quan đối soát")
 async def dashboard(user: Manager, db: DbSession, date_from: FromDate = None, date_to: ToDate = None):
     return await ReconciliationService.dashboard(db, user, date_from=date_from, date_to=date_to)
+
+
+@router.get("/period-bridge", response_model=PeriodBridge,
+            summary="Bảng đối chiếu nguồn thu của một kỳ (tiền vào sao kê, chuyển khoản theo hóa đơn, độ phủ)")
+async def period_bridge(user: Manager, db: DbSession,
+                        period: str = Query(..., pattern=r"^\d{4}(-Q[1-4])?$", description="`2026` hoặc `2026-Q3`")):
+    """Đọc, không ghi. `declared_revenue` lấy từ bộ thu thập doanh thu của M11 để so với tiền vào trên sao kê."""
+    return await build_period_bridge(db, user.store_id, period, now=utcnow())
 
 
 @router.get("/{reconciliation_id}", response_model=ReconciliationDetail, summary="Chi tiết và gợi ý khớp")

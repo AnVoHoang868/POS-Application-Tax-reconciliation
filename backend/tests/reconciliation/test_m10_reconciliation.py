@@ -325,3 +325,79 @@ async def test_old_unauthenticated_routes_are_gone(client: AsyncClient):
     assert (await client.post("/api/v1/webhooks/sepay", json={})).status_code == 404
     assert (await client.get("/api/v1/reconciliation/ledgers")).status_code in (400, 401)  # now a guarded /{id}
     assert (await client.get("/api/v1/reconciliation/exceptions")).status_code in (400, 401)
+
+
+# ------------------------------------------------------------------ M10-R6: COLLECT_REMAINDER chỉ khi hóa đơn còn chờ
+async def test_collect_remainder_is_offered_only_while_the_invoice_waits(client: AsyncClient):
+    shop, invoice, transfer = await shop_with_invoice(client)
+    await imported(client, shop["admin"], shop["bank"], line(259_000, transfer["transfer_code"]))
+    rec = await only_result(client, shop["admin"])
+    detail = (await client.get(f"{API}/{rec['id']}", headers=shop["admin"])).json()
+    assert "COLLECT_REMAINDER" in detail["allowed_actions"]
+
+    await db_execute("UPDATE invoices SET pending_expires_at = now() - interval '1 minute' WHERE id = :i",
+                     i=invoice["id"])
+    detail = (await client.get(f"{API}/{rec['id']}", headers=shop["admin"])).json()
+    assert "COLLECT_REMAINDER" not in detail["allowed_actions"]
+    assert "CLASSIFY_NON_REVENUE" in detail["allowed_actions"]  # the money is still unexplained
+    res = await resolve(client, shop["admin"], rec["id"], "COLLECT_REMAINDER")
+    assert res.status_code == 422 and code_of(res) == "RESOLUTION_NOT_ALLOWED"
+    assert "COLLECT_REMAINDER" not in res.json()["details"]["allowed_actions"]
+    assert await balance_of(client, shop["admin"], shop["bank"]) == 0
+
+
+# ------------------------------------------------------------------ nghiệm thu 10 (vế gói): tính năng BANK_RECONCILIATION
+async def test_plan_without_bank_reconciliation_is_refused_after_the_permission_check(client: AsyncClient, monkeypatch):
+    from app.services import entitlements
+
+    shop = await new_shop(client)
+    staff = (await client.get(f"{API}/dashboard", headers=shop["staff"]))
+    admin = await client.get(f"{API}/dashboard", headers=shop["admin"])
+    assert admin.status_code == 200 and staff.status_code == 403 and code_of(staff) == "PERMISSION_DENIED"
+
+    async def basic_plan(db, store_id):
+        return frozenset({"POS"})
+
+    monkeypatch.setattr(entitlements, "plan_features", basic_plan)
+    admin = await client.get(f"{API}/dashboard", headers=shop["admin"])
+    assert admin.status_code == 403 and code_of(admin) == "ENTITLEMENT_REQUIRED"
+    assert admin.json()["details"] == {"feature": "BANK_RECONCILIATION"}
+    staff = await client.get(f"{API}/dashboard", headers=shop["staff"])
+    assert staff.status_code == 403 and code_of(staff) == "PERMISSION_DENIED"  # the permission check wins
+
+
+# ------------------------------------------------------------------ kế hoạch M10+M11 6.3: bảng đối chiếu nguồn thu của kỳ
+async def test_period_bridge_explains_every_money_in_line(client: AsyncClient):
+    shop, invoice, transfer = await shop_with_invoice(client)
+    await imported(client, shop["admin"], shop["bank"],
+                   line(279_000, transfer["transfer_code"]), line(100_000, "ck tien hang"),
+                   line(debit=50_000, content="Phi SMS"))
+    unmatched = next(r["reconciliation"] for r in await results(client, shop["admin"], result="UNMATCHED"))
+    category = await other_income_category(client, shop["admin"])  # no tax group yet
+    res = await resolve(client, shop["admin"], unmatched["id"], "RECORD_OTHER_INCOME", category_id=category["id"])
+    assert res.status_code == 200, res.text
+
+    now = datetime.now(timezone(timedelta(hours=7)))
+    period = f"{now.year}-Q{(now.month - 1) // 3 + 1}"
+    bad = await client.get(f"{API}/period-bridge", headers=shop["admin"], params={"period": "2026-Q5"})
+    assert bad.status_code in (400, 422)
+    res = await client.get(f"{API}/period-bridge", headers=shop["admin"], params={"period": period})
+    assert res.status_code == 200, res.text
+    bridge = res.json()
+    statement = bridge["statement"]
+    assert (statement["credit_count"], statement["credit_amount"], statement["debit_amount"]) == (2, 379_000, 50_000)
+    assert (statement["applied_to_invoices"], statement["other_income"], statement["unresolved_count"]) == (
+        279_000, 100_000, 0)
+    assert statement["applied_to_invoices"] + statement["other_income"] == statement["credit_amount"]
+    assert (bridge["transfers"]["seen_count"], bridge["transfers"]["seen_amount"]) == (1, 279_000)
+    assert bridge["declared_revenue"] == 379_000  # the invoice (cash 100.000 + transfer 279.000)
+    assert bridge["unclassified_other_income"] == {"count": 1, "amount": 100_000}  # not declared until classified
+    [account] = bridge["accounts"]
+    assert account["account_id"] == shop["bank"]["id"] and account["statement"] == statement
+    assert account["coverage"]["days_with_lines"] == 1 and account["coverage"]["last_imported_at"]
+
+    patched = await client.patch(f"/api/v1/expense-categories/{category['id']}", headers=shop["admin"],
+                                 json={"tax_category_code": "DISTRIBUTION_GOODS"})
+    assert patched.status_code == 200, patched.text
+    bridge = (await client.get(f"{API}/period-bridge", headers=shop["admin"], params={"period": period})).json()
+    assert bridge["declared_revenue"] == 479_000 and bridge["unclassified_other_income"]["count"] == 0

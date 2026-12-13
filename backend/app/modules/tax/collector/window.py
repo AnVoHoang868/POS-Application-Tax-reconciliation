@@ -10,7 +10,8 @@ from datetime import datetime
 
 from sqlalchemy import ColumnElement, case, extract, func
 
-from app.db.enum import InvoiceLineType, InvoiceStatus, ReturnStatus
+from app.db.enum import ExpenseStatus, ExpenseType, InvoiceLineType, InvoiceStatus, ReturnStatus
+from app.db.models.expense import Expense, ExpenseCategory
 from app.db.models.invoice import Invoice, InvoiceDetail
 from app.db.models.return_order import ReturnOrder, ReturnOrderDetail
 from app.modules.tax.engine.periods import QUARTERS_PER_YEAR, check_quarter, quarter_range_utc
@@ -33,6 +34,16 @@ def window_utc(year: int, through_quarter: int = QUARTERS_PER_YEAR) -> tuple[dat
 def vn_quarter(moment: ColumnElement[datetime]) -> ColumnElement[int]:
     """Quý dương lịch theo giờ VN của một cột thời gian."""
     return extract("quarter", func.timezone(VN_ZONE, moment))
+
+
+def other_income_filters(store_id: uuid.UUID, start: datetime, end: datetime) -> list[ColumnElement[bool]]:
+    """ACTIVE other-income vouchers (M9) in the window whose category carries a tax group: declared as revenue of that
+    group (plan M10+M11 6.2). A category without a tax group keeps its vouchers out (and M11 warns about them)."""
+    return [
+        Expense.store_id == store_id, Expense.status == ExpenseStatus.ACTIVE.value,
+        ExpenseCategory.type == ExpenseType.OTHER_INCOME.value, ExpenseCategory.tax_category_code.is_not(None),
+        Expense.expense_time >= start, Expense.expense_time < end,
+    ]
 
 
 def sale_line_filters(store_id: uuid.UUID, start: datetime, end: datetime) -> list[ColumnElement[bool]]:

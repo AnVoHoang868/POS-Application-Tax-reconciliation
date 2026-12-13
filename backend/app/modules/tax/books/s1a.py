@@ -1,7 +1,8 @@
 """S1a-HKD: revenue book of a household up to 1 billion (TT152 Dieu 4; m11-forms 4.1).
 
-One line per COMPLETED invoice (on its completion day, VN time) and one negative line per COMPLETED return (on the
-return day). The closing total is the net revenue of the period, equal to the declaration `revenue_total`.
+One line per COMPLETED invoice (on its completion day, VN time), one negative line per COMPLETED return (on the
+return day) and one line per other-income voucher whose category has a tax group (on its voucher day). The closing
+total is the net revenue of the period, equal to the declaration `revenue_total`.
 """
 from __future__ import annotations
 
@@ -24,8 +25,12 @@ def build_s1a(ctx: BookContext, data: RevenueRows) -> Book:
         key = (item.kind, item.doc_id)
         line = merged.get(key)
         if line is None:
-            text = (f"Bán hàng theo hóa đơn {item.doc_code}" if item.kind == RevenueKind.SALE
-                    else f"Hàng trả {item.doc_code} (hóa đơn {item.ref_code})")
+            if item.kind == RevenueKind.SALE:
+                text = f"Bán hàng theo hóa đơn {item.doc_code}"
+            elif item.kind == RevenueKind.RETURN:
+                text = f"Hàng trả {item.doc_code} (hóa đơn {item.ref_code})"
+            else:
+                text = f"Thu khác {item.doc_code} ({item.ref_code})"
             merged[key] = row(DATA, date=day_text(item.moment), description=text, amount=item.amount)
         else:
             line["amount"] += item.amount
