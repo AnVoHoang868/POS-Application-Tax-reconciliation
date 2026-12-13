@@ -5,6 +5,9 @@ Doanh thu ròng của quý = Σ `invoice_details.amount` (dòng NORMAL, COMBO_CH
 vào kỳ trả, không sửa kỳ bán (chế độ RETURN_DATE). Ngành lấy từ `tax_categories.industry_code` của dòng; dòng thuộc
 ngành khác DISTRIBUTION vẫn được thu thập để engine cảnh báo và chặn.
 
+Thu khác (M9, kể cả phiếu M10 lập khi xử lý sai lệch) của danh mục có nhóm thuế được CỘNG vào doanh thu của nhóm đó
+theo `expense_time` (kế hoạch M10+M11 6.2, NĐ 68 Điều 5.1); không bao giờ giảm VAT.
+
 `is_vat_reduced_20` chỉ true khi dòng bán có `vat_reduction_eligible` VÀ hóa đơn gốc có bản ghi hóa đơn điện tử
 `ORIGINAL` ở trạng thái ISSUED với `vat_reduction_noted` (ADR 6, LEFT JOIN `invoice_einvoices`): chưa có hóa đơn
 điện tử, PENDING, FAILED hay không ghi chú giảm đều ra false. Dòng trả lấy theo cờ của hóa đơn gốc. Engine còn chỉ
@@ -22,10 +25,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.enum import EinvoiceKind, EinvoiceStatus
 from app.db.models.einvoice import InvoiceEinvoice
+from app.db.models.expense import Expense, ExpenseCategory
 from app.db.models.invoice import Invoice, InvoiceDetail
 from app.db.models.return_order import ReturnOrder, ReturnOrderDetail
 from app.db.models.tax import TaxCategory
-from app.modules.tax.collector.window import return_line_filters, sale_line_filters, vn_quarter, window_utc
+from app.modules.tax.collector.window import (
+    other_income_filters, return_line_filters, sale_line_filters, vn_quarter, window_utc,
+)
 from app.modules.tax.engine.codes import VAT_REDUCTION_LAST_DAY
 from app.modules.tax.engine.types import RevenueBucket
 from app.modules.tax.engine.periods import VN_TZ
@@ -89,6 +95,24 @@ async def _returns_by_key(
     return _as_totals((await db.execute(stmt)).all())
 
 
+def _other_income_stmt(store_id: uuid.UUID, start: datetime, end: datetime, *columns):
+    return (
+        select(TaxCategory.industry_code, *columns, func.sum(Expense.amount))
+        .select_from(Expense)
+        .join(ExpenseCategory, and_(ExpenseCategory.id == Expense.category_id, ExpenseCategory.store_id == store_id))
+        .join(TaxCategory, TaxCategory.id == ExpenseCategory.tax_category_code)
+        .where(*other_income_filters(store_id, start, end))
+        .group_by(TaxCategory.industry_code, *columns)
+    )
+
+
+async def _other_income_by_key(
+    db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime,
+) -> dict[_Key, Decimal]:
+    rows = (await db.execute(_other_income_stmt(store_id, start, end, vn_quarter(Expense.expense_time)))).all()
+    return {(code, int(quarter), False): Decimal(total) for code, quarter, total in rows}
+
+
 async def collect_revenue_buckets_between(
     db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime,
 ) -> tuple[RevenueBucket, ...]:
@@ -101,6 +125,8 @@ async def collect_revenue_buckets_between(
         net[key] += amount
     for key, amount in (await _returns_by_key(db, store_id, start, end)).items():
         net[key] -= amount
+    for key, amount in (await _other_income_by_key(db, store_id, start, end)).items():
+        net[key] += amount
     ordered = sorted(net.items(), key=lambda item: (item[0][1], item[0][0], item[0][2]))
     return tuple(
         RevenueBucket(industry_code=code, quarter=quarter, is_vat_reduced_20=flag, revenue=amount)
@@ -119,7 +145,8 @@ async def collect_revenue_buckets(
 async def collect_net_revenue_by_industry(
     db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime,
 ) -> dict[str, int]:
-    """Net revenue (sales minus returns, VND) per industry over any [start, end) window, sorted by industry code.
+    """Net revenue (sales minus returns plus other income, VND) per industry over any [start, end) window, sorted by
+    industry code.
 
     Same filters as the quarter buckets above; the books use it for their closing totals so a limited row list never
     changes a total."""
@@ -137,4 +164,6 @@ async def collect_net_revenue_by_industry(
         net[industry] += int(total)
     for industry, total in (await db.execute(returns)).all():
         net[industry] -= int(total)
+    for industry, total in (await db.execute(_other_income_stmt(store_id, start, end))).all():
+        net[industry] += int(total)
     return dict(sorted(net.items()))

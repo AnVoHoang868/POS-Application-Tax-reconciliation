@@ -12,6 +12,7 @@ from typing import Optional
 class RevenueKind(StrEnum):
     SALE = "SALE"
     RETURN = "RETURN"
+    OTHER_INCOME = "OTHER_INCOME"  # M9 voucher of a category with a tax group (incl. the ones M10 posts)
 
 
 class OpeningItemType(StrEnum):
@@ -32,7 +33,8 @@ class BookWindow:
 
 @dataclass(frozen=True, slots=True)
 class RevenueRow:
-    """One document per industry: a COMPLETED invoice (positive) or a COMPLETED return (negative, on the return day)."""
+    """One document per industry: a COMPLETED invoice (positive), a COMPLETED return (negative, on the return day)
+    or an ACTIVE other-income voucher (positive, on its `expense_time`; `ref_code` holds the category name)."""
 
     kind: RevenueKind
     doc_id: uuid.UUID

@@ -141,3 +141,39 @@ async def test_other_industries_are_collected_for_the_engine_to_flag(client, db_
 
     assert revenue_of(buckets, industry=DISTRIBUTION) == Decimal(100_000)
     assert revenue_of(buckets, industry="SERVICE_NO_MATERIAL") == Decimal(80_000)
+
+
+async def _other_income(client, shop, category: dict, amount: int, when: datetime) -> dict:
+    """Other-income slip through the API, then moved back to `when` (M9 refuses a slip older than 30 days)."""
+    body = {"id": str(uuid.uuid4()), "category_id": category["id"], "account_id": shop["cash"]["id"],
+            "amount": amount}
+    res = await client.post("/api/v1/expenses", headers=shop["admin"], json=body)
+    assert res.status_code == 201, res.text
+    expense = res.json()
+    await db_execute("UPDATE expenses SET expense_time = :t WHERE id = :i", t=when, i=expense["id"])
+    return expense
+
+
+@pytest.mark.asyncio
+async def test_other_income_of_a_category_with_a_tax_group_is_revenue_of_that_group(client, db_session):
+    """Kế hoạch M10+M11 6.2 / T7: thu khác 5tr ngày 15/09 làm doanh thu nhóm phân phối Q3 tăng đúng 5tr."""
+    shop = await shop_with_cash(client)
+    product = await make_product(client, shop["admin"], price=100_000, stock="20")
+    await sell_at(client, shop, product, vn(9, 1))
+    res = await client.post("/api/v1/expense-categories", headers=shop["admin"], json={
+        "name": "Bán hàng ngoài POS", "type": "OTHER_INCOME", "is_tax_deductible": False,
+        "tax_category_code": "DISTRIBUTION_GOODS"})  # a tax category of the DISTRIBUTION industry
+    assert res.status_code == 201, res.text
+    classified = res.json()
+    unclassified = await make_category(client, shop, type_="OTHER_INCOME")
+
+    await _other_income(client, shop, classified, 5_000_000, vn(9, 15))
+    await _other_income(client, shop, classified, 2_000_000, vn(10, 2))          # Q4
+    voided = await _other_income(client, shop, classified, 9_000_000, vn(9, 20))
+    res = await client.post(f"/api/v1/expenses/{voided['id']}/void", headers=shop["admin"], json={"reason": "nhầm"})
+    assert res.status_code == 200, res.text
+    await _other_income(client, shop, unclassified, 7_000_000, vn(9, 16))       # no tax group: not revenue
+
+    buckets = await _buckets(db_session, shop)
+    assert {(b.quarter, b.revenue) for b in buckets} == {(3, Decimal(5_100_000)), (4, Decimal(2_000_000))}
+    assert all(b.industry_code == DISTRIBUTION and not b.is_vat_reduced_20 for b in buckets)

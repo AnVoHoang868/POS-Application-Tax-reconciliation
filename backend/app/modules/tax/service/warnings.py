@@ -7,13 +7,19 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.reconciliation.review import (
+    ReviewCount, unclassified_other_income, unresolved_bank_lines, unverified_manual_payments,
+)
 from app.modules.tax.collector import collect_expense_groups, count_snapshot_mismatches
 from app.modules.tax.collector.types import SettlementCollection
+from app.modules.tax.collector.window import window_utc
+from app.modules.tax.engine.periods import VN_TZ
 from app.modules.tax.engine.codes import COGS_GROUP
 from app.modules.tax.engine.rounding import round_half_up
 from app.modules.tax.engine.types import Severity, TaxResult, TaxWarning
@@ -84,6 +90,23 @@ def _expense_warnings(excluded, duplicates) -> list[TaxWarning]:
             ServiceWarningCode.DUPLICATE_DOCUMENT_REF, Severity.WARNING, document_type=ref.document_type,
             document_ref=ref.document_ref, count=str(len(ref.expense_ids)), total_amount=str(int(ref.total_amount))))
     return found
+
+
+async def reconciliation_warnings(db: AsyncSession, store_id: uuid.UUID, ctx: TaxContext,
+                                  today: date) -> list[TaxWarning]:
+    """M10 data to review for Q1..`through_quarter` (BR-TAX-04, BR-REC-09): money-in lines nobody explained yet,
+    transfers a cashier confirmed by hand that no statement proved, other-income vouchers with no tax group (so not in
+    the revenue). Warnings only: the declared figures never change because of them."""
+    start, end = window_utc(ctx.tax_year, ctx.through_quarter)
+    end_of_today = datetime.combine(today + timedelta(days=1), time.min, VN_TZ)
+    checks: list[tuple[ServiceWarningCode, ReviewCount]] = [
+        (ServiceWarningCode.BANK_LINES_UNRESOLVED, await unresolved_bank_lines(db, store_id, start, end)),
+        (ServiceWarningCode.MANUAL_PAYMENTS_UNVERIFIED,
+         await unverified_manual_payments(db, store_id, start, end, now=end_of_today)),
+        (ServiceWarningCode.OTHER_INCOME_UNCLASSIFIED, await unclassified_other_income(db, store_id, start, end)),
+    ]
+    return [_warning(code, Severity.WARNING, count=str(found.count), amount=str(found.amount))
+            for code, found in checks if found.count]
 
 
 def warning_view(warning: TaxWarning) -> dict[str, Any]:

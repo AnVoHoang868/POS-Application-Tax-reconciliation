@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from typing import Annotated, Optional
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
@@ -221,3 +222,59 @@ class Dashboard(BaseModel):
     pending_amount: int  # money on statements still waiting for a decision
     unverified_payment_count: int
     accounts: list[AccountBalanceCheck]
+
+
+# ---------------------------------------------------------------------------- period bridge (plan M10+M11 6.3)
+class BridgeStatement(BaseModel):
+    """Money-in lines of the period by how they were explained. Sum of applied + other_income + non_revenue + refunds
+    + unresolved_amount == credit_amount (every credit line has exactly one outcome)."""
+    credit_count: int = 0
+    credit_amount: int = 0
+    debit_amount: int = 0  # money out: stored for reference only (BR-REC-04)
+    applied_to_invoices: int = 0  # MATCHED, MANUAL_CONFIRMED, OVERPAID: the part that settled a transfer payment
+    other_income: int = 0  # RECORD_OTHER_INCOME: posted as an M9 other-income voucher
+    non_revenue: int = 0  # CLASSIFY_NON_REVENUE
+    non_revenue_by_reason: dict[str, int] = {}
+    refunds: int = 0  # REFUND_CUSTOMER: paid back outside the books
+    unresolved_count: int = 0
+    unresolved_amount: int = 0
+
+
+class BridgeTransfers(BaseModel):
+    """Confirmed transfer payments of invoices completed in the period: proven by a statement line or not yet."""
+    seen_count: int = 0
+    seen_amount: int = 0
+    unseen_count: int = 0  # confirmed by hand, no bank line yet (the overdue ones are in `unverified-payments`)
+    unseen_amount: int = 0
+
+
+class BridgeCoverage(BaseModel):
+    days_in_period: int  # Vietnam days from the first day of the period to its last day or today
+    days_with_lines: int
+    missing_days: list[date]  # first 31 days without any bank line; a hint, never a block
+    last_imported_at: Optional[UtcDatetime] = None
+
+
+class AccountBridge(BaseModel):
+    account_id: uuid.UUID
+    account_name: str
+    statement: BridgeStatement
+    transfers: BridgeTransfers
+    coverage: BridgeCoverage
+
+
+class ReviewFigure(BaseModel):
+    count: int
+    amount: int
+
+
+class PeriodBridge(BaseModel):
+    period: str  # `2026` or `2026-Q3`
+    date_from: date
+    date_to: date
+    accounts: list[AccountBridge]
+    statement: BridgeStatement  # totals over the bank accounts
+    transfers: BridgeTransfers
+    declared_revenue: int  # M11 net revenue of the period (invoices minus returns plus classified other income)
+    unclassified_other_income: ReviewFigure  # other-income vouchers whose category has no tax group (not declared)
+    unverified_manual_payments: ReviewFigure  # confirmed by hand in the period, past the grace time, still unproven
