@@ -67,7 +67,7 @@
 | M9 | Thu chi & sổ quỹ nội bộ | M1 | 4 |
 | M11 | Báo cáo & dữ liệu thuế | M5, M8, M9, M10 (chỉ để lấy số liệu rà soát) | 5 |
 | M13 | Trợ lý AI | M11 | 6 |
-| M10 | Đối soát ngân hàng bằng nhập sao kê Excel/CSV (webhook và đồng bộ số dư `[HOÃN]`) | M1, M5, M12 | 4 |
+| M10 | Đối soát ngân hàng bằng nhập sao kê Excel/CSV và webhook SePay (đồng bộ số dư `[HOÃN]`) | M1, M5, M12 | 4 |
 
 ```mermaid
 graph TD
@@ -1043,7 +1043,7 @@ Mọi gói. Xuất báo cáo sổ quỹ không thuộc M9: xuất thuộc M11 (`
 #### 1. Mục tiêu & phạm vi
 * **Làm (V1):** ADMIN **nhập sao kê ngân hàng từ tệp Excel/CSV** (chọn tệp ngay trên điện thoại), hệ thống chuẩn hóa thành `BankTransaction`, **tự khớp** các khoản tiền vào với từng khoản thanh toán chuyển khoản (`Payment`) bằng `transferCode`, so số tiền của chính khoản đó, phân loại `MATCHED`, `UNDERPAID`, `OVERPAID`, `UNMATCHED`, `MANUAL_CONFIRMED`, `DUPLICATE`; ADMIN xử lý sai lệch bằng tay; có danh sách **khoản xác nhận thủ công chưa thấy tiền về** để rà soát; có thể nhập tay một giao dịch ngân hàng lẻ.
 * **Giá trị:** khoản đang `PENDING_PAYMENT` mà tiền đã về được **xác nhận bằng dữ liệu ngân hàng thật** thay vì chỉ tin người xác nhận; khoản đã xác nhận thủ công được **đối chiếu ngược** với sao kê (giảm rủi ro gian lận ở M5).
-* **Hoãn `[HOÃN]` (chỉ phần cần API ngân hàng):** webhook/nhận giao dịch tự động theo thời gian thực và **đồng bộ số dư tài khoản** từ ngân hàng. Số dư tài khoản ngân hàng vẫn là **số dư sổ sách** (`BR-REC-06`); sao kê chỉ cho **số dư theo sao kê để tham chiếu**, không ghi đè sổ cái.
+* **Hoãn `[HOÃN]` (chỉ phần cần API ngân hàng):** **đồng bộ số dư tài khoản** từ ngân hàng. Nhận giao dịch tự động đã làm qua webhook biến động số dư SePay (`data_source = WEBHOOK`, dùng chung thuật toán khớp; xem `backend/Docs/M10_IMPLEMENTATION_REPORT.md` mục 9). Số dư tài khoản ngân hàng vẫn là **số dư sổ sách** (`BR-REC-06`); sao kê chỉ cho **số dư theo sao kê để tham chiếu**, không ghi đè sổ cái.
 * **Không làm:** tự khớp tiền ra (`DEBIT` chỉ lưu); tự sửa số dư sổ sách theo sao kê; đọc sao kê dạng PDF/ảnh.
 
 #### 2. Phụ thuộc & hiện trạng
@@ -1403,7 +1403,7 @@ Mỗi quy tắc `BR-*` có module chịu trách nhiệm cài đặt (**chính**)
 | Đổi trả | BR-RET-01, 02, 03, 06 | M8 | M5, M2 |
 | Sổ quỹ | BR-CASH-01, 07 | M1, M9 | M3, M5, M7, M8 |
 | Đối soát | BR-REC-01, 02, 03, 04, 05, 06, 08, 09 | M10 | M5, M11 |
-| Đối soát | BR-REC-07 (bảo mật webhook) | `[HOÃN]` cùng phần API ngân hàng | — |
+| Đối soát | BR-REC-07 (bảo mật webhook) | Webhook SePay: khóa riêng mỗi cửa hàng, chỉ lưu băm SHA-256, so sánh thời gian cố định | — |
 | Thuế | BR-TAX-01, 04, 06, 07 | M11 | M5, M8, M9 |
 | Thuế | BR-TAX-08 (ngưỡng là cấu hình) | M11 | M12 (cấu hình hệ thống) |
 | Gói dịch vụ | BR-SUB-01, 02, 03, 04 | M12 | tất cả (middleware) |
@@ -1425,7 +1425,7 @@ Chỉ liệt kê những gì chưa chốt; các mục đã chốt (D1–D16, Q1�
 | M8 | Ngưỡng `refundApprovalThreshold` mặc định 0 (không cần duyệt) có phù hợp khi có nhân viên | `[CẦN DUYỆT]` | Rủi ro hoàn tiền sai |
 | M10 | Ngân hàng nào có mẫu cột dựng sẵn trước; sao kê không có mã giao dịch và không có số dư thì có chấp nhận rủi ro coi trùng không | `[CẦN DUYỆT]` | Chỉ ảnh hưởng độ tiện; không chặn thiết kế |
 | M10 | `COLLECT_REMAINDER` cho khoản thiếu tiền; tệp có dòng lỗi thì ghi các dòng hợp lệ hay từ chối cả tệp | `[CẦN DUYỆT]` | Cách xử lý lệch tiền |
-| M10 | Nhận giao dịch tự động (webhook) và đồng bộ số dư qua API ngân hàng | `[HOÃN]` | Chờ có API; dùng lại bảng và thuật toán của M10 |
+| M10 | Đồng bộ số dư qua API ngân hàng | `[HOÃN]` | Webhook SePay đã làm; số dư chờ có API, dùng lại bảng của M10 |
 | M11 | Toàn bộ biểu mẫu, ngưỡng, thời điểm ghi nhận doanh thu, trừ trả hàng, thu khác | `[XÁC MINH]` | **Chặn phát hành M11 cho người dùng thật** |
 | M12 | Thu phí gói: ngoài ứng dụng ở V1; sau này dùng Google Play Billing hay cổng khác (Q1) | `[HOÃN]` | Chỉ ảnh hưởng `StoreSubscription.source`, không đổi thiết kế |
 | M12 | Bảng giá và hạn mức từng gói | `[NHÁP]` | Chỉnh bằng dữ liệu |

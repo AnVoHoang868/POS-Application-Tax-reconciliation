@@ -43,7 +43,7 @@ async def test_chain_is_linear_and_the_revision_follows_the_tracking_path_one():
     script = ScriptDirectory.from_config(_alembic_config())
 
     assert script.get_revision(REVISION).down_revision == PREVIOUS
-    assert script.get_heads() == ["x8b0d2f4a6c8"]  # M9 expense_categories.tax_category_code (M10 -> M11 bridge) is the head now
+    assert script.get_heads() == ["y1a3c5e7b9d2"]  # M10 bank_webhooks (SePay) is the head now
 
 
 async def test_upgrade_matches_create_all_and_downgrade_is_reversible(temp_database):  # noqa: F811

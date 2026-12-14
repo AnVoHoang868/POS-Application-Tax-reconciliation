@@ -21,6 +21,7 @@ from app.modules.auth import auth_router
 from app.modules.products import products_router, categories_router, sync_router
 from app.modules.reconciliation import bank_transactions_router, reconciliation_router
 from app.modules.tax import tax_router
+from app.modules.bank_webhooks import WEBHOOKS_PREFIX, webhook_settings_router, webhooks_router
 from app.modules.accounts import accounts_router
 from app.modules.users.controller import router as users_router
 from app.modules.store import store_router
@@ -91,6 +92,8 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
 
     api_prefix = settings.API_V1_STR
+    # Provider callbacks answer in the provider's own format (SePay: exactly {"success": true})
+    unwrapped_prefix = f"{api_prefix}{WEBHOOKS_PREFIX}/"
 
     @app.middleware("http")
     async def envelope_middleware(request: Request, call_next):
@@ -101,6 +104,7 @@ def create_app() -> FastAPI:
         ctype = response.headers.get("content-type", "")
         if (
             request.url.path.startswith(api_prefix)
+            and not request.url.path.startswith(unwrapped_prefix)
             and response.status_code < 400
             and response.status_code != 204
             and ctype.startswith("application/json")
@@ -141,6 +145,8 @@ def create_app() -> FastAPI:
     app.include_router(sync_router, prefix=settings.API_V1_STR)
     app.include_router(reconciliation_router, prefix=settings.API_V1_STR)
     app.include_router(bank_transactions_router, prefix=settings.API_V1_STR)
+    app.include_router(webhook_settings_router, prefix=settings.API_V1_STR)
+    app.include_router(webhooks_router, prefix=settings.API_V1_STR)
     app.include_router(tax_router, prefix=settings.API_V1_STR)
     app.include_router(accounts_router, prefix=settings.API_V1_STR)
     app.include_router(users_router, prefix=settings.API_V1_STR)

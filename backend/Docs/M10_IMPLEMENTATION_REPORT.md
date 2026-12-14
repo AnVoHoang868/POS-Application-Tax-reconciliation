@@ -228,8 +228,8 @@ thu khác; `declared_revenue` 379.000, `unclassified_other_income` 100.000. Gắ
 
 Test đi kèm: 4 test ghim head Alembic (`test_tax_filing_migration.py`, 3 test `einvoice/*_migration.py`) chuyển sang `x8b0d2f4a6c8`; test phiếu thu khác lùi ngày bằng `UPDATE expenses.expense_time` như helper chung của `tests/tax`, vì M9 chỉ cho lùi 30 ngày (`EXPENSE_TIME_OUT_OF_RANGE`).
 
-Chưa làm, giữ nguyên quyết định cũ: `rematch`, gán phần thừa `OVERPAID` sang đơn khác, mẫu cột theo từng ngân hàng, webhook
-SePay (vẫn ở nhánh `feature/sepay-sandbox`, cần merge riêng và có migration gộp).
+Chưa làm, giữ nguyên quyết định cũ: `rematch`, gán phần thừa `OVERPAID` sang đơn khác, mẫu cột theo từng ngân hàng.
+Webhook SePay: xem mục 9.
 
 ### 8.3. Android cần sửa
 
@@ -241,3 +241,27 @@ SePay (vẫn ở nhánh `feature/sepay-sandbox`, cần merge riêng và có migr
 | Tờ khai thuế (M11) | 3 mã cảnh báo mới `BANK_LINES_UNRESOLVED`, `MANUAL_PAYMENTS_UNVERIFIED`, `OTHER_INCOME_UNCLASSIFIED` với `params.count`, `params.amount`; bấm vào nên mở màn Đối soát (tab cần xử lý / chưa thấy tiền về) hoặc danh mục thu chi |
 | API mới `GET /reconciliation/period-bridge?period=YYYY-Qn` | Response `PeriodBridge` (xem `schemas.py`): dùng cho màn "đối chiếu kỳ" trước khi chốt tờ khai. Chưa bắt buộc cho V1 |
 | Còn thiếu so với roadmap 6.10 mục 8 (không đổi hợp đồng API) | nhập tay giao dịch (`POST /bank-transactions`), nhận tệp chia sẻ từ app khác, màn chọn cột theo `details.preview` khi `IMPORT_MAPPING_REQUIRED` (app đang luôn gửi `mapping`), mở hóa đơn từ danh sách chưa thấy tiền về, hiện "lần nhập gần nhất" ở tổng quan |
+
+## 9. Bổ sung: webhook biến động số dư SePay (nguồn dữ liệu thứ ba)
+
+Đưa commit `24e07e0` của nhánh `feature/sepay-sandbox` lên main (nhánh `feature/m10-sepay-webhook`). Webhook đi vào
+đúng luồng khớp của nhập sao kê qua `ReconciliationService.record_provider_line`: cùng khóa ghi theo cửa hàng
+(`_lock_store`), cùng chống trùng theo (tài khoản, `R:<referenceCode>`), cùng `_reconcile_new` (xác nhận khoản chuyển
+khoản theo mã `PT...`, ghi sổ quỹ, hoàn tất hóa đơn khi đủ tiền). Dòng ghi với `data_source = 'WEBHOOK'`.
+
+| Hạng mục | Nội dung |
+|---|---|
+| API SePay gọi | `POST /api/v1/webhooks/bank/sepay/{store_key}`, tiêu đề `Authorization: Apikey <khóa>`; trả đúng `{"success": true}` (không bọc envelope). Khóa sai 401, số tài khoản lạ 404, cùng mã giao dịch khác số tiền 409 |
+| API chủ cửa hàng | `GET/POST/DELETE /api/v1/reconciliation/webhooks/sepay`: xem cấu hình, bật hoặc đổi khóa (khóa chỉ trả một lần), tắt |
+| Gói dịch vụ | Cả hai nhóm API cần tính năng `BANK_RECONCILIATION` như nhập sao kê; webhook của cửa hàng không có tính năng nhận 403 và không ghi gì |
+| Migration | `y1a3c5e7b9d2` (bảng `bank_webhooks`), nối sau `x8b0d2f4a6c8`; đổi mã so với `m10b2c3d4e5f6` ở nhánh cũ. 4 test ghim head Alembic chuyển sang `y1a3c5e7b9d2` |
+| Gộp với main | `server.py` (router mới, bỏ envelope cho `/api/v1/webhooks/`), `reconciliation/service.py` (giữ `_remainder_collectable` của mục 8 và thêm `_lock_store`) |
+| Test | `tests/reconciliation/test_m10_webhook.py`: 11 test (thêm test chặn theo gói) |
+| Công cụ thử | `backend/tools/sepay_sandbox.py` (setup / invoice / status với SePay Test mode) |
+
+Cấu hình trên SePay (my.sepay.vn → Webhooks): URL = tên miền công khai của backend + `url_path`, kiểu xác thực
+API Key với khóa lấy từ `POST /reconciliation/webhooks/sepay`.
+
+**Android cần sửa (không bắt buộc cho demo):** màn cài đặt đối soát gọi 3 API cấu hình ở trên; hiển thị `url_path`
+ghép tên miền, `secret` chỉ hiện một lần ngay sau khi bật hoặc đổi khóa. Danh sách giao dịch có thêm giá trị
+`data_source = "WEBHOOK"` (bên cạnh `STATEMENT_IMPORT`, `MANUAL`).

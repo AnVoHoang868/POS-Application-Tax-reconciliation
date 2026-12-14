@@ -237,6 +237,11 @@ class BankTxnType(StrEnum):
 class BankDataSource(StrEnum):
     STATEMENT_IMPORT = "STATEMENT_IMPORT"
     MANUAL = "MANUAL"
+    WEBHOOK = "WEBHOOK"  # pushed by a payment provider (SePay) in real time (BR-REC-07)
+
+
+class WebhookProvider(StrEnum):
+    SEPAY = "SEPAY"
 
 
 class ReconciliationResult(StrEnum):
