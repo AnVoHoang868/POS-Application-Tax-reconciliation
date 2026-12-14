@@ -252,16 +252,25 @@ khoản theo mã `PT...`, ghi sổ quỹ, hoàn tất hóa đơn khi đủ tiề
 | Hạng mục | Nội dung |
 |---|---|
 | API SePay gọi | `POST /api/v1/webhooks/bank/sepay/{store_key}`, tiêu đề `Authorization: Apikey <khóa>`; trả đúng `{"success": true}` (không bọc envelope). Khóa sai 401, số tài khoản lạ 404, cùng mã giao dịch khác số tiền 409 |
-| API chủ cửa hàng | `GET/POST/DELETE /api/v1/reconciliation/webhooks/sepay`: xem cấu hình, bật hoặc đổi khóa (khóa chỉ trả một lần), tắt |
+| API vận hành | `GET/POST/DELETE /api/v1/reconciliation/webhooks/sepay`: xem cấu hình, bật hoặc đổi khóa (khóa chỉ trả một lần), tắt. Do **đội triển khai** dùng khi kết nối SePay cho cửa hàng (Swagger hoặc `tools/sepay_sandbox.py`); chủ hộ không cấu hình SePay và ứng dụng không có màn cho việc này |
+| Thông báo | Dòng webhook cần xử lý (không khớp, thiếu, thừa) gửi `BANK_TRANSFER_REVIEW` (`entity_type = bank_transaction`) cho người có `reconciliation.manage`; SePay gửi lại không tạo thông báo thứ hai |
 | Gói dịch vụ | Cả hai nhóm API cần tính năng `BANK_RECONCILIATION` như nhập sao kê; webhook của cửa hàng không có tính năng nhận 403 và không ghi gì |
 | Migration | `y1a3c5e7b9d2` (bảng `bank_webhooks`), nối sau `x8b0d2f4a6c8`; đổi mã so với `m10b2c3d4e5f6` ở nhánh cũ. 4 test ghim head Alembic chuyển sang `y1a3c5e7b9d2` |
 | Gộp với main | `server.py` (router mới, bỏ envelope cho `/api/v1/webhooks/`), `reconciliation/service.py` (giữ `_remainder_collectable` của mục 8 và thêm `_lock_store`) |
-| Test | `tests/reconciliation/test_m10_webhook.py`: 11 test (thêm test chặn theo gói) |
+| Test | `tests/reconciliation/test_m10_webhook.py`: 12 test (thêm test chặn theo gói và test thông báo) |
 | Công cụ thử | `backend/tools/sepay_sandbox.py` (setup / invoice / status với SePay Test mode) |
 
-Cấu hình trên SePay (my.sepay.vn → Webhooks): URL = tên miền công khai của backend + `url_path`, kiểu xác thực
-API Key với khóa lấy từ `POST /reconciliation/webhooks/sepay`.
+**Mô hình triển khai.** Bên phát triển ký hợp tác với SePay và kết nối SePay cho từng cửa hàng khi triển khai (giống
+các phần mềm POS thương mại); chủ hộ và nhân viên không thao tác gì với SePay. Đội triển khai bật webhook bằng
+`POST /reconciliation/webhooks/sepay`, rồi trên my.sepay.vn → Webhooks đặt URL = tên miền công khai của backend +
+`url_path`, kiểu xác thực API Key với khóa vừa nhận.
 
-**Android cần sửa (không bắt buộc cho demo):** màn cài đặt đối soát gọi 3 API cấu hình ở trên; hiển thị `url_path`
-ghép tên miền, `secret` chỉ hiện một lần ngay sau khi bật hoặc đổi khóa. Danh sách giao dịch có thêm giá trị
-`data_source = "WEBHOOK"` (bên cạnh `STATEMENT_IMPORT`, `MANUAL`).
+**Giới hạn (phạm vi đồ án: một cửa hàng).** API vận hành đang được bảo vệ bằng quyền `reconciliation.manage` của cửa
+hàng: đủ cho một cửa hàng do chính đội phát triển vận hành. Khi triển khai cho nhiều cửa hàng cần chuyển nó sang công cụ
+quản trị nội bộ (như `tax/einvoice/admin_cli.py`), hoặc dùng một webhook chung cho cả nền tảng nếu gói hợp tác SePay
+cho phép một tài khoản quản lý tài khoản ngân hàng của nhiều khách.
+
+**Android:** không cần sửa. Endpoint mới không được ứng dụng gọi; `data_source = "WEBHOOK"` là giá trị chuỗi mới mà DTO
+nhận dạng `String`; màn chi tiết hóa đơn (nơi hiện QR) tự hỏi lại trạng thái mỗi 4 giây nên thấy hóa đơn tự hoàn tất;
+thông báo `BANK_TRANSFER_REVIEW` đã có đường mở màn Đối soát. Tùy chọn: hiện nhãn nguồn (SePay / Sao kê / Nhập tay)
+trên dòng đối soát.

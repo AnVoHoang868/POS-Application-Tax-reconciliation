@@ -186,3 +186,24 @@ async def test_webhook_needs_bank_reconciliation_in_the_plan(client: AsyncClient
     assert (await get_invoice(client, shop["admin"], invoice["id"]))["status"] == "PENDING_PAYMENT"
     settings = await client.get(SETTINGS, headers=shop["admin"])
     assert settings.status_code == 403 and settings.json()["code"] == "ENTITLEMENT_REQUIRED"
+
+
+async def _review_notifications(client: AsyncClient, headers: dict) -> list[dict]:
+    res = await client.get("/api/v1/notifications", headers=headers)
+    assert res.status_code == 200, res.text
+    return [i for i in res.json()["items"] if i["event_type"] == "BANK_TRANSFER_REVIEW"]
+
+
+async def test_webhook_line_needing_review_notifies_the_owner_once(client: AsyncClient):
+    shop, invoice, transfer = await shop_with_invoice(client)
+    hook = await enable_webhook(client, shop["admin"])
+
+    matched = await deliver(client, hook, sepay_body(shop["bank"], 279_000, transfer["transfer_code"]))
+    assert matched.status_code == 200
+    assert await _review_notifications(client, shop["admin"]) == []  # matched by itself: nothing to review
+
+    stray = sepay_body(shop["bank"], 150_000, "khach chuyen nham")
+    assert (await deliver(client, hook, stray)).status_code == 200
+    assert (await deliver(client, hook, stray)).status_code == 200  # SePay retry: still one notification
+    items = await _review_notifications(client, shop["admin"])
+    assert len(items) == 1 and items[0]["entity_type"] == "bank_transaction" and items[0]["data"]["count"] == 1

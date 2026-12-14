@@ -2,7 +2,9 @@
 
 - `webhooks_router`: called by SePay, no user token (BR-SEC-01 exception); authenticated by the store's secret.
   Exempt from the response envelope because SePay requires the body to be exactly `{"success": true}`.
-- `webhook_settings_router`: the owner turns the webhook on, rotates its secret, or turns it off.
+- `webhook_settings_router`: operator API used by the deployment team when connecting a store to SePay (turn on,
+  rotate the secret, turn off). Store owners never configure SePay; the app has no screen for it.
+  shortcut: guarded by the store's `reconciliation.manage`, fine for one store; move to an operator CLI for many stores.
 """
 from __future__ import annotations
 

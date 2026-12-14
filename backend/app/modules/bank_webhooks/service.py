@@ -6,6 +6,9 @@
 - Chống phát lại bằng tính lũy đẳng: cùng (tài khoản, mã giao dịch nguồn) chỉ ghi một lần. Mã nguồn ưu tiên mã
   tham chiếu ngân hàng (`R:<ref>`, giống nhập sao kê) để sao kê nhập sau không tạo dòng trùng.
 - Khớp và ghi sổ dùng lại nguyên luồng của nhập sao kê (`ReconciliationService.record_provider_line`).
+- Dòng cần xử lý (không khớp, thiếu, thừa) gửi thông báo `BANK_TRANSFER_REVIEW` cho người có `reconciliation.manage`.
+- Cấu hình (bật, đổi khóa, tắt) là thao tác vận hành của đội triển khai khi kết nối SePay cho cửa hàng, không phải
+  chức năng của chủ hộ; ứng dụng không có màn cho nó.
 """
 from __future__ import annotations
 
@@ -23,12 +26,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.errors import AppError, not_found, validation_error
 from app.core.ids import new_uuid7
-from app.db.enum import AccountStatus, AccountType, BankDataSource, BankTxnType, WebhookProvider
+from app.db.enum import AccountStatus, AccountType, BankDataSource, BankTxnType, ProcessingStatus, WebhookProvider
 from app.db.models.account import Account
 from app.db.models.bank import BankWebhook
 from app.db.models.user import User
 from app.modules.bank_webhooks.schemas import SePayWebhookPayload, WebhookConfig, WebhookSecret
 from app.modules.reconciliation.controller import RECONCILIATION_FEATURE
+from app.modules.notifications.service import notify
 from app.modules.reconciliation.service import AUDIT_MODULE, ReconciliationService
 from app.services.audit import audit
 from app.services.entitlements import ensure_feature
@@ -122,6 +126,10 @@ class BankWebhookService:
             audit(db, store_id=store_id, user_id=None, module=AUDIT_MODULE, action="WEBHOOK",
                   entity="BankTransaction", entity_id=txn.id,
                   summary=f"Webhook SePay {txn.transaction_type} {txn.amount:,}: {result}")
+            if rec is not None and rec.processing_status == ProcessingStatus.UNHANDLED.value:
+                # Nobody watches a webhook arrive: tell whoever reconciles, same event as a statement import
+                await notify(db, store_id=store_id, event_type="BANK_TRANSFER_REVIEW", entity_type="bank_transaction",
+                             entity_id=txn.id, permission="reconciliation.manage", data={"count": 1})
         await db.commit()
         logger.info("sepay webhook store=%s sepay_id=%s created=%s result=%s", store_id, payload.id, created,
                     rec.result if rec is not None else None)
