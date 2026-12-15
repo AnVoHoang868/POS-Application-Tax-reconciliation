@@ -166,7 +166,7 @@
     <!-- Khách chuyển khoản thừa (M10) -->
     <string name="pos_detail_now_completed_overpaid">Hóa đơn hoàn tất, khách chuyển thừa %1$s.</string>
     <string name="pos_overpaid_chip">Chuyển thừa</string>
-    <string name="pos_overpaid_pending">Khách chuyển thừa %1$s. Hóa đơn đã thu đủ; chủ cửa hàng sẽ hoàn lại phần thừa hoặc ghi nhận ở mục Đối soát.</string>
+    <string name="pos_overpaid_pending">Khách chuyển thừa %1$s</string>
     <string name="pos_overpaid_resolved">Khách chuyển thừa %1$s, đã xử lý: %2$s.</string>
     <string name="pos_payment_received_overpaid">Ngân hàng báo nhận %1$s, thừa %2$s</string>
     <string name="pos_detail_now_cancelled">Hóa đơn đã bị hủy.</string>
