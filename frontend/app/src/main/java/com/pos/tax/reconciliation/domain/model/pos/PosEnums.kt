@@ -54,3 +54,13 @@ enum class InvoiceLineType(val code: String) {
             entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: NORMAL
     }
 }
+
+/** Tiền khách chuyển thừa so với khoản thanh toán (M10): chủ cửa hàng chưa xử lý / đã xử lý. */
+enum class OverpaidStatus(val code: String) {
+    UNHANDLED("UNHANDLED"),
+    RESOLVED("RESOLVED");
+
+    companion object {
+        fun fromCode(code: String?): OverpaidStatus? = entries.firstOrNull { it.code.equals(code, ignoreCase = true) }
+    }
+}

@@ -5,6 +5,8 @@ import com.pos.tax.reconciliation.domain.model.customer.Customer
 import com.pos.tax.reconciliation.domain.model.pos.CartEstimate
 import com.pos.tax.reconciliation.domain.model.pos.CartItem
 import com.pos.tax.reconciliation.domain.model.pos.ManualDiscount
+import com.pos.tax.reconciliation.domain.model.pos.StockLevel
+import com.pos.tax.reconciliation.domain.model.pos.StockShortage
 import com.pos.tax.reconciliation.domain.model.product.CatalogProduct
 import com.pos.tax.reconciliation.domain.model.store.LoyaltyConfig
 import com.pos.tax.reconciliation.ui.common.FieldError
@@ -42,7 +44,11 @@ data class CartUiState(
     val sheet: CartSheet = CartSheet.None,
     val canManualDiscount: Boolean = false,
     /** price.override: được đổi giá bán của dòng hàng. */
-    val canOverridePrice: Boolean = false
+    val canOverridePrice: Boolean = false,
+    /** Sản phẩm trong giỏ vượt tồn bán được theo lần hỏi máy chủ gần nhất, theo mã sản phẩm. */
+    val shortages: Map<String, StockShortage> = emptyMap(),
+    /** Đang hỏi tồn trước khi sang màn thanh toán. */
+    val isCheckingStock: Boolean = false
 ) {
     val isEmpty: Boolean get() = items.isEmpty()
     val itemCount: Int get() = items.size
@@ -50,7 +56,8 @@ data class CartUiState(
 
 sealed interface CartUiEvent {
     data object OnOpenPicker : CartUiEvent
-    data class OnProductPicked(val product: CatalogProduct) : CartUiEvent
+    /** [stock]: tồn bán được bảng chọn đã biết; null thì ViewModel tự hỏi máy chủ. */
+    data class OnProductPicked(val product: CatalogProduct, val stock: StockLevel? = null) : CartUiEvent
     data class OnBarcodeScanned(val code: String) : CartUiEvent
     data class OnQuantityChanged(val lineId: String, val quantity: Double) : CartUiEvent
     data class OnRemoveLine(val lineId: String) : CartUiEvent
@@ -82,5 +89,7 @@ sealed interface CartUiEvent {
 sealed interface CartUiEffect {
     data class ShowMessage(val message: String) : CartUiEffect
     data class ShowMessageRes(@StringRes val resId: Int) : CartUiEffect
+    /** Không đủ hàng: thêm vào giỏ hoặc sang thanh toán bị chặn. */
+    data class ShowShortages(val shortages: List<StockShortage>) : CartUiEffect
     data object NavigateToCheckout : CartUiEffect
 }

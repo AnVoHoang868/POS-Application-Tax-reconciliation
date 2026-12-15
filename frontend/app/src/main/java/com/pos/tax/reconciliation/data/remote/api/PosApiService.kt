@@ -10,6 +10,7 @@ import com.pos.tax.reconciliation.data.remote.dto.pos.InvoiceSummaryDto
 import com.pos.tax.reconciliation.data.remote.dto.pos.PaymentInputDto
 import com.pos.tax.reconciliation.data.remote.dto.pos.PaymentOptionDto
 import com.pos.tax.reconciliation.data.remote.dto.pos.ReceiptDto
+import com.pos.tax.reconciliation.data.remote.dto.pos.StockLevelDto
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -22,6 +23,10 @@ interface PosApiService {
     /** Tài khoản nhận tiền đang hoạt động, không kèm số dư. */
     @GET("pos/payment-options")
     suspend fun paymentOptions(): Response<ApiEnvelope<List<PaymentOptionDto>>>
+
+    /** Tồn bán được (1..100 mã, lặp tham số `product_ids`); mã không thuộc cửa hàng bị bỏ qua. */
+    @GET("pos/stock")
+    suspend fun stock(@Query("product_ids") productIds: List<String>): Response<ApiEnvelope<List<StockLevelDto>>>
 
     /** 201 khi tạo mới, 200 khi gửi lại cùng id và cùng nội dung, 409 DUPLICATE_REQUEST khi khác nội dung. */
     @POST("pos/checkout")

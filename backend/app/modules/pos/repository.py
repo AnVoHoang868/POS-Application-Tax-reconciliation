@@ -19,6 +19,7 @@ LOAD_OPTIONS = (
     selectinload(Invoice.payments).selectinload(InvoicePayment.account),
     selectinload(Invoice.creator),
     selectinload(Invoice.customer),
+    selectinload(Invoice.overpayments),
 )
 
 
@@ -97,7 +98,7 @@ async def list_invoices(
     total = int((await db.execute(select(func.count(Invoice.id)).where(*conditions))).scalar_one())
     rows = (await db.execute(
         select(Invoice)
-        .options(selectinload(Invoice.creator), selectinload(Invoice.customer))
+        .options(selectinload(Invoice.creator), selectinload(Invoice.customer), selectinload(Invoice.overpayments))
         .where(*conditions)
         .order_by(date_col.desc(), Invoice.id)
         .limit(limit).offset(offset)

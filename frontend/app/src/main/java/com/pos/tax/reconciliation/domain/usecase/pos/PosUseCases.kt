@@ -9,11 +9,17 @@ import com.pos.tax.reconciliation.domain.model.pos.InvoiceSummary
 import com.pos.tax.reconciliation.domain.model.pos.PaymentOption
 import com.pos.tax.reconciliation.domain.model.pos.PaymentParams
 import com.pos.tax.reconciliation.domain.model.pos.Receipt
+import com.pos.tax.reconciliation.domain.model.pos.StockLevel
 import com.pos.tax.reconciliation.domain.repository.PosRepository
 import javax.inject.Inject
 
 class GetPaymentOptionsUseCase @Inject constructor(private val repository: PosRepository) {
     suspend operator fun invoke(): AppResult<List<PaymentOption>> = repository.paymentOptions()
+}
+
+class GetStockLevelsUseCase @Inject constructor(private val repository: PosRepository) {
+    suspend operator fun invoke(productIds: List<String>): AppResult<Map<String, StockLevel>> =
+        repository.stockLevels(productIds)
 }
 
 class CheckoutUseCase @Inject constructor(private val repository: PosRepository) {

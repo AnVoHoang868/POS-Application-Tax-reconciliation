@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -55,6 +57,7 @@ import com.pos.tax.reconciliation.ui.common.LoadingState
 import com.pos.tax.reconciliation.ui.common.entrance
 import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatter
 import com.pos.tax.reconciliation.ui.feature.pos.labelRes
+import com.pos.tax.reconciliation.ui.feature.pos.overpaidTone
 import com.pos.tax.reconciliation.ui.feature.pos.tone
 
 private const val LOAD_MORE_THRESHOLD = 4
@@ -189,6 +192,10 @@ private fun InvoiceCard(invoice: InvoiceSummary, modifier: Modifier, onClick: ()
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
+                if (invoice.hasOverpaid) {
+                    AppStatusChip(stringResource(R.string.pos_overpaid_chip), invoice.overpaidStatus.overpaidTone())
+                    Spacer(Modifier.width(6.dp))
+                }
                 AppStatusChip(stringResource(invoice.status.labelRes()), invoice.status.tone())
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

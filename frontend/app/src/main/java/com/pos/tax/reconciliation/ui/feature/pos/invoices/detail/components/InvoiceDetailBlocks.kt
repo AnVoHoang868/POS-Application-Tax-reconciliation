@@ -43,11 +43,15 @@ import com.pos.tax.reconciliation.domain.model.pos.InvoiceLine
 import com.pos.tax.reconciliation.domain.model.pos.InvoiceLineType
 import com.pos.tax.reconciliation.domain.model.pos.InvoicePayment
 import com.pos.tax.reconciliation.domain.model.pos.InvoiceStatus
+import com.pos.tax.reconciliation.domain.model.pos.OverpaidStatus
 import com.pos.tax.reconciliation.ui.common.AppPrimaryButton
 import com.pos.tax.reconciliation.ui.common.AppStatusChip
 import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatter
 import com.pos.tax.reconciliation.ui.feature.pos.labelRes
+import com.pos.tax.reconciliation.ui.feature.pos.overpaidResolutionRes
+import com.pos.tax.reconciliation.ui.feature.pos.overpaidTone
 import com.pos.tax.reconciliation.ui.feature.pos.tone
+import com.pos.tax.reconciliation.ui.theme.warningContent
 import kotlinx.coroutines.delay
 import java.math.BigDecimal
 
@@ -82,10 +86,12 @@ internal fun InvoiceHeaderCard(invoice: Invoice, modifier: Modifier = Modifier) 
         modifier = modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(summary.code, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (summary.hasOverpaid) AppStatusChip(stringResource(R.string.pos_overpaid_chip), summary.overpaidStatus.overpaidTone())
                 AppStatusChip(stringResource(invoice.status.labelRes()), invoice.status.tone())
             }
+            if (summary.hasOverpaid) OverpaidNote(invoice)
             Text(
                 text = listOfNotNull(
                     IsoDate.formatDateTime(summary.createdTime).takeIf { it.isNotBlank() },
@@ -241,6 +247,28 @@ private fun InfoLine(label: String, value: String) {
 }
 
 /** Danh sách các khoản thanh toán của hóa đơn (trừ khoản đang chờ đã hiện thành thẻ riêng). */
+/**
+ * Khách chuyển khoản thừa (M10): hóa đơn vẫn hoàn tất vì đã thu đủ, phần thừa không phải doanh thu và chờ chủ cửa hàng
+ * hoàn lại hoặc ghi nhận ở màn Đối soát. Thu ngân thấy ngay để báo khách thay vì chỉ thấy "Hoàn tất".
+ */
+@Composable
+private fun OverpaidNote(invoice: Invoice) {
+    val summary = invoice.summary
+    val amount = CurrencyFormatter.formatVnd(summary.overpaidAmount)
+    val resolution = invoice.payments.firstNotNullOfOrNull { overpaidResolutionRes(it.overpaidResolution) }
+    val handled = summary.overpaidStatus == OverpaidStatus.RESOLVED
+    Text(
+        text = if (handled && resolution != null) {
+            stringResource(R.string.pos_overpaid_resolved, amount, stringResource(resolution))
+        } else {
+            stringResource(R.string.pos_overpaid_pending, amount)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = if (handled) null else FontWeight.SemiBold,
+        color = if (handled) MaterialTheme.colorScheme.onSurfaceVariant else warningContent()
+    )
+}
+
 @Composable
 internal fun PaymentsBlock(invoice: Invoice, modifier: Modifier = Modifier) {
     val payments = invoice.payments.filterNot { it.isPendingTransfer }
@@ -256,6 +284,16 @@ internal fun PaymentsBlock(invoice: Invoice, modifier: Modifier = Modifier) {
                             stringResource(R.string.pos_detail_tendered_change, CurrencyFormatter.formatVnd(p.tenderedAmount), CurrencyFormatter.formatVnd(p.changeAmount ?: 0L)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (p.overpaidAmount > 0) {
+                        Text(
+                            stringResource(
+                                R.string.pos_payment_received_overpaid,
+                                CurrencyFormatter.formatVnd(p.amount + p.overpaidAmount), CurrencyFormatter.formatVnd(p.overpaidAmount)
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = warningContent()
                         )
                     }
                 }

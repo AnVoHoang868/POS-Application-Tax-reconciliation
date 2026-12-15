@@ -19,6 +19,7 @@
 
     <string name="pos_line_serial">IMEI/Serial: %1$s</string>
     <string name="pos_line_price_changed">Đã đổi giá</string>
+    <string name="pos_line_stock_short">Không đủ hàng: chỉ còn %1$s</string>
     <string name="pos_line_remove">Xóa dòng</string>
     <string name="pos_line_one_unit">1 sản phẩm</string>
     <string name="pos_line_decrease">Giảm số lượng</string>
@@ -75,6 +76,12 @@
     <string name="pos_picker_empty_hint">Thử từ khóa khác hoặc làm mới danh mục.</string>
     <string name="pos_tag_warranty">Bảo hành</string>
     <string name="pos_tag_combo">Combo</string>
+    <!-- Tồn bán được (GET /pos/stock) -->
+    <string name="pos_stock_left">Còn %1$s</string>
+    <string name="pos_stock_out">Hết hàng</string>
+    <string name="pos_stock_short_message">Không đủ hàng: %1$s</string>
+    <string name="pos_stock_short_left">%1$s chỉ còn %2$s</string>
+    <string name="pos_stock_short_out">%1$s đã hết hàng</string>
 
     <!-- Thanh toán -->
     <string name="pos_method_cash">Tiền mặt</string>
@@ -156,6 +163,12 @@
     <string name="pos_detail_share_pdf">Chia sẻ PDF</string>
     <string name="pos_detail_share_image">Chia sẻ ảnh</string>
     <string name="pos_detail_now_completed">Đã nhận đủ tiền, hóa đơn hoàn tất.</string>
+    <!-- Khách chuyển khoản thừa (M10) -->
+    <string name="pos_detail_now_completed_overpaid">Hóa đơn hoàn tất, khách chuyển thừa %1$s.</string>
+    <string name="pos_overpaid_chip">Chuyển thừa</string>
+    <string name="pos_overpaid_pending">Khách chuyển thừa %1$s. Hóa đơn đã thu đủ; chủ cửa hàng sẽ hoàn lại phần thừa hoặc ghi nhận ở mục Đối soát.</string>
+    <string name="pos_overpaid_resolved">Khách chuyển thừa %1$s, đã xử lý: %2$s.</string>
+    <string name="pos_payment_received_overpaid">Ngân hàng báo nhận %1$s, thừa %2$s</string>
     <string name="pos_detail_now_cancelled">Hóa đơn đã bị hủy.</string>
 
     <!-- Biên lai (ảnh/PDF) -->

@@ -686,9 +686,10 @@ Phụ thuộc M1, M2, M4. Backend đơn hàng hiện **không trừ kho, không 
 | Phương thức, đường dẫn | Quyền | Request chính | Response chính |
 |---|---|---|---|
 | `GET /pos/payment-options` | `sale.create` | — | tài khoản nhận tiền: `accountId`, `name`, `accountType`, có hỗ trợ QR hay không (**không số dư**) |
+| `GET /pos/stock` | `sale.create` | `product_ids` (lặp tham số, 1..100 mã) | `[{product_id, sellable_quantity}]`: tồn bán được ngay bây giờ (bỏ lô hết hạn, combo tính số bộ trọn, ngừng bán = `0`, `null` = không giới hạn); mã không thuộc cửa hàng bị bỏ qua. Chỉ để hiển thị ở bảng chọn hàng và kiểm sớm trước màn thanh toán; chốt đơn vẫn kiểm lại (thêm 2026-12-15) |
 | `POST /pos/checkout` | `sale.create` | xem dưới | hóa đơn đầy đủ |
 | `GET /pos/invoices` | `sale.create` | `from`, `to` (YYYY-MM-DD, giờ Việt Nam), `status`, `customer_id`, `created_by` (chỉ MANAGER/ADMIN lọc được), `q` (mã, serial, SĐT), `limit`, `cursor` | `items`, `next_cursor`, `total`; STAFF chỉ thấy đơn của mình, MANAGER/ADMIN thấy tất cả (ngoại lệ: tra cứu bảo hành M6 xem máy đã bán của cả cửa hàng, mục 6.6; chủ dự án chốt 2026-10-30) |
-| `GET /pos/invoices/{id}` | `sale.create` | — | hóa đơn, dòng, thanh toán, trạng thái (ứng dụng hỏi lại định kỳ khi đang chờ) |
+| `GET /pos/invoices/{id}` | `sale.create` | — | hóa đơn, dòng, thanh toán, trạng thái (ứng dụng hỏi lại định kỳ khi đang chờ). Từ 2026-12-15 hóa đơn (cả danh sách) có `overpaid_amount`, `overpaid_status` (`null` / `UNHANDLED` / `RESOLVED`) và mỗi khoản thanh toán có `overpaid_amount`, `overpaid_resolution`: khách chuyển khoản thừa (M10 `OVERPAID`, hoặc khoản xác nhận tay mà ngân hàng báo nhiều hơn); hóa đơn vẫn `COMPLETED`, ứng dụng hiện nhãn "Chuyển thừa" |
 | `POST /pos/invoices/{id}/payments` | `sale.create` | `id`, `method`, `account_id`, `amount`, `tendered_amount?` | khoản thanh toán mới cho phần còn thiếu (chỉ khi `PENDING_PAYMENT`) |
 | `POST /pos/invoices/{id}/payments/{paymentId}/cancel` | `sale.create` | — | khoản `CANCELLED` |
 | `POST /pos/invoices/{id}/payments/{paymentId}/confirm` | `payment.confirm_manual` | `note?` | khoản `CONFIRMED` (`MANUAL`); hóa đơn có thể `COMPLETED` |

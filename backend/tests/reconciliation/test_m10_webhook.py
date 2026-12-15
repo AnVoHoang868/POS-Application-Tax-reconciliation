@@ -7,9 +7,9 @@ from typing import Optional
 from httpx import AsyncClient
 
 from tests.m3_helpers import fetch_rows
-from tests.pos.pos_helpers import get_invoice
+from tests.pos.pos_helpers import API as POS, get_invoice
 from tests.reconciliation.m10_helpers import (
-    VN, bank_rows, imported, ledger_count, line, only_result, transfer_of,
+    VN, bank_rows, imported, ledger_count, line, only_result, resolve, transfer_of,
 )
 from tests.reconciliation.test_m10_reconciliation import shop_with_invoice
 
@@ -40,6 +40,12 @@ async def deliver(client: AsyncClient, hook: dict, body: dict, *, secret: Option
                              headers={"Authorization": f"Apikey {secret if secret is not None else hook['secret']}"})
 
 
+async def review_notices(store_id: str) -> list[tuple]:
+    return await fetch_rows(
+        "SELECT user_id, entity_type FROM notifications WHERE store_id = :s AND event_type = 'BANK_TRANSFER_REVIEW'",
+        s=uuid.UUID(store_id))
+
+
 # ------------------------------------------------------------------ khớp tự động qua webhook
 async def test_webhook_confirms_transfer_and_redelivery_is_idempotent(client: AsyncClient):
     shop, invoice, transfer = await shop_with_invoice(client)
@@ -53,8 +59,10 @@ async def test_webhook_confirms_transfer_and_redelivery_is_idempotent(client: As
     paid = await get_invoice(client, shop["admin"], invoice["id"])
     assert paid["status"] == "COMPLETED"
     assert transfer_of(paid)["confirmation_source"] == "BANK_MATCH"
+    assert (paid["overpaid_amount"], paid["overpaid_status"]) == (0, None)
     rec = await only_result(client, shop["admin"])
     assert rec["result"] == "MATCHED"
+    assert await review_notices(shop["store_id"]) == []  # exact amount: nothing for the owner to do
 
     again = await deliver(client, hook, body)  # SePay retry / manual replay
     assert again.status_code == 200 and again.json() == {"success": True}
@@ -75,7 +83,47 @@ async def test_webhook_underpaid_waits_for_owner(client: AsyncClient):
     assert res.status_code == 200
     rec = await only_result(client, shop["admin"])
     assert (rec["result"], rec["difference_amount"], rec["processing_status"]) == ("UNDERPAID", -20_000, "UNHANDLED")
-    assert (await get_invoice(client, shop["admin"], invoice["id"]))["status"] == "PENDING_PAYMENT"
+    pending = await get_invoice(client, shop["admin"], invoice["id"])
+    assert (pending["status"], pending["overpaid_amount"]) == ("PENDING_PAYMENT", 0)
+    assert await review_notices(shop["store_id"]) == [(uuid.UUID(shop["admin_id"]), "reconciliation")]
+
+
+async def test_webhook_overpaid_completes_invoice_and_flags_the_excess(client: AsyncClient):
+    shop, invoice, transfer = await shop_with_invoice(client)  # 379.000: 100.000 cash + 279.000 transfer
+    hook = await enable_webhook(client, shop["admin"])
+    res = await deliver(client, hook, sepay_body(shop["bank"], 300_000, transfer["transfer_code"]))
+    assert res.status_code == 200
+
+    # the invoice is paid in full (completed), and the cashier who made it sees the 21.000 excess
+    seen = await get_invoice(client, shop["staff"], invoice["id"])
+    assert seen["status"] == "COMPLETED"
+    assert (seen["overpaid_amount"], seen["overpaid_status"]) == (21_000, "UNHANDLED")
+    assert (transfer_of(seen)["overpaid_amount"], transfer_of(seen)["overpaid_resolution"]) == (21_000, None)
+    assert [p["overpaid_amount"] for p in seen["payments"] if p["method"] == "CASH"] == [0]
+    listed = (await client.get(f"{POS}/invoices", headers=shop["staff"])).json()["items"]
+    assert [(i["overpaid_amount"], i["overpaid_status"]) for i in listed if i["id"] == invoice["id"]] == \
+        [(21_000, "UNHANDLED")]
+    assert await review_notices(shop["store_id"]) == [(uuid.UUID(shop["admin_id"]), "reconciliation")]
+
+    rec = await only_result(client, shop["admin"])
+    assert (await resolve(client, shop["admin"], rec["id"], "REFUND_CUSTOMER")).status_code == 200
+    after = await get_invoice(client, shop["staff"], invoice["id"])
+    assert (after["overpaid_amount"], after["overpaid_status"]) == (21_000, "RESOLVED")
+    assert transfer_of(after)["overpaid_resolution"] == "REFUND_CUSTOMER"
+
+
+async def test_excess_on_a_manually_confirmed_transfer_is_flagged_too(client: AsyncClient):
+    shop, invoice, transfer = await shop_with_invoice(client)
+    confirm = await client.post(f"{POS}/invoices/{invoice['id']}/payments/{transfer['id']}/confirm",
+                                headers=shop["admin"])
+    assert confirm.status_code == 200
+    hook = await enable_webhook(client, shop["admin"])
+    await deliver(client, hook, sepay_body(shop["bank"], 300_000, transfer["transfer_code"]))
+
+    rec = await only_result(client, shop["admin"])
+    assert (rec["result"], rec["difference_amount"]) == ("MANUAL_CONFIRMED", 21_000)
+    seen = await get_invoice(client, shop["staff"], invoice["id"])
+    assert (seen["overpaid_amount"], seen["overpaid_status"]) == (21_000, "UNHANDLED")
 
 
 async def test_money_out_is_stored_without_matching(client: AsyncClient):

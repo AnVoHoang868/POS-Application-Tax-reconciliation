@@ -24,6 +24,7 @@ import com.pos.tax.reconciliation.domain.usecase.pos.ConfirmPaymentUseCase
 import com.pos.tax.reconciliation.domain.usecase.pos.GetInvoiceUseCase
 import com.pos.tax.reconciliation.domain.usecase.pos.GetPaymentOptionsUseCase
 import com.pos.tax.reconciliation.domain.usecase.pos.GetReceiptUseCase
+import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -143,12 +144,19 @@ class InvoiceDetailViewModel @Inject constructor(
     }
 
     private fun notifyStatusChange(invoice: Invoice) {
-        val res = when (invoice.status) {
-            InvoiceStatus.COMPLETED -> R.string.pos_detail_now_completed
-            InvoiceStatus.CANCELLED -> R.string.pos_detail_now_cancelled
+        val effect = when (invoice.status) {
+            // Webhook confirmed more than the payment asked for: say so instead of "đã nhận đủ tiền"
+            InvoiceStatus.COMPLETED -> if (invoice.summary.hasOverpaid) {
+                InvoiceDetailUiEffect.ShowMessageRes(
+                    R.string.pos_detail_now_completed_overpaid, listOf(CurrencyFormatter.formatVnd(invoice.summary.overpaidAmount))
+                )
+            } else {
+                InvoiceDetailUiEffect.ShowMessageRes(R.string.pos_detail_now_completed)
+            }
+            InvoiceStatus.CANCELLED -> InvoiceDetailUiEffect.ShowMessageRes(R.string.pos_detail_now_cancelled)
             InvoiceStatus.PENDING_PAYMENT -> return
         }
-        _uiEffect.trySend(InvoiceDetailUiEffect.ShowMessageRes(res))
+        _uiEffect.trySend(effect)
     }
 
     /** Chạy một thao tác thay đổi hóa đơn rồi cập nhật theo hóa đơn máy chủ trả về. */

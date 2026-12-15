@@ -9,10 +9,14 @@ import com.pos.tax.reconciliation.domain.model.pos.InvoiceSummary
 import com.pos.tax.reconciliation.domain.model.pos.PaymentOption
 import com.pos.tax.reconciliation.domain.model.pos.PaymentParams
 import com.pos.tax.reconciliation.domain.model.pos.Receipt
+import com.pos.tax.reconciliation.domain.model.pos.StockLevel
 
 /** Bán hàng và thanh toán (M5). Giá, tồn, giảm giá do máy chủ tính; ứng dụng chỉ hiển thị kết quả. */
 interface PosRepository {
     suspend fun paymentOptions(): AppResult<List<PaymentOption>>
+
+    /** Tồn bán được theo máy chủ, theo mã sản phẩm; mã không thuộc cửa hàng không có trong kết quả. */
+    suspend fun stockLevels(productIds: List<String>): AppResult<Map<String, StockLevel>>
 
     /** 201 khi tạo mới, 200 khi gửi lại cùng id: cả hai đều trả về hóa đơn. */
     suspend fun checkout(params: CheckoutParams): AppResult<Invoice>

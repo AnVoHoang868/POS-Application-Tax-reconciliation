@@ -393,6 +393,10 @@ class ReconciliationService:
         if transaction_type == BankTxnType.CREDIT:
             payment_by_code = await ReconciliationService._payments_by_code(db, store_id, [txn])
             rec = await ReconciliationService._reconcile_new(db, store_id, None, txn, payment_by_code, now)
+            if rec.processing_status == UNHANDLED:
+                # nobody is watching the reconciliation screen when a webhook arrives: push it to the owner
+                await notify(db, store_id=store_id, event_type="BANK_TRANSFER_REVIEW", entity_type="reconciliation",
+                             entity_id=rec.id, permission="reconciliation.manage")
         return txn, rec, True
 
     # ------------------------------------------------------------------ đọc

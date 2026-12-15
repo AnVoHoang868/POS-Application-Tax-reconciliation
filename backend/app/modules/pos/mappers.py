@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from typing import Optional
 
-from app.db.enum import PaymentStatus
+from app.db.enum import PaymentStatus, ProcessingStatus
 from app.db.models.invoice import Invoice, InvoiceDetail, InvoicePayment
+from app.db.models.ledger import Reconciliation
 from app.db.models.store import Store
 from app.modules.pos import payments as payment_ops
 from app.modules.pos.schemas import (
@@ -13,14 +14,26 @@ from app.modules.pos.schemas import (
 )
 
 
-def to_payment(payment: InvoicePayment) -> PaymentResponse:
+def _overpaid_status(rows: list[Reconciliation]) -> Optional[str]:
+    """UNHANDLED while any excess still waits for the owner (refund, other income...), RESOLVED once all are handled."""
+    if not rows:
+        return None
+    unhandled = any(r.processing_status == ProcessingStatus.UNHANDLED.value for r in rows)
+    return (ProcessingStatus.UNHANDLED if unhandled else ProcessingStatus.RESOLVED).value
+
+
+def to_payment(payment: InvoicePayment, overpayments: list[Reconciliation]) -> PaymentResponse:
+    # A payment is settled by at most one bank line (a second line with its code is UNMATCHED), so one excess at most
+    excess = next((r for r in overpayments if r.payment_id == payment.id), None)
     response = PaymentResponse(
         id=payment.id, method=payment.payment_method, account_id=payment.account_id,
         account_name=payment.account.name, payment_amount=payment.payment_amount,
         tendered_amount=payment.tendered_amount, change_amount=payment.change_amount,
         payment_fee=payment.payment_fee, status=payment.status, confirmation_source=payment.confirmation_source,
         confirmed_at=payment.confirmed_at, confirmed_by=payment.confirmed_by, expires_at=payment.expires_at,
-        transfer_code=payment.transfer_code,
+        transfer_code=payment.transfer_code, overpaid_amount=excess.difference_amount if excess else 0,
+        overpaid_resolution=(excess.resolution_action if excess is not None
+                             and excess.processing_status == ProcessingStatus.RESOLVED.value else None),
     )
     if payment.transfer_code and payment.status == PaymentStatus.PENDING.value:
         qr = payment_ops.qr_payload(payment.account, payment)
@@ -55,6 +68,8 @@ def _summary_fields(invoice: Invoice) -> dict:
         payment_amount=invoice.payment_amount, paid_amount=invoice.paid_amount,
         created_time=invoice.created_time, completed_at=invoice.completed_at,
         pending_expires_at=invoice.pending_expires_at,
+        overpaid_amount=sum(r.difference_amount for r in invoice.overpayments),
+        overpaid_status=_overpaid_status(invoice.overpayments),
     )
 
 
@@ -83,7 +98,7 @@ def to_response(invoice: Invoice) -> InvoiceResponse:
         loyalty_points_redeemed=invoice.loyalty_points_redeemed,
         cancelled_at=invoice.cancelled_at, cancelled_by=invoice.cancelled_by, cancel_reason=invoice.cancel_reason,
         note=invoice.note, buyer=_buyer(invoice), lines=[to_line(d) for d in invoice.details],
-        payments=[to_payment(p) for p in invoice.payments],
+        payments=[to_payment(p, invoice.overpayments) for p in invoice.payments],
     )
 
 

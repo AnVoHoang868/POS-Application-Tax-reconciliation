@@ -31,7 +31,7 @@ EVENTS: dict[str, tuple[str, str]] = {
     "STOCK_COUNT_APPROVED": ("Phiếu kiểm kê đã được duyệt", "Phiếu kiểm kê của bạn đã được duyệt."),
     "STOCK_COUNT_CANCELLED": ("Phiếu kiểm kê đã bị hủy", "Phiếu kiểm kê của bạn đã bị hủy."),
     "BANK_TRANSFER_REVIEW": ("Giao dịch cần xem lại",
-                             "Có giao dịch chuyển khoản chưa khớp với hóa đơn, cần bạn xử lý."),
+                             "Có giao dịch chuyển khoản chưa khớp hoặc lệch số tiền so với hóa đơn, cần bạn xử lý."),
 }
 
 

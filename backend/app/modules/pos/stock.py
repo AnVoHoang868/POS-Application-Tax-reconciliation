@@ -3,16 +3,17 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 from typing import Iterable, Optional
 
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.db.enum import InvoiceStatus
+from app.db.enum import InvoiceStatus, ProductBusinessStatus, ProductType
 from app.db.models.invoice import Invoice, InvoiceDetail
 from app.db.models.product import ComboComponent, InventoryBatch, Product
+from app.modules.pos.pricing import QUANTITY_SCALE
 
 StockPiece = tuple[Optional[InventoryBatch], Decimal]
 
@@ -149,3 +150,63 @@ async def ensure_serials_available(
             "SERIAL_ALREADY_SOLD", f"Serial {sold.serial_number} đã được bán.", 409,
             {"product_id": str(sold.product_id), "serial": sold.serial_number},
         )
+
+
+async def sellable_quantities(
+    db: AsyncSession, store_id: uuid.UUID, product_ids: Iterable[uuid.UUID], today: date
+) -> dict[uuid.UUID, Optional[Decimal]]:
+    """
+    What a checkout would accept right now for each product of the store, read without locks: for display in the
+    product picker only, the checkout checks again under lock. None = no stock limit (service, combo of services).
+    Same rules as the checkout: expired batches do not count (M5-R4), and a product or combo component that cannot be
+    sold gives 0 (BR-PRD-08). Ids of other stores are left out.
+    """
+    requested = list(dict.fromkeys(product_ids))
+    components = await combo_components(db, requested)
+    ids = set(requested) | {c.component_product_id for cs in components.values() for c in cs}
+    products = {p.id: p for p in (await db.execute(
+        select(Product).where(Product.id.in_(ids), Product.store_id == store_id))).scalars()}
+    expiry_ids = [p.id for p in products.values() if p.track_expiry]
+    batch_stock = dict((await db.execute(
+        select(InventoryBatch.product_id, func.sum(InventoryBatch.quantity))
+        .where(InventoryBatch.store_id == store_id, InventoryBatch.product_id.in_(expiry_ids),
+               InventoryBatch.quantity > 0, InventoryBatch.expiry_date >= today)
+        .group_by(InventoryBatch.product_id))).all()) if expiry_ids else {}
+
+    def sellable(product: Product) -> bool:
+        return not product.is_deleted and product.business_status == ProductBusinessStatus.ON_SALE.value
+
+    def own(product: Product) -> Optional[Decimal]:
+        if not product.is_inventory_tracked:
+            return None
+        quantity = batch_stock.get(product.id, Decimal("0")) if product.track_expiry else product.stock_quantity
+        return quantity.quantize(QUANTITY_SCALE)
+
+    def combo(product: Product) -> Optional[Decimal]:
+        parts = components.get(product.id, [])
+        if not parts:
+            return Decimal("0.000")
+        sets: Optional[Decimal] = None
+        for part in parts:
+            item = products.get(part.component_product_id)
+            if item is None or not sellable(item) or item.track_warranty:
+                return Decimal("0.000")  # the checkout refuses the whole combo
+            stock = own(item)
+            if stock is not None:
+                whole = (stock / part.quantity).to_integral_value(rounding=ROUND_FLOOR).quantize(QUANTITY_SCALE)
+                sets = whole if sets is None else min(sets, whole)
+        return sets
+
+    out: dict[uuid.UUID, Optional[Decimal]] = {}
+    for product_id in requested:
+        product = products.get(product_id)
+        if product is None:
+            continue
+        if not sellable(product):
+            out[product_id] = Decimal("0.000")
+        elif product.product_type == ProductType.COMBO.value:
+            out[product_id] = combo(product)
+        else:
+            out[product_id] = own(product)
+    return out
+

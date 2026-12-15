@@ -37,7 +37,11 @@ data class InvoicePayment(
     val bankCode: String?,
     val accountNumber: String?,
     val accountHolder: String?,
-    val transferContent: String?
+    val transferContent: String?,
+    /** Tiền ngân hàng báo về vượt số cần thu của khoản này (M10); 0 khi không thừa. */
+    val overpaidAmount: Long = 0L,
+    /** Cách chủ cửa hàng đã xử lý phần thừa (REFUND_CUSTOMER, RECORD_OTHER_INCOME...); null khi chưa xử lý. */
+    val overpaidResolution: String? = null
 ) {
     val isPendingTransfer: Boolean get() = status == PaymentStatus.PENDING && method.isTransfer
 }
@@ -54,8 +58,13 @@ data class InvoiceSummary(
     val paidAmount: Long,
     val createdTime: String?,
     val completedAt: String?,
-    val pendingExpiresAt: String?
-)
+    val pendingExpiresAt: String?,
+    /** Khách chuyển khoản thừa (M10). Hóa đơn vẫn hoàn tất; phần thừa chờ chủ cửa hàng hoàn lại hoặc ghi nhận. */
+    val overpaidAmount: Long = 0L,
+    val overpaidStatus: OverpaidStatus? = null
+) {
+    val hasOverpaid: Boolean get() = overpaidAmount > 0
+}
 
 data class Invoice(
     val summary: InvoiceSummary,

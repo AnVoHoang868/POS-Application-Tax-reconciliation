@@ -6,11 +6,22 @@ import com.pos.tax.reconciliation.domain.model.pos.InvoiceLineType
 import com.pos.tax.reconciliation.domain.model.pos.InvoicePayment
 import com.pos.tax.reconciliation.domain.model.pos.InvoiceStatus
 import com.pos.tax.reconciliation.domain.model.pos.InvoiceSummary
+import com.pos.tax.reconciliation.domain.model.pos.OverpaidStatus
 import com.pos.tax.reconciliation.domain.model.pos.PaymentMethod
 import com.pos.tax.reconciliation.domain.model.pos.PaymentOption
 import com.pos.tax.reconciliation.domain.model.pos.PaymentStatus
+import com.pos.tax.reconciliation.domain.model.pos.StockLevel
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
+
+/** `GET /pos/stock`: số lượng là chuỗi thập phân 3 chữ số; null là không giới hạn (dịch vụ). */
+@JsonClass(generateAdapter = true)
+data class StockLevelDto(
+    @Json(name = "product_id") val productId: String,
+    @Json(name = "sellable_quantity") val sellableQuantity: String? = null
+) {
+    fun toDomain() = StockLevel(productId, sellableQuantity?.toBigDecimalOrNull())
+}
 
 @JsonClass(generateAdapter = true)
 data class PaymentOptionDto(
@@ -43,14 +54,17 @@ data class InvoicePaymentDto(
     @Json(name = "bank_code") val bankCode: String? = null,
     @Json(name = "account_number") val accountNumber: String? = null,
     @Json(name = "account_holder") val accountHolder: String? = null,
-    @Json(name = "transfer_content") val transferContent: String? = null
+    @Json(name = "transfer_content") val transferContent: String? = null,
+    @Json(name = "overpaid_amount") val overpaidAmount: Long = 0L,
+    @Json(name = "overpaid_resolution") val overpaidResolution: String? = null
 ) {
     fun toDomain() = InvoicePayment(
         id = id, method = PaymentMethod.fromCode(method), accountId = accountId, accountName = accountName,
         amount = paymentAmount, tenderedAmount = tenderedAmount, changeAmount = changeAmount,
         status = PaymentStatus.fromCode(status), expiresAt = expiresAt, transferCode = transferCode,
         qrPayload = qrPayload, bankCode = bankCode, accountNumber = accountNumber,
-        accountHolder = accountHolder, transferContent = transferContent
+        accountHolder = accountHolder, transferContent = transferContent,
+        overpaidAmount = overpaidAmount, overpaidResolution = overpaidResolution
     )
 }
 
@@ -94,13 +108,16 @@ data class InvoiceSummaryDto(
     @Json(name = "paid_amount") val paidAmount: Long = 0L,
     @Json(name = "created_time") val createdTime: String? = null,
     @Json(name = "completed_at") val completedAt: String? = null,
-    @Json(name = "pending_expires_at") val pendingExpiresAt: String? = null
+    @Json(name = "pending_expires_at") val pendingExpiresAt: String? = null,
+    @Json(name = "overpaid_amount") val overpaidAmount: Long = 0L,
+    @Json(name = "overpaid_status") val overpaidStatus: String? = null
 ) {
     fun toDomain() = InvoiceSummary(
         id = id, code = invoiceCode, status = InvoiceStatus.fromCode(status), createdByName = createdByName,
         customerName = customerName, totalAmount = totalAmount, discountAmount = discountAmount,
         paymentAmount = paymentAmount, paidAmount = paidAmount, createdTime = createdTime,
-        completedAt = completedAt, pendingExpiresAt = pendingExpiresAt
+        completedAt = completedAt, pendingExpiresAt = pendingExpiresAt,
+        overpaidAmount = overpaidAmount, overpaidStatus = OverpaidStatus.fromCode(overpaidStatus)
     )
 }
 
@@ -129,14 +146,17 @@ data class InvoiceDto(
     @Json(name = "cancel_reason") val cancelReason: String? = null,
     @Json(name = "note") val note: String? = null,
     @Json(name = "lines") val lines: List<InvoiceLineDto> = emptyList(),
-    @Json(name = "payments") val payments: List<InvoicePaymentDto> = emptyList()
+    @Json(name = "payments") val payments: List<InvoicePaymentDto> = emptyList(),
+    @Json(name = "overpaid_amount") val overpaidAmount: Long = 0L,
+    @Json(name = "overpaid_status") val overpaidStatus: String? = null
 ) {
     fun toDomain() = Invoice(
         summary = InvoiceSummary(
             id = id, code = invoiceCode, status = InvoiceStatus.fromCode(status), createdByName = createdByName,
             customerName = customerName, totalAmount = totalAmount, discountAmount = discountAmount,
             paymentAmount = paymentAmount, paidAmount = paidAmount, createdTime = createdTime,
-            completedAt = completedAt, pendingExpiresAt = pendingExpiresAt
+            completedAt = completedAt, pendingExpiresAt = pendingExpiresAt,
+            overpaidAmount = overpaidAmount, overpaidStatus = OverpaidStatus.fromCode(overpaidStatus)
         ),
         voucherCode = voucherCode, voucherDiscountAmount = voucherDiscountAmount,
         manualDiscountAmount = manualDiscountAmount, loyaltyDiscountAmount = loyaltyDiscountAmount,
