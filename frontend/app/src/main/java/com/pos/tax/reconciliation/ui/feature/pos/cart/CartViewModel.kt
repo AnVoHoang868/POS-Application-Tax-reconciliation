@@ -11,11 +11,14 @@ import com.pos.tax.reconciliation.core.util.UuidV7
 import com.pos.tax.reconciliation.data.local.datastore.TokenManager
 import com.pos.tax.reconciliation.domain.model.pos.CartCalculator
 import com.pos.tax.reconciliation.domain.model.pos.CartOps
+import com.pos.tax.reconciliation.domain.model.pos.CartStock
 import com.pos.tax.reconciliation.domain.model.pos.ManualDiscount
 import com.pos.tax.reconciliation.domain.model.pos.PriceOverride
+import com.pos.tax.reconciliation.domain.model.pos.StockLevel
 import com.pos.tax.reconciliation.domain.model.product.CatalogProduct
 import com.pos.tax.reconciliation.domain.model.store.LoyaltyConfig
 import com.pos.tax.reconciliation.domain.usecase.pos.FindCatalogByBarcodeUseCase
+import com.pos.tax.reconciliation.domain.usecase.pos.GetStockLevelsUseCase
 import com.pos.tax.reconciliation.domain.usecase.pos.SyncCatalogUseCase
 import com.pos.tax.reconciliation.domain.usecase.store.GetLoyaltyConfigUseCase
 import com.pos.tax.reconciliation.domain.usecase.voucher.ValidateVoucherUseCase
@@ -32,13 +35,17 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
 import javax.inject.Inject
 
 /** Phần trạng thái chỉ thuộc màn giỏ hàng (không chia sẻ với màn thanh toán). */
 private data class CartLocal(
     val sheet: CartSheet = CartSheet.None,
     val loyaltyConfig: LoyaltyConfig = LoyaltyConfig.Disabled,
-    val isValidatingVoucher: Boolean = false
+    val isValidatingVoucher: Boolean = false,
+    /** Tồn bán được đã hỏi máy chủ, theo mã sản phẩm (bộ đệm danh mục không có tồn). */
+    val stock: Map<String, StockLevel> = emptyMap(),
+    val isCheckingStock: Boolean = false
 )
 
 @HiltViewModel
@@ -49,7 +56,8 @@ class CartViewModel @Inject constructor(
     private val findByBarcode: FindCatalogByBarcodeUseCase,
     private val validateVoucher: ValidateVoucherUseCase,
     private val getLoyaltyConfig: GetLoyaltyConfigUseCase,
-    private val syncCatalog: SyncCatalogUseCase
+    private val syncCatalog: SyncCatalogUseCase,
+    private val getStockLevels: GetStockLevelsUseCase
 ) : ViewModel() {
 
     private val canManualDiscount get() = permissionChecker.has(Permissions.DISCOUNT_MANUAL)
@@ -78,7 +86,9 @@ class CartViewModel @Inject constructor(
             isValidatingVoucher = l.isValidatingVoucher,
             sheet = l.sheet,
             canManualDiscount = canManualDiscount,
-            canOverridePrice = canOverridePrice
+            canOverridePrice = canOverridePrice,
+            shortages = CartStock.shortages(cart.items, l.stock).associateBy { it.product.id },
+            isCheckingStock = l.isCheckingStock
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), CartUiState())
 
@@ -101,7 +111,7 @@ class CartViewModel @Inject constructor(
     fun onEvent(event: CartUiEvent) {
         when (event) {
             CartUiEvent.OnOpenPicker -> openSheet(CartSheet.Picker)
-            is CartUiEvent.OnProductPicked -> addProduct(event.product)
+            is CartUiEvent.OnProductPicked -> addIfInStock(event.product, event.stock)
             is CartUiEvent.OnBarcodeScanned -> onBarcode(event.code)
             is CartUiEvent.OnQuantityChanged -> {
                 store.update { it.copy(items = CartOps.setQuantity(it.items, event.lineId, event.quantity)) }
@@ -166,9 +176,40 @@ class CartViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Hỏi lại tồn của cả giỏ trước khi sang màn thanh toán, để thu ngân biết hết hàng trước khi chọn phương thức
+     * thanh toán. Lỗi mạng thì vẫn cho đi tiếp: chốt đơn ở máy chủ kiểm lại tồn.
+     */
     private fun checkout() {
-        if (uiState.value.isEmpty) emit(CartUiEffect.ShowMessageRes(R.string.pos_cart_empty_error))
-        else emit(CartUiEffect.NavigateToCheckout)
+        if (uiState.value.isEmpty) {
+            emit(CartUiEffect.ShowMessageRes(R.string.pos_cart_empty_error))
+            return
+        }
+        if (local.value.isCheckingStock) return
+        viewModelScope.launch {
+            local.update { it.copy(isCheckingStock = true) }
+            val fresh = getStockLevels(store.current.items.map { it.product.id }.distinct())
+            local.update { l ->
+                l.copy(isCheckingStock = false, stock = if (fresh is AppResult.Success) l.stock + fresh.data else l.stock)
+            }
+            val shortages = CartStock.shortages(store.current.items, local.value.stock)
+            emit(if (shortages.isEmpty()) CartUiEffect.NavigateToCheckout else CartUiEffect.ShowShortages(shortages))
+        }
+    }
+
+    /** Thêm một đơn vị [product] nếu còn hàng; [known] là tồn bảng chọn đã có, null thì hỏi máy chủ. */
+    private fun addIfInStock(product: CatalogProduct, known: StockLevel?) {
+        viewModelScope.launch {
+            val level = known ?: (getStockLevels(listOf(product.id)) as? AppResult.Success)?.data?.get(product.id)
+            if (level != null) local.update { it.copy(stock = it.stock + (product.id to level)) }
+            val shortage = CartStock.shortageIfAdded(store.current.items, product, BigDecimal.ONE, level)
+            if (shortage == null) {
+                addProduct(product)
+            } else {
+                closeSheet()
+                emit(CartUiEffect.ShowShortages(listOf(shortage)))
+            }
+        }
     }
 
     private fun addProduct(product: CatalogProduct) {
@@ -189,7 +230,7 @@ class CartViewModel @Inject constructor(
         }
         viewModelScope.launch {
             when (val result = findByBarcode(code)) {
-                is AppResult.Success -> addProduct(result.data)
+                is AppResult.Success -> addIfInStock(result.data, known = null)
                 is AppResult.Failure -> emit(CartUiEffect.ShowMessage(result.error.displayMessage))
                 AppResult.Loading -> Unit
             }

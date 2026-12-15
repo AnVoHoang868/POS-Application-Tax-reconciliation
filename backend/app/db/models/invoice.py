@@ -110,6 +110,13 @@ class Invoice(Base):
     )
     creator = relationship("User", foreign_keys=[created_by], lazy="raise")
     customer = relationship("Customer", foreign_keys=[customer_id], lazy="raise")
+    # M10: bank lines that brought more than the payment asked for. Only OVERPAID and MANUAL_CONFIRMED rows can have
+    # a positive difference (UNDERPAID is negative, UNMATCHED is 0), so the sign alone selects them.
+    overpayments = relationship(
+        "Reconciliation", primaryjoin="and_(Invoice.id == foreign(Reconciliation.invoice_id), "
+                                      "Reconciliation.difference_amount > 0)",
+        order_by="Reconciliation.reconciliation_time", viewonly=True, lazy="raise",
+    )
 
     @property
     def is_pending(self) -> bool:

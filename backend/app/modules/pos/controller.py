@@ -18,8 +18,10 @@ from app.modules.pos.checkout import CheckoutService
 from app.modules.pos.invoices import InvoiceService
 from app.modules.pos.schemas import (
     CancelPendingRequest, CheckoutRequest, ConfirmPaymentRequest, InvoiceResponse, InvoiceSummaryResponse,
-    PaymentInput, PaymentOptionResponse, ReceiptResponse,
+    PaymentInput, PaymentOptionResponse, ReceiptResponse, StockLevelResponse,
 )
+from app.modules.pos.stock import sellable_quantities
+from app.services.ledger import utcnow, vn_date
 
 router = APIRouter(prefix="/pos", tags=["POS (Bán hàng & thanh toán)"])
 
@@ -33,6 +35,20 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 async def payment_options(user: Seller, db: DbSession):
     """Quyền: `sale.create`. Chỉ tài khoản đang hoạt động; STAFF không thấy số dư."""
     return await InvoiceService.payment_options(db, user.store_id)
+
+
+@router.get("/stock", response_model=list[StockLevelResponse], summary="Tồn bán được của sản phẩm (bảng chọn hàng)")
+async def stock_levels(
+    user: Seller, db: DbSession,
+    product_ids: Annotated[list[uuid.UUID], Query(min_length=1, max_length=100)],
+):
+    """
+    Quyền: `sale.create`. Số lượng chốt đơn sẽ nhận nếu bán ngay bây giờ: không tính lô đã hết hạn, combo tính theo
+    thành phần (số bộ trọn), sản phẩm ngừng bán là 0, `null` là không giới hạn (dịch vụ).
+    Chỉ để hiển thị: tồn có thể đổi trước khi chốt, chốt đơn vẫn kiểm lại. Mã không thuộc cửa hàng bị bỏ qua.
+    """
+    levels = await sellable_quantities(db, user.store_id, product_ids, vn_date(utcnow()))
+    return [StockLevelResponse(product_id=product_id, sellable_quantity=q) for product_id, q in levels.items()]
 
 
 @router.post("/checkout", response_model=InvoiceResponse, status_code=status.HTTP_201_CREATED,

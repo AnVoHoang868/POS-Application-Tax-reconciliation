@@ -9,6 +9,7 @@ import com.pos.tax.reconciliation.domain.model.product.CatalogProduct
 import com.pos.tax.reconciliation.domain.model.product.ProductType
 import com.pos.tax.reconciliation.domain.model.store.LoyaltyConfig
 import com.pos.tax.reconciliation.domain.usecase.pos.FindCatalogByBarcodeUseCase
+import com.pos.tax.reconciliation.domain.usecase.pos.GetStockLevelsUseCase
 import com.pos.tax.reconciliation.domain.usecase.pos.SyncCatalogUseCase
 import com.pos.tax.reconciliation.domain.usecase.store.GetLoyaltyConfigUseCase
 import com.pos.tax.reconciliation.domain.usecase.voucher.ValidateVoucherUseCase
@@ -40,6 +41,7 @@ class CartViewModelPriceOverrideTest {
     private val validateVoucher = mockk<ValidateVoucherUseCase>(relaxed = true)
     private val getLoyaltyConfig = mockk<GetLoyaltyConfigUseCase>()
     private val syncCatalog = mockk<SyncCatalogUseCase>()
+    private val getStockLevels = mockk<GetStockLevelsUseCase>()
 
     private val product = CatalogProduct(
         id = "p1", sku = "SKU-1", barcode = null, name = "Chuột", unit = "cái", productType = ProductType.GOODS,
@@ -52,6 +54,7 @@ class CartViewModelPriceOverrideTest {
         coEvery { tokenManager.getUserId() } returns "u1"
         coEvery { getLoyaltyConfig() } returns AppResult.Success(LoyaltyConfig.Disabled)
         coEvery { syncCatalog(any()) } returns AppResult.Success(Unit)
+        coEvery { getStockLevels(any()) } returns AppResult.Success(emptyMap())
     }
 
     @After
@@ -61,7 +64,9 @@ class CartViewModelPriceOverrideTest {
     private fun TestScope.vm(vararg flags: String): CartViewModel {
         val checker = PermissionChecker()
         checker.update(flags.toList())
-        val viewModel = CartViewModel(store, checker, tokenManager, findByBarcode, validateVoucher, getLoyaltyConfig, syncCatalog)
+        val viewModel = CartViewModel(
+            store, checker, tokenManager, findByBarcode, validateVoucher, getLoyaltyConfig, syncCatalog, getStockLevels
+        )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }

@@ -86,6 +86,6 @@ fun InvoiceDetailUiEvent.changesInvoice(): Boolean = when (this) {
 
 sealed interface InvoiceDetailUiEffect {
     data class ShowMessage(val message: String) : InvoiceDetailUiEffect
-    data class ShowMessageRes(val resId: Int) : InvoiceDetailUiEffect
+    data class ShowMessageRes(val resId: Int, val args: List<Any> = emptyList()) : InvoiceDetailUiEffect
     data class ShareReceipt(val chooser: Intent) : InvoiceDetailUiEffect
 }

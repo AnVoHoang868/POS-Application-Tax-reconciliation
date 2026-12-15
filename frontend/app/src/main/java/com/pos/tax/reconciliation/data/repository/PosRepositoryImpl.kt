@@ -21,6 +21,7 @@ import com.pos.tax.reconciliation.domain.model.pos.InvoiceSummary
 import com.pos.tax.reconciliation.domain.model.pos.PaymentOption
 import com.pos.tax.reconciliation.domain.model.pos.PaymentParams
 import com.pos.tax.reconciliation.domain.model.pos.Receipt
+import com.pos.tax.reconciliation.domain.model.pos.StockLevel
 import com.pos.tax.reconciliation.domain.repository.PosRepository
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -34,6 +35,20 @@ class PosRepositoryImpl @Inject constructor(
 
     override suspend fun paymentOptions(): AppResult<List<PaymentOption>> =
         safeApiCall { api.paymentOptions() }.map { list -> list.map { it.toDomain() } }
+
+    override suspend fun stockLevels(productIds: List<String>): AppResult<Map<String, StockLevel>> {
+        val ids = productIds.distinct()
+        if (ids.isEmpty()) return AppResult.Success(emptyMap())
+        val levels = mutableMapOf<String, StockLevel>()
+        for (chunk in ids.chunked(STOCK_IDS_PER_CALL)) { // the server takes at most 100 ids per call
+            when (val result = safeApiCall { api.stock(chunk) }) {
+                is AppResult.Success -> result.data.forEach { levels[it.productId] = it.toDomain() }
+                is AppResult.Failure -> return result
+                AppResult.Loading -> Unit
+            }
+        }
+        return AppResult.Success(levels)
+    }
 
     override suspend fun checkout(params: CheckoutParams): AppResult<Invoice> =
         safeApiCall { api.checkout(params.toDto()) }.map { it.toDomain() }
@@ -107,3 +122,4 @@ private fun CheckoutParams.toDto() = CheckoutRequestDto(
 )
 
 private const val QUANTITY_SCALE = 3
+private const val STOCK_IDS_PER_CALL = 100

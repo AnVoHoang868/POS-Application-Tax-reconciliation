@@ -35,9 +35,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.domain.model.pos.CartItem
+import com.pos.tax.reconciliation.domain.model.pos.StockShortage
 import com.pos.tax.reconciliation.ui.common.AppDialog
 import com.pos.tax.reconciliation.ui.common.AppTextField
 import com.pos.tax.reconciliation.ui.feature.account.components.CurrencyFormatter
+import com.pos.tax.reconciliation.ui.feature.pos.picker.stockText
 import com.pos.tax.reconciliation.ui.feature.products.components.ProductThumb
 import com.pos.tax.reconciliation.ui.feature.products.formatQuantity
 import com.pos.tax.reconciliation.ui.feature.products.parseQuantity
@@ -45,7 +47,7 @@ import com.pos.tax.reconciliation.ui.feature.products.parseQuantity
 /**
  * Một dòng giỏ hàng. Số tiền là tạm tính (máy chủ tính lại khi chốt đơn); người có `price.override` đổi được giá bán của dòng
  * ([canOverridePrice]), dòng đã đổi giá hiện giá gốc gạch ngang và nút về giá gốc. Dòng có serial luôn là 1 đơn vị nên không có nút
- * đổi số lượng.
+ * đổi số lượng. [shortage]: sản phẩm của dòng đang vượt tồn bán được (hiện cảnh báo đỏ).
  */
 @Composable
 internal fun CartLineCard(
@@ -53,6 +55,7 @@ internal fun CartLineCard(
     onQuantityChange: (Double) -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    shortage: StockShortage? = null,
     canOverridePrice: Boolean = false,
     onChangePrice: () -> Unit = {},
     onRestorePrice: () -> Unit = {}
@@ -98,6 +101,18 @@ internal fun CartLineCard(
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (overridden) FontWeight.SemiBold else null,
                             color = if (overridden) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (shortage != null) {
+                        Text(
+                            text = if (shortage.available.signum() > 0) {
+                                stringResource(R.string.pos_line_stock_short, stockText(shortage.available, item.product.unit))
+                            } else {
+                                stringResource(R.string.pos_stock_out)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                     if (overridden) {

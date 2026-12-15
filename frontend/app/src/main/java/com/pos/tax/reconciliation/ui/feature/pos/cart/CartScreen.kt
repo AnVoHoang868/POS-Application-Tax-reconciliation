@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.pos.cart
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.domain.model.pos.StockShortage
 import com.pos.tax.reconciliation.ui.common.AppHero
 import com.pos.tax.reconciliation.ui.common.AppHeroTopBar
 import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
@@ -52,6 +54,7 @@ import com.pos.tax.reconciliation.ui.feature.pos.cart.components.ManualDiscountD
 import com.pos.tax.reconciliation.ui.feature.pos.cart.components.PriceOverrideDialog
 import com.pos.tax.reconciliation.ui.feature.pos.cart.components.SerialInputDialog
 import com.pos.tax.reconciliation.ui.feature.pos.picker.PosProductPickerSheet
+import com.pos.tax.reconciliation.ui.feature.pos.picker.stockText
 import com.pos.tax.reconciliation.ui.theme.AppWhite
 
 /**
@@ -113,11 +116,22 @@ private fun CartEffects(
             when (effect) {
                 is CartUiEffect.ShowMessage -> showMessage(effect.message)
                 is CartUiEffect.ShowMessageRes -> showMessage(context.getString(effect.resId))
+                is CartUiEffect.ShowShortages -> showMessage(shortageMessage(context, effect.shortages))
                 CartUiEffect.NavigateToCheckout -> onCheckout()
             }
         }
     }
 }
+
+/** "Không đủ hàng: Sữa tươi chỉ còn 2 hộp; Bánh mì đã hết hàng". */
+private fun shortageMessage(context: Context, shortages: List<StockShortage>): String =
+    context.getString(R.string.pos_stock_short_message, shortages.joinToString("; ") {
+        if (it.available.signum() > 0) {
+            context.getString(R.string.pos_stock_short_left, it.product.name, stockText(it.available, it.product.unit))
+        } else {
+            context.getString(R.string.pos_stock_short_out, it.product.name)
+        }
+    })
 
 /** Tiêu đề màn: nút Hóa đơn luôn có, menu ba chấm (Xóa giỏ) chỉ hiện khi giỏ có hàng. */
 @Composable
@@ -201,6 +215,7 @@ private fun CartContent(
                         item = item,
                         onQuantityChange = { onEvent(CartUiEvent.OnQuantityChanged(item.lineId, it)) },
                         onRemove = { onEvent(CartUiEvent.OnRemoveLine(item.lineId)) },
+                        shortage = state.shortages[item.product.id],
                         canOverridePrice = state.canOverridePrice,
                         onChangePrice = { onEvent(CartUiEvent.OnPriceOverrideClick(item.lineId)) },
                         onRestorePrice = { onEvent(CartUiEvent.OnPriceOverrideClear(item.lineId)) }
@@ -221,7 +236,7 @@ private fun CartContent(
             }
             CartSummaryBar(
                 estimate = state.estimate,
-                enabled = !state.isEmpty,
+                enabled = !state.isEmpty && !state.isCheckingStock,
                 isOnline = isOnline,
                 onCheckout = { onEvent(CartUiEvent.OnCheckoutClick) },
                 bottomInset = bottomInset
@@ -239,7 +254,7 @@ private fun CartSheets(state: CartUiState, onEvent: (CartUiEvent) -> Unit, onSca
         CartSheet.None -> Unit
         CartSheet.Picker -> PosProductPickerSheet(
             onDismiss = dismiss,
-            onPick = { onEvent(CartUiEvent.OnProductPicked(it)) },
+            onPick = { product, stock -> onEvent(CartUiEvent.OnProductPicked(product, stock)) },
             onScan = {
                 dismiss()
                 onScanBarcode()

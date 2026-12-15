@@ -190,6 +190,9 @@ class PaymentResponse(BaseModel):
     confirmed_by: Optional[uuid.UUID] = None
     expires_at: Optional[datetime] = None
     transfer_code: Optional[str] = None
+    # M10: tiền ngân hàng báo về vượt số cần thu của khoản này (0: không thừa); cách chủ cửa hàng đã xử lý phần thừa
+    overpaid_amount: int = 0
+    overpaid_resolution: Optional[str] = None
     # Chỉ có với khoản chuyển khoản đang chờ
     qr_payload: Optional[str] = None
     bank_code: Optional[str] = None
@@ -237,6 +240,9 @@ class InvoiceSummaryResponse(BaseModel):
     created_time: datetime
     completed_at: Optional[datetime] = None
     pending_expires_at: Optional[datetime] = None
+    # M10: khách chuyển khoản thừa. Trạng thái null khi không thừa; UNHANDLED khi chủ cửa hàng chưa xử lý; RESOLVED
+    overpaid_amount: int = 0
+    overpaid_status: Optional[str] = None
 
 
 class InvoiceResponse(InvoiceSummaryResponse):
@@ -257,6 +263,11 @@ class InvoiceResponse(InvoiceSummaryResponse):
     note: Optional[str] = None
     lines: list[InvoiceLineResponse]
     payments: list[PaymentResponse]
+
+
+class StockLevelResponse(BaseModel):
+    product_id: uuid.UUID
+    sellable_quantity: Optional[Decimal] = None  # null: không giới hạn tồn (dịch vụ, combo chỉ gồm dịch vụ)
 
 
 class PaymentOptionResponse(BaseModel):

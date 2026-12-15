@@ -21,6 +21,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,21 +31,23 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
+import com.pos.tax.reconciliation.domain.model.pos.StockLevel
 import com.pos.tax.reconciliation.domain.model.product.CatalogProduct
 import com.pos.tax.reconciliation.ui.common.AppSearchField
 import com.pos.tax.reconciliation.ui.common.EmptyState
 import com.pos.tax.reconciliation.ui.common.clearFocusOnTapOutside
 
-/** Bảng chọn sản phẩm bán hàng. [onScan] mở camera quét mã vạch. */
+/** Bảng chọn sản phẩm bán hàng. [onScan] mở camera quét mã vạch. [onPick] nhận kèm tồn bán được nếu đã biết. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PosProductPickerSheet(
     onDismiss: () -> Unit,
-    onPick: (CatalogProduct) -> Unit,
+    onPick: (CatalogProduct, StockLevel?) -> Unit,
     onScan: () -> Unit,
     viewModel: PosProductPickerViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.onEvent(PosProductPickerUiEvent.OnShown) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -85,7 +88,8 @@ fun PosProductPickerSheet(
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         items(uiState.products, key = { it.id }) { product ->
-                            PosProductRow(product, onClick = { onPick(product) })
+                            val stock = uiState.stock[product.id]
+                            PosProductRow(product, stock, onClick = { onPick(product, stock) })
                         }
                     }
                 }

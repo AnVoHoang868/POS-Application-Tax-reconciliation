@@ -233,7 +233,7 @@ data class ProductCacheEntity(
 * **Quét mã vạch:** tra bộ đệm trước (tức thì); không thấy → gọi `GET /products/by-barcode/{barcode}` rồi ghi vào bộ đệm; vẫn không thấy → mở form thêm nhanh nếu có `product.write`.
 * **Tìm kiếm:** truy vấn Room (tên, SKU, mã vạch), không gọi mạng mỗi lần gõ; "Xem thêm" hoặc kéo làm mới mới gọi `GET /products`.
 * **Giá trong giỏ:** hiển thị theo bộ đệm là **tạm tính**; hóa đơn thật theo phản hồi `POST /pos/checkout`. Nếu khác, hiển thị số của máy chủ và nói rõ.
-* **Tồn kho:** luôn lấy từ máy chủ (chi tiết sản phẩm hoặc lúc chốt đơn). Bộ đệm không trả lời "còn hàng không".
+* **Tồn kho:** luôn lấy từ máy chủ, không lưu vào bộ đệm. Bảng chọn hàng và giỏ hàng hỏi `GET /pos/stock` (tồn bán được của các sản phẩm đang hiện / trong giỏ): hiện "Còn N", khóa dòng hết hàng, chặn thêm vượt tồn và kiểm lại cả giỏ khi bấm "Thanh toán". Lỗi mạng thì bỏ qua, chốt đơn ở máy chủ vẫn kiểm. Bộ đệm không trả lời "còn hàng không".
 * **Quyền và cửa hàng:** bộ đệm gắn `storeId`; **xóa sạch** khi đăng xuất, đổi tài khoản hoặc đổi cửa hàng (điện thoại cá nhân có thể dùng chung, tránh lộ dữ liệu). Dữ liệu nhạy cảm theo quyền (giá nhập, giá vốn) không bao giờ vào bộ đệm.
 * **Phiên bản Room:** đây là bộ đệm nên khi đổi lược đồ cho phép `fallbackToDestructiveMigration()` rồi tải lại; không viết migration phức tạp.
 * **Mở rộng sau:** nếu muốn đệm thêm (khách hàng, voucher) phải bàn lại riêng, vì dữ liệu cá nhân và vì nguyên tắc chỉ online.

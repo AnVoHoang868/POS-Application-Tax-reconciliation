@@ -68,7 +68,7 @@ fun InvoiceDetailScreen(
                 }
                 is InvoiceDetailUiEffect.ShowMessageRes -> {
                     snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar(context.getString(effect.resId))
+                    snackbarHostState.showSnackbar(context.getString(effect.resId, *effect.args.toTypedArray()))
                 }
                 is InvoiceDetailUiEffect.ShareReceipt -> context.startActivity(effect.chooser)
             }
