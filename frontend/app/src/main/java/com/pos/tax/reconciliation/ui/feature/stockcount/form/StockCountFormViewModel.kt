@@ -17,9 +17,11 @@ import com.pos.tax.reconciliation.core.util.toDisplayString
 import com.pos.tax.reconciliation.data.local.datastore.TokenManager
 import com.pos.tax.reconciliation.domain.model.product.Product
 import com.pos.tax.reconciliation.domain.model.product.ProductType
+import com.pos.tax.reconciliation.domain.model.stockcount.AdjustmentType
 import com.pos.tax.reconciliation.domain.model.stockcount.CountLineParams
 import com.pos.tax.reconciliation.domain.model.stockcount.CreateAdjustmentParams
 import com.pos.tax.reconciliation.domain.model.stockcount.LineKey
+import com.pos.tax.reconciliation.domain.model.stockcount.NewBatchParams
 import com.pos.tax.reconciliation.domain.model.stockcount.StockAdjustment
 import com.pos.tax.reconciliation.domain.model.stockcount.UpdateAdjustmentParams
 import com.pos.tax.reconciliation.domain.usecase.product.GetBatchesUseCase
@@ -27,6 +29,7 @@ import com.pos.tax.reconciliation.domain.usecase.product.GetProductByBarcodeUseC
 import com.pos.tax.reconciliation.domain.usecase.stockcount.CreateStockAdjustmentUseCase
 import com.pos.tax.reconciliation.domain.usecase.stockcount.GetStockAdjustmentUseCase
 import com.pos.tax.reconciliation.domain.usecase.stockcount.UpdateStockAdjustmentUseCase
+import com.pos.tax.reconciliation.ui.feature.imports.form.ImportDates
 import com.pos.tax.reconciliation.ui.feature.stockcount.ARG_ADJUSTMENT_ID
 import com.pos.tax.reconciliation.ui.feature.stockcount.stockCountMessageRes
 import com.pos.tax.reconciliation.ui.common.FieldError
@@ -95,7 +98,15 @@ class StockCountFormViewModel @Inject constructor(
         when (event) {
             StockCountFormUiEvent.OnRetryLoad -> editingId?.let { loadDraft(it) }
             is StockCountFormUiEvent.OnTypeSelected ->
-                if (editingId == null) change { it.copy(type = event.type) }
+                if (editingId == null) change { state ->
+                    // Lô mới chỉ có ở phiếu tồn đầu kỳ: đổi sang đếm định kỳ thì bỏ các dòng đó.
+                    val lines = if (event.type == AdjustmentType.COUNT) {
+                        state.lines.filter { it.newBatchExpiry == null }
+                    } else {
+                        state.lines
+                    }
+                    state.copy(type = event.type, lines = lines)
+                }
             is StockCountFormUiEvent.OnReasonChanged -> change { it.copy(reason = event.value.take(REASON_MAX)) }
             StockCountFormUiEvent.OnAddProductClick -> setSheet(StockCountFormSheet.ProductPicker)
             StockCountFormUiEvent.OnSheetDismiss -> {
@@ -106,6 +117,18 @@ class StockCountFormViewModel @Inject constructor(
             is StockCountFormUiEvent.OnBarcodeScanned -> openProductByBarcode(event.code)
             is StockCountFormUiEvent.OnEditLine -> openEditorForLine(event.key)
             is StockCountFormUiEvent.OnEditorBatchSelected -> selectBatch(event.batchId)
+            is StockCountFormUiEvent.OnEditorNewBatchToggled -> updateEditor {
+                it.copy(
+                    isNewBatch = event.enabled && it.allowNewBatch,
+                    selectedBatchId = if (event.enabled) null else it.selectedBatchId
+                )
+            }
+            is StockCountFormUiEvent.OnEditorNewBatchCodeChanged -> updateEditor {
+                it.copy(newBatchCode = event.value.take(NewBatchRules.CODE_MAX_LENGTH))
+            }
+            is StockCountFormUiEvent.OnEditorNewBatchExpiryPicked -> updateEditor {
+                it.copy(newBatchExpiryMillis = event.pickerMillis)
+            }
             is StockCountFormUiEvent.OnEditorQuantityChanged -> updateEditor {
                 it.copy(quantityText = CountQuantityRules.sanitize(event.value).take(CountQuantityRules.MAX_INPUT_LENGTH))
             }
@@ -189,7 +212,8 @@ class StockCountFormViewModel @Inject constructor(
             unit = product.unit,
             trackExpiry = product.trackExpiry,
             imageUrl = product.primaryImageUrl,
-            isEdit = false
+            isEdit = false,
+            allowNewBatch = product.trackExpiry && _uiState.value.type == AdjustmentType.OPENING_BALANCE
         )
         if (!product.trackExpiry) {
             val existing = _uiState.value.lines.firstOrNull { it.productId == product.id && it.batchId == null }
@@ -227,7 +251,11 @@ class StockCountFormViewModel @Inject constructor(
                     isEdit = true,
                     batches = batches,
                     selectedBatchId = line.batchId,
-                    quantityText = line.quantity.toDisplayString()
+                    quantityText = line.quantity.toDisplayString(),
+                    allowNewBatch = line.trackExpiry && _uiState.value.type == AdjustmentType.OPENING_BALANCE,
+                    isNewBatch = line.newBatchExpiry != null,
+                    newBatchCode = if (line.newBatchExpiry != null) line.batchCode.orEmpty() else "",
+                    newBatchExpiryMillis = line.newBatchExpiry?.let(ImportDates::fromIsoDate)
                 )
             )
         )
@@ -258,9 +286,11 @@ class StockCountFormViewModel @Inject constructor(
             updateEditor { it.copy(isLoadingBatches = true, batchLoadError = null) }
             when (val result = getBatches(productId)) {
                 is AppResult.Success -> updateEditor { editor ->
+                    val choices = result.data.map { CountBatchChoice(it.id, it.batchCode, it.expiryDate) }
                     editor.copy(
                         isLoadingBatches = false,
-                        batches = result.data.map { CountBatchChoice(it.id, it.batchCode, it.expiryDate) }
+                        batches = choices,
+                        isNewBatch = editor.isNewBatch || (editor.allowNewBatch && choices.isEmpty())
                     )
                 }
                 is AppResult.Failure -> updateEditor {
@@ -283,6 +313,7 @@ class StockCountFormViewModel @Inject constructor(
             val existing = lines.firstOrNull { it.productId == editor.productId && it.batchId == batchId }
             editor.copy(
                 selectedBatchId = batchId,
+                isNewBatch = false,
                 isEdit = existing != null,
                 quantityText = if (editor.quantityText.isBlank() && existing != null) {
                     existing.quantity.toDisplayString()
@@ -298,17 +329,19 @@ class StockCountFormViewModel @Inject constructor(
         val quantity = (editor.quantityResult as? CountQuantityResult.Valid)?.value ?: return
         if (editor.needsBatchChoice) return
         val batch = editor.batches.firstOrNull { it.id == editor.selectedBatchId }
+        val createsBatch = editor.newBatchValid
         val draft = CountLineDraft(
             productId = editor.productId,
             productName = editor.productName,
             sku = editor.sku,
             unit = editor.unit,
             trackExpiry = editor.trackExpiry,
-            batchId = editor.selectedBatchId,
-            batchCode = batch?.code,
+            batchId = if (createsBatch) null else editor.selectedBatchId,
+            batchCode = if (createsBatch) editor.newBatchCode.trim() else batch?.code,
             quantity = quantity,
             countedAt = IsoDate.fromMillis(System.currentTimeMillis()),
-            imageUrl = editor.imageUrl
+            imageUrl = editor.imageUrl,
+            newBatchExpiry = if (createsBatch) editor.newBatchExpiryIso else null
         )
         val current = _uiState.value.lines
         val index = current.indexOfFirst { it.key == draft.key }
@@ -388,7 +421,8 @@ class StockCountFormViewModel @Inject constructor(
         productId = productId,
         batchId = batchId,
         actualQuantity = quantity,
-        countedAt = countedAt
+        countedAt = countedAt,
+        newBatch = newBatchExpiry?.let { NewBatchParams(batchCode.orEmpty(), it) }
     )
 
     private fun rotateCreateId() {

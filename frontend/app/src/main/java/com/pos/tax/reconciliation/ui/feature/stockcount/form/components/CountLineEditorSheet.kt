@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.ui.feature.stockcount.form.CountLineEditor
 import com.pos.tax.reconciliation.ui.feature.stockcount.form.CountQuantityRules
+import com.pos.tax.reconciliation.ui.feature.stockcount.form.NewBatchRules
 import com.pos.tax.reconciliation.ui.common.AppPrimaryButton
+import com.pos.tax.reconciliation.ui.common.AppDateField
 import com.pos.tax.reconciliation.ui.common.AppTextField
 import com.pos.tax.reconciliation.ui.common.clearFocusOnTapOutside
 
@@ -46,6 +48,9 @@ import com.pos.tax.reconciliation.ui.common.clearFocusOnTapOutside
 internal fun CountLineEditorSheet(
     editor: CountLineEditor,
     onBatchSelected: (String) -> Unit,
+    onNewBatchToggled: (Boolean) -> Unit,
+    onNewBatchCodeChanged: (String) -> Unit,
+    onNewBatchExpiryPicked: (Long) -> Unit,
     onQuantityChanged: (String) -> Unit,
     onBatchesRetry: () -> Unit,
     onConfirm: () -> Unit,
@@ -89,7 +94,11 @@ internal fun CountLineEditorSheet(
                     }
                 }
             }
-            if (editor.trackExpiry) BatchSection(editor, onBatchSelected, onBatchesRetry)
+            if (editor.trackExpiry) {
+                BatchSection(
+                    editor, onBatchSelected, onBatchesRetry, onNewBatchToggled, onNewBatchCodeChanged, onNewBatchExpiryPicked
+                )
+            }
             AppTextField(
                 value = editor.quantityText,
                 onValueChange = onQuantityChanged,
@@ -117,7 +126,10 @@ internal fun CountLineEditorSheet(
 private fun BatchSection(
     editor: CountLineEditor,
     onBatchSelected: (String) -> Unit,
-    onBatchesRetry: () -> Unit
+    onBatchesRetry: () -> Unit,
+    onNewBatchToggled: (Boolean) -> Unit,
+    onNewBatchCodeChanged: (String) -> Unit,
+    onNewBatchExpiryPicked: (Long) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
@@ -138,6 +150,9 @@ private fun BatchSection(
                 )
                 TextButton(onClick = onBatchesRetry) { Text(stringResource(R.string.stockcount_retry)) }
             }
+            editor.isNewBatch -> NewBatchFields(
+                editor, onNewBatchToggled, onNewBatchCodeChanged, onNewBatchExpiryPicked
+            )
             editor.batches.isEmpty() -> Text(
                 text = stringResource(R.string.stockcount_editor_batch_empty),
                 style = MaterialTheme.typography.bodyMedium,
@@ -162,6 +177,39 @@ private fun BatchSection(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
+                if (editor.allowNewBatch) {
+                    TextButton(onClick = { onNewBatchToggled(true) }) {
+                        Text(stringResource(R.string.stockcount_editor_new_batch_action))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Khai báo lô mới (mã lô và hạn dùng) cho phiếu tồn đầu kỳ; nếu đã có lô thì cho quay lại chọn lô. */
+@Composable
+private fun NewBatchFields(
+    editor: CountLineEditor,
+    onNewBatchToggled: (Boolean) -> Unit,
+    onNewBatchCodeChanged: (String) -> Unit,
+    onNewBatchExpiryPicked: (Long) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppTextField(
+            value = editor.newBatchCode,
+            onValueChange = onNewBatchCodeChanged,
+            label = stringResource(R.string.stockcount_editor_new_batch_code),
+            maxLength = NewBatchRules.CODE_MAX_LENGTH
+        )
+        AppDateField(
+            pickMillis = editor.newBatchExpiryMillis,
+            onPicked = onNewBatchExpiryPicked,
+            label = stringResource(R.string.stockcount_editor_new_batch_expiry)
+        )
+        if (editor.batches.isNotEmpty()) {
+            TextButton(onClick = { onNewBatchToggled(false) }) {
+                Text(stringResource(R.string.stockcount_editor_existing_batch_action))
             }
         }
     }

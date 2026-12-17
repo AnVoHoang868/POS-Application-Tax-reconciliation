@@ -133,6 +133,9 @@ internal fun StockCountFormContent(
         is StockCountFormSheet.Editor -> CountLineEditorSheet(
             editor = sheet.editor,
             onBatchSelected = { onEvent(StockCountFormUiEvent.OnEditorBatchSelected(it)) },
+            onNewBatchToggled = { onEvent(StockCountFormUiEvent.OnEditorNewBatchToggled(it)) },
+            onNewBatchCodeChanged = { onEvent(StockCountFormUiEvent.OnEditorNewBatchCodeChanged(it)) },
+            onNewBatchExpiryPicked = { onEvent(StockCountFormUiEvent.OnEditorNewBatchExpiryPicked(it)) },
             onQuantityChanged = { onEvent(StockCountFormUiEvent.OnEditorQuantityChanged(it)) },
             onBatchesRetry = { onEvent(StockCountFormUiEvent.OnEditorBatchesRetry) },
             onConfirm = { onEvent(StockCountFormUiEvent.OnEditorConfirm) },

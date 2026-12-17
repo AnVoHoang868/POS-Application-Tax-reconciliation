@@ -452,7 +452,7 @@ Xem danh mục và giá bán: mọi vai trò. Tạo/sửa sản phẩm, combo: `
 | `PUT /products/{id}/combo` | `product.write` | `components[{productId, quantity}]` (thay toàn bộ) | combo |
 | `POST /products/{id}/images` | `product.write` | tệp ảnh (multipart) | `imageId`, `url` |
 | `DELETE /products/{id}/images/{imageId}` | `product.write` | — | — |
-| `GET /products/{id}/batches` | `product.write` | `onlyAvailable?` | các lô còn tồn, hạn dùng |
+| `GET /products/{id}/batches` | `product.write` hoặc `stock.count` (phản hồi không có giá vốn; màn kiểm kê cần) | `onlyAvailable?` | các lô còn tồn, hạn dùng |
 | `GET /products/{id}/stock-movements` | `product.write` (ADMIN, MANAGER; STAFF khi được ủy quyền) | `from`, `to`, `movementType`, `cursor` | dòng sổ kho, có `balanceAfter` |
 | `GET /sync/catalog` | Đăng nhập | `updatedSince` (thời điểm ISO) | sản phẩm, danh mục thay đổi, kèm danh sách đã xóa/ngừng bán (bản **đệm để mở nhanh**, mọi giao dịch vẫn kiểm lại ở máy chủ) |
 
@@ -906,6 +906,7 @@ Tiếp nhận trả hàng: `return.create` (mọi vai trò). Duyệt trả hàng
 * **M8-R5 Duyệt:** nếu `refundApprovalThreshold > 0` và `totalRefundAmount` lớn hơn ngưỡng → `PENDING_APPROVAL` (chưa ghi kho, quỹ); duyệt → `COMPLETED` và ghi đầy đủ; từ chối → `REJECTED`. Người tạo phiếu **không** tự duyệt phiếu của chính mình `[CẦN DUYỆT]`.
 * **M8-R6 Thuế:** `returnTime` là căn cứ kỳ thuế của khoản hoàn (`BR-RET-06`).
 * **M8-R7 Kiểm kê — loại phiếu:** `COUNT` (đếm định kỳ) và `OPENING_BALANCE` (nhập tồn đầu kỳ; chỉ khi sản phẩm chưa có `StockMovement` hoặc cho phép bổ sung `[CẦN DUYỆT]`).
+* **M8-R7a Tồn đầu kỳ cho hàng có hạn dùng:** dòng phiếu `OPENING_BALANCE` của sản phẩm theo dõi hạn dùng chưa có lô khai báo `new_batch` (`batch_code`, `expiry_date`, `manufacturing_date` tùy chọn) thay cho `batch_id`; hai trường không dùng cùng lúc, và `new_batch` bị từ chối ở phiếu `COUNT` hoặc sản phẩm không theo dõi hạn dùng (HTTP 400). Máy chủ tạo lô với số lượng 0 ngay khi lập phiếu nháp (cùng giao dịch, gửi lại cùng `id` không tạo thêm lô); duyệt phiếu mới ghi số lượng vào sổ kho. Mã lô đã có hàng báo `ADJUSTMENT_BATCH_EXISTS` (422). Lô rỗng còn sót sau khi hủy nháp được dùng lại (cập nhật hạn dùng), và không hiện ở danh sách lô còn hàng hay bị FEFO chọn vì chỉ xét `quantity > 0`. Không đổi lược đồ cơ sở dữ liệu.
 * **M8-R8 Chênh lệch tính tại thời điểm đếm** (`BR-STK-03`): mỗi dòng ghi `countedAt` và `systemQuantity` lấy từ sổ kho tại `countedAt`; `diffQuantity = actualQuantity − systemQuantity`; duyệt ghi bút toán chênh lệch, **không ghi đè `stockQuantity`**.
 * **M8-R9 Giá vốn của chênh lệch:** thiếu hụt tính theo giá vốn bình quân hiện tại (làm căn cứ giải trình hao hụt); thừa nhập theo giá vốn bình quân hiện tại (không đổi giá vốn bình quân). `[CẦN DUYỆT]` riêng với `OPENING_BALANCE`: nhập kèm giá vốn đơn vị.
 * **M8-R10 Sản phẩm theo lô:** dòng kiểm kê chọn lô; tổng lô vẫn bằng tồn (I-02).
@@ -936,7 +937,7 @@ Tiếp nhận trả hàng: `return.create` (mọi vai trò). Duyệt trả hàng
 | `POST /stock-adjustments/{id}/approve` | `stock.adjust.approve` | — | `APPROVED`, các dòng `StockMovement` |
 | `POST /stock-adjustments/{id}/cancel` | `stock.count` (người tạo) hoặc `stock.adjust.approve` | — | `CANCELLED` |
 
-**Mã lỗi riêng M8:** `RETURN_INVOICE_NOT_COMPLETED` (422), `RETURN_QUANTITY_EXCEEDED` (422), `RETURN_SERIAL_MISMATCH` (422), `RETURN_COMBO_PARTIAL_NOT_SUPPORTED` (422), `RETURN_FULL_REQUIRED` (422: hóa đơn có voucher phải trả trọn), `RETURN_PENDING_APPROVAL` (409: chưa thể sửa/hoàn tất), `RETURN_SELF_APPROVAL` (403), `ADJUSTMENT_NOT_DRAFT` (409), `ADJUSTMENT_PRODUCT_NOT_TRACKED` (422: dịch vụ/combo), `ACCOUNT_BALANCE_INSUFFICIENT` (422).
+**Mã lỗi riêng M8:** `ADJUSTMENT_BATCH_EXISTS` (422), `RETURN_INVOICE_NOT_COMPLETED` (422), `RETURN_QUANTITY_EXCEEDED` (422), `RETURN_SERIAL_MISMATCH` (422), `RETURN_COMBO_PARTIAL_NOT_SUPPORTED` (422), `RETURN_FULL_REQUIRED` (422: hóa đơn có voucher phải trả trọn), `RETURN_PENDING_APPROVAL` (409: chưa thể sửa/hoàn tất), `RETURN_SELF_APPROVAL` (403), `ADJUSTMENT_NOT_DRAFT` (409), `ADJUSTMENT_PRODUCT_NOT_TRACKED` (422: dịch vụ/combo), `ACCOUNT_BALANCE_INSUFFICIENT` (422).
 
 #### 7. Luồng chính & ngoại lệ
 1. **Khách trả 1 chiếc lỗi:** tra theo serial → chọn dòng, `restock = false` (hàng lỗi) → hoàn tiền mặt → ghi `WRITE_OFF`, không tăng tồn bán được, quỹ giảm đúng số tiền hoàn.

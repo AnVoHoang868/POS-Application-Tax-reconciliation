@@ -38,7 +38,8 @@ async def test_m2_b01_delegated_staff_sees_cost_and_ledger_but_plain_staff_does_
     plain_view = (await client.get(f"{API}/{p['id']}", headers=plain["headers"])).json()
     assert "purchase_price" not in plain_view and "average_cost" not in plain_view
     assert (await client.get(f"{API}/{p['id']}/stock-movements", headers=plain["headers"])).status_code == 403
-    assert (await client.get(f"{API}/{p['id']}/batches", headers=plain["headers"])).status_code == 403
+    # batch list has no cost and the stock-count form needs it: stock.count (staff default) is enough
+    assert (await client.get(f"{API}/{p['id']}/batches", headers=plain["headers"])).status_code == 200
 
 
 @pytest.mark.asyncio

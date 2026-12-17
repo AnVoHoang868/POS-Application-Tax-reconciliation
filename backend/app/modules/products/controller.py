@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.core.pagination import Page, clamp_limit, decode_cursor, encode_cursor
 from app.db.models.user import User
-from app.dependencies.auth import CurrentUser, permissions_of, require_permission
+from app.dependencies.auth import CurrentUser, permissions_of, require_any_permission, require_permission
 from app.dependencies.db import get_db
 from app.modules.products.schemas import (
     CatalogSyncResponse,
@@ -42,6 +42,8 @@ from app.modules.products.service import (
 )
 
 ProductWriter = Annotated[User, Depends(require_permission("product.write"))]
+# The batch list carries no cost and the stock-count form needs it, so stock.count alone may read it.
+BatchReader = Annotated[User, Depends(require_any_permission("product.write", "stock.count"))]
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
 router = APIRouter(prefix="/products", tags=["Products & Catalog"])
@@ -190,8 +192,8 @@ async def delete_image(product_id: uuid.UUID, image_id: uuid.UUID, current_user:
 
 # ---------------------------------------------------------------- batches & ledger
 @router.get("/{product_id}/batches", response_model=List[InventoryBatchResponse],
-            summary="[product.write] Các lô còn tồn, theo hạn dùng (FEFO)")
-async def list_product_batches(product_id: uuid.UUID, current_user: ProductWriter, db: DbSession,
+            summary="[product.write hoặc stock.count] Các lô còn tồn, theo hạn dùng (FEFO)")
+async def list_product_batches(product_id: uuid.UUID, current_user: BatchReader, db: DbSession,
                                only_available: bool = True):
     batches = await InventoryBatchService.list_batches(db, product_id, current_user, only_available)
     return [InventoryBatchResponse.model_validate(b) for b in batches]

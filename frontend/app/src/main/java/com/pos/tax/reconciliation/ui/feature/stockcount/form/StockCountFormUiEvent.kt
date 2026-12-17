@@ -14,6 +14,9 @@ sealed interface StockCountFormUiEvent {
     data class OnBarcodeScanned(val code: String) : StockCountFormUiEvent
     data class OnEditLine(val key: LineKey) : StockCountFormUiEvent
     data class OnEditorBatchSelected(val batchId: String) : StockCountFormUiEvent
+    data class OnEditorNewBatchToggled(val enabled: Boolean) : StockCountFormUiEvent
+    data class OnEditorNewBatchCodeChanged(val value: String) : StockCountFormUiEvent
+    data class OnEditorNewBatchExpiryPicked(val pickerMillis: Long) : StockCountFormUiEvent
     data class OnEditorQuantityChanged(val value: String) : StockCountFormUiEvent
     data object OnEditorBatchesRetry : StockCountFormUiEvent
     data object OnEditorConfirm : StockCountFormUiEvent

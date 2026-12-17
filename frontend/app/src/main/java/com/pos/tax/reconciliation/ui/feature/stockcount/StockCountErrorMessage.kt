@@ -12,5 +12,6 @@ internal fun AppError.stockCountMessageRes(): Int? = when (apiCode) {
     StockCountErrorCode.NOT_DRAFT -> R.string.stockcount_error_not_draft
     StockCountErrorCode.PRODUCT_NOT_TRACKED -> R.string.stockcount_error_not_tracked
     StockCountErrorCode.OPENING_BALANCE_NOT_ALLOWED -> R.string.stockcount_error_opening_not_allowed
+    StockCountErrorCode.BATCH_EXISTS -> R.string.stockcount_error_batch_exists
     else -> null
 }

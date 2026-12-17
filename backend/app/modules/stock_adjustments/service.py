@@ -24,7 +24,7 @@ from app.modules.pos.actor import Actor
 from app.modules.pos.repository import vn_day_start_utc
 from app.modules.pos.stock import lock_batches_by_id, lock_products
 from app.modules.stock_adjustments.schemas import (
-    CancelAdjustmentRequest, CountLineInput, CreateAdjustmentRequest, UpdateAdjustmentRequest,
+    CancelAdjustmentRequest, CountLineInput, CreateAdjustmentRequest, NewBatchInput, UpdateAdjustmentRequest,
 )
 from app.modules.notifications.service import notify
 from app.services.audit import audit
@@ -89,6 +89,39 @@ async def _has_movement(db: AsyncSession, store_id: uuid.UUID, product_id: uuid.
     )).first() is not None
 
 
+async def _ensure_new_batch(
+    db: AsyncSession, store_id: uuid.UUID, product: Product, spec: NewBatchInput, field: str,
+) -> InventoryBatch:
+    """Lô khai báo trên dòng tồn đầu kỳ: tạo lô rỗng (số lượng 0), duyệt phiếu mới ghi số lượng vào sổ kho.
+
+    Lô rỗng cùng mã còn sót từ phiếu nháp đã hủy được dùng lại (cập nhật hạn dùng); lô đã có hàng thì báo lỗi.
+    Lô rỗng không hiện ở danh sách lô còn hàng và không bị FEFO chọn (quantity > 0).
+    """
+    existing = (await db.execute(
+        select(InventoryBatch).where(
+            InventoryBatch.store_id == store_id, InventoryBatch.product_id == product.id,
+            InventoryBatch.batch_code == spec.batch_code,
+        ).with_for_update()
+    )).scalar_one_or_none()
+    if existing is None:
+        batch = InventoryBatch(
+            store_id=store_id, product_id=product.id, batch_code=spec.batch_code, expiry_date=spec.expiry_date,
+            manufacturing_date=spec.manufacturing_date, quantity=Decimal("0.000"),
+        )
+        db.add(batch)
+        await db.flush()
+        return batch
+    has_movement = (await db.execute(
+        select(StockMovement.id).where(StockMovement.store_id == store_id, StockMovement.batch_id == existing.id).limit(1)
+    )).first() is not None
+    if has_movement or existing.quantity != 0:
+        raise AppError("ADJUSTMENT_BATCH_EXISTS", f"Lô {spec.batch_code} của sản phẩm {product.name} đã tồn tại.", 422,
+                       {"product_id": str(product.id), "field": field})
+    existing.expiry_date = spec.expiry_date
+    existing.manufacturing_date = spec.manufacturing_date
+    return existing
+
+
 def _ensure_trackable(product: Product, field: str) -> None:
     if product.product_type != ProductType.GOODS.value or not product.is_inventory_tracked:
         raise AppError("ADJUSTMENT_PRODUCT_NOT_TRACKED",
@@ -118,7 +151,13 @@ async def _build_lines(
             raise not_found("Không tìm thấy sản phẩm.")
         _ensure_trackable(product, f"lines.{idx}.product_id")
         batch = None
-        if product.track_expiry:
+        if line.new_batch is not None:
+            if adjustment_type != AdjustmentType.OPENING_BALANCE.value:
+                raise _validation(f"lines.{idx}.new_batch", "Chỉ tạo lô mới trong phiếu tồn đầu kỳ.")
+            if not product.track_expiry:
+                raise _validation(f"lines.{idx}.new_batch", "Sản phẩm không theo dõi hạn dùng, không tạo lô.")
+            batch = await _ensure_new_batch(db, store_id, product, line.new_batch, f"lines.{idx}.new_batch")
+        elif product.track_expiry:
             if line.batch_id is None:
                 raise _validation(f"lines.{idx}.batch_id", "Sản phẩm theo dõi hạn dùng phải kiểm kê theo lô.")
             batch = batches.get(line.batch_id)

@@ -224,7 +224,7 @@ Mọi lập trình viên và AI Agent bắt buộc tuân thủ. Mỗi quy tắc 
 * **BR-RET-08 Đổi hàng** = một phiếu trả + một hóa đơn bán mới; chênh lệch xử lý bằng thanh toán/hoàn tiền bình thường.
 
 ### 2.5. Kiểm kê (`BR-STK`)
-* **BR-STK-01** Phiếu kiểm kê có hai loại: `COUNT` (đếm định kỳ) và `OPENING_BALANCE` (nhập tồn đầu kỳ). Trạng thái `DRAFT → APPROVED / CANCELLED`.
+* **BR-STK-01** Phiếu kiểm kê có hai loại: `COUNT` (đếm định kỳ) và `OPENING_BALANCE` (nhập tồn đầu kỳ). Trạng thái `DRAFT → APPROVED / CANCELLED`. Hàng theo dõi hạn dùng chưa có lô được nhập tồn đầu kỳ bằng cách khai báo lô mới ngay trên dòng phiếu `OPENING_BALANCE` (`new_batch`).
 * **BR-STK-02** Người có quyền `stock.count` tạo phiếu và nhập số đếm; chỉ MANAGER/ADMIN duyệt (`stock.adjust.approve`).
 * **BR-STK-03 Chênh lệch tính tại thời điểm đếm.** Mỗi dòng ghi `countedAt` và số tồn hệ thống tại thời điểm đó (lấy từ sổ kho). `chênh lệch = số đếm − tồn tại thời điểm đếm`. Duyệt phiếu ghi một bút toán chênh lệch (`ADJUST_IN`/`ADJUST_OUT`) vào sổ kho; **không ghi đè số tồn**, nên các lần bán diễn ra trong lúc đếm không bị mất.
 * **BR-STK-04** Phần thiếu hụt được lưu lại làm căn cứ giải trình hao hụt.

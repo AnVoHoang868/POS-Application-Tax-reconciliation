@@ -19,6 +19,7 @@ import com.pos.tax.reconciliation.domain.model.stockcount.AdjustmentStatus
 import com.pos.tax.reconciliation.domain.model.stockcount.AdjustmentSummary
 import com.pos.tax.reconciliation.domain.model.stockcount.AdjustmentType
 import com.pos.tax.reconciliation.domain.model.stockcount.CreateAdjustmentParams
+import com.pos.tax.reconciliation.domain.model.stockcount.NewBatchParams
 import com.pos.tax.reconciliation.domain.model.stockcount.LineKey
 import com.pos.tax.reconciliation.domain.model.stockcount.StockAdjustment
 import com.pos.tax.reconciliation.domain.model.stockcount.UpdateAdjustmentParams
@@ -313,6 +314,75 @@ class StockCountViewModelsTest {
         vm.onEvent(StockCountFormUiEvent.OnEditorBatchSelected("b2"))
         vm.onEvent(StockCountFormUiEvent.OnEditorConfirm)
         assertEquals("b2", vm.uiState.value.lines.single().batchId)
+    }
+
+    private fun pickMillis(iso: String): Long =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse(iso)!!.time
+
+    @Test
+    fun `ton dau ky hang theo lo chua co lo thi tao lo moi va gui kem new batch`() {
+        coEvery { batches("p1") } returns AppResult.Success(emptyList())
+        val slot = slot<CreateAdjustmentParams>()
+        coEvery { create(capture(slot)) } returns AppResult.Success(adj())
+        val vm = form()
+        vm.onEvent(StockCountFormUiEvent.OnTypeSelected(AdjustmentType.OPENING_BALANCE))
+        vm.onEvent(StockCountFormUiEvent.OnProductPicked(product(expiry = true)))
+        val editor = (vm.uiState.value.sheet as StockCountFormSheet.Editor).editor
+        assertTrue(editor.allowNewBatch && editor.isNewBatch)       // chua co lo nao: mac dinh tao lo moi
+        vm.onEvent(StockCountFormUiEvent.OnEditorQuantityChanged("20"))
+        vm.onEvent(StockCountFormUiEvent.OnEditorConfirm)
+        assertTrue(vm.uiState.value.lines.isEmpty())                // thieu ma lo va han dung
+        vm.onEvent(StockCountFormUiEvent.OnEditorNewBatchCodeChanged("LA"))
+        vm.onEvent(StockCountFormUiEvent.OnEditorConfirm)
+        assertTrue(vm.uiState.value.lines.isEmpty())                // chua chon han dung
+        vm.onEvent(StockCountFormUiEvent.OnEditorNewBatchExpiryPicked(pickMillis("2027-12-31")))
+        vm.onEvent(StockCountFormUiEvent.OnEditorConfirm)
+        val line = vm.uiState.value.lines.single()
+        assertNull(line.batchId)
+        assertEquals("LA", line.batchCode)
+        assertEquals("2027-12-31", line.newBatchExpiry)
+        vm.onEvent(StockCountFormUiEvent.OnSaveClick)
+        val sent = slot.captured.lines.single()
+        assertNull(sent.batchId)
+        assertEquals(NewBatchParams("LA", "2027-12-31"), sent.newBatch)
+    }
+
+    @Test
+    fun `chi phieu ton dau ky moi cho tao lo, doi ve dem dinh ky thi bo dong lo moi`() {
+        coEvery { batches("p1") } returns AppResult.Success(listOf(InventoryBatch("b1", "L1", "2027-01-01", 5.0)))
+        val vm = form()
+        vm.onEvent(StockCountFormUiEvent.OnProductPicked(product(expiry = true)))
+        assertFalse((vm.uiState.value.sheet as StockCountFormSheet.Editor).editor.allowNewBatch)   // dem dinh ky
+        vm.onEvent(StockCountFormUiEvent.OnTypeSelected(AdjustmentType.OPENING_BALANCE))
+        vm.onEvent(StockCountFormUiEvent.OnProductPicked(product(expiry = true)))
+        val editor = (vm.uiState.value.sheet as StockCountFormSheet.Editor).editor
+        assertTrue(editor.allowNewBatch)
+        assertFalse(editor.isNewBatch)                              // da co lo: mac dinh chon lo co san
+        vm.onEvent(StockCountFormUiEvent.OnEditorNewBatchToggled(true))
+        vm.onEvent(StockCountFormUiEvent.OnEditorNewBatchCodeChanged("LN"))
+        vm.onEvent(StockCountFormUiEvent.OnEditorNewBatchExpiryPicked(pickMillis("2028-02-01")))
+        vm.onEvent(StockCountFormUiEvent.OnEditorQuantityChanged("4"))
+        vm.onEvent(StockCountFormUiEvent.OnEditorConfirm)
+        assertEquals("2028-02-01", vm.uiState.value.lines.single().newBatchExpiry)
+        vm.onEvent(StockCountFormUiEvent.OnTypeSelected(AdjustmentType.COUNT))
+        assertTrue(vm.uiState.value.lines.isEmpty())
+    }
+
+    @Test
+    fun `chon lo co san thi tat che do tao lo moi`() {
+        coEvery { batches("p1") } returns AppResult.Success(listOf(InventoryBatch("b1", "L1", "2027-01-01", 5.0)))
+        val vm = form()
+        vm.onEvent(StockCountFormUiEvent.OnTypeSelected(AdjustmentType.OPENING_BALANCE))
+        vm.onEvent(StockCountFormUiEvent.OnProductPicked(product(expiry = true)))
+        vm.onEvent(StockCountFormUiEvent.OnEditorNewBatchToggled(true))
+        vm.onEvent(StockCountFormUiEvent.OnEditorBatchSelected("b1"))
+        assertFalse((vm.uiState.value.sheet as StockCountFormSheet.Editor).editor.isNewBatch)
+        vm.onEvent(StockCountFormUiEvent.OnEditorQuantityChanged("3"))
+        vm.onEvent(StockCountFormUiEvent.OnEditorConfirm)
+        val line = vm.uiState.value.lines.single()
+        assertEquals("b1", line.batchId)
+        assertNull(line.newBatchExpiry)
     }
 
     @Test

@@ -1,6 +1,6 @@
 """M8 - kiểm kê kho (ROADMAP nghiệm thu 7-8, BR-STK-01..04, D13)."""
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -179,6 +179,83 @@ async def test_opening_balance_only_for_products_without_movements(client: Async
     await assert_pos_invariants(shop["store_id"])
 
 
+# --------------------------------------------------------------- tồn đầu kỳ: lô mới cho hàng có hạn dùng
+def nb(code: str, days: int = 90) -> dict:
+    return {"batch_code": code, "expiry_date": (date.today() + timedelta(days=days)).isoformat()}
+
+
+@pytest.mark.asyncio
+async def test_opening_balance_creates_new_batch_for_expiry_product(client: AsyncClient):
+    shop = await shop_with_manager(client)
+    product = await make_product(client, shop["admin"], track_expiry=True, stock=None)
+    body = adj_body([cline(product, "20", new_batch=nb("LA"))], "OPENING_BALANCE")
+    adj = await create(client, shop["staff"], body)
+    assert adj["lines"][0]["batch_code"] == "LA" and adj["lines"][0]["batch_id"]
+    # gửi lại cùng id và nội dung: trả phiếu cũ, không tạo thêm lô
+    again = await client.post(ADJ, json=body, headers=shop["staff"])
+    assert again.status_code == 200 and again.json()["id"] == adj["id"]
+    rows = await fetch_rows("SELECT quantity FROM inventory_batches WHERE product_id = :p", p=uuid.UUID(product["id"]))
+    assert len(rows) == 1 and Decimal(rows[0][0]) == 0          # nháp chưa ghi hàng
+    assert (await client.post(f"{ADJ}/{adj['id']}/approve", headers=shop["manager"])).status_code == 200
+    assert await stock_of(client, shop["admin"], product) == "20.000"
+    rows = await fetch_rows("SELECT batch_code, quantity FROM inventory_batches WHERE product_id = :p",
+                            p=uuid.UUID(product["id"]))
+    assert [(r[0], Decimal(r[1])) for r in rows] == [("LA", Decimal(20))]
+    moves = await fetch_rows("SELECT movement_type, batch_id FROM stock_movements WHERE product_id = :p",
+                             p=uuid.UUID(product["id"]))
+    assert [(m[0], str(m[1])) for m in moves] == [("ADJUST_IN", adj["lines"][0]["batch_id"])]
+    await assert_pos_invariants(shop["store_id"])
+
+
+@pytest.mark.asyncio
+async def test_new_batch_rejected_in_wrong_cases_and_rolls_back(client: AsyncClient):
+    shop = await shop_with_manager(client)
+    expiry = await make_product(client, shop["admin"], track_expiry=True, stock=None)
+    plain = await make_product(client, shop["admin"], stock=None)
+    on_count = await client.post(ADJ, headers=shop["staff"], json=adj_body([cline(expiry, "1", new_batch=nb("X"))]))
+    assert on_count.status_code == 400                           # chỉ phiếu tồn đầu kỳ mới tạo lô
+    on_plain = await client.post(ADJ, headers=shop["staff"], json=adj_body(
+        [cline(plain, "1", new_batch=nb("X"))], "OPENING_BALANCE"))
+    assert on_plain.status_code == 400                           # hàng không theo dõi hạn dùng
+    both = await client.post(ADJ, headers=shop["staff"], json=adj_body(
+        [cline(expiry, "1", batch_id=str(uuid.uuid4()), new_batch=nb("X"))], "OPENING_BALANCE"))
+    assert both.status_code in (400, 422)
+    bad_dates = await client.post(ADJ, headers=shop["staff"], json=adj_body(
+        [cline(expiry, "1", new_batch={**nb("X"), "manufacturing_date": (date.today() + timedelta(days=200)).isoformat()})],
+        "OPENING_BALANCE"))
+    assert bad_dates.status_code in (400, 422)
+    stocked = await make_batched_product(client, shop["admin"], [("L1", "5", 60)])
+    dup = await client.post(ADJ, headers=shop["staff"], json=adj_body(
+        [cline(stocked, "1", new_batch=nb("L1"))], "OPENING_BALANCE"))
+    assert dup.status_code == 422 and code_of(dup) == "ADJUSTMENT_BATCH_EXISTS"
+    moved = await client.post(ADJ, headers=shop["staff"], json=adj_body(
+        [cline(stocked, "1", new_batch=nb("L9"))], "OPENING_BALANCE"))
+    assert moved.status_code == 422 and code_of(moved) == "ADJUSTMENT_OPENING_BALANCE_NOT_ALLOWED"
+    left = await fetch_rows("SELECT count(*) FROM inventory_batches WHERE product_id IN (:a, :b)",
+                            a=uuid.UUID(expiry["id"]), b=uuid.UUID(stocked["id"]))
+    assert left[0][0] == 1                                       # chỉ L1 có sẵn, không lô nào bị tạo dở
+
+
+@pytest.mark.asyncio
+async def test_new_batch_patch_and_reuse_after_cancel(client: AsyncClient):
+    shop = await shop_with_manager(client)
+    product = await make_product(client, shop["admin"], track_expiry=True, stock=None)
+    adj = await create(client, shop["staff"], adj_body([cline(product, "5", new_batch=nb("LB"))], "OPENING_BALANCE"))
+    patched = await client.patch(f"{ADJ}/{adj['id']}", headers=shop["staff"],
+                                 json={"lines": [cline(product, "8", new_batch=nb("LB"))]})
+    assert patched.status_code == 200, patched.text
+    lines = patched.json()["lines"]
+    assert len(lines) == 1 and Decimal(lines[0]["actual_quantity"]) == 8 and lines[0]["batch_code"] == "LB"
+    assert (await client.post(f"{ADJ}/{adj['id']}/cancel", headers=shop["staff"], json={})).status_code == 200
+    # lô rỗng còn sót được dùng lại với hạn dùng mới, không báo trùng
+    adj2 = await create(client, shop["staff"], adj_body([cline(product, "6", new_batch=nb("LB", 120))], "OPENING_BALANCE"))
+    rows = await fetch_rows("SELECT expiry_date FROM inventory_batches WHERE product_id = :p", p=uuid.UUID(product["id"]))
+    assert len(rows) == 1 and rows[0][0] == date.today() + timedelta(days=120)
+    assert (await client.post(f"{ADJ}/{adj2['id']}/approve", headers=shop["manager"])).status_code == 200
+    assert await stock_of(client, shop["admin"], product) == "6.000"
+    await assert_pos_invariants(shop["store_id"])
+
+
 # --------------------------------------------------------------- sửa / hủy phiếu nháp
 @pytest.mark.asyncio
 async def test_patch_draft_add_replace_remove_lines(client: AsyncClient):
@@ -282,3 +359,13 @@ async def test_approve_blocked_when_it_would_make_stock_negative(client: AsyncCl
     still = (await client.get(f"{ADJ}/{adj['id']}", headers=shop["manager"])).json()
     assert still["status"] == "DRAFT"
     await assert_pos_invariants(shop["store_id"])
+
+
+@pytest.mark.asyncio
+async def test_staff_with_only_stock_count_can_list_batches(client: AsyncClient):
+    """The count form lists batches of expiry products; a plain staff (stock.count, no product.write) must see them."""
+    shop = await shop_with_manager(client)
+    product = await make_batched_product(client, shop["admin"], [("L1", "5", 60)])
+    res = await client.get(f"/api/v1/products/{product['id']}/batches", headers=shop["staff"])
+    assert res.status_code == 200, res.text
+    assert [b["batch_code"] for b in res.json()] == ["L1"]

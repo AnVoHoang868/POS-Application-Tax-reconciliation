@@ -78,9 +78,14 @@
     <string name="stockcount_error_qty_decimals">Tối đa 3 chữ số thập phân</string>
     <string name="stockcount_error_qty_too_large">Số đếm quá lớn</string>
     <string name="stockcount_error_batch_required">Chọn lô để kiểm kê</string>
+    <string name="stockcount_editor_new_batch_action">Tạo lô mới</string>
+    <string name="stockcount_editor_existing_batch_action">Chọn lô có sẵn</string>
+    <string name="stockcount_editor_new_batch_code">Mã lô mới</string>
+    <string name="stockcount_editor_new_batch_expiry">Hạn dùng</string>
     <string name="stockcount_error_not_tracked">Dịch vụ, combo hoặc sản phẩm không theo dõi tồn kho thì không kiểm kê được.</string>
     <string name="stockcount_error_barcode_not_found">Không tìm thấy sản phẩm với mã vạch này.</string>
     <string name="stockcount_error_not_draft">Phiếu đã được xử lý trước đó, chỉ phiếu nháp mới thao tác được.</string>
+    <string name="stockcount_error_batch_exists">Mã lô này đã có hàng trong kho, hãy chọn lô có sẵn hoặc đặt mã khác.</string>
     <string name="stockcount_error_opening_not_allowed">Sản phẩm đã có biến động kho nên không nhập tồn đầu kỳ được.</string>
     <string name="stockcount_error_edit_not_allowed">Chỉ sửa được phiếu nháp.</string>
 

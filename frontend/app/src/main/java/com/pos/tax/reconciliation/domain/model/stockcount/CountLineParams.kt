@@ -8,5 +8,7 @@ data class CountLineParams(
     val batchId: String?,
     val actualQuantity: BigDecimal,
     /** ISO-8601 UTC; null = lúc gửi. */
-    val countedAt: String? = null
+    val countedAt: String? = null,
+    /** Tồn đầu kỳ của hàng có hạn dùng chưa có lô: tạo lô mới thay cho [batchId]. */
+    val newBatch: NewBatchParams? = null
 )

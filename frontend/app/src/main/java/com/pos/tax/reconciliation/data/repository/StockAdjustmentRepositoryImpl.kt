@@ -9,6 +9,7 @@ import com.pos.tax.reconciliation.data.remote.dto.stockcount.CancelAdjustmentReq
 import com.pos.tax.reconciliation.data.remote.dto.stockcount.CountLineRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.stockcount.CreateAdjustmentRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.stockcount.LineKeyDto
+import com.pos.tax.reconciliation.data.remote.dto.stockcount.NewBatchRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.stockcount.UpdateAdjustmentRequestDto
 import com.pos.tax.reconciliation.domain.model.PagedResult
 import com.pos.tax.reconciliation.domain.model.stockcount.AdjustmentFilter
@@ -73,6 +74,7 @@ private fun String?.cleaned(): String? = this?.trim()?.takeIf { it.isNotEmpty() 
 private fun CountLineParams.toDto() = CountLineRequestDto(
     productId = productId,
     batchId = batchId,
+    newBatch = newBatch?.let { NewBatchRequestDto(it.batchCode, it.expiryDate) },
     actualQuantity = actualQuantity.toQuantityString(),
     countedAt = countedAt
 )

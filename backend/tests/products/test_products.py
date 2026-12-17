@@ -165,9 +165,10 @@ async def test_staff_sees_no_cost_fields_and_cannot_write(client: AsyncClient):
                  client.delete(f"{API}/{p['id']}", headers=h),
                  client.post(f"{API}/{p['id']}/restore", headers=h),
                  client.put(f"{API}/{p['id']}/combo", headers=h, json={"components": []}),
-                 client.get(f"{API}/{p['id']}/stock-movements", headers=h),
-                 client.get(f"{API}/{p['id']}/batches", headers=h)):
+                 client.get(f"{API}/{p['id']}/stock-movements", headers=h)):
         assert (await call).status_code == 403
+    # the batch list is readable with stock.count (staff default) because the count form needs it
+    assert (await client.get(f"{API}/{p['id']}/batches", headers=h)).status_code == 200
 
     # a delegated product.write flag lifts the restriction (flags, not role names)
     deleg = await ready_staff(client, o["headers"], "STAFF", "deleg",

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
@@ -14,11 +14,36 @@ from app.modules.pos.pricing import QUANTITY_SCALE
 from app.modules.pos.schemas import Uuid7
 
 
+class NewBatchInput(BaseModel):
+    """Lô mới khai báo ngay trên dòng phiếu tồn đầu kỳ của hàng theo dõi hạn dùng (chưa từng nhập kho)."""
+    model_config = ConfigDict(extra="forbid")
+
+    batch_code: str = Field(..., min_length=1, max_length=100)
+    expiry_date: date
+    manufacturing_date: Optional[date] = None
+
+    @field_validator("batch_code")
+    @classmethod
+    def strip_code(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Mã lô không được để trống.")
+        return value
+
+    @model_validator(mode="after")
+    def check_dates(self) -> "NewBatchInput":
+        if self.manufacturing_date is not None and self.manufacturing_date > self.expiry_date:
+            raise ValueError("Ngày sản xuất không được sau hạn dùng.")
+        return self
+
+
 class CountLineInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     product_id: uuid.UUID
     batch_id: Optional[uuid.UUID] = Field(None, description="Bắt buộc với hàng theo dõi hạn dùng")
+    new_batch: Optional[NewBatchInput] = Field(
+        None, description="Chỉ phiếu tồn đầu kỳ: tạo lô mới thay cho `batch_id` (hàng có hạn dùng chưa có lô)")
     actual_quantity: Decimal = Field(
         ..., ge=0, le=MAX_QUANTITY, max_digits=18, decimal_places=3, description='Số đếm thực tế, ví dụ "8.000"')
     counted_at: Optional[AwareDatetime] = Field(None, description="Thời điểm đếm (mặc định: lúc gửi)")
@@ -27,6 +52,12 @@ class CountLineInput(BaseModel):
     @classmethod
     def normalize_quantity(cls, value: Decimal) -> Decimal:
         return value.quantize(QUANTITY_SCALE)
+
+    @model_validator(mode="after")
+    def check_batch_choice(self) -> "CountLineInput":
+        if self.batch_id is not None and self.new_batch is not None:
+            raise ValueError("Chỉ chọn lô có sẵn (batch_id) hoặc tạo lô mới (new_batch), không dùng cả hai.")
+        return self
 
 
 class LineKey(BaseModel):
@@ -37,7 +68,7 @@ class LineKey(BaseModel):
 
 
 def _check_unique(lines: list[CountLineInput]) -> None:
-    keys = [(line.product_id, line.batch_id) for line in lines]
+    keys = [(line.product_id, line.batch_id, line.new_batch.batch_code if line.new_batch else None) for line in lines]
     if len(set(keys)) != len(keys):
         raise ValueError("Một sản phẩm (và lô) chỉ được xuất hiện một lần trong phiếu kiểm kê.")
 
