@@ -45,6 +45,23 @@ cửa hàng khác), `EINVOICE_CREDENTIALS_REQUIRED` (422, chưa nhập khóa), `
 lượt gửi mới), **`RECOVERED`** (tra cứu thấy SePay đã phát hành rồi: chỉ ghi nhận, không gửi lại; app nên báo "Đã phát hành").
 Lỗi: `EINVOICE_RETRY_NOT_ALLOWED` (409), `EINVOICE_OUTCOME_UNKNOWN` (409), `EINVOICE_PROVIDER_UNAVAILABLE` (503).
 
+### 3a. Lập hóa đơn thay thế
+`POST /{id}/replace` body `{id: UUIDv7, buyer?: {type:"company"|"personal", name, contact_name?, tax_code?, phone?, address?, email?}}` trả chi tiết hóa đơn mới
+(`kind = REPLACEMENT`, `original_id` = hóa đơn gốc). 201 khi tạo, 200 khi gửi lại cùng `id`. App giữ nguyên `id` tới khi thành công
+để bấm lại sau khi mất mạng không tạo bản thứ hai. Lỗi: `EINVOICE_REPLACE_NOT_ALLOWED` (409), `EINVOICE_NOT_REGISTERED` (422),
+`DUPLICATE_REQUEST` (409, cùng `id` khác nội dung: sinh `id` mới). Nút nằm ở chi tiết hóa đơn `ISSUED` loại bán hàng, cần `tax.manage`.
+
+### 3b. Điều chỉnh thông tin người mua
+`POST /{id}/adjust-info` body `{id: UUIDv7, buyer: {type:"company"|"personal", name, contact_name?, tax_code?, phone?, address?, email?}, note: string(1..200)}` trả chi tiết hóa đơn mới
+(`kind = INFO_ADJUSTMENT`, `original_id` = hóa đơn gốc, số tiền 0). `buyer` là cả khối người mua đúng, không có chuyện bỏ trống. 201 khi tạo,
+200 khi gửi lại cùng `id`. App giữ nguyên `id` tới khi thành công. Lỗi: `EINVOICE_ADJUST_NOT_ALLOWED` (409: chưa phát hành, không phải hóa đơn
+gốc, đã có bản thay thế, hoặc đang có một điều chỉnh chờ), `EINVOICE_NOT_REGISTERED` (422), `DUPLICATE_REQUEST` (409). Thẻ nằm dưới thẻ "Liên kết"
+ở chi tiết hóa đơn `ISSUED` loại gốc, cần `tax.manage`, đặt sau thẻ "Hóa đơn thay thế". Loại mới `INFO_ADJUSTMENT` hiện ở bộ lọc loại và chip loại.
+
+Chi tiết hóa đơn (`GET /{id}`) trả thêm `buyer` (cùng dạng, bỏ trống khi bán cho khách lẻ), lấy từ chứng từ gửi gần nhất. Hai form
+(thay thế và điều chỉnh thông tin) điền sẵn từ khối này khi mở lần đầu; có nút chọn Cá nhân hoặc Công ty. Công ty: tên công ty, tên người mua
+(không bắt buộc), mã số thuế bắt buộc. Cá nhân: tên người mua bắt buộc, mã số thuế không bắt buộc nhưng nhập thì phải đúng 10 hoặc 13 chữ số.
+
 ## 4. Tải PDF/XML (mới)
 `GET /{id}/files/{kind}` với `kind = pdf | xml`. Trả tệp nhị phân, `Content-Disposition: attachment`. Dùng Retrofit
 `@Streaming`, gửi kèm token như mọi API khác (không mở link SePay trực tiếp). Lỗi `EINVOICE_FILE_UNAVAILABLE` (409) khi

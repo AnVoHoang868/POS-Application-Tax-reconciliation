@@ -258,6 +258,16 @@ def _require_v2(doc: dict[str, Any]) -> None:
         raise MappingError("PAYLOAD_SCHEMA_UNSUPPORTED")
 
 
+def _provider_buyer(buyer: dict[str, Any]) -> dict[str, Any]:
+    """Buyer block in SePay's shape. With a `contact_name` the person buying is `name` and the company goes to
+    `legal_name` (sandbox 2026-12-17 returned all three as sent); without it `name` stays the one printed name."""
+    out = dict(buyer)
+    contact = out.pop("contact_name", None)
+    if contact:
+        out["legal_name"], out["name"] = out["name"], contact
+    return out
+
+
 def build_create_body(
     ctx: ProviderContext, doc: dict[str, Any], reference_code: str, *, info_lines: bool = True,
 ) -> dict[str, Any]:
@@ -269,7 +279,7 @@ def build_create_body(
     if RETAIL_BUYER is not None and doc.get("buyer") is None:
         body["buyer"] = dict(RETAIL_BUYER)
     elif doc.get("buyer"):
-        body["buyer"] = doc["buyer"]
+        body["buyer"] = _provider_buyer(doc["buyer"])
     body["payment_method"] = doc.get("payment_method") or "KHAC"
     body["items"] = _items(doc, adjust=False)
     late, vat_note = _late_note(doc, ctx), _vat_note(doc, ctx)
@@ -281,6 +291,21 @@ def build_create_body(
     return body
 
 
+def _info_adjust_body(ctx: ProviderContext, body: dict[str, Any], doc: dict[str, Any]) -> dict[str, Any]:
+    """Body of `POST /v1/invoices/adjust` with `adjustment_type = "info"` (sandbox 2026-12-17: issued, total 0). The provider
+    prints the buyer exactly as sent, one printed line (line_type 4) says what changed, and the total is 0."""
+    if not doc.get("buyer"):
+        raise MappingError("Điều chỉnh thông tin thiếu thông tin người mua")
+    body["adjustment_type"] = "info"
+    body["buyer"] = _provider_buyer(doc["buyer"])
+    body["items"] = _info_items([doc.get("info_text") or "Điều chỉnh thông tin người mua"], 1)
+    body["total_amount"] = 0
+    notes = _notes([_late_note(doc, ctx)])
+    if notes:
+        body["notes"] = notes
+    return body
+
+
 def build_adjust_body(
     ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str,
 ) -> dict[str, Any]:
@@ -289,6 +314,8 @@ def build_adjust_body(
     _require_v2(doc)
     body = _header(ctx, reference_code)
     body["original_invoice_reference_code"] = original_ref
+    if doc.get("adjustment_type") == "info":
+        return _info_adjust_body(ctx, body, doc)
     body["adjustment_type"] = "decrease"
     body["items"] = _items(doc, adjust=True)
     late = _late_note(doc, ctx)

@@ -27,11 +27,12 @@ from app.core.db_snapshot import begin_snapshot
 from app.core.errors import AppError
 from app.db.enum import EinvoiceKind, EinvoiceRegistrationStatus
 from app.db.models.einvoice import EinvoiceProviderConfig, InvoiceEinvoice
-from app.modules.tax.collector import collect_revenue_buckets
+from app.modules.tax.collector.revenue import collect_revenue_buckets_between
 from app.modules.tax.collector import einvoice_issued_source as issued_source
 from app.modules.tax.collector import einvoice_source as source
 from app.modules.tax.einvoice.codes import EinvoiceError, MismatchReason
 from app.modules.tax.einvoice.gateway import build_context
+from app.modules.tax.einvoice.queries import registration_bound_of
 from app.modules.tax.einvoice.provider import (
     EinvoiceProvider, ProviderAccountBlocked, ProviderContext, ProviderTransient, ProviderUnavailable,
 )
@@ -139,7 +140,8 @@ def _sepay_local(docs: list[issued_source.IssuedDocument]) -> tuple[int, list[di
     for doc in docs:
         provider_amount = None if doc.provider_total_amount is None else _signed(doc.kind, doc.provider_total_amount)
         total += provider_amount if provider_amount is not None else _signed(doc.kind, doc.amount_total)
-        base = {"invoice_id": doc.invoice_id, "invoice_code": doc.pos_code, "provider_ref": doc.provider_ref,
+        base = {"einvoice_id": doc.einvoice_id, "invoice_id": doc.invoice_id, "invoice_code": doc.pos_code,
+                "provider_ref": doc.provider_ref,
                 "pos_amount": doc.amount_total, "provider_amount": provider_amount}
         if provider_amount is not None and abs(provider_amount) != abs(doc.amount_total):
             mismatches.append({"reason": MismatchReason.AMOUNT_MISMATCH, **base})
@@ -181,6 +183,7 @@ async def reconcile(
     code = await _registered_code(db, store_id)
     sepay = cfg is not None and cfg.provider_code == "SEPAY"
     ctx = build_context(store_id, cfg, now) if sepay else None
+    bound = registration_bound_of(cfg)          # read before the rollback expires `cfg`
     await db.rollback()                         # nothing is held while we wait for the provider
     documents, provider_cut = [], False
     if code is not None:
@@ -190,10 +193,12 @@ async def reconcile(
         else:
             documents, provider_cut = await _provider_documents(provider, code, start, end)
     await begin_snapshot(db)
-    buckets = await collect_revenue_buckets(db, store_id, year, quarter)
+    # Only the part of the quarter after the registration is compared: earlier sales never needed an e-invoice.
+    from_at = start if bound is None else min(max(start, bound), end)
+    buckets = await collect_revenue_buckets_between(db, store_id, from_at, end)
     pos_revenue = int(sum((b.revenue for b in buckets if b.quarter == quarter), Decimal(0)))
     local = await _local_amounts(db, store_id, [d["provider_ref"] for d in documents])
-    items = await _local_items(db, store_id, start, end)
+    items = await _local_items(db, store_id, from_at, end)
     if sepay:
         issued, local_cut = await issued_source.find_issued_documents(db, store_id, "SEPAY", start, end, DOCUMENT_LIMIT)
         issued_total, issued_items = _sepay_local(issued)
@@ -207,6 +212,7 @@ async def reconcile(
     # A store that is not registered has no e-invoice total to compare with: "difference = all revenue" would mislead
     # a household under the obligation threshold, so the total and the difference stay null (items are still listed).
     return {"tax_year": year, "quarter": quarter, "period_start": start, "period_end": end,
+            "registered_since": from_at if from_at > start else None,
             "pos_revenue": pos_revenue, "einvoice_total": einvoice_total,
             "difference": None if einvoice_total is None else pos_revenue - einvoice_total,
             "truncated": provider_cut or len(items) > ITEM_LIMIT, "item_count": min(len(items), ITEM_LIMIT),

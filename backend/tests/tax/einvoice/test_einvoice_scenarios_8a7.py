@@ -114,6 +114,27 @@ async def test_4_reconciliation_reports_the_missing_invoice(client, shop, sessio
     assert fixed["difference"] == 0 and fixed["items"] == [] and fixed["einvoice_total"] == fixed["pos_revenue"]
 
 
+async def test_4c_sales_before_the_registration_are_counted_but_left_out_of_the_comparison(client, shop, session_factory, mock, use_provider):
+    res = await client.put("/api/v1/tax/profiles/2026", headers=shop["admin"],
+                           json={**PERCENT, "prior_year_revenue": 2_000_000_000})
+    assert res.status_code == 200, res.text
+    old = await sell_one(client, shop)                          # sold before the store registered: no e-invoice is due
+    await _registered_with_mock(client, shop, mock, use_provider)
+    current = await sell_one(client, shop)
+    await _run(session_factory, mock, shop)
+    today = vn_date(utcnow())
+
+    body = (await client.get(f"{BASE}/reconciliation", headers=shop["admin"],
+                             params={"tax_year": today.year, "quarter": quarter_of(today)})).json()
+    missing = (await client.get(f"{BASE}/missing", headers=shop["admin"])).json()
+
+    assert body["pos_revenue"] == current["payment_amount"] and body["difference"] == 0 and body["items"] == []
+    assert body["registered_since"] is not None
+    assert missing["count"] == 0 and missing["items"] == []
+    assert missing["before_registration_count"] == 1 and missing["registered_since"] is not None
+    assert old["payment_amount"] > 0
+
+
 async def test_4b_reconciliation_nets_returns_and_flags_provider_only_documents(client, shop, session_factory, mock, use_provider):
     await _registered_with_mock(client, shop, mock, use_provider)
     invoice = await sell_one(client, shop, quantity="3")

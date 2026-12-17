@@ -166,10 +166,23 @@ async def get_einvoice(db: AsyncSession, store_id: uuid.UUID, einvoice_id: uuid.
     history = (await db.scalars(select(EinvoiceOutbox).where(
         EinvoiceOutbox.einvoice_id == einvoice_id, EinvoiceOutbox.store_id == store_id)
         .order_by(EinvoiceOutbox.created_at, EinvoiceOutbox.id))).all()
-    return {**_view(row, codes.get(row[0].invoice_id), now), "outbox": [
+    buyer = (history[-1].payload or {}).get("buyer") if history else None
+    return {**_view(row, codes.get(row[0].invoice_id), now), "buyer": buyer or None, "outbox": [
         {"id": h.id, "operation": h.operation, "state": h.state, "attempt": h.attempt,
          "next_attempt_at": h.next_attempt_at, "last_error": h.last_error, "created_at": h.created_at}
         for h in history]}
+
+
+def registration_bound_of(cfg: Optional[EinvoiceProviderConfig]) -> Optional[datetime]:
+    """Instant the e-invoice obligation started for the store (the tax approval, `registered_at`); None when not registered.
+    A sale before it never needed an e-invoice. Sales after it but before `issuing_since` still need one and stay listed."""
+    if not is_registered(cfg):
+        return None
+    return cfg.registered_at
+
+
+async def registration_bound(db: AsyncSession, store_id: uuid.UUID) -> Optional[datetime]:
+    return registration_bound_of(await db.get(EinvoiceProviderConfig, store_id))
 
 
 async def list_missing(
@@ -181,6 +194,13 @@ async def list_missing(
     if status == EinvoiceObligation.NOT_REQUIRED:
         return {"einvoice_status": status, "count": 0, "truncated": False, "items": []}
     first, last = vn_day_range_utc(start, end)
+    # Sales before the registration are not "missing": no e-invoice was ever due for them, so they are only counted.
+    bound = await registration_bound(db, store_id)
+    before = 0
+    if bound is not None and bound > first:
+        cut = min(bound, last)
+        before = await source.count_missing_sales(db, store_id, first, cut)
+        first = cut
     sales = await source.find_missing_sales(db, store_id, first, last, MISSING_LIMIT + 1)
     truncated = len(sales) > MISSING_LIMIT
     sales = sales[:MISSING_LIMIT]
@@ -203,4 +223,5 @@ async def list_missing(
             "error_message": e.error_message if e else None, "attempt": attempt or 0,
             "warning": EinvoiceWarning.EINVOICE_MISSING,
         })
-    return {"einvoice_status": status, "count": len(items), "truncated": truncated, "items": items}
+    return {"einvoice_status": status, "count": len(items), "truncated": truncated, "items": items,
+            "before_registration_count": before, "registered_since": bound if before else None}

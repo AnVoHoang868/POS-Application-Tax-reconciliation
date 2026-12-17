@@ -19,10 +19,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError, is_unique_violation, not_found, validation_error
 from app.core.ids import new_uuid7
 from app.db.enum import (
-    EinvoiceRegistrationStatus, EinvoiceStatus, OutboxState,
+    EinvoiceKind, EinvoiceRegistrationStatus, EinvoiceStatus, OutboxOperation, OutboxState, ReturnStatus,
 )
 from app.db.models.audit import AuditLog
 from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
+from app.db.models.return_order import ReturnOrder
 from app.db.models.user import User
 from app.modules.tax.collector import einvoice_source as source
 from app.modules.tax.einvoice import documents
@@ -37,6 +38,8 @@ from app.services.tax_code import TaxCodeError, is_registered, is_valid_tax_code
 
 PROVIDER_CODE = "MOCK"
 RETRY_ACTION = "EINVOICE_RETRY"
+REPLACE_ACTION = "EINVOICE_REPLACE"
+ADJUST_INFO_ACTION = "EINVOICE_ADJUST_INFO"
 MAX_RETRIES_PER_HOUR = 6  # effective retries of one e-invoice; more are answered with action NONE (backoff keeps going)
 
 
@@ -189,7 +192,7 @@ async def retry_einvoice(
 
     recovered: Optional[ProviderOk] = None
     if (einvoice.status == EinvoiceStatus.FAILED.value and cfg.provider_code == "SEPAY"
-            and einvoice.kind != "REPLACEMENT"):
+            and einvoice.kind not in ("REPLACEMENT", "INFO_ADJUSTMENT")):
         references = list((await db.scalars(select(EinvoiceOutbox.id).where(
             EinvoiceOutbox.einvoice_id == einvoice_id).order_by(EinvoiceOutbox.created_at.desc(), EinvoiceOutbox.id.desc())
             .limit(LOOKUP_REFERENCES))).all())
@@ -239,3 +242,151 @@ async def retry_einvoice(
               entity_id=einvoice_id, summary=f"Gửi lại hóa đơn điện tử ({action})", device_id=device_id)
     await db.commit()
     return {"id": einvoice_id, "action": action}
+
+
+def _replace_denied(message: str) -> AppError:
+    return AppError(EinvoiceError.EINVOICE_REPLACE_NOT_ALLOWED, message, 409)
+
+
+async def _check_replaceable(db: AsyncSession, store_id: uuid.UUID, original: InvoiceEinvoice) -> None:
+    """The provider only replaces an ISSUED sale document that was neither adjusted nor replaced; adjusting and replacing
+    exclude each other (once a sale has returns it is adjusted, never replaced)."""
+    if original.kind not in (EinvoiceKind.ORIGINAL.value, EinvoiceKind.REPLACEMENT.value):
+        raise _replace_denied("Chỉ thay thế được hóa đơn bán hàng, không thay thế hóa đơn điều chỉnh")
+    if original.status != EinvoiceStatus.ISSUED.value:
+        raise _replace_denied("Chỉ thay thế được hóa đơn đã phát hành")
+    if await db.scalar(select(InvoiceEinvoice.id).where(
+            InvoiceEinvoice.store_id == store_id, InvoiceEinvoice.original_id == original.id,
+            InvoiceEinvoice.kind == EinvoiceKind.REPLACEMENT.value,
+            InvoiceEinvoice.status.in_((EinvoiceStatus.PENDING.value, EinvoiceStatus.ISSUED.value))).limit(1)):
+        raise _replace_denied("Hóa đơn này đã có hóa đơn thay thế")
+    if await db.scalar(select(InvoiceEinvoice.id).where(
+            InvoiceEinvoice.store_id == store_id, InvoiceEinvoice.original_id == original.id,
+            InvoiceEinvoice.kind == EinvoiceKind.INFO_ADJUSTMENT.value,
+            InvoiceEinvoice.status.in_((EinvoiceStatus.PENDING.value, EinvoiceStatus.ISSUED.value))).limit(1)):
+        raise _replace_denied("Hóa đơn đã được điều chỉnh thông tin, không thay thế được")
+    if await db.scalar(select(InvoiceEinvoice.id).where(
+            InvoiceEinvoice.store_id == store_id, InvoiceEinvoice.invoice_id == original.invoice_id,
+            InvoiceEinvoice.kind == EinvoiceKind.ADJUSTMENT.value,
+            InvoiceEinvoice.status.in_((EinvoiceStatus.PENDING.value, EinvoiceStatus.ISSUED.value))).limit(1)):
+        raise _replace_denied("Hóa đơn đã có hóa đơn điều chỉnh do trả hàng, không thay thế được")
+    if await db.scalar(select(ReturnOrder.id).where(
+            ReturnOrder.store_id == store_id, ReturnOrder.invoice_id == original.invoice_id,
+            ReturnOrder.status.in_((ReturnStatus.COMPLETED.value, ReturnStatus.PENDING_APPROVAL.value))).limit(1)):
+        raise _replace_denied("Đơn bán đã có phiếu trả hàng, hóa đơn sẽ được điều chỉnh nên không thay thế được")
+
+
+def _adjust_denied(message: str) -> AppError:
+    return AppError(EinvoiceError.EINVOICE_ADJUST_NOT_ALLOWED, message, 409)
+
+
+async def _check_info_adjustable(db: AsyncSession, store_id: uuid.UUID, original: InvoiceEinvoice) -> None:
+    """The provider adjusts only an ISSUED sale document (not a replacement) that was not replaced; adjusting can repeat,
+    but one buyer adjustment must settle before the next is queued."""
+    if original.kind != EinvoiceKind.ORIGINAL.value:
+        raise _adjust_denied("Chỉ điều chỉnh thông tin được hóa đơn bán hàng gốc, không điều chỉnh được hóa đơn thay thế")
+    if original.status != EinvoiceStatus.ISSUED.value:
+        raise _adjust_denied("Chỉ điều chỉnh được hóa đơn đã phát hành")
+    if await db.scalar(select(InvoiceEinvoice.id).where(
+            InvoiceEinvoice.store_id == store_id, InvoiceEinvoice.original_id == original.id,
+            InvoiceEinvoice.kind == EinvoiceKind.REPLACEMENT.value,
+            InvoiceEinvoice.status.in_((EinvoiceStatus.PENDING.value, EinvoiceStatus.ISSUED.value))).limit(1)):
+        raise _adjust_denied("Hóa đơn đã có hóa đơn thay thế, không điều chỉnh được")
+    if await db.scalar(select(InvoiceEinvoice.id).where(
+            InvoiceEinvoice.store_id == store_id, InvoiceEinvoice.original_id == original.id,
+            InvoiceEinvoice.kind == EinvoiceKind.INFO_ADJUSTMENT.value,
+            InvoiceEinvoice.status == EinvoiceStatus.PENDING.value).limit(1)):
+        raise _adjust_denied("Hóa đơn đang có một điều chỉnh thông tin chờ xử lý")
+
+
+async def adjust_info_einvoice(
+    db: AsyncSession, user: User, einvoice_id: uuid.UUID, adjustment_id: uuid.UUID, buyer: dict[str, Any], note: str,
+    device_id: Optional[str], now: datetime,
+) -> bool:
+    """Queue an INFO_ADJUSTMENT (amount 0) of an ISSUED sale e-invoice: the corrected `buyer` and a printed `note` of what
+    changed. The original stays valid. `adjustment_id` (UUIDv7 from the client) is the id of the new row, so sending it
+    again returns the same row (False). Returns True when a row was created."""
+    store_id, user_id = user.store_id, user.id
+    original = (await db.execute(select(InvoiceEinvoice).where(
+        InvoiceEinvoice.id == einvoice_id, InvoiceEinvoice.store_id == store_id).with_for_update())).scalar_one_or_none()
+    if original is None:
+        raise not_found("Không tìm thấy hóa đơn điện tử.")
+    existing = await db.get(InvoiceEinvoice, adjustment_id)
+    if existing is not None:
+        if (existing.store_id == store_id and existing.kind == EinvoiceKind.INFO_ADJUSTMENT.value
+                and existing.original_id == einvoice_id):
+            first = await db.scalar(select(EinvoiceOutbox.payload).where(EinvoiceOutbox.einvoice_id == existing.id)
+                                    .order_by(EinvoiceOutbox.created_at.asc(), EinvoiceOutbox.id.asc()).limit(1))
+            if (first or {}).get("buyer") == buyer and (first or {}).get("info_text") == note:
+                return False
+        raise AppError("DUPLICATE_REQUEST", "Mã chứng từ đã được dùng cho một yêu cầu khác", 409)
+    cfg = await db.get(EinvoiceProviderConfig, store_id)
+    if not is_registered(cfg):
+        raise AppError(EinvoiceError.EINVOICE_NOT_REGISTERED, "Cửa hàng chưa đăng ký hóa đơn điện tử", 422)
+    await _check_info_adjustable(db, store_id, original)
+    prepared = await documents.prepare_info_adjustment(db, store_id, original.invoice_id, buyer, note)
+    db.add(InvoiceEinvoice(
+        id=adjustment_id, store_id=store_id, invoice_id=original.invoice_id, kind=EinvoiceKind.INFO_ADJUSTMENT.value,
+        original_id=original.id, status=EinvoiceStatus.PENDING.value, amount_total=0, vat_reduction_noted=False,
+        provider_code=original.provider_code))
+    await db.flush()
+    db.add(EinvoiceOutbox(id=new_uuid7(), store_id=store_id, einvoice_id=adjustment_id,
+                          operation=OutboxOperation.ADJUST.value, payload=prepared.payload,
+                          state=OutboxState.PENDING.value, attempt=0, next_attempt_at=now))
+    audit(db, store_id=store_id, user_id=user_id, module="TAX", action=ADJUST_INFO_ACTION, entity="invoice_einvoices",
+          entity_id=adjustment_id, summary="Lập hóa đơn điện tử điều chỉnh thông tin", device_id=device_id)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if not is_unique_violation(exc):
+            raise
+        raise AppError("DUPLICATE_REQUEST", "Mã chứng từ đã được dùng cho một yêu cầu khác", 409) from exc
+    return True
+
+
+async def replace_einvoice(
+    db: AsyncSession, user: User, einvoice_id: uuid.UUID, replacement_id: uuid.UUID, buyer: Optional[dict[str, Any]],
+    device_id: Optional[str], now: datetime,
+) -> bool:
+    """Queue a REPLACEMENT of an ISSUED e-invoice. `replacement_id` (UUIDv7 from the client) is the id of the new row, so
+    sending it again returns the same row (False) instead of queuing a second replacement. `buyer` replaces the buyer
+    block (None keeps the buyer of the POS sale). The original stays ISSUED until the replacement is ISSUED; the worker
+    then cancels it. Returns True when a row was created."""
+    store_id, user_id = user.store_id, user.id
+    original = (await db.execute(select(InvoiceEinvoice).where(
+        InvoiceEinvoice.id == einvoice_id, InvoiceEinvoice.store_id == store_id).with_for_update())).scalar_one_or_none()
+    if original is None:
+        raise not_found("Không tìm thấy hóa đơn điện tử.")
+    existing = await db.get(InvoiceEinvoice, replacement_id)
+    if existing is not None:
+        if (existing.store_id == store_id and existing.kind == EinvoiceKind.REPLACEMENT.value
+                and existing.original_id == einvoice_id):
+            first = await db.scalar(select(EinvoiceOutbox.payload).where(EinvoiceOutbox.einvoice_id == existing.id)
+                                    .order_by(EinvoiceOutbox.created_at.asc(), EinvoiceOutbox.id.asc()).limit(1))
+            if buyer is None or (first or {}).get("buyer") == buyer:
+                return False
+        raise AppError("DUPLICATE_REQUEST", "Mã chứng từ đã được dùng cho một yêu cầu khác", 409)
+    cfg = await db.get(EinvoiceProviderConfig, store_id)
+    if not is_registered(cfg):
+        raise AppError(EinvoiceError.EINVOICE_NOT_REGISTERED, "Cửa hàng chưa đăng ký hóa đơn điện tử", 422)
+    await _check_replaceable(db, store_id, original)
+    prepared = await documents.prepare_replacement(db, store_id, original.invoice_id, buyer)
+    db.add(InvoiceEinvoice(
+        id=replacement_id, store_id=store_id, invoice_id=original.invoice_id, kind=EinvoiceKind.REPLACEMENT.value,
+        original_id=original.id, status=EinvoiceStatus.PENDING.value, amount_total=prepared.amount_total,
+        vat_reduction_noted=prepared.vat_reduction_noted, provider_code=original.provider_code))
+    await db.flush()
+    db.add(EinvoiceOutbox(id=new_uuid7(), store_id=store_id, einvoice_id=replacement_id,
+                          operation=OutboxOperation.REPLACE.value, payload=prepared.payload,
+                          state=OutboxState.PENDING.value, attempt=0, next_attempt_at=now))
+    audit(db, store_id=store_id, user_id=user_id, module="TAX", action=REPLACE_ACTION, entity="invoice_einvoices",
+          entity_id=replacement_id, summary="Lập hóa đơn điện tử thay thế", device_id=device_id)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if not is_unique_violation(exc):
+            raise
+        raise AppError("DUPLICATE_REQUEST", "Mã chứng từ đã được dùng cho một yêu cầu khác", 409) from exc
+    return True

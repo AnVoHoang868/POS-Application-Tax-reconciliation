@@ -105,7 +105,9 @@ data class MismatchItem(
     val invoiceCode: String?,
     val providerRef: String?,
     val posAmount: Long?,
-    val providerAmount: Long?
+    val providerAmount: Long?,
+    /** Hóa đơn điện tử của PosTax đứng sau dòng lệch (chỉ có với lệch số tiền và lập trễ); mở được chi tiết. */
+    val einvoiceId: String? = null
 )
 
 /**
@@ -120,5 +122,7 @@ data class ReconciliationReport(
     val difference: Long?,
     val truncated: Boolean,
     val itemCount: Int,
-    val items: List<MismatchItem>
+    val items: List<MismatchItem>,
+    /** Có giá trị khi một phần quý nằm trước ngày đăng ký: phần đó không được đưa vào so sánh. */
+    val registeredSince: String? = null
 )

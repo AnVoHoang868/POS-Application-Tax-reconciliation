@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.domain.model.tax
 
+import com.pos.tax.reconciliation.domain.model.pos.BuyerParams
 import com.pos.tax.reconciliation.core.util.VnDate
 
 /**
@@ -25,6 +26,7 @@ enum class EinvoiceKind(val code: String) {
     ORIGINAL("ORIGINAL"),
     ADJUSTMENT("ADJUSTMENT"),
     REPLACEMENT("REPLACEMENT"),
+    INFO_ADJUSTMENT("INFO_ADJUSTMENT"),
     UNKNOWN("UNKNOWN");
 
     companion object {
@@ -121,7 +123,8 @@ data class EinvoiceOutbox(
     val createdAt: String?
 )
 
-data class EinvoiceDetail(val einvoice: Einvoice, val outbox: List<EinvoiceOutbox>)
+/** [buyer] is the buyer block of the document last sent, used to fill the replacement and adjustment forms; null for a retail sale. */
+data class EinvoiceDetail(val einvoice: Einvoice, val outbox: List<EinvoiceOutbox>, val buyer: BuyerParams? = null)
 
 data class EinvoicePage(val items: List<Einvoice>, val nextCursor: String?)
 
@@ -203,13 +206,18 @@ data class MissingReport(
     val obligation: EinvoiceStatus?,
     val count: Int,
     val truncated: Boolean,
-    val items: List<MissingEinvoice>
+    val items: List<MissingEinvoice>,
+    /** Số đơn bán trước ngày đăng ký: không cần hóa đơn điện tử nên không nằm trong danh sách, chỉ được đếm. */
+    val beforeRegistration: Int = 0,
+    val registeredSince: String? = null
 )
 
 /** Mã lỗi riêng của hóa đơn điện tử. */
 object EinvoiceErrorCode {
     const val EINVOICE_NOT_REGISTERED = "EINVOICE_NOT_REGISTERED"
     const val EINVOICE_RETRY_NOT_ALLOWED = "EINVOICE_RETRY_NOT_ALLOWED"
+    const val EINVOICE_REPLACE_NOT_ALLOWED = "EINVOICE_REPLACE_NOT_ALLOWED"
+    const val EINVOICE_ADJUST_NOT_ALLOWED = "EINVOICE_ADJUST_NOT_ALLOWED"
     const val EINVOICE_PROVIDER_UNAVAILABLE = "EINVOICE_PROVIDER_UNAVAILABLE"
     const val EINVOICE_OUTCOME_UNKNOWN = "EINVOICE_OUTCOME_UNKNOWN"
     const val EINVOICE_FILE_UNAVAILABLE = "EINVOICE_FILE_UNAVAILABLE"

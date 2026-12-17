@@ -6,6 +6,7 @@ import com.pos.tax.reconciliation.domain.model.tax.DeclarationFilter
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationPage
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
 import com.pos.tax.reconciliation.domain.model.tax.DraftResult
+import com.pos.tax.reconciliation.domain.model.pos.BuyerParams
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceDetail
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFilter
 import com.pos.tax.reconciliation.domain.model.tax.EinvoicePage
@@ -84,6 +85,16 @@ class GetEinvoiceUseCase @Inject constructor(private val repository: TaxReposito
 
 class RetryEinvoiceUseCase @Inject constructor(private val repository: TaxRepository) {
     suspend operator fun invoke(id: String): AppResult<RetryAction> = repository.retryEinvoice(id)
+}
+
+class ReplaceEinvoiceUseCase @Inject constructor(private val repository: TaxRepository) {
+    suspend operator fun invoke(id: String, replacementId: String, buyer: BuyerParams?): AppResult<EinvoiceDetail> =
+        repository.replaceEinvoice(id, replacementId, buyer)
+}
+
+class AdjustInfoEinvoiceUseCase @Inject constructor(private val repository: TaxRepository) {
+    suspend operator fun invoke(id: String, adjustmentId: String, buyer: BuyerParams, note: String): AppResult<EinvoiceDetail> =
+        repository.adjustInfoEinvoice(id, adjustmentId, buyer, note)
 }
 
 class GetMissingEinvoicesUseCase @Inject constructor(private val repository: TaxRepository) {

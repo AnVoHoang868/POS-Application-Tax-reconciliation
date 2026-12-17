@@ -470,6 +470,7 @@
     <string name="m11_einv_kind_original">Hóa đơn gốc</string>
     <string name="m11_einv_kind_adjustment">Điều chỉnh</string>
     <string name="m11_einv_kind_replacement">Thay thế</string>
+    <string name="m11_einv_kind_info_adjustment">Điều chỉnh thông tin</string>
     <string name="m11_einv_chip_overdue">Quá hạn phát hành</string>
     <string name="m11_einv_chip_needs_adjust">Cần hóa đơn điều chỉnh</string>
     <string name="m11_einv_unknown_code">(không rõ mã)</string>
@@ -561,6 +562,8 @@
     <string name="m11_einv_miss_period">Khoảng ngày: %1$s - %2$s</string>
     <string name="m11_einv_miss_count_label">Hóa đơn chưa có hóa đơn điện tử</string>
     <string name="m11_einv_miss_reg_required">Cần đăng ký hóa đơn điện tử.</string>
+    <string name="m11_einv_miss_before_registration">%1$d đơn bán trước lúc đăng ký (%2$s) không cần hóa đơn điện tử nên không nằm trong danh sách này.</string>
+    <string name="m11_recon_since_registration">Chỉ so sánh từ lúc đăng ký (%1$s). Các đơn bán trước đó không cần hóa đơn điện tử.</string>
     <string name="m11_einv_miss_truncated">Danh sách bị cắt ở mức tối đa. Hãy thu hẹp khoảng ngày để thấy đủ.</string>
     <string name="m11_einv_miss_chip_no_einvoice">Chưa tạo</string>
     <string name="m11_einv_miss_msg_no_einvoice">Chưa có hóa đơn điện tử. Có thể do bán trước khi đăng ký hoặc hệ thống chưa quét tới.</string>
@@ -577,4 +580,35 @@
     <string name="m11_einv_range_year">Năm nay</string>
     <string name="m11_einv_range_quarter">Quý này</string>
     <string name="m11_einv_range_30d">30 ngày qua</string>
+    <!-- Hóa đơn thay thế -->
+    <string name="m11_einv_buyer_type_personal">Cá nhân</string>
+    <string name="m11_einv_buyer_type_company">Công ty</string>
+    <string name="m11_einv_buyer_contact_name">Tên người mua</string>
+    <string name="m11_einv_buyer_phone">Số điện thoại</string>
+    <string name="m11_einv_buyer_phone_invalid">Số điện thoại gồm 8 đến 15 chữ số</string>
+    <string name="m11_einv_replace_card">Hóa đơn thay thế</string>
+    <string name="m11_einv_replace_hint">Hủy hóa đơn cũ và phát hành hóa đơn mới theo đơn bán hiện tại. Chỉ sửa được thông tin người mua, hàng và số tiền lấy theo đơn bán.</string>
+    <string name="m11_einv_btn_replace">Lập hóa đơn thay thế</string>
+    <string name="m11_einv_replace_sheet_title">Hóa đơn thay thế</string>
+    <string name="m11_einv_replace_sheet_hint">Thông tin người mua hiện có đã điền sẵn, sửa chỗ sai. Để trống tất cả nếu giữ nguyên người mua của đơn bán.</string>
+    <string name="m11_einv_replace_confirm">Lập hóa đơn thay thế</string>
+    <string name="m11_einv_replace_busy">Đang gửi…</string>
+    <string name="m11_einv_replace_buyer_incomplete">Nhập đủ các ô bắt buộc của người mua</string>
+    <string name="m11_einv_replace_done">Đã gửi hóa đơn thay thế, đang chờ phát hành</string>
+    <string name="m11_einv_replace_err_not_allowed">Không thay thế được: hóa đơn chưa phát hành, đã có bản thay thế hoặc đơn đã trả hàng</string>
+    <string name="m11_einv_replace_err_invalid">Thông tin người mua không hợp lệ</string>
+    <string name="m11_einv_replace_err_duplicate">Mã yêu cầu đã dùng cho nội dung khác, hãy thử lại</string>
+    <string name="m11_einv_replace_err_failed">Chưa lập được hóa đơn thay thế</string>
+    <string name="m11_einv_adjust_card">Điều chỉnh thông tin</string>
+    <string name="m11_einv_adjust_hint">Giữ hóa đơn gốc, phát hành thêm hóa đơn điều chỉnh ghi lại thông tin người mua đúng. Số tiền không đổi. Làm được nhiều lần.</string>
+    <string name="m11_einv_btn_adjust">Lập hóa đơn điều chỉnh</string>
+    <string name="m11_einv_adjust_sheet_title">Điều chỉnh thông tin người mua</string>
+    <string name="m11_einv_adjust_sheet_hint">Thông tin người mua hiện có đã điền sẵn, sửa chỗ sai. Hóa đơn điều chỉnh in nguyên các thông tin này.</string>
+    <string name="m11_einv_adjust_note_label">Nội dung điều chỉnh</string>
+    <string name="m11_einv_adjust_confirm">Lập hóa đơn điều chỉnh</string>
+    <string name="m11_einv_adjust_busy">Đang gửi…</string>
+    <string name="m11_einv_adjust_done">Đã gửi hóa đơn điều chỉnh, đang chờ phát hành</string>
+    <string name="m11_einv_adjust_err_not_allowed">Không điều chỉnh được: hóa đơn chưa phát hành, đã có hóa đơn thay thế hoặc đang có một điều chỉnh chờ xử lý</string>
+    <string name="m11_einv_adjust_err_failed">Chưa lập được hóa đơn điều chỉnh</string>
+    <string name="m11_recon_open_einvoice">Mở hóa đơn để xem hoặc thay thế</string>
 </resources>

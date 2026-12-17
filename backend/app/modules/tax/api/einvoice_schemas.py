@@ -5,9 +5,10 @@ import uuid
 from datetime import date, datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.db.enum import EinvoiceKind, EinvoiceStatus
+from app.modules.pos.schemas import BuyerInput
 from app.modules.tax.einvoice.codes import RetryAction, SetupStatus
 from app.modules.tax.service.codes import EinvoiceObligation
 
@@ -62,8 +63,82 @@ class OutboxOut(BaseModel):
     created_at: datetime
 
 
+class EinvoiceBuyerOut(BaseModel):
+    """Buyer block of the document last sent for an e-invoice (what the household typed or the sale carried); every key is
+    optional because retail sales and old rows have none."""
+    model_config = ConfigDict(extra="ignore")
+
+    type: Optional[str] = None
+    name: Optional[str] = None
+    contact_name: Optional[str] = None
+    tax_code: Optional[str] = None
+    address: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+
+
 class EinvoiceDetailOut(EinvoiceOut):
     outbox: list[OutboxOut]
+    buyer: Optional[EinvoiceBuyerOut] = None
+
+
+class EinvoiceBuyerIn(BuyerInput):
+    """Buyer typed for a replacement or an info adjustment. On top of a sale's buyer it can carry the person who buys
+    (`contact_name`, printed as the buyer name while `name` becomes the company name) and a phone number."""
+    contact_name: Optional[str] = Field(None, max_length=255)
+    phone: Optional[str] = Field(None, max_length=20)
+
+    @field_validator("contact_name", "phone")
+    @classmethod
+    def blank_extra_to_none(cls, value: Optional[str]) -> Optional[str]:
+        return (value.strip() or None) if value is not None else None
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not (value.lstrip("+").isdigit() and 8 <= len(value.lstrip("+")) <= 15):
+            raise ValueError("Số điện thoại không hợp lệ.")
+        return value
+
+
+class AdjustInfoIn(BaseModel):
+    """Body of `POST /tax/einvoices/{id}/adjust-info`. `id` (UUIDv7 from the client) is the id of the new e-invoice. `buyer`
+    is the whole corrected buyer block (the provider prints it as sent); `note` says what changed."""
+    model_config = ConfigDict(extra="forbid")
+
+    id: uuid.UUID
+    buyer: EinvoiceBuyerIn
+    note: str = Field(..., min_length=1, max_length=200)
+
+    @field_validator("id")
+    @classmethod
+    def require_uuid7(cls, v: uuid.UUID) -> uuid.UUID:
+        if v.version != 7:
+            raise ValueError("id phải là UUIDv7")
+        return v
+
+    @field_validator("note")
+    @classmethod
+    def strip_note(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Nội dung điều chỉnh không được để trống")
+        return v
+
+
+class ReplaceIn(BaseModel):
+    """Body of `POST /tax/einvoices/{id}/replace`. `id` (UUIDv7 from the client) is the id of the new e-invoice."""
+    model_config = ConfigDict(extra="forbid")
+
+    id: uuid.UUID
+    buyer: Optional[EinvoiceBuyerIn] = None
+
+    @field_validator("id")
+    @classmethod
+    def require_uuid7(cls, v: uuid.UUID) -> uuid.UUID:
+        if v.version != 7:
+            raise ValueError("id phải là UUIDv7")
+        return v
 
 
 class RetryOut(BaseModel):
@@ -149,10 +224,13 @@ class MissingOut(BaseModel):
     count: int
     truncated: bool
     items: list[MissingItemOut]
+    before_registration_count: int = 0             # sales before the registration (no e-invoice due), only counted
+    registered_since: Optional[datetime] = None
 
 
 class MismatchItemOut(BaseModel):
     reason: str  # NOT_ISSUED | ADJUSTMENT_NOT_ISSUED | PROVIDER_ONLY | AMOUNT_MISMATCH | LATE_ISSUED
+    einvoice_id: Optional[uuid.UUID] = None  # the PosTax e-invoice behind AMOUNT_MISMATCH / LATE_ISSUED rows (opens its detail)
     invoice_id: Optional[uuid.UUID]
     invoice_code: Optional[str]
     provider_ref: Optional[str]
@@ -165,6 +243,7 @@ class ReconciliationOut(BaseModel):
     quarter: int
     period_start: datetime
     period_end: datetime
+    registered_since: Optional[datetime] = None   # set when part of the quarter predates the registration (left out)
     pos_revenue: int
     einvoice_total: Optional[int]   # None when the provider list was cut: the total is unknown
     difference: Optional[int]       # None together with einvoice_total

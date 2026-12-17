@@ -19,6 +19,8 @@ class EinvoiceError(StrEnum):
     TAX_CODE_REQUIRED = "TAX_CODE_REQUIRED"                        # 422
     EINVOICE_NOT_REGISTERED = "EINVOICE_NOT_REGISTERED"            # 422
     EINVOICE_RETRY_NOT_ALLOWED = "EINVOICE_RETRY_NOT_ALLOWED"      # 409
+    EINVOICE_REPLACE_NOT_ALLOWED = "EINVOICE_REPLACE_NOT_ALLOWED"  # 409: the e-invoice cannot be replaced (state, adjusted, already replaced)
+    EINVOICE_ADJUST_NOT_ALLOWED = "EINVOICE_ADJUST_NOT_ALLOWED"    # 409: the e-invoice cannot get a buyer-information adjustment
     EINVOICE_PROVIDER_UNAVAILABLE = "EINVOICE_PROVIDER_UNAVAILABLE"  # 503
     EINVOICE_OUTCOME_UNKNOWN = "EINVOICE_OUTCOME_UNKNOWN"          # 409: retry refused, the outcome is not known
     EINVOICE_OPERATION_UNSUPPORTED = "EINVOICE_OPERATION_UNSUPPORTED"  # 422: the provider cannot do it

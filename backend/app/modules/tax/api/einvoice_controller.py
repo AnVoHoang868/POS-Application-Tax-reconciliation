@@ -20,7 +20,7 @@ from app.db.enum import EinvoiceKind, EinvoiceStatus
 from app.modules.tax.api.deps import DbSession, TaxManager, TaxViewer, WritableStore
 from app.modules.tax.api.einvoice_schemas import (
     CredentialsIn, EinvoiceDetailOut, EinvoicePage, MissingOut, ProviderAccountsOut, ReconciliationOut, RegistrationIn,
-    RegistrationOut, RetryOut, UsageOut,
+    AdjustInfoIn, RegistrationOut, ReplaceIn, RetryOut, UsageOut,
 )
 from app.modules.tax.einvoice import files, queries, service, setup, usage
 from app.modules.tax.einvoice.codes import EinvoiceError, SetupStatus
@@ -171,3 +171,37 @@ async def retry_einvoice(
     device_id: DeviceId = None,
 ):
     return await service.retry_einvoice(db, user, einvoice_id, device_id, utcnow(), provider)
+
+
+@router.post("/{einvoice_id}/adjust-info", response_model=EinvoiceDetailOut, status_code=201,
+             summary="Lập hóa đơn điện tử điều chỉnh thông tin người mua (tax.manage)")
+async def adjust_info_einvoice(
+    einvoice_id: uuid.UUID, body: AdjustInfoIn, response: Response, user: TaxManager, _writable: WritableStore,
+    db: DbSession, device_id: DeviceId = None,
+):
+    """Adjusts the buyer block of an ISSUED sale e-invoice without changing its amount. The original stays valid. Same `id`
+    and content again: HTTP 200 with the same row."""
+    store_id = user.store_id
+    created = await service.adjust_info_einvoice(
+        db, user, einvoice_id, body.id, body.buyer.model_dump(exclude_none=True), body.note, device_id, utcnow())
+    if not created:
+        response.status_code = 200
+    await begin_snapshot(db)
+    return await queries.get_einvoice(db, store_id, body.id, utcnow())
+
+
+@router.post("/{einvoice_id}/replace", response_model=EinvoiceDetailOut, status_code=201,
+             summary="Lập hóa đơn điện tử thay thế (tax.manage)")
+async def replace_einvoice(
+    einvoice_id: uuid.UUID, body: ReplaceIn, response: Response, user: TaxManager, _writable: WritableStore,
+    db: DbSession, device_id: DeviceId = None,
+):
+    """Replaces an ISSUED sale e-invoice with a new one carrying the full corrected content (optionally a corrected buyer).
+    The original stays valid until the replacement is ISSUED. Same `id` and content again: HTTP 200 with the same row."""
+    store_id = user.store_id
+    buyer = body.buyer.model_dump(exclude_none=True) if body.buyer is not None else None
+    created = await service.replace_einvoice(db, user, einvoice_id, body.id, buyer, device_id, utcnow())
+    if not created:
+        response.status_code = 200
+    await begin_snapshot(db)
+    return await queries.get_einvoice(db, store_id, body.id, utcnow())

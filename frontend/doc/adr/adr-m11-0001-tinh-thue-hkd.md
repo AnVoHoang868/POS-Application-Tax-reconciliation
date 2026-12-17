@@ -789,6 +789,8 @@ M9 `POST /expenses` nhận thêm 3 trường không bắt buộc (mặc định 
 | `TAX_CODE_LOCKED` | 409 | `PATCH /store` đổi hoặc xóa `tax_code` của cửa hàng đã đăng ký hóa đơn điện tử (`ACCEPTED`) |
 | `EINVOICE_NOT_REGISTERED` | 422 | Gửi lại khi cửa hàng chưa đăng ký |
 | `EINVOICE_RETRY_NOT_ALLOWED` | 409 | Hóa đơn đã ISSUED hoặc CANCELLED |
+| `EINVOICE_REPLACE_NOT_ALLOWED` | 409 | Lập hóa đơn thay thế khi hóa đơn gốc chưa ISSUED, đã có bản thay thế đang chờ hoặc đã phát hành, đã có hóa đơn điều chỉnh, hoặc đơn bán đã có phiếu trả hàng |
+| `EINVOICE_ADJUST_NOT_ALLOWED` | 409 | Lập hóa đơn điều chỉnh thông tin khi hóa đơn gốc chưa ISSUED, không phải hóa đơn bán gốc (bản thay thế không điều chỉnh được), đã có bản thay thế, hoặc đang có một điều chỉnh thông tin chờ xử lý |
 | `EINVOICE_PROVIDER_UNAVAILABLE` | 503 | Đăng ký đồng bộ mà mock không phản hồi |
 
 ---
@@ -867,6 +869,29 @@ Test gọi trực tiếp từng hàm `*_once` với `now` truyền vào; không 
 - `PENDING` có outbox đang chạy: đặt `next_attempt_at = now` (200, `action = DUE_NOW`), tối đa 6 lần mỗi giờ cho mỗi chứng từ để không vô hiệu hóa backoff; quá giới hạn thì `action = NONE`. Audit `EINVOICE_RETRY` chỉ ghi khi `action` khác `NONE`.
 - `FAILED`: dựng lại payload từ dữ liệu hiện tại, tạo outbox **mới** (khóa idempotency mới, vì lần trước bị từ chối nên chưa phát hành gì), chứng từ về `PENDING`.
 - `ISSUED`/`CANCELLED` → `409 EINVOICE_RETRY_NOT_ALLOWED`. Cửa hàng chưa đăng ký → `422 EINVOICE_NOT_REGISTERED`.
+
+### 9.4a. Lập hóa đơn thay thế (`POST /tax/einvoices/{einvoice_id}/replace`)
+
+Dùng khi hóa đơn đã phát hành sai người mua hoặc lệch với đơn bán (ví dụ khách xin xuất lại cho công ty). Cần `tax.manage`.
+
+- Body `{id, buyer}`: `id` là UUIDv7 do máy khách sinh, làm id của hóa đơn mới; `buyer` (có thể bỏ) thay khối người mua, bỏ thì giữ người mua của đơn bán. `buyer` có `type` (`personal` hoặc `company`), `name`, `tax_code`, `address`, `email` như lúc bán, thêm `contact_name` (tên người mua khi `name` là tên công ty) và `phone` (8 đến 15 chữ số, có thể có dấu `+`). Gửi SePay: có `contact_name` thì `name` = người mua và `legal_name` = công ty, không có thì `name` giữ nguyên là tên in trên hóa đơn (Sandbox 2026-12-17 trả đủ ba trường như đã gửi).
+- Tạo hóa đơn `kind = REPLACEMENT`, `original_id` trỏ về hóa đơn gốc, trạng thái `PENDING`, kèm một dòng outbox `REPLACE` (payload dựng từ đơn bán hiện tại). Mới: 201. Gửi lại cùng `id` và cùng nội dung: 200, trả bản đã tạo. Cùng `id` khác nội dung: `409 DUPLICATE_REQUEST`.
+- Hóa đơn gốc vẫn `ISSUED` cho tới khi bản thay thế `ISSUED`; khi đó worker gọi SePay hủy hóa đơn gốc (`CANCELLED`).
+- Chỉ thay thế được hóa đơn bán `ISSUED` (gốc hoặc chính một bản thay thế). Từ chối `409 EINVOICE_REPLACE_NOT_ALLOWED` khi: đã có bản thay thế `PENDING`/`ISSUED`; đã có hóa đơn điều chỉnh; đơn bán có phiếu trả hàng (SePay không cho vừa điều chỉnh vừa thay thế). Chưa đăng ký: `422 EINVOICE_NOT_REGISTERED`.
+- Bản thay thế `FAILED` gửi lại bằng `/retry`, dùng đúng payload (người mua) đã gửi trước đó.
+- Giới hạn đã biết: trả hàng phát sinh sau khi đã thay thế không điều chỉnh được ở SePay (bản thay thế chỉ thay thế tiếp, không điều chỉnh). SePay Sandbox trả `422 INVALID_ORIGIN_INVOICE` ("Hóa đơn thay thế chỉ được xử lý tiếp bằng hình thức thay thế") khi điều chỉnh một hóa đơn thay thế (thử 2026-12-17). Vì vậy bộ quét không tự tạo hóa đơn điều chỉnh cho phiếu trả của đơn đã có bản thay thế `PENDING`/`ISSUED`; dòng đó nằm trong đối soát với lý do `ADJUSTMENT_NOT_ISSUED` để người dùng xử lý tay.
+- Đã thử trên SePay Sandbox (2026-12-17): thay thế phát hành được và hóa đơn gốc chuyển `Đã hủy`. Sandbox định kỳ xóa hóa đơn cũ, hóa đơn gốc phát hành từ ngày trước thường trả 404 nên không thay thế hoặc điều chỉnh được.
+
+### 9.4b. Lập hóa đơn điều chỉnh thông tin (`POST /tax/einvoices/{einvoice_id}/adjust-info`)
+
+Dùng khi chỉ sai thông tin người mua, số tiền vẫn đúng. Hóa đơn gốc vẫn hiệu lực, hóa đơn điều chỉnh đi kèm in thông tin đúng. Cần `tax.manage`.
+
+- Body `{id, buyer, note}`: `id` là UUIDv7 do máy khách sinh (id của hóa đơn mới); `buyer` (cùng dạng như ở thay thế, có thêm `contact_name` và `phone`) là **toàn bộ** khối người mua đúng (SePay in nguyên văn, không lấy bù từ hóa đơn gốc); `note` (tối đa 200 ký tự) là một dòng nội dung in trên hóa đơn.
+- Tạo hóa đơn `kind = INFO_ADJUSTMENT` (migration `z2b4d6f8a0c1`: cột `kind` rộng 20 ký tự, CHECK nhận giá trị mới), `original_id` trỏ về hóa đơn gốc, `amount_total = 0`, không có `return_order_id`. Một dòng outbox `ADJUST` có payload `adjustment_type = "info"`; mapping gửi `buyer`, một dòng `line_type = 4` và `total_amount = 0`. Mới: 201; gửi lại cùng `id` và cùng nội dung: 200.
+- Chỉ điều chỉnh thông tin được hóa đơn bán **gốc** (`ORIGINAL`) đã `ISSUED`. Làm được nhiều lần, mỗi lần chờ lần trước xong. Không đụng đối soát và thuế: loại này không vào `find_issued_documents`, nên không cộng vào doanh thu.
+- Loại trừ với thay thế: đã có điều chỉnh thông tin `PENDING`/`ISSUED` thì không thay thế được; đã có bản thay thế thì không điều chỉnh thông tin được. Hóa đơn đã trả hàng (điều chỉnh giảm) vẫn điều chỉnh thông tin được, nhưng không thay thế được.
+- Đã thử trên SePay Sandbox (2026-12-17): phát hành, tổng 0, người mua và dòng nội dung tiếng Việt có dấu giữ nguyên; điều chỉnh trên hóa đơn thay thế bị từ chối.
+- Không làm: điều chỉnh tăng và tăng/giảm. POS không có nghiệp vụ sửa đơn đã hoàn tất làm căn cứ, nên hóa đơn điều chỉnh tiền sẽ lệch sổ và tờ khai.
 
 ### 9.5. Ranh giới với bán hàng
 

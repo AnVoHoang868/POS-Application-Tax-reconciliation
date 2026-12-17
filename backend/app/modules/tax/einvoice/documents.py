@@ -22,11 +22,12 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Iterable, Optional
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.db.enum import EinvoiceKind, EinvoiceRegistrationStatus, OutboxOperation, PaymentMethod
-from app.db.models.einvoice import EinvoiceProviderConfig, InvoiceEinvoice
+from app.db.models.einvoice import EinvoiceOutbox, EinvoiceProviderConfig, InvoiceEinvoice
 from app.modules.tax.collector import einvoice_source as source
 from app.modules.tax.einvoice.codes import EinvoiceError
 from app.modules.tax.engine.codes import ReductionCode
@@ -113,10 +114,11 @@ def check_invariant(payload: dict[str, Any]) -> None:
 
 def build_sale_document(
     doc: source.SaleDoc, seller: source.Seller, payment_methods: tuple[str, ...], vat_reduction_noted: bool,
+    kind: EinvoiceKind = EinvoiceKind.ORIGINAL,
 ) -> dict[str, Any]:
     lines = [_line(line, gross=line.amount + line.discount_amount, share=line.discount_amount) for line in doc.lines]
     payload = {
-        "schema": SCHEMA, "kind": EinvoiceKind.ORIGINAL.value, "pos_invoice_id": str(doc.invoice_id),
+        "schema": SCHEMA, "kind": kind.value, "pos_invoice_id": str(doc.invoice_id),
         "pos_invoice_code": doc.invoice_code, "sold_at": doc.completed_at.isoformat(), "seller": _seller(seller),
         "buyer": doc.buyer, "lines": lines, "invoice_discounts": _invoice_discounts(doc),
         "total_amount": doc.payment_amount,
@@ -189,6 +191,37 @@ async def prepare_sale(db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.U
     return Prepared(build_sale_document(doc, seller, methods, noted), doc.payment_amount, noted)
 
 
+async def prepare_replacement(
+    db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID, buyer: Optional[dict[str, Any]],
+) -> Prepared:
+    """Full new content of a sale for a REPLACEMENT e-invoice: current POS data, with the buyer block replaced when
+    the household corrected it (e.g. the customer asks afterwards for the company name and tax code)."""
+    doc = await source.load_sale(db, store_id, invoice_id)
+    if buyer is not None:
+        doc = dataclasses.replace(doc, buyer=buyer)
+    seller = await registered_seller(db, store_id)
+    noted = await vat_reduction_noted(db, store_id, doc)
+    methods = await source.load_payment_methods(db, store_id, invoice_id)
+    return Prepared(build_sale_document(doc, seller, methods, noted, EinvoiceKind.REPLACEMENT), doc.payment_amount, noted)
+
+
+async def prepare_info_adjustment(
+    db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID, buyer: dict[str, Any], note: str,
+) -> Prepared:
+    """Document of a buyer-information adjustment: no goods lines, total 0, the corrected buyer and one printed line
+    saying what changed. The provider uses `buyer` as sent, so the caller passes the whole corrected block."""
+    doc = await source.load_sale(db, store_id, invoice_id)
+    seller = await registered_seller(db, store_id)
+    payload = {
+        "schema": SCHEMA, "kind": EinvoiceKind.INFO_ADJUSTMENT.value, "adjustment_type": "info",
+        "pos_invoice_id": str(doc.invoice_id), "pos_invoice_code": doc.invoice_code, "sold_at": doc.completed_at.isoformat(),
+        "seller": _seller(seller), "buyer": buyer, "lines": [], "invoice_discounts": [], "total_amount": 0,
+        "info_text": note,
+    }
+    check_invariant(payload)
+    return Prepared(payload, 0, False)
+
+
 async def prepare_adjustment(db: AsyncSession, store_id: uuid.UUID, return_order_id: uuid.UUID) -> Prepared:
     doc = await source.load_return(db, store_id, return_order_id)
     seller = await registered_seller(db, store_id)
@@ -197,9 +230,15 @@ async def prepare_adjustment(db: AsyncSession, store_id: uuid.UUID, return_order
 
 
 async def prepare_for(db: AsyncSession, einvoice: InvoiceEinvoice) -> tuple[str, Prepared]:
-    """(outbox operation, rebuilt payload) of an existing e-invoice row. REPLACEMENT has no automatic producer yet."""
+    """(outbox operation, payload) of an existing e-invoice row. ORIGINAL and ADJUSTMENT are rebuilt from current data;
+    a REPLACEMENT or INFO_ADJUSTMENT keeps the document built when it was requested (it carries the buyer the household typed)."""
     if einvoice.kind == EinvoiceKind.ORIGINAL:
         return OutboxOperation.ISSUE.value, await prepare_sale(db, einvoice.store_id, einvoice.invoice_id)
     if einvoice.kind == EinvoiceKind.ADJUSTMENT:
         return OutboxOperation.ADJUST.value, await prepare_adjustment(db, einvoice.store_id, einvoice.return_order_id)
-    raise AppError(EinvoiceError.EINVOICE_RETRY_NOT_ALLOWED, "Hóa đơn thay thế chưa hỗ trợ gửi lại tự động", 409)
+    last = (await db.execute(select(EinvoiceOutbox.payload).where(EinvoiceOutbox.einvoice_id == einvoice.id)
+                             .order_by(EinvoiceOutbox.created_at.desc(), EinvoiceOutbox.id.desc()).limit(1))).scalar_one_or_none()
+    if last is None:
+        raise AppError(EinvoiceError.EINVOICE_RETRY_NOT_ALLOWED, "Không có nội dung hóa đơn thay thế để gửi lại", 409)
+    operation = OutboxOperation.ADJUST if einvoice.kind == EinvoiceKind.INFO_ADJUSTMENT else OutboxOperation.REPLACE
+    return operation.value, Prepared(last, int(einvoice.amount_total), einvoice.vat_reduction_noted)

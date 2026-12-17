@@ -41,7 +41,10 @@ data class BuyerParams(
     val name: String,
     val taxCode: String?,
     val address: String?,
-    val email: String?
+    val email: String?,
+    /** Person who buys, when `name` is the company (e-invoice replacement or info adjustment only). */
+    val contactName: String? = null,
+    val phone: String? = null
 )
 
 /** Client-side checks that mirror the server rules, so the cashier sees the error before submitting. */
@@ -55,5 +58,8 @@ object BuyerRules {
     }
 
     fun isValidEmail(raw: String): Boolean = raw.isBlank() || ('@' in raw && ' ' !in raw.trim())
+
+    /** Phone as the server accepts it: 8 to 15 digits, an optional leading plus. Blank means "not entered". */
+    fun isValidPhone(raw: String): Boolean = raw.isBlank() || raw.trim().removePrefix("+").let { it.all(Char::isDigit) && it.length in 8..15 }
 }
 

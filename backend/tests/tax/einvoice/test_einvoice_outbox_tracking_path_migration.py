@@ -45,7 +45,7 @@ async def test_chain_is_linear_and_the_new_revision_is_the_head():
     script = ScriptDirectory.from_config(_alembic_config())
 
     assert script.get_revision(REVISION).down_revision == PREVIOUS
-    assert script.get_heads() == ["y1a3c5e7b9d2"]  # M10 bank_webhooks (SePay) is the head now
+    assert script.get_heads() == ["z2b4d6f8a0c1"]  # INFO_ADJUSTMENT e-invoice kind is the head now
 
 
 async def test_upgrade_matches_create_all_and_downgrade_is_reversible(temp_database):  # noqa: F811

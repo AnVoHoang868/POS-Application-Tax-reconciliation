@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.tax.einvoice
 
+import com.pos.tax.reconciliation.domain.model.pos.BuyerParams
 import com.pos.tax.reconciliation.core.util.VnDate
 import com.pos.tax.reconciliation.domain.model.tax.Einvoice
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceDetail
@@ -40,7 +41,8 @@ fun einvoice(
 fun outbox(id: String, createdAt: String, state: String = "DONE", attempt: Int = 1) =
     EinvoiceOutbox(id, "ISSUE", state, attempt, createdAt, null, createdAt)
 
-fun einvoiceDetail(e: Einvoice = einvoice(), outbox: List<EinvoiceOutbox> = emptyList()) = EinvoiceDetail(e, outbox)
+fun einvoiceDetail(e: Einvoice = einvoice(), outbox: List<EinvoiceOutbox> = emptyList(), buyer: BuyerParams? = null) =
+    EinvoiceDetail(e, outbox, buyer)
 
 fun registration(
     status: RegistrationStatus = RegistrationStatus.NONE,
