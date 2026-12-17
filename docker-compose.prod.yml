@@ -2,8 +2,8 @@
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 # HTTPS do Nginx trên host đảm nhiệm (api.postax.app -> 127.0.0.1:8002), xem deploy/nginx/postax.conf.
 # Mock hóa đơn điện tử đã đóng băng (ADR-M11-0002 O-02): chỉ chạy khi bật profile demo (--profile demo), không dùng cho prod.
-# Service mock bắt buộc đặt EINVOICE_MOCK_API_KEY riêng
-# (biến thiếu thì compose dừng khi bật profile demo); mock không mở cổng ra host. Backend bắt buộc JWT_SECRET_KEY (BR-SEC-04).
+# Service mock bắt buộc đặt EINVOICE_MOCK_API_KEY riêng (thiếu thì chính mock từ chối khởi động; compose không chặn vì
+# compose đọc biến của mọi service, kể cả profile không bật); mock không mở cổng ra host. Backend bắt buộc JWT_SECRET_KEY (BR-SEC-04).
 services:
   backend:
     environment:
@@ -28,7 +28,9 @@ services:
   einvoice-mock:
     profiles: ["demo"]
     environment:
-      MOCK_API_KEY: ${EINVOICE_MOCK_API_KEY:?bắt buộc đặt EINVOICE_MOCK_API_KEY (khóa riêng của mock)}
+      # Not `:?`: compose interpolates every service, so a required var here would block every prod command. The mock
+      # itself refuses to start without its own key (einvoice-mock/app/config.py, MOCK_ALLOW_DEV_KEY=0).
+      MOCK_API_KEY: ${EINVOICE_MOCK_API_KEY:-}
       MOCK_ALLOW_DEV_KEY: "0"
     ports: !reset []
   embedding:
