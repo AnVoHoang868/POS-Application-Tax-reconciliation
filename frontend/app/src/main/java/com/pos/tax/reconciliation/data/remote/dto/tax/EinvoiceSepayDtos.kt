@@ -77,6 +77,7 @@ data class UsageDto(
 @JsonClass(generateAdapter = true)
 data class MismatchItemDto(
     @Json(name = "reason") val reason: String = "",
+    @Json(name = "einvoice_id") val einvoiceId: String? = null,
     @Json(name = "invoice_id") val invoiceId: String? = null,
     @Json(name = "invoice_code") val invoiceCode: String? = null,
     @Json(name = "provider_ref") val providerRef: String? = null,
@@ -85,7 +86,7 @@ data class MismatchItemDto(
 ) {
     fun toDomain() = MismatchItem(
         reason = MismatchReason.fromCode(reason), reasonCode = reason, invoiceId = invoiceId, invoiceCode = invoiceCode,
-        providerRef = providerRef, posAmount = posAmount, providerAmount = providerAmount
+        providerRef = providerRef, posAmount = posAmount, providerAmount = providerAmount, einvoiceId = einvoiceId
     )
 }
 
@@ -98,11 +99,13 @@ data class ReconciliationDto(
     @Json(name = "difference") val difference: Long? = null,
     @Json(name = "truncated") val truncated: Boolean = false,
     @Json(name = "item_count") val itemCount: Int = 0,
-    @Json(name = "items") val items: List<MismatchItemDto> = emptyList()
+    @Json(name = "items") val items: List<MismatchItemDto> = emptyList(),
+    @Json(name = "registered_since") val registeredSince: String? = null
 ) {
     /** Tổng và chênh lệch giữ null khi danh sách bị cắt: không tự tính lại. */
     fun toDomain() = ReconciliationReport(
         taxYear = taxYear, quarter = quarter, posRevenue = posRevenue, einvoiceTotal = einvoiceTotal,
-        difference = difference, truncated = truncated, itemCount = itemCount, items = items.map { it.toDomain() }
+        difference = difference, truncated = truncated, itemCount = itemCount, items = items.map { it.toDomain() },
+        registeredSince = registeredSince
     )
 }

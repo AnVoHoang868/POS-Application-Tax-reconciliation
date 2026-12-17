@@ -46,6 +46,7 @@ import com.pos.tax.reconciliation.ui.theme.PosSpacing
 @Composable
 fun TaxEinvoiceReconcileScreen(
     onNavigateBack: () -> Unit,
+    onOpenEinvoice: (String) -> Unit,
     viewModel: TaxEinvoiceReconcileViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -56,6 +57,7 @@ fun TaxEinvoiceReconcileScreen(
         viewModel.uiEffect.collect { effect ->
             when (effect) {
                 TaxEinvoiceReconcileUiEffect.NavigateBack -> onNavigateBack()
+                is TaxEinvoiceReconcileUiEffect.NavigateToEinvoice -> onOpenEinvoice(effect.id)
             }
         }
     }
@@ -140,7 +142,11 @@ private fun Body(uiState: TaxEinvoiceReconcileUiState, onEvent: (TaxEinvoiceReco
                     )
                 }
             } else {
-                items(count = report.items.size, key = { "item_$it" }) { index -> MismatchRow(report.items[index], uiState.providerCode) }
+                items(count = report.items.size, key = { "item_$it" }) { index -> MismatchRow(
+                    report.items[index], uiState.providerCode,
+                    onOpen = report.items[index].einvoiceId?.let { id -> { onEvent(TaxEinvoiceReconcileUiEvent.OnOpenEinvoice(id)) } }
+                )
+            }
             }
         }
     }

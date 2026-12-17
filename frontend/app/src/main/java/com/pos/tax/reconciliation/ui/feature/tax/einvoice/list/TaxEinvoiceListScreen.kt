@@ -138,7 +138,6 @@ fun TaxEinvoiceListContent(
             Box(Modifier.weight(1f).fillMaxWidth()) { ListBody(uiState, onEvent) }
         }
     }
-    if (uiState.kindSheet) KindSheet(uiState, onEvent)
     uiState.registerDialog?.let { RegisterDialog(it, onEvent) }
 }
 
@@ -245,7 +244,7 @@ private fun RegistrationBlock(uiState: TaxEinvoiceListUiState, onEvent: (TaxEinv
     }
 }
 
-/** Hàng bộ lọc một dòng cuộn ngang: chip trạng thái, chip loại mở bảng chọn, "Xóa lọc" khi có lọc. */
+/** Hàng bộ lọc một dòng cuộn ngang: chip trạng thái, "Xóa lọc" khi có lọc. */
 @Composable
 private fun FilterRow(uiState: TaxEinvoiceListUiState, onEvent: (TaxEinvoiceListUiEvent) -> Unit) {
     Row(
@@ -257,14 +256,6 @@ private fun FilterRow(uiState: TaxEinvoiceListUiState, onEvent: (TaxEinvoiceList
         STATUS_CHIPS.forEach { (status, label) ->
             PillChip(stringResource(label), uiState.statusFilter == status, { onEvent(TaxEinvoiceListUiEvent.OnStatusSelected(status)) }, height = PosSize.touch)
         }
-        val kindLabel = uiState.kindFilter?.let { k -> einvoiceKindRes(k)?.let { stringResource(it) } ?: k.code }
-        PillChip(
-            label = if (kindLabel == null) stringResource(R.string.m11_einv_filter_kind_all) else stringResource(R.string.m11_einv_filter_kind_value, kindLabel),
-            selected = uiState.kindFilter != null,
-            onClick = { onEvent(TaxEinvoiceListUiEvent.OnOpenKindSheet) },
-            height = PosSize.touch,
-            trailingIcon = Icons.Default.ArrowDropDown
-        )
         if (uiState.hasFilter) PillChip(stringResource(R.string.m11_einv_filter_clear), false, { onEvent(TaxEinvoiceListUiEvent.OnClearFilters) }, height = PosSize.touch)
     }
 }
@@ -275,24 +266,6 @@ private val STATUS_CHIPS = listOf(
     EinvoiceDocStatus.ISSUED to R.string.m11_einv_filter_issued,
     EinvoiceDocStatus.CANCELLED to R.string.m11_einv_filter_cancelled
 )
-
-private val KIND_OPTIONS = listOf(EinvoiceKind.ORIGINAL, EinvoiceKind.ADJUSTMENT, EinvoiceKind.REPLACEMENT)
-
-@Composable
-private fun KindSheet(uiState: TaxEinvoiceListUiState, onEvent: (TaxEinvoiceListUiEvent) -> Unit) {
-    fun pick(kind: EinvoiceKind?) {
-        onEvent(TaxEinvoiceListUiEvent.OnKindSelected(kind))
-        onEvent(TaxEinvoiceListUiEvent.OnDismissKindSheet)
-    }
-    AppBottomSheet(title = stringResource(R.string.m11_einv_filter_kind), onDismiss = { onEvent(TaxEinvoiceListUiEvent.OnDismissKindSheet) }) {
-        Column {
-            SheetOptionRow(stringResource(R.string.m11_einv_filter_all), uiState.kindFilter == null, { pick(null) })
-            KIND_OPTIONS.forEach { kind ->
-                SheetOptionRow(stringResource(einvoiceKindRes(kind) ?: R.string.m11_einv_unknown_code), uiState.kindFilter == kind, { pick(kind) })
-            }
-        }
-    }
-}
 
 /** Nút văn bản sang màn "Hóa đơn bán thiếu hóa đơn điện tử"; luôn hiện với người có quyền xem. */
 @Composable

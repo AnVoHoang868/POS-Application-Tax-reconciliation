@@ -1,6 +1,7 @@
 package com.pos.tax.reconciliation.data.remote.dto.tax
 
 import com.pos.tax.reconciliation.core.util.VnDate
+import com.pos.tax.reconciliation.domain.model.pos.BuyerParams
 import com.pos.tax.reconciliation.domain.model.tax.Einvoice
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceDetail
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceDocStatus
@@ -120,7 +121,8 @@ data class EinvoiceDetailDto(
     @Json(name = "provider_code") val providerCode: String = "",
     @Json(name = "is_simulated") val isSimulated: Boolean = false,
     @Json(name = "files_available") val filesAvailable: Boolean = false,
-    @Json(name = "outbox") val outbox: List<OutboxDto> = emptyList()
+    @Json(name = "outbox") val outbox: List<OutboxDto> = emptyList(),
+    @Json(name = "buyer") val buyer: EinvoiceBuyerDto? = null
 ) {
     fun toDomain() = EinvoiceDetail(
         einvoice = EinvoiceDto(
@@ -129,9 +131,41 @@ data class EinvoiceDetailDto(
             outboxState, lastError, needsAdjustment, warning, providerCode, isSimulated, filesAvailable
         ).toDomain(),
         // Lịch sử hiển thị tăng dần theo thời gian tạo; máy chủ có thể trả thứ tự khác.
-        outbox = outbox.map { it.toDomain() }.sortedBy { it.createdAt.orEmpty() }
+        outbox = outbox.map { it.toDomain() }.sortedBy { it.createdAt.orEmpty() },
+        buyer = buyer?.toDomain()
     )
 }
+
+/** Buyer block of an e-invoice, sent with a replacement or an info adjustment and returned in the detail. */
+@JsonClass(generateAdapter = true)
+data class EinvoiceBuyerDto(
+    @Json(name = "type") val type: String? = null,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "contact_name") val contactName: String? = null,
+    @Json(name = "tax_code") val taxCode: String? = null,
+    @Json(name = "address") val address: String? = null,
+    @Json(name = "email") val email: String? = null,
+    @Json(name = "phone") val phone: String? = null
+) {
+    fun toDomain(): BuyerParams? = name?.takeIf { it.isNotBlank() }?.let {
+        BuyerParams(type ?: "company", it, taxCode, address, email, contactName, phone)
+    }
+}
+
+/** Body of `POST /tax/einvoices/{id}/replace`; [id] is the UUIDv7 of the new e-invoice (idempotency key). */
+@JsonClass(generateAdapter = true)
+data class ReplaceEinvoiceRequestDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "buyer") val buyer: EinvoiceBuyerDto? = null
+)
+
+/** Body of `POST /tax/einvoices/{id}/adjust-info`; [id] is the UUIDv7 of the new e-invoice, [buyer] the whole corrected block. */
+@JsonClass(generateAdapter = true)
+data class AdjustInfoRequestDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "buyer") val buyer: EinvoiceBuyerDto,
+    @Json(name = "note") val note: String
+)
 
 @JsonClass(generateAdapter = true)
 data class RetryDto(
@@ -211,10 +245,13 @@ data class MissingDto(
     @Json(name = "einvoice_status") val einvoiceStatus: String? = null,
     @Json(name = "count") val count: Int = 0,
     @Json(name = "truncated") val truncated: Boolean = false,
-    @Json(name = "items") val items: List<MissingItemDto> = emptyList()
+    @Json(name = "items") val items: List<MissingItemDto> = emptyList(),
+    @Json(name = "before_registration_count") val beforeRegistrationCount: Int = 0,
+    @Json(name = "registered_since") val registeredSince: String? = null
 ) {
     fun toDomain() = MissingReport(
         obligation = einvoiceStatus?.let { EinvoiceStatus.fromCode(it) },
-        count = count, truncated = truncated, items = items.map { it.toDomain() }
+        count = count, truncated = truncated, items = items.map { it.toDomain() },
+        beforeRegistration = beforeRegistrationCount, registeredSince = registeredSince
     )
 }

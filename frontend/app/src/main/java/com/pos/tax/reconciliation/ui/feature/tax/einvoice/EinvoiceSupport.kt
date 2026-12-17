@@ -46,6 +46,7 @@ fun einvoiceKindRes(kind: EinvoiceKind): Int? = when (kind) {
     EinvoiceKind.ORIGINAL -> R.string.m11_einv_kind_original
     EinvoiceKind.ADJUSTMENT -> R.string.m11_einv_kind_adjustment
     EinvoiceKind.REPLACEMENT -> R.string.m11_einv_kind_replacement
+    EinvoiceKind.INFO_ADJUSTMENT -> R.string.m11_einv_kind_info_adjustment
     EinvoiceKind.UNKNOWN -> null
 }
 
@@ -126,6 +127,55 @@ fun AppError.toRetryError(): RetryError = when {
     this is AppError.Api && code == EinvoiceErrorCode.EINVOICE_PROVIDER_UNAVAILABLE -> RetryError.ProviderUnavailable
     this is AppError.Api && code == TaxErrorCode.PERMISSION_DENIED -> RetryError.PermissionDenied
     else -> RetryError.Generic
+}
+
+/** Lỗi lập hóa đơn thay thế (hiện trong bảng nhập người mua hoặc toast). */
+sealed interface ReplaceError {
+    data object NotRegistered : ReplaceError
+    /** 409 EINVOICE_REPLACE_NOT_ALLOWED: chưa phát hành, đã có bản thay thế, hoặc đơn đã trả hàng. */
+    data object NotAllowed : ReplaceError
+    data object NotFound : ReplaceError
+    /** 409 DUPLICATE_REQUEST: mã đã dùng cho yêu cầu khác (không xảy ra khi bấm lại cùng nội dung). */
+    data object Duplicate : ReplaceError
+    data object InvalidBuyer : ReplaceError
+    data object ProviderUnavailable : ReplaceError
+    data object Network : ReplaceError
+    data object PermissionDenied : ReplaceError
+    data object Generic : ReplaceError
+}
+
+fun AppError.toReplaceError(): ReplaceError = when {
+    this is AppError.Network -> ReplaceError.Network
+    this is AppError.Api && httpStatus == HTTP_NOT_FOUND -> ReplaceError.NotFound
+    this is AppError.Api && code == EinvoiceErrorCode.EINVOICE_NOT_REGISTERED -> ReplaceError.NotRegistered
+    this is AppError.Api && (code == EinvoiceErrorCode.EINVOICE_REPLACE_NOT_ALLOWED ||
+        code == EinvoiceErrorCode.EINVOICE_ADJUST_NOT_ALLOWED) -> ReplaceError.NotAllowed
+    this is AppError.Api && code == "DUPLICATE_REQUEST" -> ReplaceError.Duplicate
+    this is AppError.Api && code == TaxErrorCode.VALIDATION_FAILED -> ReplaceError.InvalidBuyer
+    this is AppError.Api && code == EinvoiceErrorCode.EINVOICE_PROVIDER_UNAVAILABLE -> ReplaceError.ProviderUnavailable
+    this is AppError.Api && code == TaxErrorCode.PERMISSION_DENIED -> ReplaceError.PermissionDenied
+    else -> ReplaceError.Generic
+}
+
+/** Lỗi của điều chỉnh thông tin: cùng loại lỗi với thay thế, chỉ khác câu chữ ở hai trường hợp riêng. */
+@StringRes
+fun ReplaceError.adjustMessageRes(): Int = when (this) {
+    ReplaceError.NotAllowed -> R.string.m11_einv_adjust_err_not_allowed
+    ReplaceError.Generic -> R.string.m11_einv_adjust_err_failed
+    else -> messageRes()
+}
+
+@StringRes
+fun ReplaceError.messageRes(): Int = when (this) {
+    ReplaceError.NotRegistered -> R.string.m11_einv_err_not_registered
+    ReplaceError.NotAllowed -> R.string.m11_einv_replace_err_not_allowed
+    ReplaceError.NotFound -> R.string.m11_einv_err_not_found
+    ReplaceError.Duplicate -> R.string.m11_einv_replace_err_duplicate
+    ReplaceError.InvalidBuyer -> R.string.m11_einv_replace_err_invalid
+    ReplaceError.ProviderUnavailable -> R.string.m11_einv_err_provider_unavailable
+    ReplaceError.Network -> R.string.m11_einv_err_network
+    ReplaceError.PermissionDenied -> R.string.m11_permission_denied_snack
+    ReplaceError.Generic -> R.string.m11_einv_replace_err_failed
 }
 
 /** Lỗi đăng ký hóa đơn điện tử (hiện trong hộp xác nhận). */

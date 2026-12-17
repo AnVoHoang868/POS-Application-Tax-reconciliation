@@ -13,6 +13,8 @@ import com.pos.tax.reconciliation.data.remote.dto.tax.EinvoicePageDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.FinalizeRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.MissingDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.RegistrationDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.AdjustInfoRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.ReplaceEinvoiceRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.RetryDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.SubmittedRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.TaxDeclarationDto
@@ -103,6 +105,20 @@ interface TaxApiService {
     /** Gửi lại; cần tax.manage và gói còn hiệu lực. */
     @POST("tax/einvoices/{id}/retry")
     suspend fun retryEinvoice(@Path("id") id: String): Response<ApiEnvelope<RetryDto>>
+
+    /** Lập hóa đơn thay thế cho hóa đơn đã phát hành (id mới do máy khách sinh); cần tax.manage. 201 mới, 200 gửi lại cùng id. */
+    @POST("tax/einvoices/{id}/replace")
+    suspend fun replaceEinvoice(
+        @Path("id") id: String,
+        @Body body: ReplaceEinvoiceRequestDto
+    ): Response<ApiEnvelope<EinvoiceDetailDto>>
+
+    /** Điều chỉnh thông tin người mua (số tiền 0, hóa đơn gốc vẫn hiệu lực); id mới do máy khách sinh; cần tax.manage. 201 mới, 200 gửi lại cùng id. */
+    @POST("tax/einvoices/{id}/adjust-info")
+    suspend fun adjustInfoEinvoice(
+        @Path("id") id: String,
+        @Body body: AdjustInfoRequestDto
+    ): Response<ApiEnvelope<EinvoiceDetailDto>>
 
     /** Hóa đơn bán chưa có hóa đơn điện tử đã phát hành trong khoảng ngày (yyyy-MM-dd), tối đa 366 ngày. */
     @GET("tax/einvoices/missing")

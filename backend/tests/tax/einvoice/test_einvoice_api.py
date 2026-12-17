@@ -350,8 +350,11 @@ async def test_missing_reasons_follow_the_einvoice_state(client, shop, session_f
     await client.post(f"{BASE}/{(await einvoices_of(shop['store_id']))[0]['id']}/retry", headers=shop["admin"])
     await drain_outbox_once(session_factory, fake, now=utcnow() + timedelta(minutes=1), batch_size=50,
                             store_id=uuid.UUID(shop["store_id"]))
-    reasons = {i["invoice_id"] for i in (await client.get(f"{BASE}/missing", headers=shop["admin"])).json()["items"]}
-    assert pending["id"] not in reasons and unregistered["id"] in reasons  # issued ones leave the list
+    body = (await client.get(f"{BASE}/missing", headers=shop["admin"])).json()
+    reasons = {i["invoice_id"] for i in body["items"]}
+    assert pending["id"] not in reasons                                    # issued ones leave the list
+    assert unregistered["id"] not in reasons                               # no e-invoice was due before the registration
+    assert body["before_registration_count"] == 1 and body["registered_since"] is not None
 
 
 async def test_missing_date_filters_and_validation(client, shop):

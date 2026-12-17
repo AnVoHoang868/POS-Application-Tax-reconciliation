@@ -71,6 +71,7 @@ fun EinvoiceKindChip(kind: EinvoiceKind, rawCode: String, modifier: Modifier = M
     when (kind) {
         EinvoiceKind.ADJUSTMENT -> AppStatusChip(text, ChipTone.Info, modifier, Icons.Default.SwapVert, accessible = true)
         EinvoiceKind.REPLACEMENT -> AppStatusChip(text, ChipTone.Info, modifier, Icons.Default.Autorenew, accessible = true)
+        EinvoiceKind.INFO_ADJUSTMENT -> AppStatusChip(text, ChipTone.Info, modifier, Icons.Default.SwapVert, accessible = true)
         else -> AppStatusChip(text, ChipTone.Neutral, modifier, accessible = true)
     }
 }

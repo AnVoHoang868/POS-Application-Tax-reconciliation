@@ -54,6 +54,10 @@ import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.Einv
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.IssueInfoCard
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.LinksCard
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.OutboxHistoryCard
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.AdjustInfoCard
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.AdjustInfoSheet
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.ReplaceCard
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.ReplaceSheet
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.detail.components.RetryCard
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.einvoiceKindRes
 import com.pos.tax.reconciliation.ui.theme.CashflowKind
@@ -133,6 +137,8 @@ fun TaxEinvoiceContent(
             Box(Modifier.weight(1f).fillMaxWidth()) { Body(uiState, e, onEvent) }
         }
     }
+    if (uiState.replaceOpen) ReplaceSheet(uiState, onEvent)
+    if (uiState.adjustOpen) AdjustInfoSheet(uiState, onEvent)
 }
 
 /** Bốn trạng thái: nội dung, không tìm thấy (404), lỗi chặn, khung xương. */
@@ -149,6 +155,8 @@ private fun Body(uiState: TaxEinvoiceUiState, e: Einvoice?, onEvent: (TaxEinvoic
             EinvoiceFilesCard(uiState, onEvent)
             LinksCard(e, onEvent)
             IssueInfoCard(e, onEvent)
+            if (uiState.showReplace) ReplaceCard(uiState, onEvent)
+            if (uiState.showAdjustInfo) AdjustInfoCard(uiState, onEvent)
             OutboxHistoryCard(uiState, onEvent)
         }
         uiState.notFound -> ArtEmptyState(

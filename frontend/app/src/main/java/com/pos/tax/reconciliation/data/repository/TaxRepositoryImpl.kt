@@ -23,6 +23,11 @@ import com.pos.tax.reconciliation.domain.model.tax.ReconciliationReport
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationPage
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
 import com.pos.tax.reconciliation.domain.model.tax.DraftResult
+import com.pos.tax.reconciliation.data.remote.dto.tax.AdjustInfoRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.ReplaceEinvoiceRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.EinvoiceBuyerDto
+import com.pos.tax.reconciliation.domain.model.pos.BuyerParams
+import com.pos.tax.reconciliation.domain.model.pos.BuyerRules
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceDetail
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFilter
 import com.pos.tax.reconciliation.domain.model.tax.EinvoicePage
@@ -121,6 +126,12 @@ class TaxRepositoryImpl @Inject constructor(
     override suspend fun retryEinvoice(id: String): AppResult<RetryAction> =
         safeApiCall { api.retryEinvoice(id) }.map { it.toAction() }
 
+    override suspend fun replaceEinvoice(id: String, replacementId: String, buyer: BuyerParams?): AppResult<EinvoiceDetail> =
+        safeApiCall { api.replaceEinvoice(id, ReplaceEinvoiceRequestDto(replacementId, buyer?.toDto())) }.map { it.toDomain() }
+
+    override suspend fun adjustInfoEinvoice(id: String, adjustmentId: String, buyer: BuyerParams, note: String): AppResult<EinvoiceDetail> =
+        safeApiCall { api.adjustInfoEinvoice(id, AdjustInfoRequestDto(adjustmentId, buyer.toDto(), note)) }.map { it.toDomain() }
+
     override suspend fun missingEinvoices(from: VnDate, to: VnDate): AppResult<MissingReport> =
         safeApiCall { api.missingEinvoices(from.toIso(), to.toIso()) }.map { it.toDomain() }
 
@@ -174,3 +185,9 @@ class TaxRepositoryImpl @Inject constructor(
         const val EINVOICE_PAGE_SIZE = 50
     }
 }
+
+private fun BuyerParams.toDto() = EinvoiceBuyerDto(
+    type = type, name = name.trim(), taxCode = taxCode?.let { BuyerRules.normalizeTaxCode(it) },
+    address = address?.trim()?.takeIf { it.isNotEmpty() }, email = email?.trim()?.takeIf { it.isNotEmpty() },
+    contactName = contactName?.trim()?.takeIf { it.isNotEmpty() }, phone = phone?.trim()?.takeIf { it.isNotEmpty() }
+)

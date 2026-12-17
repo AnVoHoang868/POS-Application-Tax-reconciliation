@@ -10,6 +10,7 @@ from datetime import timedelta
 
 import pytest
 
+from app.core.config import settings
 from app.modules.tax.einvoice import setup, taxcode_check
 from app.modules.tax.einvoice.admin_cli import AdminError, clear_tax_code_mismatch
 from app.modules.tax.einvoice.codes import SetupStatus
@@ -20,6 +21,12 @@ from tests.tax.einvoice.test_einvoice_sepay_worker import World, connect, drain,
 from tests.tax.einvoice.test_einvoice_sepay_worker import world  # noqa: F401  (fixture)
 
 EI = "/api/v1/tax/einvoices"
+
+
+@pytest.fixture(autouse=True)
+def live_endpoint(monkeypatch):
+    """The check only runs on the live SePay endpoint (the sandbox always issues as TEST DEMO); tests opt back in."""
+    monkeypatch.setattr(settings, "EINVOICE_SEPAY_BASE_URL", "https://einvoice-api.sepay.vn")
 
 
 def xml(seller_mst: str | None = "0302712571-990", *, provider_mst: str = "0101360697", namespace: str = "") -> bytes:
@@ -254,3 +261,17 @@ async def test_the_database_accepts_the_new_reason_and_still_rejects_unknown_one
 async def connect_row(shop) -> None:
     from tests.tax.einvoice.einvoice_helpers import register_sepay
     await register_sepay(shop["store_id"])
+
+
+async def test_the_sandbox_is_never_checked_because_it_always_issues_as_test_demo(
+        client, shop, session_factory, world, monkeypatch):
+    monkeypatch.setattr(settings, "EINVOICE_SEPAY_BASE_URL", "")          # empty URL means the sandbox
+    await connect(shop, session_factory, world.fake)
+    world.fake.xml_content = xml("0302712571-999")                          # not the store's tax code
+
+    await issue_one(client, shop, session_factory, world, utcnow() + timedelta(seconds=1))
+
+    row = await config_row(shop)
+    assert row["suspended"] is None and row["state"] is None
+    assert len(downloads(world.fake)) == 0
+    assert [e["status"] for e in await einvoice_columns(shop["store_id"])] == ["ISSUED"]

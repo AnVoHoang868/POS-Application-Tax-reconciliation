@@ -29,10 +29,12 @@ sealed interface TaxEinvoiceReconcileUiEvent {
     data class OnSelectYear(val year: Int) : TaxEinvoiceReconcileUiEvent
     data class OnSelectQuarter(val quarter: Int) : TaxEinvoiceReconcileUiEvent
     data object OnRetryLoad : TaxEinvoiceReconcileUiEvent
+    data class OnOpenEinvoice(val id: String) : TaxEinvoiceReconcileUiEvent
     data class OnConnectivityChanged(val online: Boolean) : TaxEinvoiceReconcileUiEvent
     data object OnBack : TaxEinvoiceReconcileUiEvent
 }
 
 sealed interface TaxEinvoiceReconcileUiEffect {
     data object NavigateBack : TaxEinvoiceReconcileUiEffect
+    data class NavigateToEinvoice(val id: String) : TaxEinvoiceReconcileUiEffect
 }

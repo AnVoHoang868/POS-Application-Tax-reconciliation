@@ -151,8 +151,8 @@ private fun LinkButton(labelRes: Int, tag: String, onClick: () -> Unit) {
 private const val RETURN_ID_TAIL = 8
 
 /**
- * Thẻ "Thông tin phát hành": đã phát hành thì ký hiệu, số, mã cơ quan thuế, mã nhà cung cấp, thời điểm phát hành;
- * lỗi thì mã lỗi, thông báo và lần lỗi đầu. Mọi trạng thái đều có thời điểm tạo. Mã kỹ thuật rút gọn giữa, có nút Sao chép.
+ * Thẻ "Thông tin phát hành": đã phát hành thì ký hiệu, số, mã cơ quan thuế, thời điểm phát hành;
+ * lỗi thì mã lỗi, thông báo và lần lỗi đầu. Mọi trạng thái đều có thời điểm tạo. Mã kỹ thuật rút gọn giữa.
  */
 @Composable
 fun IssueInfoCard(e: Einvoice, onEvent: (TaxEinvoiceUiEvent) -> Unit, modifier: Modifier = Modifier) {
@@ -161,8 +161,7 @@ fun IssueInfoCard(e: Einvoice, onEvent: (TaxEinvoiceUiEvent) -> Unit, modifier: 
             EinvoiceDocStatus.ISSUED -> {
                 e.series?.let { InfoRow(stringResource(R.string.m11_einv_series), it) }
                 e.number?.let { InfoRow(stringResource(R.string.m11_einv_number), it.toString()) }
-                e.taxAuthorityCode?.let { CopyRow(stringResource(R.string.m11_einv_tax_authority_code), it, onEvent) }
-                e.providerRef?.let { CopyRow(stringResource(R.string.m11_einv_provider_ref), it, onEvent) }
+                e.taxAuthorityCode?.let { InfoRow(stringResource(R.string.m11_einv_tax_authority_code), shortenMiddle(it)) }
                 e.issuedAt?.let { InfoRow(stringResource(R.string.m11_einv_issued_at), einvoiceTime(it)) }
             }
             EinvoiceDocStatus.FAILED -> {
@@ -222,17 +221,6 @@ private fun InfoRow(label: String, value: String) {
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-    }
-}
-
-/** Mã kỹ thuật: rút gọn giữa, nút "Sao chép" 48dp (chép bản đầy đủ, không ghi log). */
-@Composable
-private fun CopyRow(label: String, value: String, onEvent: (TaxEinvoiceUiEvent) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        InfoRow(label, shortenMiddle(value))
-        TextButton(onClick = { onEvent(TaxEinvoiceUiEvent.OnCopy(value)) }, modifier = Modifier.heightIn(min = PosSize.touch)) {
-            Text(stringResource(R.string.m11_einv_copy))
-        }
     }
 }
 

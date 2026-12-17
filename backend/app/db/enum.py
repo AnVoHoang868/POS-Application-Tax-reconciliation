@@ -187,6 +187,7 @@ class EinvoiceKind(StrEnum):
     ORIGINAL = "ORIGINAL"
     ADJUSTMENT = "ADJUSTMENT"
     REPLACEMENT = "REPLACEMENT"
+    INFO_ADJUSTMENT = "INFO_ADJUSTMENT"  # buyer-information adjustment: amount 0, no return order
 
 
 class EinvoiceStatus(StrEnum):

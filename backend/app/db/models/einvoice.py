@@ -73,7 +73,7 @@ class InvoiceEinvoice(Base, TimestampMixin):
     """Một hóa đơn điện tử: bản gốc (`ORIGINAL`), điều chỉnh theo phiếu trả (`ADJUSTMENT`) hoặc thay thế."""
     __tablename__ = "invoice_einvoices"
     __table_args__ = (
-        CheckConstraint("kind IN ('ORIGINAL','ADJUSTMENT','REPLACEMENT')", name="ck_invoice_einvoices_kind"),
+        CheckConstraint("kind IN ('ORIGINAL','ADJUSTMENT','REPLACEMENT','INFO_ADJUSTMENT')", name="ck_invoice_einvoices_kind"),
         CheckConstraint("(kind = 'ADJUSTMENT') = (return_order_id IS NOT NULL)",
                         name="ck_invoice_einvoices_return_order"),
         CheckConstraint("(kind = 'ORIGINAL') = (original_id IS NULL)", name="ck_invoice_einvoices_original"),
@@ -94,7 +94,7 @@ class InvoiceEinvoice(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_uuid7)
     store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id"), nullable=False)
     invoice_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("invoices.id"), nullable=False)
-    kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
     return_order_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("return_orders.id"), nullable=True)
     original_id: Mapped[Optional[uuid.UUID]] = mapped_column(

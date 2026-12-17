@@ -157,7 +157,10 @@ fun NavGraphBuilder.taxGraph(navController: NavHostController) {
         TaxEinvoiceSetupScreen(onNavigateBack = { navController.popBackStackSafely() })
     }
     composable(route = ScreenDestination.TaxEinvoiceReconcile.route) {
-        TaxEinvoiceReconcileScreen(onNavigateBack = { navController.popBackStackSafely() })
+        TaxEinvoiceReconcileScreen(
+            onNavigateBack = { navController.popBackStackSafely() },
+            onOpenEinvoice = { id -> navController.navigateSafely(ScreenDestination.TaxEinvoice.createRoute(id)) }
+        )
     }
 
 }

@@ -27,6 +27,7 @@ from typing import Any, Optional
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.einvoice import EinvoiceProviderConfig
+from app.modules.tax.einvoice.factory import sepay_uses_sandbox
 from app.modules.tax.einvoice.gateway import build_context
 from app.modules.tax.einvoice.provider import FileOut
 from app.services.audit import audit
@@ -114,7 +115,9 @@ async def verify_after_issue(
 
 async def _verify(session_factory, provider: Any, store_id: uuid.UUID, reference_code: str, now: datetime) -> str:
     download = getattr(provider, "download", None)
-    if download is None:
+    if download is None or sepay_uses_sandbox():
+        # The SePay sandbox issues every invoice as "CÔNG TY TNHH TEST DEMO" (0302712571-999), so comparing it with the
+        # store's tax code would suspend every store. The check matters only on the live endpoint.
         return "SKIPPED"
     async with session_factory() as db:
         cfg = await db.get(EinvoiceProviderConfig, store_id)

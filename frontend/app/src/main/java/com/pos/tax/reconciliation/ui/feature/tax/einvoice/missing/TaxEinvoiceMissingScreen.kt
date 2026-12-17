@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -171,6 +172,13 @@ private fun Body(uiState: TaxEinvoiceMissingUiState, onEvent: (TaxEinvoiceMissin
                     item(key = "hero") { CountHero(uiState) }
                     if (report.truncated) item(key = "truncated") {
                         TaxAlertCard(ChipTone.Warning, Icons.Default.WarningAmber, stringResource(R.string.m11_einv_miss_truncated), modifier = Modifier.testTag("einv_missing_truncated"))
+                    }
+                    if (report.beforeRegistration > 0) item(key = "before_registration") {
+                        TaxAlertCard(
+                            ChipTone.Info, Icons.Default.Info,
+                            stringResource(R.string.m11_einv_miss_before_registration, report.beforeRegistration, einvoiceTime(report.registeredSince)),
+                            modifier = Modifier.testTag("einv_missing_before_registration")
+                        )
                     }
                     if (uiState.isEmptyReport) item(key = "empty") { EmptyReport() }
                     else items(report.items, key = { it.invoiceId }) { row -> MissingRow(row, onEvent) }

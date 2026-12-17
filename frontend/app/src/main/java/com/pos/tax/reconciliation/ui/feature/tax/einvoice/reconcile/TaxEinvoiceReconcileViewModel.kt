@@ -74,6 +74,7 @@ class TaxEinvoiceReconcileViewModel @Inject constructor(
             is TaxEinvoiceReconcileUiEvent.OnSelectQuarter -> select(quarter = event.quarter)
             TaxEinvoiceReconcileUiEvent.OnRetryLoad -> load()
             is TaxEinvoiceReconcileUiEvent.OnConnectivityChanged -> _uiState.update { it.copy(isOnline = event.online) }
+            is TaxEinvoiceReconcileUiEvent.OnOpenEinvoice -> viewModelScope.launch { _uiEffect.send(TaxEinvoiceReconcileUiEffect.NavigateToEinvoice(event.id)) }
             TaxEinvoiceReconcileUiEvent.OnBack -> viewModelScope.launch { _uiEffect.send(TaxEinvoiceReconcileUiEffect.NavigateBack) }
         }
     }

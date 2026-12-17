@@ -11,15 +11,20 @@ import com.pos.tax.reconciliation.domain.model.tax.EinvoiceDocStatus
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFile
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFileKind
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceKind
+import com.pos.tax.reconciliation.domain.model.pos.BuyerParams
+import io.mockk.slot
 import com.pos.tax.reconciliation.domain.model.tax.OutboxState
 import com.pos.tax.reconciliation.domain.model.tax.RetryAction
 import com.pos.tax.reconciliation.domain.model.tax.SharedTaxFile
+import com.pos.tax.reconciliation.domain.usecase.tax.AdjustInfoEinvoiceUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.DownloadEinvoiceFileUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetEinvoiceUseCase
+import com.pos.tax.reconciliation.domain.usecase.tax.ReplaceEinvoiceUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.RetryEinvoiceUseCase
 import com.pos.tax.reconciliation.ui.feature.cashbook.apiError
 import com.pos.tax.reconciliation.ui.feature.cashbook.fakeClock
 import com.pos.tax.reconciliation.ui.feature.tax.TaxLoadError
+import com.pos.tax.reconciliation.ui.feature.tax.einvoice.ReplaceError
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.RetryError
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.einvoice
 import com.pos.tax.reconciliation.ui.feature.tax.einvoice.einvoiceDetail
@@ -50,6 +55,8 @@ class TaxEinvoiceViewModelTest {
 
     private val getOne = mockk<GetEinvoiceUseCase>()
     private val retry = mockk<RetryEinvoiceUseCase>()
+    private val replace = mockk<ReplaceEinvoiceUseCase>()
+    private val adjust = mockk<AdjustInfoEinvoiceUseCase>()
     private val download = mockk<DownloadEinvoiceFileUseCase>()
     private val sharer = mockk<EinvoiceFileSharer>()
 
@@ -63,7 +70,7 @@ class TaxEinvoiceViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun vm(checker: PermissionChecker = taxChecker(manage = true), id: String = "e1") =
-        TaxEinvoiceViewModel(SavedStateHandle(mapOf("einvoiceId" to id)), checker, fakeClock(), getOne, retry, download, sharer)
+        TaxEinvoiceViewModel(SavedStateHandle(mapOf("einvoiceId" to id)), checker, fakeClock(), getOne, retry, replace, adjust, download, sharer)
 
     @Test
     fun `khong co co thue thi khong goi API`() {
@@ -376,5 +383,260 @@ class TaxEinvoiceViewModelTest {
             assertEquals(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_file_err_generic), awaitItem())
         }
         assertNull(v.uiState.value.downloadingKind)
+    }
+
+    private val issued = einvoiceDetail(einvoice(status = EinvoiceDocStatus.ISSUED, outboxState = OutboxState.DONE))
+
+    @Test
+    fun `nut thay the chi hien voi hoa don ban da phat hanh va co tax manage`() {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        assertTrue(vm().uiState.value.showReplace)
+        assertFalse(vm(taxChecker(view = true)).uiState.value.showReplace)
+        for (status in listOf(EinvoiceDocStatus.PENDING, EinvoiceDocStatus.FAILED, EinvoiceDocStatus.CANCELLED)) {
+            coEvery { getOne("e1") } returns AppResult.Success(einvoiceDetail(einvoice(status = status)))
+            assertFalse(status.name, vm().uiState.value.showReplace)
+        }
+        coEvery { getOne("e1") } returns AppResult.Success(
+            einvoiceDetail(einvoice(status = EinvoiceDocStatus.ISSUED, kind = EinvoiceKind.ADJUSTMENT, originalId = "o1"))
+        )
+        assertFalse(vm().uiState.value.showReplace)
+    }
+
+    @Test
+    fun `nguoi mua nhap do dang thi khong gui duoc`() {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceOpen)
+        assertTrue(v.uiState.value.replaceEnabled) // blank buyer keeps the POS buyer
+
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceNameChanged("Cong ty A"))
+        assertTrue(v.uiState.value.buyerIncomplete && !v.uiState.value.replaceEnabled)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceTaxCodeChanged("12345"))
+        assertTrue(v.uiState.value.buyerTaxCodeInvalid && !v.uiState.value.replaceEnabled)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceTaxCodeChanged("0101234567"))
+        assertTrue(v.uiState.value.replaceEnabled)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceEmailChanged("sai email"))
+        assertTrue(v.uiState.value.buyerEmailInvalid && !v.uiState.value.replaceEnabled)
+    }
+
+    @Test
+    fun `thay the thanh cong gui nguoi mua va mo hoa don moi`() = runTest {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        val buyer = slot<BuyerParams?>()
+        val idSlot = slot<String>()
+        coEvery { replace("e1", capture(idSlot), captureNullable(buyer)) } returns
+            AppResult.Success(einvoiceDetail(einvoice(id = "e2", kind = EinvoiceKind.REPLACEMENT, originalId = "e1")))
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceOpen)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceTaxCodeChanged("0101234567"))
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceNameChanged("  Cong ty A "))
+        v.uiEffect.test {
+            v.onEvent(TaxEinvoiceUiEvent.OnReplaceConfirm)
+            assertEquals(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_replace_done), awaitItem())
+            assertEquals(TaxEinvoiceUiEffect.NavigateToEinvoice("e2"), awaitItem())
+        }
+        assertEquals("Cong ty A", buyer.captured!!.name)
+        assertEquals("0101234567", buyer.captured!!.taxCode)
+        assertEquals('7', idSlot.captured[14]) // UUIDv7: the client id is the idempotency key
+        assertFalse(v.uiState.value.replaceOpen)
+        assertEquals("", v.uiState.value.buyerName)
+    }
+
+    @Test
+    fun `mat mang thi giu ma yeu cau, bam lai gui cung ma`() = runTest {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        val ids = mutableListOf<String>()
+        coEvery { replace("e1", capture(ids), any()) } returns AppResult.Failure(AppError.Network())
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceOpen)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceConfirm)
+        assertEquals(ReplaceError.Network, v.uiState.value.replaceError)
+        assertTrue(v.uiState.value.replaceOpen && !v.uiState.value.isReplacing)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceConfirm)
+        assertEquals(2, ids.size)
+        assertEquals(ids[0], ids[1])
+    }
+
+    @Test
+    fun `EINVOICE_REPLACE_NOT_ALLOWED dong bang, bao va tai lai chi tiet`() = runTest {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        coEvery { replace("e1", any(), any()) } returns AppResult.Failure(apiError("EINVOICE_REPLACE_NOT_ALLOWED", 409))
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceOpen)
+        v.uiEffect.test {
+            v.onEvent(TaxEinvoiceUiEvent.OnReplaceConfirm)
+            assertEquals(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_replace_err_not_allowed), awaitItem())
+        }
+        assertFalse(v.uiState.value.replaceOpen)
+        coVerify(exactly = 2) { getOne("e1") }
+    }
+
+    @Test
+    fun `DUPLICATE_REQUEST sinh ma moi cho lan sau`() = runTest {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        coEvery { replace("e1", any(), any()) } returns AppResult.Failure(apiError("DUPLICATE_REQUEST", 409))
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceOpen)
+        val first = v.uiState.value.replaceId
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceConfirm)
+        assertEquals(ReplaceError.Duplicate, v.uiState.value.replaceError)
+        assertTrue(v.uiState.value.replaceId != first)
+    }
+
+    @Test
+    fun `the info adjustment card shows only for an issued original with tax manage`() {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        assertTrue(vm().uiState.value.showAdjustInfo)
+        assertFalse(vm(taxChecker(view = true)).uiState.value.showAdjustInfo)
+        coEvery { getOne("e1") } returns AppResult.Success(
+            einvoiceDetail(einvoice(status = EinvoiceDocStatus.ISSUED, kind = EinvoiceKind.REPLACEMENT, originalId = "o1"))
+        )
+        assertFalse(vm().uiState.value.showAdjustInfo) // SePay does not adjust a replacement
+        coEvery { getOne("e1") } returns AppResult.Success(einvoiceDetail(einvoice(status = EinvoiceDocStatus.CANCELLED)))
+        assertFalse(vm().uiState.value.showAdjustInfo)
+    }
+
+    @Test
+    fun `the info adjustment needs the whole buyer and a note`() {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnAdjustOpen)
+        assertEquals(DEFAULT_ADJUST_NOTE, v.uiState.value.adjustNote)
+        assertFalse(v.uiState.value.adjustEnabled) // no buyer: unlike a replacement, there is nothing to keep
+
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceNameChanged("Cong ty A"))
+        assertFalse(v.uiState.value.adjustEnabled)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceTaxCodeChanged("0101234567"))
+        assertTrue(v.uiState.value.adjustEnabled)
+        v.onEvent(TaxEinvoiceUiEvent.OnAdjustNoteChanged("   "))
+        assertFalse(v.uiState.value.adjustEnabled)
+    }
+
+    @Test
+    fun `info adjustment success sends the buyer and the note with a UUIDv7 and opens the new document`() = runTest {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        val buyer = slot<BuyerParams>()
+        val note = slot<String>()
+        val idSlot = slot<String>()
+        coEvery { adjust("e1", capture(idSlot), capture(buyer), capture(note)) } returns
+            AppResult.Success(einvoiceDetail(einvoice(id = "e3", kind = EinvoiceKind.INFO_ADJUSTMENT, originalId = "e1")))
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnAdjustOpen)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceTaxCodeChanged("0101234567"))
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceNameChanged("  Cong ty A "))
+        v.onEvent(TaxEinvoiceUiEvent.OnAdjustNoteChanged(" Doi ten "))
+        v.uiEffect.test {
+            v.onEvent(TaxEinvoiceUiEvent.OnAdjustConfirm)
+            assertEquals(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_adjust_done), awaitItem())
+            assertEquals(TaxEinvoiceUiEffect.NavigateToEinvoice("e3"), awaitItem())
+        }
+        assertEquals("Cong ty A", buyer.captured.name)
+        assertEquals("Doi ten", note.captured)
+        assertEquals('7', idSlot.captured[14])
+        assertFalse(v.uiState.value.adjustOpen)
+        assertEquals("", v.uiState.value.buyerName)
+    }
+
+    @Test
+    fun `a lost connection keeps the info adjustment id so the retry sends the same one`() = runTest {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        val ids = mutableListOf<String>()
+        coEvery { adjust("e1", capture(ids), any(), any()) } returns AppResult.Failure(AppError.Network())
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnAdjustOpen)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceTaxCodeChanged("0101234567"))
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceNameChanged("Cong ty A"))
+        v.onEvent(TaxEinvoiceUiEvent.OnAdjustConfirm)
+        assertEquals(ReplaceError.Network, v.uiState.value.adjustError)
+        assertTrue(v.uiState.value.adjustOpen && !v.uiState.value.isAdjusting)
+        v.onEvent(TaxEinvoiceUiEvent.OnAdjustConfirm)
+        assertEquals(2, ids.size)
+        assertEquals(ids[0], ids[1])
+    }
+
+    @Test
+    fun `EINVOICE_ADJUST_NOT_ALLOWED closes the sheet, says why and reloads the document`() = runTest {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        coEvery { adjust("e1", any(), any(), any()) } returns AppResult.Failure(apiError("EINVOICE_ADJUST_NOT_ALLOWED", 409))
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnAdjustOpen)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceTaxCodeChanged("0101234567"))
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceNameChanged("Cong ty A"))
+        v.uiEffect.test {
+            v.onEvent(TaxEinvoiceUiEvent.OnAdjustConfirm)
+            assertEquals(TaxEinvoiceUiEffect.ShowMessage(R.string.m11_einv_adjust_err_not_allowed), awaitItem())
+        }
+        assertFalse(v.uiState.value.adjustOpen)
+        coVerify(exactly = 2) { getOne("e1") }
+    }
+
+    @Test
+    fun `the buyer of the document is filled into the form when it opens`() {
+        val buyer = BuyerParams("company", "CONG TY A", "0101234567", "1 Le Loi", "a@x.vn", "Nguyen Van B", "0901234567")
+        coEvery { getOne("e1") } returns AppResult.Success(einvoiceDetail(issued.einvoice, buyer = buyer))
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnAdjustOpen)
+
+        val s = v.uiState.value
+        assertEquals("CONG TY A", s.buyerName)
+        assertEquals("Nguyen Van B", s.buyerContactName)
+        assertEquals("0101234567", s.buyerTaxCode)
+        assertEquals("0901234567", s.buyerPhone)
+        assertTrue(s.buyerIsCompany && s.adjustEnabled) // already complete: only the wrong box needs typing
+
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceNameChanged("CONG TY DUNG"))
+        v.onEvent(TaxEinvoiceUiEvent.OnAdjustDismiss)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceOpen)
+        assertEquals("CONG TY DUNG", v.uiState.value.buyerName) // a reopened form keeps what was typed
+    }
+
+    @Test
+    fun `a retail sale leaves the form empty`() {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceOpen)
+
+        assertTrue(v.uiState.value.buyerBlank && v.uiState.value.replaceBuyer() == null)
+    }
+
+    @Test
+    fun `a personal buyer needs only a name and sends no contact name`() = runTest {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        val buyer = slot<BuyerParams>()
+        coEvery { adjust("e1", any(), capture(buyer), any()) } returns
+            AppResult.Success(einvoiceDetail(einvoice(id = "e3", kind = EinvoiceKind.INFO_ADJUSTMENT, originalId = "e1")))
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnAdjustOpen)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceContactNameChanged("Se bi bo qua"))
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceTypeChanged(BUYER_PERSONAL))
+        assertFalse(v.uiState.value.adjustEnabled) // no name yet
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceNameChanged("Nguyen Van A"))
+        v.onEvent(TaxEinvoiceUiEvent.OnReplacePhoneChanged("0901234567"))
+        assertTrue(v.uiState.value.adjustEnabled)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceTaxCodeChanged("123"))
+        assertTrue(v.uiState.value.buyerTaxCodeInvalid && !v.uiState.value.adjustEnabled) // optional, but must be right
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceTaxCodeChanged(""))
+
+        v.uiEffect.test {
+            v.onEvent(TaxEinvoiceUiEvent.OnAdjustConfirm)
+            awaitItem(); awaitItem()
+        }
+        assertEquals("personal", buyer.captured.type)
+        assertEquals("Nguyen Van A", buyer.captured.name)
+        assertEquals(null, buyer.captured.taxCode)
+        assertEquals(null, buyer.captured.contactName)
+        assertEquals("0901234567", buyer.captured.phone)
+    }
+
+    @Test
+    fun `a bad phone number blocks the form`() {
+        coEvery { getOne("e1") } returns AppResult.Success(issued)
+        val v = vm()
+        v.onEvent(TaxEinvoiceUiEvent.OnReplaceOpen)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplacePhoneChanged("abc"))
+        assertTrue(v.uiState.value.buyerPhoneInvalid)
+        assertFalse(v.uiState.value.replaceEnabled)
+        v.onEvent(TaxEinvoiceUiEvent.OnReplacePhoneChanged("+84901234567"))
+        assertFalse(v.uiState.value.buyerPhoneInvalid)
     }
 }

@@ -4,6 +4,7 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
+from app.core.ids import new_uuid7
 from app.modules.tax.einvoice.scanner import scan_once
 from tests.helpers import db_execute
 from tests.returns.return_helpers import do_return, item, make_product, pay, rline, sell
@@ -125,6 +126,26 @@ async def test_return_makes_a_negative_adjustment_linked_to_the_original(client,
     assert outbox["ADJUST"]["payload"]["total_amount"] == -ret["total_refund_amount"]
     assert outbox["ADJUST"]["payload"]["pos_return_id"] == ret["id"]
     assert (await _scan(session_factory, shop)).adjustments == 0  # one adjustment per return
+
+
+async def test_return_of_a_replaced_invoice_is_not_adjusted(client, shop, session_factory):
+    """SePay does not adjust a replacement and the replaced original is cancelled, so no adjustment is queued; the
+    return stays in the reconciliation as ADJUSTMENT_NOT_ISSUED for a person to settle."""
+    await register_directly(shop["store_id"])
+    invoice = await sell_one(client, shop, quantity="3")
+    await _scan(session_factory, shop)
+    (original,) = await einvoices_of(shop["store_id"])
+    await db_execute(
+        "INSERT INTO invoice_einvoices (id, store_id, invoice_id, kind, original_id, status, amount_total, "
+        "vat_reduction_noted, provider_code) VALUES (:id, :s, :inv, 'REPLACEMENT', :o, 'PENDING', :amt, false, :prov)",
+        id=new_uuid7(), s=shop["store_id"], inv=invoice["id"], o=original["id"], amt=original["amount_total"],
+        prov="MOCK")
+    await do_return(client, shop["staff"], invoice, [rline(invoice["lines"][0]["id"], "1")], shop["cash"])
+
+    result = await _scan(session_factory, shop)
+
+    assert result.adjustments == 0
+    assert [e["kind"] for e in await einvoices_of(shop["store_id"])].count("ADJUSTMENT") == 0
 
 
 async def test_return_of_an_invoice_without_original_is_not_adjusted(client, shop, session_factory):

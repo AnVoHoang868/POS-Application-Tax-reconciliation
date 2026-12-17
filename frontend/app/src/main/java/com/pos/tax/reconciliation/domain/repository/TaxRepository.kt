@@ -12,6 +12,7 @@ import com.pos.tax.reconciliation.domain.model.tax.ReconciliationReport
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationPage
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
 import com.pos.tax.reconciliation.domain.model.tax.DraftResult
+import com.pos.tax.reconciliation.domain.model.pos.BuyerParams
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceDetail
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFilter
 import com.pos.tax.reconciliation.domain.model.tax.EinvoicePage
@@ -64,6 +65,12 @@ interface TaxRepository {
 
     /** Gửi lại hóa đơn chờ hoặc lỗi; cần tax.manage. */
     suspend fun retryEinvoice(id: String): AppResult<RetryAction>
+
+    /** Lập hóa đơn thay thế [id] bằng hóa đơn mới [replacementId] (UUIDv7); [buyer] null là giữ người mua của đơn bán. */
+    suspend fun replaceEinvoice(id: String, replacementId: String, buyer: BuyerParams?): AppResult<EinvoiceDetail>
+
+    /** Lập hóa đơn điều chỉnh thông tin người mua (số tiền 0); [adjustmentId] là mã chống lặp do máy khách sinh. */
+    suspend fun adjustInfoEinvoice(id: String, adjustmentId: String, buyer: BuyerParams, note: String): AppResult<EinvoiceDetail>
 
     suspend fun missingEinvoices(from: VnDate, to: VnDate): AppResult<MissingReport>
 

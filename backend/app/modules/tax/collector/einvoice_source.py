@@ -119,17 +119,24 @@ async def find_returns_to_adjust(
 ) -> list[tuple[uuid.UUID, uuid.UUID]]:
     """(return_order_id, original_einvoice_id) of COMPLETED returns whose invoice has an ORIGINAL e-invoice and
     that have no ADJUSTMENT yet. Returns of invoices sold before registration are never adjusted (no original).
+    Returns of an invoice that has a PENDING or ISSUED REPLACEMENT are left out too: the replaced original is cancelled
+    and SePay does not adjust a replacement, so such a return would stay queued for ever. It shows up in the
+    reconciliation as `ADJUSTMENT_NOT_ISSUED` for a person to settle.
     With `provider_code`, only originals issued through that provider count: an adjustment must go to the provider that
     holds the original (an original of the mock is unknown to SePay; ADR-M11-0002 S10f)."""
     adj = aliased(InvoiceEinvoice)
     adjusted = exists().where(and_(adj.store_id == store_id, adj.return_order_id == ReturnOrder.id,
                                    adj.kind == EinvoiceKind.ADJUSTMENT.value))
     original = InvoiceEinvoice
+    rep = aliased(InvoiceEinvoice)
+    replaced = exists().where(and_(
+        rep.store_id == store_id, rep.invoice_id == ReturnOrder.invoice_id, rep.kind == EinvoiceKind.REPLACEMENT.value,
+        rep.status.in_((EinvoiceStatus.PENDING.value, EinvoiceStatus.ISSUED.value))))
     stmt = (select(ReturnOrder.id, original.id)
             .join(original, and_(original.invoice_id == ReturnOrder.invoice_id, original.store_id == store_id,
                                  original.kind == EinvoiceKind.ORIGINAL.value))
             .where(ReturnOrder.store_id == store_id, ReturnOrder.status == ReturnStatus.COMPLETED.value,
-                   ReturnOrder.return_time >= registered_at, ~adjusted, _return_amount() > 0)
+                   ReturnOrder.return_time >= registered_at, ~adjusted, ~replaced, _return_amount() > 0)
             .order_by(ReturnOrder.return_time, ReturnOrder.id).limit(limit))
     if provider_code is not None:
         stmt = stmt.where(original.provider_code == provider_code)
@@ -208,6 +215,15 @@ async def find_missing_sales(
                    ~_original_exists(store_id, Invoice.id, issued_only=True))
             .order_by(Invoice.completed_at, Invoice.id).limit(limit))
     return [MissingSale(*row) for row in (await db.execute(stmt)).all()]
+
+
+async def count_missing_sales(db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime) -> int:
+    """Number of COMPLETED invoices in [start, end) without an ISSUED ORIGINAL e-invoice (same filter as the list above)."""
+    stmt = (select(func.count(Invoice.id))
+            .where(Invoice.store_id == store_id, Invoice.status == InvoiceStatus.COMPLETED.value,
+                   Invoice.completed_at >= start, Invoice.completed_at < end,
+                   ~_original_exists(store_id, Invoice.id, issued_only=True)))
+    return int(await db.scalar(stmt) or 0)
 
 
 @dataclass(frozen=True, slots=True)

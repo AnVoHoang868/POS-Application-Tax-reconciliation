@@ -182,6 +182,8 @@ Nguồn: `GET /tax/einvoices/{einvoice_id}` (`EinvoiceDetailOut` = `EinvoiceOut`
 |---|---|---|
 | `EINVOICE_NOT_REGISTERED` | 422 | `TaxAlertCard(Warning)` "Cửa hàng chưa đăng ký hóa đơn điện tử, chưa thể gửi lại." |
 | `EINVOICE_RETRY_NOT_ALLOWED` | 409 | toast "Hóa đơn đã phát hành hoặc đã hủy"; tải lại chi tiết (nút biến mất) |
+| `EINVOICE_REPLACE_NOT_ALLOWED` | 409 | (nút "Lập hóa đơn thay thế") toast, đóng bảng nhập, tải lại chi tiết |
+| `EINVOICE_ADJUST_NOT_ALLOWED` | 409 | (nút "Lập hóa đơn điều chỉnh") toast, đóng bảng nhập, tải lại chi tiết |
 | `SUBSCRIPTION_READ_ONLY` | 403 | bộ xử lý toàn cục (spec 2.3) |
 | `PERMISSION_DENIED` | 403 | toast chung; nút biến mất nếu quyền đã mất |
 | 404 | 404 | `ArtErrorState` "Không tìm thấy hóa đơn điện tử" (không "Thử lại"; chỉ "Quay lại") |
@@ -377,7 +379,7 @@ Dùng lại khóa sẵn có khi trùng nghĩa: `m11_retry`, `m11_loading`, `m11_
 | `m11_einv_filter_kind`, `m11_einv_filter_kind_value` | Loại / Loại: %1$s |
 | `m11_einv_filter_clear` | Xóa lọc |
 | `m11_einv_status_pending`, `_issued`, `_failed`, `_cancelled` | Chờ phát hành / Đã phát hành / Lỗi / Đã hủy |
-| `m11_einv_kind_original`, `_adjustment`, `_replacement` | Hóa đơn gốc / Điều chỉnh / Thay thế |
+| `m11_einv_kind_original`, `_adjustment`, `_replacement`, `_info_adjustment` | Hóa đơn gốc / Điều chỉnh / Thay thế / Điều chỉnh thông tin |
 | `m11_einv_chip_overdue` | Quá hạn phát hành |
 | `m11_einv_chip_needs_adjust` | Cần hóa đơn điều chỉnh |
 | `m11_einv_unknown_code` | (không rõ mã) |
