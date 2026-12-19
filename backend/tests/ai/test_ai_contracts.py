@@ -245,3 +245,9 @@ def test_reconciliation_issues_period_is_optional_but_checked():
     assert resolve_period(week, date(2026, 10, 28)) == (date(2026, 10, 26), date(2026, 11, 1))
     with pytest.raises(ValidationError):
         ReconciliationIssuesParams(period="month")  # a month code still needs its month
+
+
+def test_every_tool_param_passes_the_pii_allowlist():
+    """Evidence carries each call's args; a param missing from the allowlist is dropped without an error."""
+    for spec in TOOL_SPECS:
+        assert set(spec.params.model_fields) <= pii.ALLOWED_KEYS, spec.name
