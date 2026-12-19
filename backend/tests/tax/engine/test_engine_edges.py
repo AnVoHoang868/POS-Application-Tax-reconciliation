@@ -83,8 +83,10 @@ def test_negative_quarter_when_return_drops_cumulative_below_threshold():
         WarningCode.NEGATIVE_NET_REVENUE,
         WarningCode.NEGATIVE_QUARTER_PIT,
         WarningCode.NEGATIVE_QUARTER_VAT,
+        WarningCode.REVENUE_BACK_UNDER_EXEMPT,
     ]
-    negatives = [w for w in result.warnings if w.quarter == 4 and w.code != WarningCode.NEGATIVE_NET_REVENUE]
+    info_codes = {WarningCode.NEGATIVE_NET_REVENUE, WarningCode.REVENUE_BACK_UNDER_EXEMPT}
+    negatives = [w for w in result.warnings if w.quarter == 4 and w.code not in info_codes]
     assert all(w.severity == Severity.WARNING for w in negatives)
 
 
@@ -189,14 +191,15 @@ def test_exactly_three_billion_is_still_computed():
 
 
 @pytest.mark.parametrize(("method", "forced"), [("REVENUE_PERCENT", "true"), ("PROFIT_BASED", "false")])
-def test_over_three_billion_is_blocking_and_not_computed(method, forced):
+def test_over_three_billion_is_computed_and_only_warns(method, forced):
+    # ND68 Điều 4.5.d: the profit method is required from the NEXT year, so the quarter is still computed.
     result = compute(profile(method=method), hkd_rules(), inputs(quarterly(3 * TY + 1), through=1))
     q = result.quarters[0]
-    assert q.computed is False
-    assert (q.vat_cum, q.vat_period, q.pit_cum, q.provisional_cum) == (None, None, None, None)
-    assert result.blocked
+    assert q.computed is True
+    assert q.vat_cum == 30_000_000 and q.vat_period == 30_000_000
+    assert not result.blocked
     (warning,) = [w for w in result.warnings if w.code == WarningCode.OVER_PCT_MAX]
-    assert warning.severity == Severity.BLOCKING
+    assert warning.severity == Severity.WARNING
     assert warning.params["method_forced_next_year"] == forced
 
 
@@ -374,5 +377,41 @@ def test_over_pct_max_is_emitted_once_for_consecutive_quarters_above_three_billi
     result = compute(profile(), hkd_rules(), inputs(quarterly(3100 * TR, 200 * TR, 0), through=3))
 
     over = [w for w in result.warnings if w.code == WarningCode.OVER_PCT_MAX]
-    assert [w.quarter for w in over] == [1] and result.blocked
-    assert [q.computed for q in result.quarters] == [False, False, False]
+    assert [w.quarter for w in over] == [1] and not result.blocked
+    assert [q.computed for q in result.quarters] == [True, True, True]
+
+
+# --- information about the exempt threshold (ND68 Điều 8, Điều 12) -------------------------
+
+
+def test_year_that_never_passes_the_threshold_gets_one_info_warning():
+    result = compute(profile(), hkd_rules(), inputs(quarterly(100 * TR, 100 * TR, 100 * TR, 100 * TR)))
+    (warning,) = [w for w in result.warnings if w.code == WarningCode.YEAR_WITHIN_EXEMPT]
+    assert (warning.quarter, warning.severity) == (4, Severity.INFO)
+    assert WarningCode.REVENUE_BACK_UNDER_EXEMPT not in warning_codes(result)
+    assert not result.blocked
+
+
+def test_year_without_any_revenue_gets_no_threshold_info():
+    result = compute(profile(), hkd_rules(), inputs(quarterly(0, 0, 0, 0)))
+    assert WarningCode.YEAR_WITHIN_EXEMPT not in warning_codes(result)
+    assert WarningCode.REVENUE_BACK_UNDER_EXEMPT not in warning_codes(result)
+
+
+def test_year_over_the_threshold_gets_neither_info_warning():
+    result = compute(profile(), hkd_rules(), inputs(quarterly(400 * TR, 400 * TR, 400 * TR, 100 * TR)))
+    codes = warning_codes(result)
+    assert WarningCode.YEAR_WITHIN_EXEMPT not in codes and WarningCode.REVENUE_BACK_UNDER_EXEMPT not in codes
+
+
+def test_return_that_drops_the_year_under_the_threshold_warns_once_at_that_quarter():
+    result = compute(profile(), hkd_rules(), inputs(quarterly(0, 0, 1100 * TR, -200 * TR)))
+    (warning,) = [w for w in result.warnings if w.code == WarningCode.REVENUE_BACK_UNDER_EXEMPT]
+    assert (warning.quarter, warning.severity) == (4, Severity.INFO)
+    assert WarningCode.YEAR_WITHIN_EXEMPT not in warning_codes(result)
+    assert not result.blocked
+
+
+def test_revenue_exactly_at_the_threshold_still_counts_as_within_it():
+    result = compute(profile(), hkd_rules(), inputs(quarterly(1000 * TR, 0, 0, 0)))
+    assert WarningCode.YEAR_WITHIN_EXEMPT in warning_codes(result)

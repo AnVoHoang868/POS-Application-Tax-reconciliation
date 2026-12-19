@@ -65,7 +65,8 @@ async def insert_legacy_rows(conn, store_id: uuid.UUID, user_id: uuid.UUID) -> N
 SEPAY_NEW_COLUMNS = {
     "einvoice_provider_configs": {"issuing_since", "provider_account_id", "template_code", "invoice_series",
                                   "seller_store_xid", "suspended_reason", "suspended_at", "registration_status"},
-    "invoice_einvoices": {"provider_code", "tracking_code", "provider_total_amount"},
+    # kind was widened from VARCHAR(12) to VARCHAR(20) by migration z2b4d6f8a0c1 (INFO_ADJUSTMENT)
+    "invoice_einvoices": {"provider_code", "tracking_code", "provider_total_amount", "kind"},
     "einvoice_outbox": {"tracking_code", "submitted_at", "tracking_path", "unknown_since"},
 }
 SEPAY_CHANGED = {
@@ -73,7 +74,8 @@ SEPAY_CHANGED = {
                                   "ck_einvoice_provider_configs_sepay_ready", "ck_einvoice_provider_configs_suspended",
                                   "ck_einvoice_provider_configs_suspended_reason",
                                   "uq_einvoice_provider_configs_account"},
-    "invoice_einvoices": {"ck_invoice_einvoices_provider", "ck_invoice_einvoices_issued"},
+    # ck_invoice_einvoices_kind gained INFO_ADJUSTMENT in migration z2b4d6f8a0c1, newer than S4
+    "invoice_einvoices": {"ck_invoice_einvoices_provider", "ck_invoice_einvoices_issued", "ck_invoice_einvoices_kind"},
     "einvoice_outbox": {"ck_einvoice_outbox_state", "ck_einvoice_outbox_polling", "ix_einvoice_outbox_due",
                         "uq_einvoice_outbox_live", "ix_einvoice_outbox_unknown"},
 }

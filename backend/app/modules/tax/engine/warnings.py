@@ -49,8 +49,28 @@ def _threshold_warnings(
         if total > pct_max and first_time(WarningCode.OVER_PCT_MAX):
             forced = profile.pit_method == PitMethod.REVENUE_PERCENT
             params = {"method_forced_next_year": str(forced).lower()}
-            found.append(TaxWarning(WarningCode.OVER_PCT_MAX, Severity.BLOCKING, quarter, params))
+            found.append(TaxWarning(WarningCode.OVER_PCT_MAX, Severity.WARNING, quarter, params))
     return found
+
+
+def _exempt_status_warnings(totals: Sequence[Decimal], rules: RuleSetIn) -> list[TaxWarning]:
+    """Information only: where the year stands against the exempt threshold when the household owes no tax.
+
+    YEAR_WITHIN_EXEMPT: cumulative revenue never passed the threshold (ND68 Điều 8: the household notifies its yearly
+    revenue on 01/TKN-CNKD instead of filing quarterly returns). REVENUE_BACK_UNDER_EXEMPT: it passed the threshold and
+    then fell back under it (returns), so tax paid in earlier quarters is overpaid (ND68 Điều 12). Whether that quarter's
+    return must still be filed has no official guidance, so neither warning blocks anything."""
+    exempt = rules.params[ParamCode.EXEMPT_THRESHOLD]
+    if not totals:
+        return []
+    exceeded_before = False
+    for quarter, total in enumerate(totals, start=1):
+        if exceeded_before and total <= exempt:
+            return [TaxWarning(WarningCode.REVENUE_BACK_UNDER_EXEMPT, Severity.INFO, quarter)]
+        exceeded_before = exceeded_before or total > exempt
+    if not exceeded_before and totals[-1] > ZERO:
+        return [TaxWarning(WarningCode.YEAR_WITHIN_EXEMPT, Severity.INFO, len(totals))]
+    return []
 
 
 def _pit_reduction_limit_warnings(
@@ -142,6 +162,7 @@ def collect_warnings(
     buckets = states[-1].buckets
     found = _threshold_warnings([state.total for state in states], rules, profile)
     found += _pit_reduction_limit_warnings([state.total for state in states], profile, rules)
+    found += _exempt_status_warnings([state.total for state in states], rules)
     found += _negative_warnings(quarters)
     found += _industry_warnings(buckets, rules)
     found += _reduction_warnings(buckets, profile, rules)

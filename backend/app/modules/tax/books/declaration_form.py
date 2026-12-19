@@ -18,14 +18,16 @@ are the ones the engine stored. The file is an aid for filling the filing on the
 01/TKN-CNKD (ANNUAL_NOTICE declarations) fills the "doanh thu năm từ 01 tỷ đồng trở xuống" box, [01a] the year, [02]/[03],
 [04], [05] and table A: one row per industry group in the head-office row [08] (group number of the notes in column
 (1), revenue of the year in column (2)) and the total [13.1]. The tax columns stay empty: the notes of the form say a
-household at or under 1 billion only notifies revenue. [01b] and [01c] (6-month notices) stay blank: per Nghị định
+household at or under 1 billion only notifies revenue. When the year already has tax paid by submitted quarterly
+declarations (the revenue fell to 1 billion or less afterwards), the "đề nghị hoàn thuế" box at the top is ticked;
+the amounts of section E ([49] to [51]) are left to the household, which chooses refund or offset on the tax portal. [01b] and [01c] (6-month notices) stay blank: per Nghị định
 68/2026/NĐ-CP Điều 9 they concern only households that started doing business within the year, which PosTax does not
-model. Sections B to E are removed (no tax to pay, nothing to refund or offset).
+model. Sections B to E stay as the form prints them, with the sample lines emptied.
 
-Left out of both forms, because PosTax does not support them (M11 decision D6 and the "not in v1" list): sections B
-(special consumption tax) and C (resources, environment) of 01/CNKD, more than one business location, e-commerce platform
-revenue and invoices issued by occurrence. Their sample rows are removed so the printed form has no placeholder text; the
-headings of sections II and III of table A stay, as in the form.
+Not filled in either form, because PosTax does not support them (M11 decision D6 and the "not in v1" list): sections B
+(special consumption tax) and C (resources, environment), more than one business location, e-commerce platform revenue and
+invoices issued by occurrence. Their sections stay in the form, as the state publishes it, with the sample lines emptied
+so the printed form has no placeholder text; the headings of sections II and III of table A stay too.
 
 [NHÁP] The 30% PIT reduction (Nghị định 398) is not a line of 01/CNKD; it is shown in row V "Số thuế được miễn" under
 [17], because the notes of the form define that row as tax "được miễn theo mức quy định của Chính phủ". Confirm with
@@ -45,6 +47,7 @@ from typing import Any
 
 from app.core.errors import validation_error
 from app.db.enum import DeclarationStatus
+from app.modules.tax.books.codes import OverpaidAction
 from app.modules.tax.books.common import money_text
 from app.modules.tax.collector.books_types import StoreHeader
 from app.modules.tax.engine.codes import PeriodType, PitMethod
@@ -240,7 +243,9 @@ def _fill_table_a(table, declaration: dict[str, Any], percent: bool) -> None:
 def _fill_table_d(table, declaration: dict[str, Any]) -> None:
     rows = table.rows
     payments = [(name, amount) for name, amount in (("Thuế giá trị gia tăng", declaration["vat_payable"]),
-                                                    ("Thuế thu nhập cá nhân", declaration["pit_payable"])) if amount]
+                                                    ("Thuế thu nhập cá nhân", declaration["pit_payable"])) if amount > 0]
+    # Only amounts to pay are listed: a negative quarter (returns after tax was paid) is not a payment, so it shows no
+    # line and the total [47] is 0; the negative figure stays in section A as the basis for a refund or offset.
     due = _day(date.fromisoformat(str(declaration["due_date"])))
     like = rows[4].cells[0].paragraphs[0].runs[0]   # the bold "Tổng cộng" run: font of the table, weight reset by _set_cell
     for number, (name, amount) in enumerate(payments, start=1):
@@ -254,30 +259,22 @@ def _fill_table_d(table, declaration: dict[str, Any]) -> None:
         table._tbl.remove(rows[3]._tr)
 
 
-def _remove_between(document, first: str, stop: str) -> None:
-    """Remove the body elements from the paragraph starting with `first` up to, not including, the one with `stop`."""
-    body = document.element.body
-    element, doomed = _find_paragraph(document, first)._p, []
-    stop_element = _find_paragraph(document, stop)._p
-    while element is not stop_element:
-        doomed.append(element)
-        element = element.getnext()
-    for element in doomed:
-        body.remove(element)
+# Sample lines the state forms print in sections B to E ("Hàng hóa, dịch vụ A", "Tài nguyên C..", dotted lines and the
+# "[23.1]" hints). They are blanked so a printed form has no placeholder text; headings, codes and totals stay.
+_SAMPLE_CELL = re.compile(
+    r"^(Hàng hóa, dịch vụ [AB]|Tài nguyên [CD]\.*|Hàng hóa [EG]\.*|Khoáng sản [A-Z]\.*|[.…]+|\[\d+\.\d+\])$")
+_SAMPLE_TABLES = ("Hàng hóa, dịch vụ chịu thuế", "Tài nguyên, hàng hóa, sản phẩm")
 
 
-def _remove_notes_of_section_c(document) -> None:
-    body = document.element.body
-    for prefix in ("- Chỉ tiêu [3.1]", "- Hệ số K tính phí"):
-        paragraph = next((p for p in document.paragraphs if p.text.strip().startswith(prefix)), None)
-        if paragraph is not None:
-            body.remove(paragraph._p)
-
-
-def _remove_sections_b_and_c(document) -> None:
-    """Remove sections B and C (special consumption tax; resources and environment) and the notes about section C."""
-    _remove_between(document, "B. KÊ KHAI THUẾ TIÊU THỤ ĐẶC BIỆT", "D. HỖ TRỢ TỰ ĐỘNG")
-    _remove_notes_of_section_c(document)
+def _blank_sample_cells(document) -> None:
+    """Sections B and C (and the notice's D) stay in the form as the state publishes it, with the samples emptied."""
+    for table in document.tables:
+        if not any(marker in table.rows[0]._tr.xml for marker in _SAMPLE_TABLES):
+            continue
+        for row in table.rows[2:]:                    # rows 0 and 1 are the column titles and their numbering
+            for cell in row.cells:                    # a merged cell is met more than once; blanking it twice is harmless
+                if _SAMPLE_CELL.match(cell.text.strip()):
+                    _blank_cell(cell)
 
 
 def _add_draft_label(document, title_prefix: str = "TỜ KHAI THUẾ ĐỐI VỚI HỘ KINH DOANH") -> None:
@@ -318,10 +315,16 @@ def _keep_table_head(document, table, heading: str, rows: int) -> None:
                 paragraph.paragraph_format.keep_with_next = True
 
 
-def declaration_form(declaration: dict[str, Any], store: StoreHeader, deduction_limit: int | None) -> bytes:
-    """Bytes of the .docx of a QUARTER declaration (form 01/CNKD) or an ANNUAL_NOTICE (form 01/TKN-CNKD)."""
+def declaration_form(
+    declaration: dict[str, Any], store: StoreHeader, deduction_limit: int | None, refund_requested: bool = False,
+    overpaid: tuple[int, int] = (0, 0), overpaid_action: OverpaidAction | None = None,
+) -> bytes:
+    """Bytes of the .docx of a QUARTER declaration (form 01/CNKD) or an ANNUAL_NOTICE (form 01/TKN-CNKD).
+
+    The last three only matter for the annual notice: `refund_requested` ticks the "đề nghị hoàn thuế" box, and
+    `overpaid` (VAT, PIT surplus) is written in section E under [49] (refund) or [50] (offset) as `overpaid_action` says."""
     if declaration["period_type"] == PeriodType.ANNUAL_NOTICE:
-        return _notice_form(declaration, store)
+        return _notice_form(declaration, store, refund_requested, overpaid, overpaid_action)
     if declaration["period_type"] != PeriodType.QUARTER:
         raise validation_error("format", UNSUPPORTED)
     from docx import Document
@@ -349,7 +352,7 @@ def declaration_form(declaration: dict[str, Any], store: StoreHeader, deduction_
     table_d = _find_table(document, "Nội dung các khoản nộp NSNN")
     _fill_table_d(table_d, declaration)
     _keep_table_head(document, table_d, "D. HỖ TRỢ TỰ ĐỘNG", 3)
-    _remove_sections_b_and_c(document)
+    _blank_sample_cells(document)
 
     remaining = unused_deduction(declaration, deduction_limit)
     closing = _find_paragraph(document, "Bạn còn được tiếp tục trừ")
@@ -412,11 +415,29 @@ def _fill_notice_table(table, groups: list[tuple[int, int]]) -> None:
         _set_cell(cell, "", like=like, size=NUMBER_SIZE)
 
 
-def _notice_form(declaration: dict[str, Any], store: StoreHeader) -> bytes:
+REFUND_BOX = "□ Hộ kinh doanh, cá nhân kinh doanh nộp thuế TNCN theo phương pháp thuế suất nhân với doanh thu tính thuế đề nghị"
+
+
+def _fill_overpaid(document, overpaid: tuple[int, int], action: OverpaidAction) -> None:
+    """Section E of 01/TKN-CNKD: the surplus goes under [49.x] for a refund or [50.x] for an offset against what falls due
+    later. All PosTax tax is business income, so the PIT goes on [x.2]; the rental line [x.3], the other block and the
+    refund account [51] stay for the household."""
+    vat, pit = overpaid
+    prefix = "[49" if action == OverpaidAction.REFUND else "[50"
+    for suffix, value in ((".1]", vat), (".2]", pit), (".4]", vat + pit)):
+        _fill_tab(_find_paragraph(document, prefix + suffix), money_text(value))
+
+
+def _notice_form(
+    declaration: dict[str, Any], store: StoreHeader, refund_requested: bool = False,
+    overpaid: tuple[int, int] = (0, 0), overpaid_action: OverpaidAction | None = None,
+) -> bytes:
     from docx import Document
     document = Document(str(NOTICE_TEMPLATE))
 
     _tick(_find_paragraph(document, "□ Hộ kinh doanh, cá nhân kinh doanh có doanh thu năm từ 01 tỷ đồng trở xuống"))
+    if refund_requested:
+        _tick(_find_paragraph(document, REFUND_BOX))
     header = document.tables[0]
     period = next(p for p in header.rows[0].cells[1].paragraphs if p.text.strip().startswith("[01a]"))
     period.runs[0].text = f"[01a] Năm {declaration['tax_year']}"
@@ -430,11 +451,13 @@ def _notice_form(declaration: dict[str, Any], store: StoreHeader) -> bytes:
     _fill_tab(_find_paragraph(document, "[04]"), store.name)
     _fill_tab(_find_paragraph(document, "[05]"), store.tax_code or "")
 
+    if overpaid_action is not None and sum(overpaid) > 0:
+        _fill_overpaid(document, overpaid, overpaid_action)
+
     table_a = _find_table(document, "Nhóm ngành nghề")
     _fill_notice_table(table_a, _notice_groups(declaration))
     _keep_table_head(document, table_a, "A. XÁC ĐỊNH NGHĨA VỤ THUẾ GTGT, TNCN", 3)
-    _remove_between(document, "B. KÊ KHAI THUẾ TIÊU THỤ ĐẶC BIỆT", "Tôi cam đoan")
-    _remove_notes_of_section_c(document)
+    _blank_sample_cells(document)
     if declaration["status"] == DeclarationStatus.DRAFT:
         _add_draft_label(document, "THÔNG BÁO DOANH THU/TỜ KHAI THUẾ NĂM")
     buffer = io.BytesIO()

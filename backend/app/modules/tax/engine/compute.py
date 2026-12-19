@@ -3,12 +3,13 @@
 Hàm thuần, tất định, không đọc giờ hệ thống; ngày hiệu lực chương trình giảm thuế
 nằm trong `rules.reductions`."""
 
+from dataclasses import replace
 from decimal import localcontext
 
-from app.modules.tax.engine.codes import ParamCode, PitMethod, ProvisionalMode
+from app.modules.tax.engine.codes import ParamCode, PitMethod, ProvisionalMode, WarningCode
 from app.modules.tax.engine.periods import QUARTERS_PER_YEAR, check_quarter
 from app.modules.tax.engine.pit import reduction_applies
-from app.modules.tax.engine.quarter import compute_quarter, exceeds_pct_max
+from app.modules.tax.engine.quarter import compute_quarter
 from app.modules.tax.engine.settlement import compute_settlement, validate_settlement
 from app.modules.tax.engine.state import QuarterState, build_state
 from app.modules.tax.engine.types import (
@@ -23,7 +24,7 @@ from app.modules.tax.engine.types import (
 )
 from app.modules.tax.engine.warnings import collect_warnings
 
-ENGINE_VERSION = "m11-engine/2"
+ENGINE_VERSION = "m11-engine/3"  # /3: quarters above 3 billion are computed (OVER_PCT_MAX only warns)
 DECIMAL_PRECISION = 40
 
 
@@ -55,8 +56,8 @@ def _validate(profile: ProfileIn, rules: RuleSetIn, inputs: InputsIn) -> None:
 def _settlement(
     profile: ProfileIn, rules: RuleSetIn, inputs: InputsIn, last_state: QuarterState, last: QuarterOut
 ) -> tuple[SettlementOut | None, tuple[TaxWarning, ...]]:
-    """Chỉ tính khi có dữ liệu quyết toán và quý 4 tính được."""
-    if inputs.settlement is None or not last.computed:
+    """Only with settlement data, a computed last quarter and a year that ends within the revenue method (3 billion)."""
+    if inputs.settlement is None or not last.computed or last_state.total > rules.params[ParamCode.PCT_METHOD_MAX]:
         return None, ()
     applies = reduction_applies(profile, rules, last_state.total)
     return compute_settlement(rules, inputs.settlement, last_state.total, applies)
@@ -67,13 +68,11 @@ def _compute_quarters(
 ) -> tuple[list[QuarterState], list[QuarterOut]]:
     states: list[QuarterState] = []
     quarters: list[QuarterOut] = []
-    in_scope = True
     for quarter in range(1, inputs.through_quarter + 1):
         state = build_state(rules, inputs.revenue, quarter)
         previous = quarters[-1] if quarters else None
-        quarters.append(compute_quarter(profile, rules, state, previous, in_scope))
+        quarters.append(compute_quarter(profile, rules, state, previous))
         states.append(state)
-        in_scope = in_scope and not exceeds_pct_max(rules, state)  # vượt 3 tỷ: cả năm ngoài phạm vi
     return states, quarters
 
 
@@ -82,6 +81,11 @@ def _compute(profile: ProfileIn, rules: RuleSetIn, inputs: InputsIn) -> TaxResul
     states, quarters = _compute_quarters(profile, rules, inputs)
     settlement, settlement_warnings = _settlement(profile, rules, inputs, states[-1], quarters[-1])
     warnings = collect_warnings(profile, rules, states, quarters, settlement_warnings)
+    if inputs.settlement is not None and states[-1].total > rules.params[ParamCode.PCT_METHOD_MAX]:
+        # The year-end settlement is out of scope above 3 billion: the same warning now blocks it.
+        warnings = tuple(
+            replace(w, severity=Severity.BLOCKING) if w.code == WarningCode.OVER_PCT_MAX else w for w in warnings
+        )
     return TaxResult(
         engine_version=ENGINE_VERSION,
         rule_set_code=rules.code,

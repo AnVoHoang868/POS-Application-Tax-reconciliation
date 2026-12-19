@@ -581,6 +581,8 @@ Ký hiệu: `T = params['EXEMPT_THRESHOLD']`, `M = params['PCT_METHOD_MAX']`; `R
 | `NEAR_PCT_MAX` | WARNING | `R(q) ≥ WARN_RATIO × M` và `R(q) ≤ M`, chỉ ở quý đầu tiên thỏa; không phát nữa khi đã vượt `M` |
 | `OVER_PCT_MAX` | BLOCKING | phát **một lần duy nhất**, ở quý đầu tiên có `R(q) > M` (các quý sau đều `computed = False` nhưng không phát lại, bước 7); kèm `method_forced_next_year=true` nếu đang `REVENUE_PERCENT` |
 | `NEGATIVE_QUARTER_VAT` / `NEGATIVE_QUARTER_PIT` / `NEGATIVE_QUARTER_PROVISIONAL` | WARNING | số quý < 0 (không tự đưa về 0) |
+| `YEAR_WITHIN_EXEMPT` | INFO | lũy kế năm chưa bao giờ vượt 1 tỷ và có doanh thu: hộ thông báo doanh thu năm (01/TKN-CNKD), không khai theo quý (ND68 Điều 8); báo một lần ở quý cuối đã tính |
+| `REVENUE_BACK_UNDER_EXEMPT` | INFO | đã vượt 1 tỷ rồi lũy kế tụt xuống không quá 1 tỷ (trả hàng): thuế đã nộp là nộp thừa, hoàn hoặc bù trừ (ND68 Điều 12); chưa có hướng dẫn chính thức quý đó có phải nộp tờ khai, nên khuyên hỏi chi cục thuế |
 | `NEGATIVE_NET_REVENUE` | WARNING | doanh thu ròng của quý < 0 (trả hàng nhiều hơn bán) |
 | `NEGATIVE_NET_COGS` | INFO | quyết toán có `cogs` < 0 |
 | `UNSUPPORTED_INDUSTRY` | BLOCKING | có bucket mà ngành `supported_v1 = false` (`params.industry_code`, `params.revenue`); quý vẫn `computed`, thuế chỉ của ngành hỗ trợ (bước 8) |

@@ -1,15 +1,20 @@
 """Word export of a quarterly declaration (state form 01/CNKD) and of the annual notice (01/TKN-CNKD):
 `GET /tax/declarations/{id}/export?format=docx`."""
 import io
+import uuid
+from types import SimpleNamespace
 
 import pytest
 
 from app.core.errors import AppError
+from app.db.enum import DeclarationStatus
+from app.modules.tax.books.codes import OverpaidAction
 from app.modules.tax.books.common import money_text
 from app.modules.tax.books.declaration_form import declaration_form
+from app.modules.tax.service.declaration_queries import has_paid_quarters, overpaid_of_year
 from tests.tax.books_helpers import MIL, seed_seven_invoices
 from tests.tax.declaration_api_helpers import (
-    DECL, JAN_10, PERCENT, body, clock, create, draft_and_finalize, freeze_clock, put_profile, quarter,
+    DECL, JAN_10, PERCENT, body, clock, create, draft_and_finalize, freeze_clock, put_profile, quarter, seed_case_b,
 )
 from tests.tax.source_helpers import make_product, sell_at, shop_with_cash, vn
 
@@ -17,6 +22,7 @@ docx = pytest.importorskip("docx")
 
 __all__ = ["clock"]
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+SUBMIT = {"submitted_at": "2026-12-15T05:00:00Z", "submission_ref": "HTKK-1"}
 
 
 async def _export(client, headers: dict, declaration_id: str, **params):
@@ -58,15 +64,16 @@ async def test_quarter_form_is_filled_with_the_stored_figures(client):
     assert "tiếp tục trừ 0 đồng" in text                            # revenue passed 1 billion in this quarter
 
 
-async def test_form_drops_the_sections_the_system_does_not_support(client):
+async def test_form_keeps_the_sections_the_system_does_not_support_with_empty_samples(client):
     shop, _ = await seed_seven_invoices(client)
     await put_profile(client, shop, PERCENT)
     final = await draft_and_finalize(client, shop, quarter(3))
 
     text = _text(await _export(client, shop["admin"], final["id"]))
 
-    assert "KÊ KHAI THUẾ TIÊU THỤ ĐẶC BIỆT" not in text and "THUẾ TÀI NGUYÊN, BẢO VỆ MÔI TRƯỜNG" not in text
-    assert "Hàng hóa, dịch vụ A" not in text and "Tài nguyên C" not in text
+    assert "B. KÊ KHAI THUẾ TIÊU THỤ ĐẶC BIỆT" in text and "C. KÊ KHAI THUẾ TÀI NGUYÊN, BẢO VỆ MÔI TRƯỜNG" in text
+    assert "Hàng hóa, dịch vụ A" not in text and "Tài nguyên C" not in text and "Khoáng sản" not in text.replace(
+        "khai thác khoáng sản", "")
     assert "D. HỖ TRỢ TỰ ĐỘNG THÔNG TIN NỘP THUẾ" in text and "Tôi cam đoan" in text
 
 
@@ -124,15 +131,119 @@ async def test_notice_revenue_fits_its_narrow_column_on_one_line(client, monkeyp
     assert cell.paragraphs[0].runs[0].font.size.pt <= 8                    # 11 characters in about 40 points
 
 
-async def test_annual_notice_form_drops_sections_b_to_e(client, monkeypatch):
+async def test_annual_notice_form_keeps_sections_b_to_e_with_empty_samples(client, monkeypatch):
     shop, done = await _notice_with_800_million(client, monkeypatch)
 
     text = _text(await _export(client, shop["admin"], done["id"]))
 
-    for gone in ("KÊ KHAI THUẾ TIÊU THỤ ĐẶC BIỆT", "THUẾ TÀI NGUYÊN, BẢO VỆ MÔI TRƯỜNG", "HỖ TRỢ THÔNG TIN NỘP THUẾ",
-                 "ĐỀ NGHỊ XỬ LÝ KHOẢN NỘP THỪA", "Hệ số K tính phí", "Hàng hóa, dịch vụ A"):
-        assert gone not in text
+    for kept in ("B. KÊ KHAI THUẾ TIÊU THỤ ĐẶC BIỆT", "C. KÊ KHAI THUẾ TÀI NGUYÊN, BẢO VỆ MÔI TRƯỜNG",
+                 "D. HỖ TRỢ THÔNG TIN NỘP THUẾ", "E. ĐỀ NGHỊ XỬ LÝ KHOẢN NỘP THỪA", "[49] Đề nghị hoàn trả",
+                 "[50] Số bù trừ cho các phát sinh của kỳ sau", "Hệ số K tính phí"):
+        assert kept in text
+    for sample in ("Hàng hóa, dịch vụ A", "Hàng hóa, dịch vụ B", "Tài nguyên C", "Hàng hóa E", "Khoáng sản X"):
+        assert sample not in text
     assert "Tôi cam đoan" in text and "chỉ thực hiện thông báo doanh thu" in text
+
+
+REFUND_LINE = "Hộ kinh doanh, cá nhân kinh doanh nộp thuế TNCN theo phương pháp thuế suất nhân với doanh thu tính thuế đề nghị hoàn thuế"
+
+
+async def test_annual_notice_ticks_the_refund_box_only_when_asked(client, monkeypatch):
+    shop, done = await _notice_with_800_million(client, monkeypatch)
+    detail = (await client.get(f"{DECL}/{done['id']}", headers=shop["admin"])).json()
+    store = SimpleNamespace(name="Tạp hóa thử", tax_code="0102030405")
+
+    def paragraphs(refund: bool) -> str:
+        data = declaration_form(detail, store, None, refund)
+        return "\n".join(p.text for p in docx.Document(io.BytesIO(data)).paragraphs)
+
+    assert f"□ {REFUND_LINE}" in paragraphs(False)
+    assert f"☑ {REFUND_LINE}" in paragraphs(True)
+    assert "☑ Hộ kinh doanh, cá nhân kinh doanh có doanh thu năm từ 01 tỷ đồng trở xuống" in paragraphs(True)
+
+
+async def test_annual_notice_writes_the_surplus_under_refund_or_offset(client, monkeypatch):
+    shop, done = await _notice_with_800_million(client, monkeypatch)
+    detail = (await client.get(f"{DECL}/{done['id']}", headers=shop["admin"])).json()
+    store = SimpleNamespace(name="Tạp hóa thử", tax_code="0102030405")
+
+    def lines(action) -> dict[str, str]:
+        data = declaration_form(detail, store, None, False, (11_000_000, 350_000), action)
+        found = {}
+        for p in docx.Document(io.BytesIO(data)).paragraphs:
+            code = p.text.strip().split(" ", 1)[0]
+            if code in ("[49.1]", "[49.2]", "[49.4]", "[50.1]", "[50.2]", "[50.4]", "[49.3]", "[50.3]"):
+                found[code] = p.text
+        return found
+
+    refund, offset, none = lines(OverpaidAction.REFUND), lines(OverpaidAction.OFFSET), lines(None)
+
+    assert money_text(11_000_000) in refund["[49.1]"] and money_text(350_000) in refund["[49.2]"]
+    assert money_text(11_350_000) in refund["[49.4]"]
+    assert not any(ch.isdigit() for ch in refund["[50.4]"].split("]", 1)[1])      # the other block stays blank
+    assert money_text(11_350_000) in offset["[50.4]"] and money_text(11_000_000) in offset["[50.1]"]
+    assert not any(ch.isdigit() for ch in offset["[49.4]"].split("]", 1)[1])
+    assert not any(ch.isdigit() for ch in refund["[49.3]"].split("]", 1)[1])      # rental line is left to the household
+    assert not any(ch.isdigit() for line in none.values() for ch in line.split("]", 1)[1])
+
+
+async def test_no_surplus_means_nothing_is_written_in_section_e(client, monkeypatch):
+    shop, done = await _notice_with_800_million(client, monkeypatch)
+    detail = (await client.get(f"{DECL}/{done['id']}", headers=shop["admin"])).json()
+    store = SimpleNamespace(name="Tạp hóa thử", tax_code="0102030405")
+
+    data = declaration_form(detail, store, None, False, (0, 0), OverpaidAction.REFUND)
+    text = "\n".join(p.text for p in docx.Document(io.BytesIO(data)).paragraphs)
+
+    line = next(row for row in text.split("\n") if row.startswith("[49.4]"))
+    assert not any(ch.isdigit() for ch in line.split("]", 1)[1])
+
+
+async def test_overpaid_endpoint_answers_for_a_notice_and_export_takes_the_choice(client, monkeypatch):
+    shop, done = await _notice_with_800_million(client, monkeypatch)
+
+    over = await client.get(f"{DECL}/{done['id']}/overpaid", headers=shop["admin"])
+    offset = await _export(client, shop["admin"], done["id"], format="docx", overpaid_action="offset")
+    bad = await _export(client, shop["admin"], done["id"], format="docx", overpaid_action="nonsense")
+
+    assert over.status_code == 200 and over.json() == {"vat": 0, "pit": 0, "total": 0}   # nothing was paid yet
+    assert offset.status_code == 200
+    assert bad.status_code == 400                  # the project answers a bad parameter with 400 VALIDATION_FAILED
+
+
+async def test_overpaid_is_the_tax_of_submitted_quarters_net_of_the_annual_figure(client, db_session):
+    shop = await shop_with_cash(client)
+    await put_profile(client, shop, PERCENT)
+    await seed_case_b(client, shop)
+    store_id = uuid.UUID(shop["store_id"])
+    third = await draft_and_finalize(client, shop, quarter(3))
+    await client.post(f"{DECL}/{third['id']}/submitted", headers=shop["admin"], json=SUBMIT)
+    await db_session.rollback()
+
+    notice = {"tax_year": 2026, "vat_payable": 0, "pit_payable": 0}
+    whole = await overpaid_of_year(db_session, store_id, notice)
+    part = await overpaid_of_year(db_session, store_id, {**notice, "vat_payable": third["vat_payable"] + 5})
+    other_year = await overpaid_of_year(db_session, store_id, {**notice, "tax_year": 2025})
+
+    assert whole == (third["vat_payable"], third["pit_payable"])
+    assert part == (0, third["pit_payable"])                       # an annual amount is taken off first, never below 0
+    assert other_year == (0, 0)
+
+
+async def test_quarter_with_tax_to_pay_counts_as_paid_only_once_submitted(client, db_session):
+    shop = await shop_with_cash(client)
+    await put_profile(client, shop, PERCENT)
+    await seed_case_b(client, shop)                                  # Q3 is the first quarter over 1 billion
+    store_id = uuid.UUID(shop["store_id"])
+    third = await draft_and_finalize(client, shop, quarter(3))
+    before = await has_paid_quarters(db_session, store_id, 2026)
+    sent = await client.post(f"{DECL}/{third['id']}/submitted", headers=shop["admin"], json=SUBMIT)
+    await db_session.rollback()                                      # a fresh snapshot of the committed rows
+    after = await has_paid_quarters(db_session, store_id, 2026)
+    other_year = await has_paid_quarters(db_session, store_id, 2025)
+
+    assert sent.status_code == 200 and third["vat_payable"] + third["pit_payable"] > 0
+    assert (before, after, other_year) == (False, True, False)
 
 
 async def test_draft_annual_notice_is_marked_as_a_draft(client, monkeypatch):
@@ -186,3 +297,43 @@ async def test_pit_reduction_form_is_refused_when_the_quarter_has_no_reduction(c
     res = await _export(client, shop["admin"], final["id"], format="docx_pit_reduction")
 
     assert final["pit_reduction_amount"] == 0 and res.status_code == 400
+
+
+def _quarter_declaration(vat_payable: int, pit_payable: int) -> dict:
+    """A quarterly declaration dict as the form builder reads it (no database)."""
+    line = {"line_kind": "INDUSTRY", "industry_code": "DISTRIBUTION", "is_vat_reduced_20": False,
+            "revenue_cum": 950_000_000, "revenue_period": -100_000_000, "vat_cum": 0, "vat_period": vat_payable,
+            "pit_taxable_revenue": 0, "pit_cum": 0, "pit_period": pit_payable, "expense_group": None,
+            "expense_amount": None}
+    return {"tax_year": 2026, "amendment_no": 0, "status": DeclarationStatus.FINALIZED, "pit_method": "REVENUE_PERCENT",
+            "pit_reduction_amount": 0, "period_type": "QUARTER", "period_no": 4, "vat_payable": vat_payable,
+            "pit_payable": pit_payable, "due_date": "2027-01-31", "lines": [line],
+            "result": {"quarters": [{"lines": []}, {"lines": []}, {"lines": []}, {"lines": [line]}]}}
+
+
+def _payment_table_text(declaration: dict) -> list[str]:
+    store = SimpleNamespace(name="Tạp hóa Minh An", tax_code="8999000001")
+    document = docx.Document(io.BytesIO(declaration_form(declaration, store, 1_000_000_000)))
+    table = next(t for t in document.tables if "Nội dung các khoản nộp" in t.rows[0]._tr.xml)
+    return [cell.text.strip() for row in table.rows[1:] for cell in row.cells if cell.text.strip()]
+
+
+def test_negative_quarter_lists_no_payment_and_totals_zero():
+    cells = _payment_table_text(_quarter_declaration(-10_500_000, -250_000))
+    joined = " ".join(cells)
+    assert "[47] 0" in joined
+    assert "Thuế giá trị gia tăng" not in joined and "Thuế thu nhập cá nhân" not in joined
+    assert "-" not in joined.replace("2027", "")                   # no negative amount in the payment table
+
+
+def test_quarter_with_tax_to_pay_still_lists_its_payments():
+    cells = _payment_table_text(_quarter_declaration(10_500_000, 250_000))
+    joined = " ".join(cells)
+    assert "Thuế giá trị gia tăng" in joined and "10.500.000" in joined and "[47] 10.750.000" in joined
+
+
+def test_only_the_positive_part_of_a_mixed_quarter_is_listed():
+    cells = _payment_table_text(_quarter_declaration(1_000_000, -250_000))
+    joined = " ".join(cells)
+    assert "Thuế giá trị gia tăng" in joined and "Thuế thu nhập cá nhân" not in joined
+    assert "[47] 1.000.000" in joined

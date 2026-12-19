@@ -93,6 +93,9 @@ class Settings(BaseSettings):
     EINVOICE_SECRET_KEYS_OLD: str = ""       # "id:key,id2:key2": decrypt-only keys kept while rotating
     EINVOICE_MOCK_BASE_URL: str = "http://localhost:8090"  # http://einvoice-mock:8000 in Docker
     EINVOICE_MOCK_API_KEY: Optional[str] = None
+    # Thông báo đẩy cho cảnh báo thuế (80% ngưỡng 1 tỷ, vượt ngưỡng, hạn hóa đơn điện tử, quý âm do trả hàng).
+    TAX_ALERT_ENABLED: bool = True
+    TAX_ALERT_SECONDS: int = 6 * 3600
     EINVOICE_WORKER_ENABLED: bool = True
     EINVOICE_WORKER_SECONDS: int = 15
     EINVOICE_BATCH_SIZE: int = 50

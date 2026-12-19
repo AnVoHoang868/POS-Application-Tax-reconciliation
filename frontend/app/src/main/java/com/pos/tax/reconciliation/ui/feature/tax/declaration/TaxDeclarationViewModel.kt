@@ -24,6 +24,7 @@ import com.pos.tax.reconciliation.domain.usecase.tax.AmendTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.CreateTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.ExportTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.FinalizeTaxDeclarationUseCase
+import com.pos.tax.reconciliation.domain.usecase.tax.GetDeclarationOverpaidUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.MarkTaxDeclarationSubmittedUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.PreviewTaxDeclarationUseCase
@@ -69,7 +70,8 @@ class TaxDeclarationViewModel @Inject constructor(
     private val amendDeclaration: AmendTaxDeclarationUseCase,
     private val markSubmitted: MarkTaxDeclarationSubmittedUseCase,
     private val exportDeclaration: ExportTaxDeclarationUseCase,
-    private val exportSharer: TaxExportSharer
+    private val exportSharer: TaxExportSharer,
+    private val getOverpaid: GetDeclarationOverpaidUseCase
 ) : ViewModel() {
 
     private val source: DeclarationSource = sourceOf(savedStateHandle)
@@ -146,6 +148,7 @@ class TaxDeclarationViewModel @Inject constructor(
             TaxDeclarationUiEvent.OnOpenProfile -> send(TaxDeclarationUiEffect.NavigateToProfile(yearOfScreen()))
             TaxDeclarationUiEvent.OnExport -> export()
             TaxDeclarationUiEvent.OnExportPitReduction -> export(pitReduction = true)
+            is TaxDeclarationUiEvent.OnOverpaidActionChanged -> _uiState.update { it.copy(overpaidAction = event.action) }
         }
     }
 
@@ -176,6 +179,7 @@ class TaxDeclarationViewModel @Inject constructor(
         when (result) {
             is AppResult.Success -> {
                 applyDeclaration(result.data)
+                loadOverpaid(result.data)
                 announceNoticeOnce(result.data)
             }
             is AppResult.Failure -> _uiState.update { it.copy(isLoading = false, loadError = null, notFound = false).withLoadFailure(result.error) }
@@ -205,6 +209,14 @@ class TaxDeclarationViewModel @Inject constructor(
                 input15ErrorRes = null, input16ErrorRes = null
             )
         }
+    }
+
+    /** Chỉ thông báo năm đã lưu mới có số nộp thừa; lỗi thì coi như 0 (xuất vẫn dùng được, chỉ không điền mục E). */
+    private suspend fun loadOverpaid(d: TaxDeclaration) {
+        val id = d.id ?: return
+        if (d.periodType != TaxPeriodType.ANNUAL_NOTICE) return
+        val total = (getOverpaid(id) as? AppResult.Success)?.data ?: 0L
+        _uiState.update { it.copy(overpaidTotal = total) }
     }
 
     /** Thông báo "Đã tạo bản nháp" từ danh sách: chỉ hiện một lần (kể cả sau xoay màn hình). */
@@ -525,7 +537,9 @@ class TaxDeclarationViewModel @Inject constructor(
         if (pitReduction && !s.exportsPitReductionForm) return
         _uiState.update { it.copy(isExporting = true) }
         viewModelScope.launch {
-            when (val result = exportDeclaration(id, word || pitReduction, pitReduction)) {
+            when (val result = exportDeclaration(
+                id, word || pitReduction, pitReduction, if (s.showsOverpaidChoice) s.overpaidAction.code else null
+            )) {
                 is AppResult.Success -> {
                     val shared = runCatching { exportSharer.save(result.data) }.getOrNull()
                     _uiState.update { it.copy(isExporting = false) }

@@ -70,8 +70,13 @@ class MarkTaxDeclarationSubmittedUseCase @Inject constructor(private val reposit
 }
 
 class ExportTaxDeclarationUseCase @Inject constructor(private val repository: TaxRepository) {
-    suspend operator fun invoke(id: String, word: Boolean, pitReduction: Boolean = false): AppResult<ExportedTaxFile> =
-        repository.exportDeclaration(id, word, pitReduction)
+    suspend operator fun invoke(
+        id: String, word: Boolean, pitReduction: Boolean = false, overpaidAction: String? = null
+    ): AppResult<ExportedTaxFile> = repository.exportDeclaration(id, word, pitReduction, overpaidAction)
+}
+
+class GetDeclarationOverpaidUseCase @Inject constructor(private val repository: TaxRepository) {
+    suspend operator fun invoke(id: String): AppResult<Long> = repository.declarationOverpaid(id)
 }
 
 class GetEinvoicesUseCase @Inject constructor(private val repository: TaxRepository) {

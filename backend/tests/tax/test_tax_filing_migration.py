@@ -175,7 +175,7 @@ async def test_migration_chain_head_and_down_revision():
     script = ScriptDirectory.from_config(_alembic_config())
     revision = script.get_revision(S4_REVISION)
     assert revision.down_revision == PREVIOUS_REVISION
-    assert script.get_heads() == ["y1a3c5e7b9d2"]  # M10 bank_webhooks (SePay) is the head now
+    assert script.get_heads() == ["z2b4d6f8a0c1"]  # info adjustment (INFO_ADJUSTMENT) is the head now
 
 
 async def _exec(url, *statements: str) -> None:

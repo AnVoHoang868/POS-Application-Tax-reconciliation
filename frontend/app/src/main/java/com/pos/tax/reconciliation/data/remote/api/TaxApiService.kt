@@ -6,6 +6,7 @@ import com.pos.tax.reconciliation.data.remote.dto.tax.AccountSelectionRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.BookDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.CredentialsRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.EinvoiceDetailDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.OverpaidDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.ProviderAccountsDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.ReconciliationDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.UsageDto
@@ -88,8 +89,14 @@ interface TaxApiService {
     @GET("tax/declarations/{id}/export")
     suspend fun exportDeclaration(
         @Path("id") id: String,
-        @Query("format") format: String = "xlsx"
+        @Query("format") format: String = "xlsx",
+        /** Chỉ cho thông báo năm: `refund` ghi số nộp thừa vào [49], `offset` vào [50]. */
+        @Query("overpaid_action") overpaidAction: String? = null
     ): Response<ResponseBody>
+
+    /** Số nộp thừa của năm cho thông báo năm; các loại khác trả 0. */
+    @GET("tax/declarations/{id}/overpaid")
+    suspend fun declarationOverpaid(@Path("id") id: String): Response<ApiEnvelope<OverpaidDto>>
     /** Danh sách hóa đơn điện tử, keyset theo thời điểm tạo giảm dần; `status`, `kind` là mã máy chủ. */
     @GET("tax/einvoices")
     suspend fun einvoices(

@@ -155,8 +155,13 @@ data class TaxDeclarationUiState(
     /** 3 giây sau 429: nút xuất mờ, không tự lặp. */
     val exportCoolingDown: Boolean = false,
     /** 403 ENTITLEMENT_REQUIRED khi xuất: thay khối "Xuất tệp" bằng báo gói cao hơn. */
-    val exportNeedsUpgrade: Boolean = false
+    val exportNeedsUpgrade: Boolean = false,
+    /** Số thuế nộp thừa của năm (đồng), chỉ có nghĩa với thông báo năm đã lưu; 0 thì không hiện lựa chọn. */
+    val overpaidTotal: Long = 0,
+    val overpaidAction: OverpaidAction = OverpaidAction.REFUND
 ) {
+    /** Thông báo năm có số nộp thừa: hộ chọn hoàn trả hay bù trừ trước khi xuất. */
+    val showsOverpaidChoice: Boolean get() = exportsNoticeForm && overpaidTotal > 0
     /** Tờ khai quý xuất Word theo mẫu 01/CNKD, thông báo năm theo mẫu 01/TKN-CNKD; quyết toán chưa có mẫu Word nên vẫn xuất bảng đối chiếu Excel. */
     val exportsAsWord: Boolean
         get() = declaration?.periodType.let { it == TaxPeriodType.QUARTER || it == TaxPeriodType.ANNUAL_NOTICE }
@@ -216,7 +221,11 @@ data class TaxDeclarationUiState(
     val canFinalize: Boolean get() = canManage && isDraft && finalizeDisabledReason == null && !isRecomputing && dialog == null
 }
 
+/** Cách xử lý số nộp thừa trên thông báo năm: hoàn trả điền vào [49], bù trừ vào [50]. `code` là giá trị gửi lên máy chủ. */
+enum class OverpaidAction(val code: String) { REFUND("refund"), OFFSET("offset") }
+
 sealed interface TaxDeclarationUiEvent {
+    data class OnOverpaidActionChanged(val action: OverpaidAction) : TaxDeclarationUiEvent
     data object OnRetry : TaxDeclarationUiEvent
     data class OnConnectivityChanged(val online: Boolean) : TaxDeclarationUiEvent
     data class OnInput15Changed(val value: String) : TaxDeclarationUiEvent

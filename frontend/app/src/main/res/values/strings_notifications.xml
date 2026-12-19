@@ -2,7 +2,7 @@
 <resources>
     <!-- Màn hình thông báo -->
     <string name="noti_title">Thông báo</string>
-    <string name="noti_subtitle">Phiếu chờ duyệt, kết quả duyệt và giao dịch cần xem lại</string>
+    <string name="noti_subtitle">Phiếu chờ duyệt, kết quả duyệt, giao dịch cần xem lại và cảnh báo thuế</string>
     <string name="noti_filter_all">Tất cả</string>
     <string name="noti_filter_unread">Chưa đọc</string>
     <string name="noti_mark_all_read">Đánh dấu tất cả đã đọc</string>
@@ -46,6 +46,16 @@
     <string name="noti_ev_stock_cancelled_title">Phiếu kiểm kê đã bị hủy</string>
     <string name="noti_ev_stock_cancelled_body">Phiếu kiểm kê của bạn đã bị hủy.</string>
     <string name="noti_ev_bank_review_title">Giao dịch cần xem lại</string>
+    <string name="noti_ev_tax_near_title">Doanh thu gần chạm 1 tỷ đồng</string>
+    <string name="noti_ev_tax_near_body">Doanh thu lũy kế năm đã đạt khoảng 80% mức 1 tỷ đồng. Vượt mức này sẽ phát sinh thuế GTGT và TNCN.</string>
+    <string name="noti_ev_tax_exceeded_title">Doanh thu đã vượt 1 tỷ đồng</string>
+    <string name="noti_ev_tax_exceeded_body">Doanh thu lũy kế năm đã vượt 1 tỷ đồng, bạn cần kê khai thuế theo quý và đăng ký hóa đơn điện tử.</string>
+    <string name="noti_ev_tax_einv_soon_title">Sắp đến hạn đăng ký hóa đơn điện tử</string>
+    <string name="noti_ev_tax_einv_soon_body">Cửa hàng cần đăng ký hóa đơn điện tử và hạn đăng ký sắp đến.</string>
+    <string name="noti_ev_tax_einv_overdue_title">Đã quá hạn đăng ký hóa đơn điện tử</string>
+    <string name="noti_ev_tax_einv_overdue_body">Cửa hàng đã quá hạn đăng ký hóa đơn điện tử, hãy đăng ký sớm.</string>
+    <string name="noti_ev_tax_back_title">Doanh thu năm giảm xuống dưới 1 tỷ đồng</string>
+    <string name="noti_ev_tax_back_body">Do trả hàng, doanh thu lũy kế năm đã không còn vượt 1 tỷ đồng. Hãy mở tờ khai để xem cách xử lý thuế đã nộp.</string>
     <string name="noti_ev_bank_review_body">Có giao dịch chuyển khoản chưa khớp với hóa đơn, cần bạn xử lý.</string>
 
     <!-- Màn Đối soát mở từ thông báo hoặc từ thanh dưới -->

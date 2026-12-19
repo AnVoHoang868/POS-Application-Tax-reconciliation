@@ -25,13 +25,6 @@ class _Cumulative(NamedTuple):
     provisional_after: int | None
 
 
-_NOT_COMPUTED = _Cumulative(None, None, None, None, None)
-
-
-def exceeds_pct_max(rules: RuleSetIn, state: QuarterState) -> bool:
-    return state.total > rules.params[ParamCode.PCT_METHOD_MAX]
-
-
 def _period(current: int | None, previous: QuarterOut | None, attribute: str) -> int | None:
     """Số quý = lũy kế quý này trừ lũy kế quý trước (quý trước = 0 với Q1)."""
     before = 0 if previous is None else getattr(previous, attribute)
@@ -50,11 +43,6 @@ def _cumulative_taxes(profile: ProfileIn, rules: RuleSetIn, state: QuarterState)
         return _Cumulative(vat, None, None, None, None)
     provisional, provisional_after = round_with_reduction(exact, applies, rules)
     return _Cumulative(vat, None, None, provisional, provisional_after)
-
-
-def _can_compute(rules: RuleSetIn, state: QuarterState, in_scope: bool) -> bool:
-    """Ngành lạ không chặn cả quý: ngưỡng và khoản trừ xét trên toàn bộ doanh thu, số thuế chỉ cộng ngành hỗ trợ."""
-    return in_scope and not exceeds_pct_max(rules, state)
 
 
 def _is_partial(rules: RuleSetIn, state: QuarterState) -> bool:
@@ -93,10 +81,14 @@ def compute_quarter(
     rules: RuleSetIn,
     state: QuarterState,
     previous: QuarterOut | None,
-    in_scope: bool,
 ) -> QuarterOut:
-    """`in_scope` False khi một quý trước đã vượt 3 tỷ: cả năm ngoài phạm vi, quý này không tính."""
-    computed = _can_compute(rules, state, in_scope)
-    cum = _cumulative_taxes(profile, rules, state) if computed else _NOT_COMPUTED
-    lines = build_lines(state, profile, rules, () if previous is None else previous.lines, computed)
-    return _quarter_out(state, previous, cum, lines, computed and _is_partial(rules, state))
+    """Every quarter is computed by the revenue method, whatever the cumulative revenue is.
+
+    Passing 3 billion during the year does not stop the quarters: ND68 Điều 4.5.d moves a household to the profit
+    method only from the NEXT year, and only if the year-end revenue is above 3 billion (returns can bring it back).
+    The warning OVER_PCT_MAX tells the user about that; the next year is handled by the method policy of the profile.
+    A foreign industry does not stop a quarter either: thresholds and deductions use the whole revenue, only the tax
+    sums the supported industries (`partial`)."""
+    cum = _cumulative_taxes(profile, rules, state)
+    lines = build_lines(state, profile, rules, () if previous is None else previous.lines, True)
+    return _quarter_out(state, previous, cum, lines, _is_partial(rules, state))

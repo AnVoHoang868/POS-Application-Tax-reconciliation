@@ -104,14 +104,19 @@ class TaxRepositoryImpl @Inject constructor(
     override suspend fun markSubmitted(id: String, submittedAtIso: String, submissionRef: String): AppResult<TaxDeclaration> =
         safeApiCall { api.markSubmitted(id, SubmittedRequestDto(submittedAtIso, submissionRef)) }.map { it.toDomain() }
 
-    override suspend fun exportDeclaration(id: String, word: Boolean, pitReduction: Boolean): AppResult<ExportedTaxFile> {
+    override suspend fun declarationOverpaid(id: String): AppResult<Long> =
+        safeApiCall { api.declarationOverpaid(id) }.map { it.total }
+
+    override suspend fun exportDeclaration(
+        id: String, word: Boolean, pitReduction: Boolean, overpaidAction: String?
+    ): AppResult<ExportedTaxFile> {
         val format = when {
             pitReduction -> "docx_pit_reduction"
             word -> "docx"
             else -> "xlsx"
         }
         val extension = if (format == "xlsx") "xlsx" else "docx"
-        return safeApiCallBinary { api.exportDeclaration(id, format) }
+        return safeApiCallBinary { api.exportDeclaration(id, format, overpaidAction) }
             .map { ExportedTaxFile(it.fileName ?: "tokhai.$extension", it.bytes) }
     }
 

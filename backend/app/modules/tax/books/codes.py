@@ -26,6 +26,13 @@ class DeclarationFormat(StrEnum):
     DOCX_PIT_REDUCTION = "docx_pit_reduction"
 
 
+class OverpaidAction(StrEnum):
+    """What the household asks the tax office to do with a surplus: REFUND fills [49], OFFSET fills [50] of 01/TKN-CNKD."""
+
+    REFUND = "refund"
+    OFFSET = "offset"
+
+
 class RowType(StrEnum):
     """DATA is a document line, SECTION a block heading, SUBTOTAL a block figure, TOTAL a closing figure."""
 

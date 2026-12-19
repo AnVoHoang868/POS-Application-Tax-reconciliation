@@ -43,6 +43,11 @@ object NotificationRouter {
             // Mã thực thể là mã lô nhập sao kê, không phải màn riêng: mở màn Đối soát (mặc định hiện mục chưa xử lý).
             NotificationEvent.BANK_TRANSFER_REVIEW ->
                 open(listOf(Permissions.RECONCILIATION_MANAGE), ScreenDestination.ReconciliationPage.route)
+            // Cảnh báo thuế không gắn một thực thể: mở màn Kê khai thuế.
+            NotificationEvent.TAX_NEAR_EXEMPT, NotificationEvent.TAX_EXEMPT_EXCEEDED,
+            NotificationEvent.TAX_EINVOICE_DUE_SOON, NotificationEvent.TAX_EINVOICE_OVERDUE,
+            NotificationEvent.TAX_REVENUE_BACK_UNDER ->
+                open(listOf(Permissions.TAX_VIEW, Permissions.TAX_MANAGE), ScreenDestination.Tax.route)
             NotificationEvent.UNKNOWN -> NotificationTarget.None
         }
     }

@@ -200,8 +200,8 @@ async def test_s5_b_reduction_30_rounds_on_the_rounded_cumulative_spec_wins_over
     assert done["pit_payable"] == 1 and done["pit_reduction_amount"] == 0
 
 
-@pytest.mark.parametrize("amount, ok", [(3 * B - 1, True), (3 * B, True), (3 * B + 1, False)])
-async def test_s5_b_quarter_threshold_3b_boundary(client, monkeypatch, amount, ok):
+@pytest.mark.parametrize("amount", [3 * B - 1, 3 * B, 3 * B + 1])
+async def test_s5_b_quarter_is_filed_by_percent_on_both_sides_of_3b(client, monkeypatch, amount):
     shop = await shop_with_cash(client)
     await put_profile(client, shop, {**PERCENT, **NO_REDUCTION})
     await _sell(client, shop, amount, 2)
@@ -212,15 +212,12 @@ async def test_s5_b_quarter_threshold_3b_boundary(client, monkeypatch, amount, o
 
     res = await finalize(client, shop["admin"], made.json()["id"], seen["inputs_hash"])
 
-    if ok:
-        assert res.status_code == 200, res.text
-        assert res.json()["vat_payable"] == round(amount * 0.01) and seen["blocked"] is False
-    else:
-        assert res.status_code == 422 and res.json()["code"] == "TAX_OUT_OF_SCOPE" and seen["blocked"] is True
+    assert res.status_code == 200, res.text
+    assert res.json()["vat_payable"] == round(amount * 0.01) and seen["blocked"] is False
 
 
-async def test_s5_b_quarters_after_the_one_over_3b_are_blocked_earlier_ones_keep_their_numbers(client, monkeypatch):
-    """Spec 16 (16): the quarter that crosses 3 ty and all later ones are not computed; earlier ones stay."""
+async def test_s5_b_quarters_after_the_one_over_3b_are_still_filed_and_add_up_to_the_cumulative(client, monkeypatch):
+    """Spec v2.9 (ND68 Điều 4.5.d): crossing 3 ty during the year does not stop the quarters."""
     shop = await shop_with_cash(client)
     await put_profile(client, shop, {**PERCENT, **NO_REDUCTION})
     await _sell(client, shop, 2 * B, 2)
@@ -235,8 +232,8 @@ async def test_s5_b_quarters_after_the_one_over_3b_are_blocked_earlier_ones_keep
         outcomes[no] = (await finalize(client, shop["admin"], made.json()["id"], seen["inputs_hash"]))
 
     assert q1["vat_payable"] == 20 * M
-    assert [outcomes[n].status_code for n in (2, 3, 4)] == [422, 422, 422]
-    assert {outcomes[n].json()["code"] for n in outcomes} == {"TAX_OUT_OF_SCOPE"}
+    assert [outcomes[n].status_code for n in (2, 3, 4)] == [200, 200, 200]
+    assert [outcomes[n].json()["vat_payable"] for n in (2, 3, 4)] == [10 * M, 0, 0]
 
 
 @pytest.mark.parametrize("amount, applicable", [(0, True), (B - 1, True), (B, True), (B + 1, False)])

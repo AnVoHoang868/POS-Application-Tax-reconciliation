@@ -189,7 +189,7 @@ async def test_near_three_billion_warns_and_exactly_three_billion_is_computed(cl
     assert exact["current_quarter"]["computed"] is True and exact["revenue_group"] == "ABOVE_EXEMPT"
 
 
-async def test_over_three_billion_is_blocked_with_no_numbers_for_that_and_later_quarters(client):
+async def test_over_three_billion_is_computed_with_one_warning_at_the_first_quarter_over(client):
     shop = await shop_with_cash(client)
     product = await _product(client, shop)
     await _sell_units(client, shop, product, 5, 30)
@@ -197,13 +197,12 @@ async def test_over_three_billion_is_blocked_with_no_numbers_for_that_and_later_
 
     body = await _get(client, shop["admin"])
 
-    assert body["blocked"] is True and body["revenue_group"] == "OVER_PCT_MAX"
+    assert body["blocked"] is False and body["revenue_group"] == "OVER_PCT_MAX"
     (over,) = [w for w in body["warnings"] if w["code"] == "OVER_PCT_MAX"]          # đúng MỘT cảnh báo, ở quý đầu tiên vượt
-    assert (over["severity"], over["quarter"], over["params"]) == ("BLOCKING", 2, {"method_forced_next_year": "true"})
-    assert _quarter_numbers(body, "computed") == [True, False, False, False]
-    for quarter in body["quarters"][1:]:
-        assert quarter["vat_cum"] is None and quarter["pit_cum"] is None and quarter["pit_period"] is None
-    assert body["current_quarter"]["computed"] is False and body["revenue_cumulative"] == 3_100_000_000
+    assert (over["severity"], over["quarter"], over["params"]) == ("WARNING", 2, {"method_forced_next_year": "true"})
+    assert _quarter_numbers(body, "computed") == [True, True, True, True]
+    assert [quarter["vat_cum"] for quarter in body["quarters"]] == [0, 31_000_000, 31_000_000, 31_000_000]
+    assert body["current_quarter"]["computed"] is True and body["revenue_cumulative"] == 3_100_000_000
 
 
 @pytest.mark.usefixtures("profit_method_on")
