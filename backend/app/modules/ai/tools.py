@@ -315,15 +315,17 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         "Tình trạng thuế của cửa hàng trong một năm, do hệ thống tính sẵn: doanh thu lũy kế, ngưỡng miễn thuế và "
         "nhóm doanh thu hiện tại, phương pháp tính thuế, thuế tạm tính của quý hiện tại (GTGT, TNCN, tổng; quý "
         "chưa kết thúc thì is_running = true, có mặt hàng chưa gán ngành thì tax_incomplete = true), nghĩa vụ hóa "
-        "đơn điện tử kèm hạn, cảnh báo và mặt hàng chưa gán ngành nghề.",
+        "đơn điện tử kèm hạn, cảnh báo, các quý đã nộp tờ khai kèm số thuế và mặt hàng chưa gán ngành nghề.",
         "Hỏi kỳ này cửa hàng phải nộp bao nhiêu thuế, thuế tạm tính, doanh thu tính thuế, doanh thu năm nay đã tới "
         "đâu so với ngưỡng, cửa hàng thuộc nhóm doanh thu nào, đã phải dùng hóa đơn điện tử chưa, có cảnh báo gì về "
-        "thuế không. Hỏi năm khác thì điền tax_year.",
+        "thuế không, thuế đã nộp có được hoàn hay bù trừ không khi doanh thu cả năm không vượt ngưỡng. Hỏi năm khác "
+        "thì điền tax_year.",
         "Hỏi quy định chung không gắn với số liệu cửa hàng (thuế suất, ngưỡng doanh thu, hạn nộp, cách kê khai, "
         "hồ sơ) → route docs. Hỏi tờ khai đã nộp chưa, hạn nộp tờ khai → get_tax_declarations. Hỏi số hóa đơn "
         "chưa xuất hóa đơn điện tử → get_einvoice_status.",
         ("Quý này tiệm tôi đóng thuế khoảng bao nhiêu?", "Thuế tạm tính kỳ này của cửa hàng là bao nhiêu?",
-         "Năm nay tôi bán tới đâu rồi so với mốc 1 tỷ?", "Tiệm mình có cảnh báo gì về thuế không?"),
+         "Năm nay tôi bán tới đâu rồi so với mốc 1 tỷ?", "Tiệm mình có cảnh báo gì về thuế không?",
+         "Quý trước đã đóng thuế mà giờ cả năm chưa tới 1 tỷ thì tiền thuế đó tính sao?"),
         TaxYearParams,
     ),
     ToolSpec(

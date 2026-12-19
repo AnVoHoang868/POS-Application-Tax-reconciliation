@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
-from app.modules.ai.data_tools import DATA_TOOL_RUNNERS
+from app.modules.ai.data_tools import DATA_TOOL_RUNNERS, _warning_text
 from app.modules.ai.tools import (
     BreakdownParams, ComparePeriodsParams, InventoryParams, NoParams, PeriodParams, ProductStatusParams,
     ReconciliationIssuesParams, SupplierDebtParams, TaxYearParams, ToolContext, TopProductsParams, resolve_period,
@@ -243,6 +243,10 @@ async def test_tax_and_reconciliation_tools_read_m11_and_m10(client):
     assert tax["year_end_type"] == "ANNUAL_NOTICE" and tax["annual_notice_deadline"] == f"31/01/{year + 1}"
     assert tax["started_this_year"] is False and tax["months_active"] == vn_today().month
     assert tax["declared_quarters"] == [{"period": f"quý 1/{year}", "status": "SUBMITTED", "total_payable": 0}]
+    # warnings reach the model in the engine's words, never as bare codes
+    q = tax["current_quarter"]["quarter"]
+    assert any(w.startswith(f"Quý {q}: Doanh thu lũy kế năm chưa vượt 1 tỷ") and "01/TKN-CNKD" in w
+               for w in tax["warnings"]), tax["warnings"]
 
     d = r["declarations"]
     assert (d["count"], d["submitted_count"], d["draft_count"], d["overdue_count"]) == (2, 1, 1, 1)
@@ -280,3 +284,12 @@ async def test_tax_and_reconciliation_tools_read_m11_and_m10(client):
     other = await _m10_m11_tools(await new_shop(client))  # another store sees none of it
     assert other["tax"]["revenue_cumulative"] == 0 and other["declarations"]["count"] == 0
     assert other["overview"]["pending_count"] == 0 and other["pending"] is None and other["underpaid"] is None
+
+
+def test_tax_warning_codes_become_the_engine_wording():
+    """The model never has to guess a code: REVENUE_BACK_UNDER_EXEMPT carries the engine's own conclusion
+    (returns pulled the year back under 1 billion, tax paid earlier is refunded through form 01/TKN-CNKD)."""
+    text = _warning_text({"code": "REVENUE_BACK_UNDER_EXEMPT", "quarter": 4})
+    assert text.startswith("Quý 4: Do trả hàng") and "01/TKN-CNKD" in text and "REVENUE_BACK" not in text
+    assert _warning_text({"code": "PROFILE_MISSING", "quarter": None}) == "Chưa có hồ sơ thuế của năm"
+    assert _warning_text({"code": "SOME_NEW_CODE", "quarter": None}) == "SOME_NEW_CODE"  # no label yet: keep the code
