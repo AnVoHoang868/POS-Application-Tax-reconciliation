@@ -99,3 +99,8 @@
 {"id": "D99", "question": "Có khoản nào thu ngân đã xác nhận nhưng chưa thấy tiền về không?", "route": "data", "tools": ["get_reconciliation_issues"], "args": {"get_reconciliation_issues": {"kind": "unverified"}}}
 {"id": "D100", "question": "Tiệm tôi đã phải dùng hóa đơn điện tử chưa, và quy định nói thế nào?", "route": "data", "tools": ["get_einvoice_status", "search_tax_documents"], "note": "số liệu + quy định (D-M13-14)"}
 {"id": "D101", "question": "Tờ khai quý 3 hạn nộp ngày nào, nộp trễ theo quy định bị phạt thế nào?", "route": "data", "tools": ["get_tax_declarations", "search_tax_documents"], "note": "số liệu + quy định (D-M13-14)"}
+{"id": "D102", "question": "Làm sao để nhập khóa SePay cho hóa đơn điện tử?", "route": "data", "tools": ["get_app_guide"], "args": {"get_app_guide": {"topic": "einvoice_sepay"}}, "note": "hỏi cách làm trong ứng dụng: data, không phải action"}
+{"id": "D103", "question": "Chỉ tôi các bước nhập sao kê ngân hàng vào ứng dụng", "route": "data", "tools": ["get_app_guide"], "args": {"get_app_guide": {"topic": "statement_import"}}}
+{"id": "D104", "question": "Khoản khách chuyển thiếu tiền thì tôi xử lý trên ứng dụng thế nào?", "route": "data", "tools": ["get_app_guide"], "args": {"get_app_guide": {"topic": "resolve_reconciliation"}}}
+{"id": "D105", "question": "Làm thế nào để tiền chuyển khoản tự về và tự khớp với hóa đơn?", "route": "data", "tools": ["get_app_guide"], "args": {"get_app_guide": {"topic": "bank_auto_sync"}}, "note": "đội triển khai cấu hình, không hướng dẫn chủ cửa hàng tự cấu hình"}
+{"id": "D106", "question": "Tuần này có khoản tiền vào nào bất thường không?", "route": "data", "tools": ["get_reconciliation_issues"], "args": {"get_reconciliation_issues": {"period": "this_week"}}}

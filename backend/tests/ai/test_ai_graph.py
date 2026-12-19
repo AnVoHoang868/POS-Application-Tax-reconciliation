@@ -312,7 +312,8 @@ async def test_reconciliation_and_tax_questions_reach_the_new_tools():
     tools = SpyTools()
     s = await ask(runtime(tools=tools), "Hóa đơn HD-20261026-0005 đã khớp sao kê chưa?")
     assert s["tools_used"] == ["get_reconciliation_issues"]
-    assert tools.calls[0]["params"] == {"kind": "pending", "invoice_code": "HD-20261026-0005", "limit": 5}
+    assert {k: v for k, v in tools.calls[0]["params"].items() if v is not None} == {
+        "kind": "pending", "invoice_code": "HD-20261026-0005", "limit": 5}
     assert "HD-20261026-0005" in s["answer"] and "400.000đ" in s["answer"]
     s = await ask(runtime(), "Thuế tạm tính năm 2026 của tiệm là bao nhiêu?")
     assert s["tools_used"] == ["get_current_tax_preview"] and "1.023.000đ" in s["answer"]

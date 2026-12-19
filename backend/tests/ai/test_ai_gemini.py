@@ -14,7 +14,7 @@ PLAN_JSON = ('{"route": "data", "steps": [{"tool": "get_revenue_by_period", '
              '"args": {"period": "last_week", "month": null, "quarter": null, "date_from": null, "date_to": null, '
              '"limit": null, "sort_by": null, "order": null, "compare_to": null, "group_by": null, '
              '"product_query": null, "due_within_days": null, "tax_year": null, "kind": null, '
-             '"invoice_code": null}}], "search_queries": null}')
+             '"invoice_code": null, "topic": null}}], "search_queries": null}')
 
 
 def response(text: str = "", finish: str = "STOP", block_reason: str | None = None) -> types.GenerateContentResponse:

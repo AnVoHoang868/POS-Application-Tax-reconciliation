@@ -55,6 +55,8 @@ HELP_REPLY = ("Chào bạn! Mình là trợ lý AI của PosTax và có thể gi
               "hàng; thuế tạm tính, tờ khai và hóa đơn điện tử của cửa hàng.\n"
               "- Quy định thuế hộ kinh doanh: ngưỡng doanh thu, kỳ kê khai, hạn nộp, hóa đơn điện tử, "
               "có trích dẫn văn bản.\n"
+              "- Cách làm trong ứng dụng: kết nối SePay để phát hành hóa đơn điện tử, nhập sao kê, xử lý khoản "
+              "đối soát.\n"
               "Bạn cứ hỏi tự nhiên, ví dụ \"Tuần này bán được bao nhiêu?\" hoặc "
               "\"Doanh thu bao nhiêu thì phải dùng hóa đơn điện tử?\"")
 _CITE_RE = re.compile(r"\[(\d+)\]")

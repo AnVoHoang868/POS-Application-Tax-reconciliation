@@ -27,7 +27,7 @@ from pydantic import BaseModel
 from sqlalchemy import and_, func, or_, select
 
 from app.core.search import LIKE_ESCAPE, contains_pattern, unaccent_word_match
-from app.db.enum import InvoiceStatus, ProductType
+from app.db.enum import AccountStatus, AccountType, InvoiceStatus, ProductType, WebhookProvider
 from app.db.models.account import Account
 from app.db.models.debt import SupplierDebt
 from app.db.models.inventory import ImportReceipt, Supplier
@@ -35,7 +35,7 @@ from app.db.models.invoice import Invoice
 from app.db.models.product import InventoryBatch, Product
 from app.db.models.return_order import ReturnOrder
 from app.db.models.store import Store
-from app.db.models.bank import BankTransaction
+from app.db.models.bank import BankTransaction, BankWebhook
 from app.db.models.ledger import Reconciliation
 from app.modules.reconciliation.service import ReconciliationService
 from app.modules.tax.books.warning_labels import WARNING_LABELS
@@ -44,8 +44,9 @@ from app.modules.tax.service.declaration_queries import list_declarations
 from app.modules.tax.service.inputs import find_profile
 from app.modules.tax.service.summary import build_summary
 from app.core.errors import AppError
+from app.modules.ai.app_guide import APP_GUIDES
 from app.modules.ai.tools import (
-    BreakdownParams, ComparePeriodsParams, InventoryParams, PeriodParams, ProductStatusParams,
+    AppGuideParams, BreakdownParams, ComparePeriodsParams, InventoryParams, PeriodParams, ProductStatusParams,
     ReconciliationIssuesParams, SupplierDebtParams, TaxYearParams, ToolContext, ToolResult, TopProductsParams,
     period_label, previous_range, range_label, resolve_period, vn_date,
 )
@@ -439,7 +440,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "ACCEPTED": "đã được cơ quan thuế chấp nhận", "REJECTED": "bị cơ quan thuế từ chối"},
     "setup_status": {
         "NOT_CONNECTED": "chưa kết nối SePay", "WAITING_TAX_APPROVAL": "chờ cơ quan thuế duyệt",
-        "NEEDS_SELECTION": "cần chọn mẫu số và ký hiệu hóa đơn", "READY": "sẵn sàng phát hành",
+        "NEEDS_SELECTION": "cần chọn tài khoản, mẫu và ký hiệu hóa đơn", "READY": "sẵn sàng phát hành",
         "SUSPENDED": "tạm ngừng", "REJECTED": "bị từ chối"},
     "missing_reason": {
         "NO_EINVOICE": "chưa có hóa đơn điện tử", "PENDING": "đang chờ phát hành", "FAILED": "phát hành lỗi",
@@ -448,6 +449,7 @@ CODE_LABELS: dict[str, dict[str, str]] = {
         "MATCHED": "khớp", "MANUAL_CONFIRMED": "khớp (đã xác nhận tay trước đó)", "UNDERPAID": "thiếu tiền",
         "OVERPAID": "thừa tiền", "UNMATCHED": "không khớp"},
     "processing_status": {"UNHANDLED": "chờ xử lý", "RESOLVED": "đã xử lý"},
+    "data_source": {"STATEMENT_IMPORT": "nhập sao kê", "WEBHOOK": "SePay tự báo khi tiền về", "MANUAL": "nhập tay"},
     "discrepancy_reason": {
         "NO_TRANSFER_CODE": "nội dung chuyển khoản không có mã chuyển khoản của hóa đơn nào",
         "ACCOUNT_MISMATCH": "tiền vào tài khoản khác với tài khoản của mã QR",
@@ -583,6 +585,14 @@ def _store_user(ctx: ToolContext) -> Any:
     return SimpleNamespace(store_id=ctx.store_id)
 
 
+async def _auto_sync(ctx: ToolContext) -> dict[str, Any]:
+    """Whether SePay pushes the store's transfers (the deployment team sets it up) and when it last did."""
+    last = (await ctx.db.execute(select(BankWebhook.last_received_at).where(
+        BankWebhook.store_id == ctx.store_id, BankWebhook.provider == WebhookProvider.SEPAY.value))).first()
+    return {"enabled": last is not None,
+            "last_received": last[0].astimezone(VN_TZ).strftime("%H:%M %d/%m/%Y") if last and last[0] else None}
+
+
 async def _reconciliation_overview(ctx: ToolContext, params: BaseModel) -> ToolResult:
     """M10 dashboard for the store: no statement text reaches the model, only counts, sums and balances."""
     d = await ReconciliationService.dashboard(ctx.db, _store_user(ctx), date_from=None, date_to=None)
@@ -590,7 +600,7 @@ async def _reconciliation_overview(ctx: ToolContext, params: BaseModel) -> ToolR
         return None
     return {
         "pending_count": d.pending_count, "pending_amount": d.pending_amount,
-        "unverified_payment_count": d.unverified_payment_count,
+        "unverified_payment_count": d.unverified_payment_count, "auto_sync": await _auto_sync(ctx),
         "results": [{"result": _vi("result", c.result), "processing_status": _vi("processing_status", c.processing_status),
                      "count": c.count, "total_amount": c.amount} for c in d.counts],
         "accounts": [{"account_name": a.account_name, "book_balance": a.book_balance,
@@ -605,10 +615,11 @@ _ISSUE_RESULTS = {"underpaid": "UNDERPAID", "overpaid": "OVERPAID", "unmatched":
 
 async def _reconciliation_issues(ctx: ToolContext, params: ReconciliationIssuesParams) -> ToolResult:
     """Unhandled bank lines with their invoice, or manually confirmed payments not yet seen on a statement (M10).
-    The bank description is left out on purpose: it carries the payer's name and account number."""
+    The bank description is left out on purpose: it carries the payer's name and account number. The period filters
+    bank lines by transaction date; it does not apply to `unverified`, whose list says so with period_label None."""
     if params.kind == "unverified":
         page = await ReconciliationService.unverified_payments(ctx.db, _store_user(ctx), limit=params.limit, cursor=None)
-        return {"kind": params.kind, "count": page.total, "total_amount": page.total_amount,
+        return {"kind": params.kind, "period_label": None, "count": page.total, "total_amount": page.total_amount,
                 "items": [{"invoice_code": p.invoice_code, "account_name": p.account_name,
                            "payment_amount": p.payment_amount, "hours_waiting": p.hours_waiting,
                            "confirmed_at": vn_date(p.confirmed_at.astimezone(VN_TZ).date())} for p in page.items]}
@@ -619,7 +630,10 @@ async def _reconciliation_issues(ctx: ToolContext, params: ReconciliationIssuesP
         conds.append(Reconciliation.processing_status == "UNHANDLED")
         if params.kind != "pending":
             conds.append(Reconciliation.result == _ISSUE_RESULTS[params.kind])
-    stmt = (select(Reconciliation, Invoice.invoice_code, BankTransaction.transaction_time)
+    if params.period is not None:
+        start, end = _utc_range(*resolve_period(params, ctx.today))
+        conds += [BankTransaction.transaction_time >= start, BankTransaction.transaction_time < end]
+    stmt = (select(Reconciliation, Invoice.invoice_code, BankTransaction.transaction_time, BankTransaction.data_source)
             .join(BankTransaction, BankTransaction.id == Reconciliation.bank_transaction_id)
             .outerjoin(Invoice, Invoice.id == Reconciliation.invoice_id)
             .where(*conds).order_by(BankTransaction.transaction_time.desc()))
@@ -631,9 +645,35 @@ async def _reconciliation_issues(ctx: ToolContext, params: ReconciliationIssuesP
               "expected_amount": r.expected_amount, "actual_amount": r.actual_amount,
               "difference_amount": r.difference_amount,
               "discrepancy_reason": _vi("discrepancy_reason", r.discrepancy_reason),
-              "transaction_date": vn_date(when.astimezone(VN_TZ).date())} for r, code, when in rows]
-    return {"kind": params.kind, "invoice_code": params.invoice_code, "count": len(items),
+              "source": _vi("data_source", source),
+              "transaction_date": vn_date(when.astimezone(VN_TZ).date())} for r, code, when, source in rows]
+    return {"kind": params.kind, "period_label": period_label(params) if params.period else None,
+            "invoice_code": params.invoice_code, "count": len(items),
             "total_amount": sum(i["actual_amount"] for i in items), "items": items[:params.limit]}
+
+
+async def _guide_status(ctx: ToolContext, topic: str) -> dict[str, Any]:
+    """The store's current state for one guide, so the answer starts from where the owner is."""
+    if topic == "einvoice_sepay":
+        reg = await einvoice_queries.registration_view(ctx.db, ctx.store_id, ctx.today)
+        return {"connection_status": _vi("setup_status", reg["setup_status"]),
+                "einvoice_status": _vi("einvoice_status", reg["einvoice_status"])}
+    if topic == "statement_import":
+        banks = await ctx.db.scalar(select(func.count()).select_from(Account).where(
+            Account.store_id == ctx.store_id, Account.account_type == AccountType.BANK.value,
+            Account.status != AccountStatus.CLOSED.value))
+        return {"bank_account_count": int(banks)}
+    if topic == "resolve_reconciliation":
+        d = await ReconciliationService.dashboard(ctx.db, _store_user(ctx), date_from=None, date_to=None)
+        return {"pending_count": d.pending_count, "pending_amount": d.pending_amount,
+                "unverified_payment_count": d.unverified_payment_count}
+    return {"auto_sync": await _auto_sync(ctx)}
+
+
+async def _app_guide(ctx: ToolContext, params: AppGuideParams) -> ToolResult:
+    """Fixed steps written against the app's screens (app_guide.py) plus the store's state: the model repeats the
+    steps instead of inventing buttons."""
+    return {**APP_GUIDES[params.topic], "current_status": await _guide_status(ctx, params.topic)}
 
 
 DATA_TOOL_RUNNERS = {
@@ -654,4 +694,5 @@ DATA_TOOL_RUNNERS = {
     "get_einvoice_status": _einvoice_status,
     "get_reconciliation_overview": _reconciliation_overview,
     "get_reconciliation_issues": _reconciliation_issues,
+    "get_app_guide": _app_guide,
 }
