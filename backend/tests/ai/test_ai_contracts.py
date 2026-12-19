@@ -6,6 +6,7 @@ import json
 import re
 from datetime import date
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from pydantic import ValidationError
@@ -13,11 +14,13 @@ from pydantic import ValidationError
 from app.core.config import Settings
 from app.modules.ai import pii
 from app.modules.ai.fakes import FAKE_TOOL_RUNNERS
-from app.modules.ai.llm import to_messages
+from app.modules.ai.app_guide import APP_GUIDES
+from app.modules.ai.llm import PlanArgs, to_messages
 from app.modules.ai.prompts import plan_system_prompt
 from app.modules.ai.planning import parse_plan
 from app.modules.ai.tools import (
-    TOOL_NAMES, TOOL_SPECS, BreakdownParams, PeriodParams, ToolRegistry, TopProductsParams, period_label,
+    TOOL_NAMES, TOOL_SPECS, AppGuideParams, BreakdownParams, PeriodParams, ReconciliationIssuesParams, ToolRegistry,
+    TopProductsParams, period_label,
     previous_range, range_label, resolve_period,
 )
 
@@ -126,7 +129,7 @@ def test_plan_args_are_json_safe_for_the_audit_log():
 
 def test_registry_must_cover_exactly_the_tool_specs():
     assert ToolRegistry(FAKE_TOOL_RUNNERS).get("get_supplier_debt") is not None
-    assert len(TOOL_NAMES) == 17 and "get_expiring_warranties" not in TOOL_NAMES  # warranty deferred past V1
+    assert len(TOOL_NAMES) == 18 and "get_expiring_warranties" not in TOOL_NAMES  # warranty deferred past V1
     missing = {k: v for k, v in FAKE_TOOL_RUNNERS.items() if k != "get_supplier_debt"}
     with pytest.raises(ValueError):
         ToolRegistry(missing)
@@ -222,3 +225,23 @@ def test_to_messages_alternates_and_starts_with_user():
 def test_parse_plan_keeps_up_to_three_distinct_search_queries(raw, expected):
     plan = parse_plan({"route": "docs", "steps": [], **raw}, ToolRegistry(FAKE_TOOL_RUNNERS), 4)
     assert plan.search_queries == expected and plan.search_query == (expected[0] if expected else None)
+
+
+def test_plan_schema_carries_every_tool_param():
+    """The plan model can only fill PlanArgs fields: a tool param missing there could never be set."""
+    for spec in TOOL_SPECS:
+        assert set(spec.params.model_fields) <= set(PlanArgs.model_fields), spec.name
+
+
+def test_every_guide_topic_has_written_steps():
+    assert set(get_args(AppGuideParams.model_fields["topic"].annotation)) == set(APP_GUIDES)
+    for topic, guide in APP_GUIDES.items():
+        assert guide["title"] and guide["steps"], topic
+
+
+def test_reconciliation_issues_period_is_optional_but_checked():
+    assert ReconciliationIssuesParams().period is None  # every unhandled line, whatever its date
+    week = ReconciliationIssuesParams(period="this_week", kind="unmatched")
+    assert resolve_period(week, date(2026, 10, 28)) == (date(2026, 10, 26), date(2026, 11, 1))
+    with pytest.raises(ValidationError):
+        ReconciliationIssuesParams(period="month")  # a month code still needs its month

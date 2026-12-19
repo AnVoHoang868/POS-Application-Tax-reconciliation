@@ -118,9 +118,10 @@ class TaxYearParams(BaseModel):
                                     description="năm thuế, ví dụ 2026; để null = năm hiện tại")
 
 
-class ReconciliationIssuesParams(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class ReconciliationIssuesParams(PeriodParams):
+    """`period` is optional here: none means every unhandled line, whatever its date."""
+    period: Optional[Period] = Field(None, description="kỳ theo ngày giao dịch, bỏ trống = mọi lúc; không áp dụng "
+                                                       "cho unverified")
     kind: Literal["pending", "underpaid", "overpaid", "unmatched", "unverified"] = Field(
         "pending", description="pending = mọi khoản tiền vào chưa xử lý | underpaid = khách chuyển thiếu | "
                                "overpaid = chuyển thừa | unmatched = không khớp hóa đơn nào | "
@@ -128,6 +129,18 @@ class ReconciliationIssuesParams(BaseModel):
     invoice_code: Optional[str] = Field(None, min_length=3, max_length=30,
                                         description="mã hóa đơn cần tra, ví dụ HD000231; chỉ điền khi người dùng nêu mã")
     limit: int = Field(5, ge=1, le=10, description="1–10, mặc định 5")
+
+
+GuideTopic = Literal["einvoice_sepay", "statement_import", "resolve_reconciliation", "bank_auto_sync"]
+
+
+class AppGuideParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    topic: GuideTopic = Field(
+        description="einvoice_sepay = kết nối SePay để phát hành hóa đơn điện tử | statement_import = nhập sao kê "
+                    "ngân hàng | resolve_reconciliation = xử lý khoản trong tab Cần xử lý của Đối soát | "
+                    "bank_auto_sync = tiền chuyển khoản tự về và tự khớp qua SePay")
 
 
 # ==========================================
@@ -355,26 +368,41 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         "get_reconciliation_overview",
         "Tổng quan đối soát sao kê ngân hàng: số khoản tiền vào theo kết quả (khớp, chuyển thiếu, chuyển thừa, không "
         "khớp) và đã xử lý hay chưa, tổng tiền còn chờ xử lý, số thanh toán chưa xác minh, số dư sổ so với số dư trên "
-        "sao kê mới nhất của từng tài khoản ngân hàng.",
+        "sao kê mới nhất của từng tài khoản ngân hàng, tiền chuyển khoản có đang tự về qua SePay không (lần nhận gần "
+        "nhất).",
         "Hỏi đối soát ngân hàng thế nào, sao kê nhập vào khớp được bao nhiêu khoản, còn bao nhiêu khoản chưa xử lý, "
-        "số dư sổ và sao kê có lệch không.",
+        "số dư sổ và sao kê có lệch không, tiền chuyển khoản có đang tự về không.",
         "Hỏi từng khoản cụ thể (khoản nào thiếu, thừa, hóa đơn nào) → get_reconciliation_issues. Hỏi số dư hiện có → "
-        "get_account_balances.",
+        "get_account_balances. Hỏi cách làm trong ứng dụng → get_app_guide.",
         ("Đối soát ngân hàng tháng này sao rồi?", "Sao kê vừa nhập khớp được mấy khoản?",
-         "Số dư sổ với sao kê có lệch nhau không?"),
+         "Số dư sổ với sao kê có lệch nhau không?", "Hôm nay SePay còn báo tiền về cho tiệm không?"),
         NoParams,
     ),
     ToolSpec(
         "get_reconciliation_issues",
         "Danh sách khoản tiền vào cần xử lý trong đối soát ngân hàng: mã hóa đơn, số dự kiến, số thực nhận, chênh "
-        "lệch, ngày giao dịch; hoặc các thanh toán thu ngân đã xác nhận nhưng chưa thấy tiền về kèm số giờ chờ. Có "
-        "thể tra theo mã hóa đơn.",
-        "Hỏi khoản nào khách chuyển thiếu, chuyển thừa, khoản nào không khớp hóa đơn, hóa đơn mã X đã khớp sao kê "
-        "chưa, thanh toán nào chờ xác minh lâu nhất.",
-        "Hỏi số tổng, tình hình chung → get_reconciliation_overview. Hỏi về một khách hàng cụ thể → route personal.",
+        "lệch, lý do, ngày giao dịch, nguồn (SePay tự báo, nhập sao kê, nhập tay), lọc được theo kỳ; hoặc các thanh "
+        "toán thu ngân đã xác nhận nhưng chưa thấy tiền về kèm số giờ chờ. Có thể tra theo mã hóa đơn.",
+        "Hỏi khoản nào khách chuyển thiếu, chuyển thừa, khoản nào không khớp hóa đơn, có khoản bất thường nào (trong "
+        "một kỳ), hóa đơn mã X đã khớp sao kê chưa, thanh toán nào chờ xác minh lâu nhất.",
+        "Hỏi số tổng, tình hình chung → get_reconciliation_overview. Hỏi về một khách hàng cụ thể → route personal. "
+        "Hỏi cách xử lý một khoản trong ứng dụng → get_app_guide.",
         ("Khoản nào khách chuyển thiếu tiền?", "Hóa đơn HD000231 đã khớp với sao kê chưa?",
-         "Thanh toán nào thu ngân xác nhận mà chưa thấy tiền về?"),
+         "Thanh toán nào thu ngân xác nhận mà chưa thấy tiền về?", "Tháng trước có khoản tiền vào nào lạ không?"),
         ReconciliationIssuesParams,
+    ),
+    ToolSpec(
+        "get_app_guide",
+        "Các bước thao tác trong ứng dụng PosTax do hệ thống soạn sẵn theo đúng tên màn hình và nút (không phải quy "
+        "định pháp luật), kèm tình trạng hiện tại của cửa hàng: kết nối SePay để phát hành hóa đơn điện tử, nhập sao "
+        "kê ngân hàng, xử lý khoản trong tab Cần xử lý, tiền chuyển khoản tự về qua SePay.",
+        "Hỏi cách làm, các bước, chỗ nào trong ứng dụng: nhập khóa SePay, kết nối hóa đơn điện tử, nhập sao kê, xử lý "
+        "khoản chuyển thiếu, thừa hay không khớp, vì sao tiền chuyển khoản không tự về.",
+        "Chỉ hỏi tình trạng mà không hỏi cách làm → get_einvoice_status hoặc get_reconciliation_overview. Hỏi quy "
+        "định pháp luật về hóa đơn điện tử → route docs. Yêu cầu trợ lý tự làm thay → route action.",
+        ("Nhập khóa SePay ở chỗ nào trong ứng dụng?", "Hướng dẫn mình nhập sao kê ngân hàng với",
+         "Khoản khách chuyển dư tiền thì xử lý trên app ra sao?"),
+        AppGuideParams,
     ),
 )
 TOOL_NAMES: tuple[str, ...] = tuple(s.name for s in TOOL_SPECS)

@@ -16,6 +16,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel
 
+from app.modules.ai.app_guide import APP_GUIDES
 from app.modules.ai.llm import LLMUsage
 from app.modules.ai.retrieval import Chunk
 from app.modules.ai.tools import (
@@ -221,6 +222,10 @@ async def _reconciliation_issues(ctx: ToolContext, params: BaseModel) -> ToolRes
             "total_amount": sum(r["actual_amount"] for r in rows), "items": rows[:params.limit]}
 
 
+async def _app_guide(ctx: ToolContext, params: BaseModel) -> ToolResult:
+    return {**APP_GUIDES[params.topic], "current_status": {"pending_count": 3, "pending_amount": 1_229_000}}
+
+
 FAKE_TOOL_RUNNERS = {
     "get_today_overview": _today_overview,
     "get_revenue_by_period": _revenue_by_period,
@@ -239,6 +244,7 @@ FAKE_TOOL_RUNNERS = {
     "get_einvoice_status": _einvoice_status,
     "get_reconciliation_overview": _reconciliation_overview,
     "get_reconciliation_issues": _reconciliation_issues,
+    "get_app_guide": _app_guide,
 }
 
 

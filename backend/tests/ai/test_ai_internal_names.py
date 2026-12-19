@@ -7,7 +7,9 @@ import re
 
 import pytest
 
-from app.db.enum import DeclarationStatus, EinvoiceRegistrationStatus, ProcessingStatus, ReconciliationResult
+from app.db.enum import (
+    BankDataSource, DeclarationStatus, EinvoiceRegistrationStatus, ProcessingStatus, ReconciliationResult,
+)
 from app.modules.ai.data_tools import CODE_LABELS, INTERNAL_CODES
 from app.modules.ai.graph import strip_internal_names
 from app.modules.tax.einvoice.codes import MissingReason, SetupStatus
@@ -23,6 +25,7 @@ CHUNK = {"n": 1, "doc_number": "68/2026/NĐ-CP", "text": "Điều 8. Nguyên t�
     ("scope_reason", ScopeReason), ("einvoice_status", EinvoiceObligation), ("declaration_status", DeclarationStatus),
     ("registration_status", EinvoiceRegistrationStatus), ("setup_status", SetupStatus),
     ("missing_reason", MissingReason), ("result", ReconciliationResult), ("processing_status", ProcessingStatus),
+    ("data_source", BankDataSource),
 ])
 def test_every_code_a_tool_sends_has_a_meaning(field, codes):
     """A new enum member without a label would reach the model as a bare code."""

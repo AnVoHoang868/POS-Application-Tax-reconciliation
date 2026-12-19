@@ -15,9 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
-from app.modules.ai.data_tools import DATA_TOOL_RUNNERS, INTERNAL_CODES, _warning_text
+from app.modules.ai.app_guide import APP_GUIDES
+from app.modules.ai.data_tools import CODE_LABELS, DATA_TOOL_RUNNERS, INTERNAL_CODES, _warning_text
 from app.modules.ai.tools import (
-    BreakdownParams, ComparePeriodsParams, InventoryParams, NoParams, PeriodParams, ProductStatusParams,
+    AppGuideParams, BreakdownParams, ComparePeriodsParams, InventoryParams, NoParams, PeriodParams, ProductStatusParams,
     ReconciliationIssuesParams, SupplierDebtParams, TaxYearParams, ToolContext, TopProductsParams, resolve_period,
     vn_date,
 )
@@ -25,6 +26,7 @@ from app.modules.reports.service import ReportService
 from tests.helpers import db_execute
 from tests.m3_helpers import create_receipt, create_supplier, line, receipt_payload
 from tests.reconciliation import m10_helpers as m10
+from tests.reconciliation.test_m10_webhook import deliver, enable_webhook, sepay_body
 from tests.tax.declaration_api_helpers import put_profile
 from tests.tax.declaration_helpers import insert_declaration
 from tests.pos.pos_helpers import (
@@ -216,6 +218,11 @@ async def _m10_m11_tools(shop: dict) -> dict:
             "underpaid": await run("get_reconciliation_issues", ReconciliationIssuesParams(kind="underpaid")),
             "overpaid": await run("get_reconciliation_issues", ReconciliationIssuesParams(kind="overpaid")),
             "unverified": await run("get_reconciliation_issues", ReconciliationIssuesParams(kind="unverified")),
+            "pending_this_month": await run("get_reconciliation_issues",
+                                            ReconciliationIssuesParams(period="this_month")),
+            "pending_last_month": await run("get_reconciliation_issues",
+                                            ReconciliationIssuesParams(period="last_month")),
+            "guides": {topic: await run("get_app_guide", AppGuideParams(topic=topic)) for topic in APP_GUIDES},
         }
     await engine.dispose()
     return r
@@ -272,7 +279,18 @@ async def test_tax_and_reconciliation_tools_read_m11_and_m10(client):
     assert r["underpaid"]["items"] == [{
         "invoice_code": invoice["invoice_code"], "result": "thiếu tiền", "processing_status": "chờ xử lý",
         "expected_amount": 279_000, "actual_amount": 259_000, "difference_amount": -20_000,
-        "discrepancy_reason": None, "transaction_date": vn_date(vn_today())}]
+        "discrepancy_reason": None, "source": "nhập sao kê", "transaction_date": vn_date(vn_today())}]
+    # the period filters by transaction date; without one the list is every unhandled line
+    assert r["pending"]["period_label"] is None and r["pending_last_month"] is None
+    assert (r["pending_this_month"]["period_label"], r["pending_this_month"]["count"]) == ("tháng này", 2)
+    assert o["auto_sync"] == {"enabled": False, "last_received": None}  # SePay does not push for this store
+
+    g = r["guides"]  # fixed steps plus where this store stands
+    assert all(g[t]["title"] == APP_GUIDES[t]["title"] and g[t]["steps"] for t in APP_GUIDES)
+    assert g["einvoice_sepay"]["current_status"]["connection_status"] in CODE_LABELS["setup_status"].values()
+    assert g["statement_import"]["current_status"] == {"bank_account_count": 1}
+    assert g["resolve_reconciliation"]["current_status"]["pending_count"] == 2
+    assert g["bank_auto_sync"]["current_status"] == {"auto_sync": {"enabled": False, "last_received": None}}
     assert r["overpaid"] is None and r["unverified"]["count"] == 0
     assert "description" not in str(r["pending"])  # the payer's name and account stay out of the model's view
 
@@ -297,3 +315,18 @@ def test_tax_warning_codes_become_the_engine_wording():
     assert text.startswith("Quý 4: Do trả hàng") and "01/TKN-CNKD" in text and "REVENUE_BACK" not in text
     assert _warning_text({"code": "PROFILE_MISSING", "quarter": None}) == "Chưa có hồ sơ thuế của năm"
     assert _warning_text({"code": "SOME_NEW_CODE", "quarter": None}) == "SOME_NEW_CODE"  # no label yet: keep the code
+
+
+@pytest.mark.asyncio
+async def test_lines_sepay_pushes_show_their_source_and_auto_sync_is_on(client):
+    """A transfer SePay pushes is labelled as such, and the overview says money arrives on its own."""
+    shop = await new_shop(client)
+    hook = await enable_webhook(client, shop["admin"])
+    res = await deliver(client, hook, sepay_body(shop["bank"], 50_000, "chuyen tien khong ma"))
+    assert res.status_code == 200, res.text
+
+    r = await _m10_m11_tools(shop)
+    sync = r["overview"]["auto_sync"]
+    assert sync["enabled"] is True and sync["last_received"]  # "HH:MM dd/mm/yyyy", Vietnam time
+    assert [(i["result"], i["source"]) for i in r["pending"]["items"]] == [("không khớp", "SePay tự báo khi tiền về")]
+    assert r["guides"]["bank_auto_sync"]["current_status"]["auto_sync"] == sync

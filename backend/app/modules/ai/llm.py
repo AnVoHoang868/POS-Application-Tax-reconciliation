@@ -65,6 +65,7 @@ class PlanArgs(BaseModel):
     tax_year: Optional[int]
     kind: Optional[str]
     invoice_code: Optional[str]
+    topic: Optional[str]
 
 
 class PlanStep(BaseModel):
