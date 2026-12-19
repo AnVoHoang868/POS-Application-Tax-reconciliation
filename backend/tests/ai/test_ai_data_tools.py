@@ -3,6 +3,8 @@
 Store A buys stock on credit, sells, takes a return, leaves one invoice pending; store B makes one sale.
 Every figure below is derived by hand from those steps (prices in VND).
 """
+import json
+import re
 import unicodedata
 import uuid
 from datetime import date, datetime, timedelta
@@ -13,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
-from app.modules.ai.data_tools import DATA_TOOL_RUNNERS, _warning_text
+from app.modules.ai.data_tools import DATA_TOOL_RUNNERS, INTERNAL_CODES, _warning_text
 from app.modules.ai.tools import (
     BreakdownParams, ComparePeriodsParams, InventoryParams, NoParams, PeriodParams, ProductStatusParams,
     ReconciliationIssuesParams, SupplierDebtParams, TaxYearParams, ToolContext, TopProductsParams, resolve_period,
@@ -146,9 +148,9 @@ async def test_data_tools_return_exact_figures_per_store(client):
     assert ra["get_pending_invoices"]["count"] == 1 and ra["get_pending_invoices"]["total_amount"] == 100_000
     tax = ra["get_current_tax_preview"]  # M11 engine on the same sale: 200,000 sold, 100,000 refunded, no profile yet
     assert (tax["tax_year"], tax["revenue_cumulative"], tax["revenue_group"], tax["profile_exists"]) == (
-        vn_today().year, 100_000, "UP_TO_EXEMPT", False)
+        vn_today().year, 100_000, "chưa vượt ngưỡng miễn thuế", False)
     assert tax["current_quarter"]["is_running"] is True and tax["current_quarter"]["tax_incomplete"] is False
-    assert tax["einvoice_status"] == "NOT_REQUIRED"
+    assert tax["einvoice_status"] == "chưa bắt buộc dùng hóa đơn điện tử"
 
     report = ra["report"]  # the composite report is exactly its parts, so it can never disagree with them
     assert {k: report[k] for k in ra["this_month"]} == ra["this_month"]
@@ -235,14 +237,16 @@ async def test_tax_and_reconciliation_tools_read_m11_and_m10(client):
     await insert_declaration(shop, status="DRAFT", period_no=2, year=year)  # the helper's due date 30/04 has passed
 
     r = await _m10_m11_tools(shop)
+    # the model reads meanings, never a code it could echo back ("revenue_group là UP_TO_EXEMPT")
+    assert not set(re.findall(r"\w+", json.dumps(r, ensure_ascii=False, default=str))) & INTERNAL_CODES
     tax = r["tax"]
     assert (tax["tax_year"], tax["revenue_cumulative"], tax["revenue_group"], tax["pit_method"]) == (
-        year, 379_000, "UP_TO_EXEMPT", "REVENUE_PERCENT")
+        year, 379_000, "chưa vượt ngưỡng miễn thuế", "thuế TNCN tính theo tỷ lệ trên doanh thu")
     assert tax["profile_exists"] and tax["current_quarter"]["quarter"] == (vn_today().month - 1) // 3 + 1
-    assert tax["einvoice_status"] == "NOT_REQUIRED" and tax["unsupported_products"] == []
-    assert tax["year_end_type"] == "ANNUAL_NOTICE" and tax["annual_notice_deadline"] == f"31/01/{year + 1}"
+    assert tax["einvoice_status"] == "chưa bắt buộc dùng hóa đơn điện tử" and tax["unsupported_products"] == []
+    assert tax["year_end_type"] == "cuối năm chỉ cần thông báo doanh thu năm (Mẫu 01/TKN-CNKD)" and tax["annual_notice_deadline"] == f"31/01/{year + 1}"
     assert tax["started_this_year"] is False and tax["months_active"] == vn_today().month
-    assert tax["declared_quarters"] == [{"period": f"quý 1/{year}", "status": "SUBMITTED", "total_payable": 0}]
+    assert tax["declared_quarters"] == [{"period": f"quý 1/{year}", "status": "đã nộp", "total_payable": 0}]
     # warnings reach the model in the engine's words, never as bare codes
     q = tax["current_quarter"]["quarter"]
     assert any(w.startswith(f"Quý {q}: Doanh thu lũy kế năm chưa vượt 1 tỷ") and "01/TKN-CNKD" in w
@@ -252,21 +256,21 @@ async def test_tax_and_reconciliation_tools_read_m11_and_m10(client):
     assert (d["count"], d["submitted_count"], d["draft_count"], d["overdue_count"]) == (2, 1, 1, 1)
     assert d["next_due"]["period"] == f"quý 2/{year}" and d["next_due"]["is_overdue"]
     assert d["next_due"]["days_to_due"] == (date(year, 4, 30) - vn_today()).days < 0
-    assert [x["status"] for x in d["declarations"]] == ["DRAFT", "SUBMITTED"]  # newest period first
+    assert [x["status"] for x in d["declarations"]] == ["nháp", "đã nộp"]  # newest period first
 
     e = r["einvoice"]
     assert (e["registration_status"], e["einvoice_status"], e["missing_count"], e["missing"]) == (
-        "NONE", "NOT_REQUIRED", 0, [])
+        "chưa đăng ký", "chưa bắt buộc dùng hóa đơn điện tử", 0, [])
 
     o = r["overview"]
     assert (o["pending_count"], o["pending_amount"], o["unverified_payment_count"]) == (2, 309_000, 0)
-    assert {(c["result"], c["count"]) for c in o["results"]} == {("UNDERPAID", 1), ("UNMATCHED", 1)}
+    assert {(c["result"], c["count"]) for c in o["results"]} == {("thiếu tiền", 1), ("không khớp", 1)}
     assert [a["account_name"] for a in o["accounts"]] == [shop["bank"]["name"]]
     assert o["accounts"][0]["book_balance"] == 0 and o["accounts"][0]["statement_balance"] is None
 
     assert r["pending"]["count"] == 2 and r["pending"]["total_amount"] == 309_000
     assert r["underpaid"]["items"] == [{
-        "invoice_code": invoice["invoice_code"], "result": "UNDERPAID", "processing_status": "UNHANDLED",
+        "invoice_code": invoice["invoice_code"], "result": "thiếu tiền", "processing_status": "chờ xử lý",
         "expected_amount": 279_000, "actual_amount": 259_000, "difference_amount": -20_000,
         "discrepancy_reason": None, "transaction_date": vn_date(vn_today())}]
     assert r["overpaid"] is None and r["unverified"]["count"] == 0
@@ -278,7 +282,7 @@ async def test_tax_and_reconciliation_tools_read_m11_and_m10(client):
                           today=vn_today(), db=db)
         by_code = await DATA_TOOL_RUNNERS["get_reconciliation_issues"](
             ctx, ReconciliationIssuesParams(invoice_code=invoice["invoice_code"].lower()))
-        assert by_code["count"] == 1 and by_code["items"][0]["result"] == "UNDERPAID"
+        assert by_code["count"] == 1 and by_code["items"][0]["result"] == "thiếu tiền"
     await engine.dispose()
 
     other = await _m10_m11_tools(await new_shop(client))  # another store sees none of it

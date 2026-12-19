@@ -410,6 +410,65 @@ async def _pending_invoices(ctx: ToolContext, params: BaseModel) -> ToolResult:
             "oldest_minutes": int((now - oldest).total_seconds() // 60) if oldest else 0}
 
 
+# The meaning of every code a tool hands to the answer model. The model words a meaning; it never sees a code it
+# could echo ("[revenue_group là UP_TO_EXEMPT]") or misread. An unknown code passes through unchanged.
+CODE_LABELS: dict[str, dict[str, str]] = {
+    "revenue_group": {
+        "UP_TO_EXEMPT": "chưa vượt ngưỡng miễn thuế", "ABOVE_EXEMPT": "đã vượt ngưỡng miễn thuế",
+        "OVER_PCT_MAX": "đã vượt mức tối đa của phương pháp tính thuế theo tỷ lệ trên doanh thu"},
+    "year_end_type": {
+        "ANNUAL_NOTICE": "cuối năm chỉ cần thông báo doanh thu năm (Mẫu 01/TKN-CNKD)",
+        "QUARTER": "kê khai và nộp thuế theo quý (Mẫu 01/CNKD)"},
+    "pit_method": {
+        "REVENUE_PERCENT": "thuế TNCN tính theo tỷ lệ trên doanh thu",
+        "PROFIT_BASED": "thuế TNCN tính theo thu nhập tính thuế (lợi nhuận)"},
+    "scope_status": {
+        "IN_SCOPE": "hệ thống tính được thuế cho cửa hàng", "OUT_OF_SCOPE": "ngoài phạm vi tính thuế của hệ thống"},
+    "scope_reason": {
+        "FORCED_OVER_3B": "doanh thu năm trước trên 3 tỷ đồng nên bắt buộc tính thuế TNCN theo lợi nhuận",
+        "LOCKED": "cửa hàng đã chọn tính thuế TNCN theo lợi nhuận và lựa chọn này còn hiệu lực",
+        "STORED_PROFIT_BASED": "hồ sơ thuế đang chọn tính thuế TNCN theo lợi nhuận"},
+    "einvoice_status": {
+        "NOT_REQUIRED": "chưa bắt buộc dùng hóa đơn điện tử",
+        "OPTIONAL_REGISTERED": "chưa bắt buộc nhưng đã đăng ký dùng hóa đơn điện tử",
+        "REQUIRED_PENDING_REGISTRATION": "đã bắt buộc dùng hóa đơn điện tử nhưng chưa đăng ký",
+        "REGISTERED": "đã bắt buộc và đã đăng ký hóa đơn điện tử"},
+    "declaration_status": {"DRAFT": "nháp", "FINALIZED": "đã chốt, chưa nộp", "SUBMITTED": "đã nộp"},
+    "registration_status": {
+        "NONE": "chưa đăng ký", "PENDING": "đã gửi đăng ký, chờ cơ quan thuế chấp nhận",
+        "ACCEPTED": "đã được cơ quan thuế chấp nhận", "REJECTED": "bị cơ quan thuế từ chối"},
+    "setup_status": {
+        "NOT_CONNECTED": "chưa kết nối SePay", "WAITING_TAX_APPROVAL": "chờ cơ quan thuế duyệt",
+        "NEEDS_SELECTION": "cần chọn mẫu số và ký hiệu hóa đơn", "READY": "sẵn sàng phát hành",
+        "SUSPENDED": "tạm ngừng", "REJECTED": "bị từ chối"},
+    "missing_reason": {
+        "NO_EINVOICE": "chưa có hóa đơn điện tử", "PENDING": "đang chờ phát hành", "FAILED": "phát hành lỗi",
+        "CANCELLED": "đã hủy", "OUTCOME_UNKNOWN": "chưa rõ kết quả phát hành, cần người kiểm tra"},
+    "result": {
+        "MATCHED": "khớp", "MANUAL_CONFIRMED": "khớp (đã xác nhận tay trước đó)", "UNDERPAID": "thiếu tiền",
+        "OVERPAID": "thừa tiền", "UNMATCHED": "không khớp"},
+    "processing_status": {"UNHANDLED": "chờ xử lý", "RESOLVED": "đã xử lý"},
+    "discrepancy_reason": {
+        "NO_TRANSFER_CODE": "nội dung chuyển khoản không có mã chuyển khoản của hóa đơn nào",
+        "ACCOUNT_MISMATCH": "tiền vào tài khoản khác với tài khoản của mã QR",
+        "PAYMENT_ALREADY_MATCHED": "khoản thanh toán của hóa đơn đã khớp với một giao dịch khác",
+        "EXPIRED_PAYMENT": "tiền về sau khi hóa đơn đã hết thời gian chờ thanh toán",
+        "PAYMENT_CANCELLED": "hóa đơn đã bị hủy",
+        "MANUAL_CONFIRMED_SHORT": "hóa đơn đã được xác nhận tay là đủ tiền nhưng tiền về ít hơn",
+        "COLLECTED_PARTIAL": "đã nhận số tiền chuyển, phần còn lại thu bằng cách khác"},
+}
+
+
+# Every system code the answer must never show (graph.strip_internal_names). A fixed list, not an UPPER_SNAKE
+# pattern: a store's own names ("BANK_01" for an account) are data the answer may quote.
+INTERNAL_CODES = frozenset({code for labels in CODE_LABELS.values() for code in labels}
+                           | {str(code) for code in WARNING_LABELS})
+
+
+def _vi(field: str, code: Any) -> Optional[str]:
+    return None if code is None else CODE_LABELS[field].get(str(code), str(code))
+
+
 def _warning_text(warning: dict[str, Any]) -> str:
     """A tax warning in the engine's own Vietnamese words, so the model repeats a decided conclusion (e.g. tax paid
     earlier can be refunded once returns pull the year back under the threshold) instead of guessing from a code."""
@@ -437,23 +496,25 @@ async def _current_tax_preview(ctx: ToolContext, params: TaxYearParams) -> ToolR
                 for r in page["items"] if r["is_latest"] and r["status"] != "DRAFT"]
     return {
         # the year-end filing the engine's revenue group implies (NĐ 68 Điều 8): a notice below the threshold
-        "year_end_type": "ANNUAL_NOTICE" if str(s["revenue_group"]) == "UP_TO_EXEMPT" else "QUARTER",
+        "year_end_type": _vi("year_end_type",
+                             "ANNUAL_NOTICE" if str(s["revenue_group"]) == "UP_TO_EXEMPT" else "QUARTER"),
         "annual_notice_deadline": vn_date(date(year + 1, 1, 31)),
         "business_start_date": vn_date(start) if start else None, "started_this_year": started_this_year,
         "months_active": (last_month - start.month + 1) if started_this_year else last_month,
-        "declared_quarters": declared,
+        "declared_quarters": [{**d, "status": _vi("declaration_status", d["status"])} for d in declared],
         "declared_total_payable": sum(d["total_payable"] or 0 for d in declared if d["status"] == "SUBMITTED"),
         "tax_year": s["tax_year"], "as_of": vn_date(ctx.today), "through_quarter": s["through_quarter"],
         "revenue_cumulative": s["revenue_cumulative"], "exempt_threshold": s["exempt_threshold"],
-        "pct_method_max": s["pct_method_max"], "revenue_group": str(s["revenue_group"]),
-        "pit_method": str(s["pit_method"]), "profile_exists": s["profile_exists"],
-        "scope_status": str(s["scope_status"]), "scope_reason": s["scope_reason"] and str(s["scope_reason"]),
+        "pct_method_max": s["pct_method_max"], "revenue_group": _vi("revenue_group", s["revenue_group"]),
+        "pit_method": _vi("pit_method", s["pit_method"]), "profile_exists": s["profile_exists"],
+        "scope_status": _vi("scope_status", s["scope_status"]),
+        "scope_reason": _vi("scope_reason", s["scope_reason"]),
         # engine `partial` = some revenue sits in an industry without a rate, so the tax figure is incomplete;
         # `is_running` = the quarter has not ended yet (the engine does not know today), both named for the model
         "current_quarter": {**{k: q[k] for k in ("quarter", "computed", "revenue_period", "vat_period", "pit_period",
                                                  "total_period", "revenue_cum", "vat_cum", "pit_cum", "total_cum")},
                             "is_running": ctx.today <= quarter_end, "tax_incomplete": q["partial"]},
-        "einvoice_status": str(s["einvoice_status"]),
+        "einvoice_status": _vi("einvoice_status", s["einvoice_status"]),
         "einvoice_deadline": vn_date(s["einvoice_deadline"]) if s["einvoice_deadline"] else None,
         "blocked": s["blocked"],
         "warnings": [_warning_text(w) for w in s["warnings"]],
@@ -482,13 +543,17 @@ async def _tax_declarations(ctx: ToolContext, params: TaxYearParams) -> ToolResu
         "total_payable": r["total_payable"],
     } for r in rows]
     open_items = [i for i in items if i["status"] != "SUBMITTED"]
+
+    def shown(item: dict[str, Any]) -> dict[str, Any]:
+        return {**item, "status": _vi("declaration_status", item["status"])}
+
     return {
         "tax_year": params.tax_year or ctx.today.year, "as_of": vn_date(ctx.today), "count": len(items),
         "draft_count": sum(i["status"] == "DRAFT" for i in items),
         "submitted_count": sum(i["status"] == "SUBMITTED" for i in items),
         "overdue_count": sum(i["is_overdue"] for i in items),
-        "next_due": min(open_items, key=lambda i: i["days_to_due"]) if open_items else None,
-        "declarations": items[:LIST_LIMIT],
+        "next_due": shown(min(open_items, key=lambda i: i["days_to_due"])) if open_items else None,
+        "declarations": [shown(i) for i in items[:LIST_LIMIT]],
     }
 
 
@@ -499,15 +564,15 @@ async def _einvoice_status(ctx: ToolContext, params: BaseModel) -> ToolResult:
     missing = await einvoice_queries.list_missing(ctx.db, ctx.store_id, date(ctx.today.year, 1, 1), ctx.today,
                                                   ctx.today, now)
     return {
-        "as_of": vn_date(ctx.today), "registration_status": reg["registration_status"],
-        "setup_status": str(reg["setup_status"]),
-        "einvoice_status": reg["einvoice_status"] and str(reg["einvoice_status"]),
+        "as_of": vn_date(ctx.today), "registration_status": _vi("registration_status", reg["registration_status"]),
+        "setup_status": _vi("setup_status", reg["setup_status"]),
+        "einvoice_status": _vi("einvoice_status", reg["einvoice_status"]),
         "einvoice_deadline": vn_date(reg["einvoice_deadline"]) if reg["einvoice_deadline"] else None,
         "overdue": reg["overdue"], "issuing_since": vn_date(reg["issuing_since"]) if reg["issuing_since"] else None,
         "missing_count": missing["count"], "missing_amount": sum(i["payment_amount"] for i in missing["items"]),
         "failed_count": sum(i["reason"] == "FAILED" for i in missing["items"]),
         "missing": [{"invoice_code": i["invoice_code"], "completed_at": vn_date(i["completed_at"].astimezone(VN_TZ).date()),
-                     "payment_amount": i["payment_amount"], "reason": str(i["reason"]),
+                     "payment_amount": i["payment_amount"], "reason": _vi("missing_reason", i["reason"]),
                      "error_message": i["error_message"]} for i in missing["items"][:LIST_LIMIT]],
     }
 
@@ -526,8 +591,8 @@ async def _reconciliation_overview(ctx: ToolContext, params: BaseModel) -> ToolR
     return {
         "pending_count": d.pending_count, "pending_amount": d.pending_amount,
         "unverified_payment_count": d.unverified_payment_count,
-        "results": [{"result": c.result, "processing_status": c.processing_status, "count": c.count,
-                     "total_amount": c.amount} for c in d.counts],
+        "results": [{"result": _vi("result", c.result), "processing_status": _vi("processing_status", c.processing_status),
+                     "count": c.count, "total_amount": c.amount} for c in d.counts],
         "accounts": [{"account_name": a.account_name, "book_balance": a.book_balance,
                       "statement_balance": a.statement_balance, "difference": a.difference,
                       "last_imported_at": vn_date(a.last_imported_at.astimezone(VN_TZ).date()) if a.last_imported_at else None}
@@ -561,9 +626,11 @@ async def _reconciliation_issues(ctx: ToolContext, params: ReconciliationIssuesP
     rows = (await ctx.db.execute(stmt)).all()
     if not rows:
         return None
-    items = [{"invoice_code": code, "result": r.result, "processing_status": r.processing_status,
+    items = [{"invoice_code": code, "result": _vi("result", r.result),
+              "processing_status": _vi("processing_status", r.processing_status),
               "expected_amount": r.expected_amount, "actual_amount": r.actual_amount,
-              "difference_amount": r.difference_amount, "discrepancy_reason": r.discrepancy_reason,
+              "difference_amount": r.difference_amount,
+              "discrepancy_reason": _vi("discrepancy_reason", r.discrepancy_reason),
               "transaction_date": vn_date(when.astimezone(VN_TZ).date())} for r, code, when in rows]
     return {"kind": params.kind, "invoice_code": params.invoice_code, "count": len(items),
             "total_amount": sum(i["actual_amount"] for i in items), "items": items[:params.limit]}
