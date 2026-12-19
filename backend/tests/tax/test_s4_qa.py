@@ -355,19 +355,19 @@ async def test_s4_c_threshold_boundaries(client, amount, near1b, over1b, near3b,
     assert body["quarters"][1]["vat_cum"] == vat                                # Q2 đã chứa toàn bộ doanh thu
 
 
-async def test_s4_c_over_three_billion_by_one_dong_is_blocked_without_numbers(client):
+async def test_s4_c_over_three_billion_by_one_dong_is_computed_and_only_warns(client):
     shop = await shop_with_cash(client)
     await _sell_amount(client, shop, 3 * B + 1, 5)
     body = await _summary(client, shop["admin"])
-    assert body["blocked"] is True and body["revenue_group"] == "OVER_PCT_MAX"
-    assert "OVER_PCT_MAX" in _codes(body) and _codes(body)["OVER_PCT_MAX"]["severity"] == "BLOCKING"
-    assert _col(body, "computed") == [True, False, False, False]
-    for q in body["quarters"][1:]:
-        assert q["vat_cum"] is None and q["pit_cum"] is None and q["pit_period"] is None and q["vat_period"] is None
-    assert body["current_quarter"]["computed"] is False and body["current_quarter"]["vat_cum"] is None
+    assert body["blocked"] is False and body["revenue_group"] == "OVER_PCT_MAX"
+    assert "OVER_PCT_MAX" in _codes(body) and _codes(body)["OVER_PCT_MAX"]["severity"] == "WARNING"
+    assert _col(body, "computed") == [True, True, True, True]
+    assert _col(body, "vat_cum") == [0, 30 * M, 30 * M, 30 * M]
+    assert _col(body, "vat_period") == [0, 30 * M, 0, 0]
+    assert body["current_quarter"]["computed"] is True
 
 
-async def test_s4_c_quarters_before_crossing_3b_keep_numbers_and_returns_do_not_unblock(client):
+async def test_s4_c_quarters_keep_numbers_when_year_crosses_3b_and_returns_pull_it_back(client):
     shop = await shop_with_cash(client)
     product = await make_product(client, shop["admin"], price=100 * M, stock="60")
     await sell_at(client, shop, product, vn(2, 10), quantity="20")               # Q1 2 tỷ
@@ -377,9 +377,10 @@ async def test_s4_c_quarters_before_crossing_3b_keep_numbers_and_returns_do_not_
     body = await _summary(client, shop["admin"])
 
     assert _col(body, "revenue_cum") == [2 * B, 3_100 * M, 2_900 * M, 2_900 * M]
-    assert body["quarters"][0]["computed"] is True and body["quarters"][0]["vat_cum"] == 20 * M
-    assert _col(body, "computed")[1:] == [False, False, False]                   # spec 16 điểm 16: quý sau không tính nữa
-    assert body["blocked"] is True
+    assert _col(body, "computed") == [True, True, True, True]                    # spec v2.9: ND68 Điều 4.5.d, tính hết năm
+    assert _col(body, "vat_cum") == [20 * M, 31 * M, 29 * M, 29 * M]
+    assert _col(body, "vat_period") == [20 * M, 11 * M, -2 * M, 0]
+    assert body["blocked"] is False
 
 
 async def test_s4_c_returns_pull_revenue_back_and_vat_period_goes_negative(client):

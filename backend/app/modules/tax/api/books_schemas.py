@@ -61,3 +61,11 @@ def book_view(book: Book) -> dict[str, Any]:
                     for c in book.columns],
         "rows": rows, "notes": list(book.notes), "truncated": book.truncated,
     }
+
+
+class OverpaidOut(BaseModel):
+    """Surplus of the year the household can ask back on the annual notice (VND)."""
+
+    vat: int
+    pit: int
+    total: int

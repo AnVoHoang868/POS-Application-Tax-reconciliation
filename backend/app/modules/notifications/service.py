@@ -30,6 +30,17 @@ EVENTS: dict[str, tuple[str, str]] = {
     "STOCK_COUNT_PENDING": ("Phiếu kiểm kê chờ duyệt", "Có phiếu kiểm kê đang chờ bạn duyệt."),
     "STOCK_COUNT_APPROVED": ("Phiếu kiểm kê đã được duyệt", "Phiếu kiểm kê của bạn đã được duyệt."),
     "STOCK_COUNT_CANCELLED": ("Phiếu kiểm kê đã bị hủy", "Phiếu kiểm kê của bạn đã bị hủy."),
+    "TAX_NEAR_EXEMPT": ("Doanh thu gần chạm 1 tỷ đồng",
+                        "Doanh thu lũy kế năm đã đạt khoảng 80% mức 1 tỷ đồng. Vượt mức này sẽ phát sinh thuế GTGT và TNCN."),
+    "TAX_EXEMPT_EXCEEDED": ("Doanh thu đã vượt 1 tỷ đồng",
+                            "Doanh thu lũy kế năm đã vượt 1 tỷ đồng, bạn cần kê khai thuế theo quý và đăng ký hóa đơn điện tử."),
+    "TAX_EINVOICE_DUE_SOON": ("Sắp đến hạn đăng ký hóa đơn điện tử",
+                              "Cửa hàng cần đăng ký hóa đơn điện tử và hạn đăng ký sắp đến."),
+    "TAX_EINVOICE_OVERDUE": ("Đã quá hạn đăng ký hóa đơn điện tử",
+                             "Cửa hàng đã quá hạn đăng ký hóa đơn điện tử, hãy đăng ký sớm."),
+    "TAX_REVENUE_BACK_UNDER": ("Doanh thu năm giảm xuống dưới 1 tỷ đồng",
+                               "Do trả hàng, doanh thu lũy kế năm đã không còn vượt 1 tỷ đồng. Hãy mở tờ khai để xem "
+                               "cách xử lý thuế đã nộp."),
     "BANK_TRANSFER_REVIEW": ("Giao dịch cần xem lại",
                              "Có giao dịch chuyển khoản chưa khớp hoặc lệch số tiền so với hóa đơn, cần bạn xử lý."),
 }

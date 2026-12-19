@@ -84,4 +84,24 @@ class NotificationRouterTest {
         assertEquals(NotificationEvent.UNKNOWN, NotificationEvent.fromCode("SOMETHING_NEW"))
         assertEquals(NotificationEvent.UNKNOWN, NotificationEvent.fromCode(null))
     }
+
+    @Test
+    fun `a tax alert opens the tax screen for anyone who can view or manage tax`() {
+        val taxEvents = listOf(
+            NotificationEvent.TAX_NEAR_EXEMPT, NotificationEvent.TAX_EXEMPT_EXCEEDED,
+            NotificationEvent.TAX_EINVOICE_DUE_SOON, NotificationEvent.TAX_EINVOICE_OVERDUE,
+            NotificationEvent.TAX_REVENUE_BACK_UNDER
+        )
+        taxEvents.forEach { event ->
+            assertEquals(NotificationTarget.Open("tax"), target(event, null, Permissions.TAX_MANAGE))
+            assertEquals(NotificationTarget.Open("tax"), target(event, null, Permissions.TAX_VIEW))
+            assertEquals(NotificationTarget.NoPermission, target(event, null, Permissions.RETURN_APPROVE))
+        }
+    }
+
+    @Test
+    fun `the tax event codes match what the server sends`() {
+        assertEquals(NotificationEvent.TAX_NEAR_EXEMPT, NotificationEvent.fromCode("TAX_NEAR_EXEMPT"))
+        assertEquals(NotificationEvent.TAX_REVENUE_BACK_UNDER, NotificationEvent.fromCode("TAX_REVENUE_BACK_UNDER"))
+    }
 }

@@ -32,8 +32,8 @@ def test_case_a_under_one_billion_has_no_tax(pit_reduction):
     assert _rows(result, "revenue_cum") == [(200 * TR,), (400 * TR,), (600 * TR,), (800 * TR,)]
     assert _rows(result, "vat_cum", "vat_period", "pit_cum", "pit_period") == [(0, 0, 0, 0)] * 4
     assert _rows(result, "pit_after_reduction_cum") == [(0,)] * 4
-    assert warning_codes(result, 4) == [WarningCode.NEAR_EXEMPT_THRESHOLD]
-    assert warning_codes(result) == [WarningCode.NEAR_EXEMPT_THRESHOLD]
+    assert warning_codes(result, 4) == [WarningCode.NEAR_EXEMPT_THRESHOLD, WarningCode.YEAR_WITHIN_EXEMPT]
+    assert warning_codes(result) == [WarningCode.NEAR_EXEMPT_THRESHOLD, WarningCode.YEAR_WITHIN_EXEMPT]
     assert not result.blocked
     assert result.engine_version == ENGINE_VERSION
 

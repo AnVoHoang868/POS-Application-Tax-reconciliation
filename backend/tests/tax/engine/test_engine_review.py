@@ -55,20 +55,36 @@ def test_missing_rule_parameter_raises_readable_error(code):
 
 
 @pytest.mark.parametrize("method", ["REVENUE_PERCENT", PROFIT])
-def test_quarter_after_exceeding_three_billion_stays_not_computed_even_if_returns_pull_back(method):
+def test_quarters_after_exceeding_three_billion_are_still_computed_when_returns_pull_back(method):
     buckets = quarterly(0, 0, 3100 * TR, -200 * TR)  # R(3) = 3,1 tỷ, R(4) = 2,9 tỷ
     result = compute(profile(method=method), hkd_rules(), inputs(buckets))
     q3, q4 = result.quarters[2:]
-    assert (q3.computed, q4.computed) == (False, False)
-    assert q4.vat_cum is None and q4.vat_period is None
-    assert result.blocked
+    assert (q3.computed, q4.computed) == (True, True)
+    assert (q3.vat_cum, q4.vat_cum, q4.vat_period) == (31_000_000, 29_000_000, -2_000_000)
+    assert not result.blocked
     assert warning_codes(result).count(WarningCode.OVER_PCT_MAX) == 1
 
 
-def test_settlement_is_skipped_when_year_is_out_of_scope():
-    buckets = quarterly(0, 0, 3100 * TR, -200 * TR)
+def test_year_that_crosses_three_billion_and_comes_back_keeps_every_quarter():
+    # 1 tỷ, then 3,2 tỷ, then back to 2,7 tỷ: the year ends within the revenue method (ND68 Điều 4.5.d).
+    result = compute(profile(), hkd_rules(), inputs(quarterly(1000 * TR, 2200 * TR, -500 * TR, 0)))
+    assert [q.computed for q in result.quarters] == [True, True, True, True]
+    assert [q.vat_cum for q in result.quarters] == [0, 32_000_000, 27_000_000, 27_000_000]
+    assert [q.vat_period for q in result.quarters] == [0, 32_000_000, -5_000_000, 0]
+    assert sum(q.vat_period for q in result.quarters) == result.quarters[-1].vat_cum
+    assert warning_codes(result).count(WarningCode.OVER_PCT_MAX) == 1 and not result.blocked
+
+
+def test_settlement_is_skipped_when_the_year_ends_over_three_billion():
+    buckets = quarterly(0, 0, 3100 * TR, 100 * TR)
     result = compute(profile(method=PROFIT), hkd_rules(), inputs(buckets, settlement=SettlementIn(D(0), {}, D(0))))
     assert result.settlement is None and result.blocked
+
+
+def test_settlement_is_computed_when_returns_bring_the_year_back_under_three_billion():
+    buckets = quarterly(0, 0, 3100 * TR, -200 * TR)
+    result = compute(profile(method=PROFIT), hkd_rules(), inputs(buckets, settlement=SettlementIn(D(0), {}, D(0))))
+    assert result.settlement is not None and not result.blocked
 
 
 # --- G: TNCN theo ngành luôn ở dòng (ngành, False) ----------------------------------------------
@@ -98,6 +114,7 @@ def test_negative_provisional_quarter_warns():
         WarningCode.NEGATIVE_NET_REVENUE,
         WarningCode.NEGATIVE_QUARTER_PROVISIONAL,
         WarningCode.NEGATIVE_QUARTER_VAT,
+        WarningCode.REVENUE_BACK_UNDER_EXEMPT,
     ]
     assert WarningCode.NEGATIVE_QUARTER_PIT not in warning_codes(result)
 
@@ -116,7 +133,9 @@ def test_settlement_under_threshold_without_paid_does_not_block():
     result = _settle(TY, SettlementIn(D(TY // 2), {}, None))
     s = result.settlement
     assert (s.l13, s.l15, s.l17, s.l18, s.l19, s.l20) == (0, 0, 0, 0, 0, 0)
-    assert warning_codes(result) == [
+    codes = warning_codes(result)
+    assert WarningCode.YEAR_WITHIN_EXEMPT in codes                 # information about the 1 billion threshold
+    assert [c for c in codes if c != WarningCode.YEAR_WITHIN_EXEMPT] == [
         WarningCode.PROVISIONAL_IS_SUGGESTION,
         WarningCode.NEAR_EXEMPT_THRESHOLD,
         WarningCode.SETTLEMENT_NOT_REQUIRED,

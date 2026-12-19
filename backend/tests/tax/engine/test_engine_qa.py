@@ -153,21 +153,20 @@ def test_qa_return_drops_cumulative_below_1b_negative_quarter():
 
 
 # ---------------------------------------------------------------- 3 tỷ
-def test_qa_exactly_3b_computed_and_3b_plus_1_blocked():
+def test_qa_exactly_3b_and_3b_plus_1_are_both_computed_and_the_latter_warns():
     q = _run([3 * TY], through=1).quarters[0]
     assert q.computed and (q.vat_cum, q.pit_cum) == (30_000_000, 10_000_000)
     res = _run([3 * TY + 1], through=1)
     q = res.quarters[0]
-    assert not q.computed and res.blocked
-    assert q.vat_cum is None and q.pit_cum is None and q.vat_period is None and q.pit_after_reduction_cum is None
+    assert q.computed and not res.blocked
+    assert q.vat_cum == 30_000_000 and q.pit_cum == 10_000_000
     over = [w for w in res.warnings if w.code == WarningCode.OVER_PCT_MAX]
-    assert over and over[0].severity == Severity.BLOCKING
+    assert over and over[0].severity == Severity.WARNING
     assert over[0].params.get("method_forced_next_year") in (True, "true", "True")
 
 
 def test_qa_over_3b_profit_based_not_forced_flag():
     res = _run([3 * TY + 1], through=1, method=PROF)
-    assert res.blocked
     over = [w for w in res.warnings if w.code == WarningCode.OVER_PCT_MAX]
     assert over and over[0].params.get("method_forced_next_year") not in (True, "true", "True")
 

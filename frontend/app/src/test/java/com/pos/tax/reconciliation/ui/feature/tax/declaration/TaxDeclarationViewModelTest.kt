@@ -20,6 +20,7 @@ import com.pos.tax.reconciliation.domain.model.tax.WarningSeverity
 import com.pos.tax.reconciliation.domain.usecase.tax.AmendTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.CreateTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.ExportTaxDeclarationUseCase
+import com.pos.tax.reconciliation.domain.usecase.tax.GetDeclarationOverpaidUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.FinalizeTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.MarkTaxDeclarationSubmittedUseCase
@@ -71,6 +72,7 @@ class TaxDeclarationViewModelTest {
     private val submit = mockk<MarkTaxDeclarationSubmittedUseCase>()
     private val export = mockk<ExportTaxDeclarationUseCase>()
     private val sharer = mockk<TaxExportSharer>()
+    private val overpaid = mockk<GetDeclarationOverpaidUseCase>()
 
     /** Quý 3/2026 đã kết thúc (30/09) nên chốt được vào ngày 28/10. */
     private val draftQ3 = detail(id = "d1", no = 3, status = DeclarationStatus.DRAFT)
@@ -79,6 +81,7 @@ class TaxDeclarationViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         coEvery { getDecl("d1") } returns AppResult.Success(draftQ3)
+        coEvery { overpaid(any()) } returns AppResult.Success(0L)
     }
 
     @After
@@ -87,7 +90,7 @@ class TaxDeclarationViewModelTest {
     private fun vm(
         checker: PermissionChecker = taxChecker(manage = true),
         handle: SavedStateHandle = SavedStateHandle(mapOf(ARG_TAX_DECLARATION_ID to "d1"))
-    ) = TaxDeclarationViewModel(handle, checker, fakeClock(), getDecl, preview, create, finalize, amend, submit, export, sharer)
+    ) = TaxDeclarationViewModel(handle, checker, fakeClock(), getDecl, preview, create, finalize, amend, submit, export, sharer, overpaid)
 
     private fun TaxDeclarationViewModel.send(event: TaxDeclarationUiEvent) = onEvent(event)
 
@@ -504,6 +507,44 @@ class TaxDeclarationViewModelTest {
             assertEquals(TaxDeclarationUiEffect.ShareFile(SharedTaxFile("content://x/a.xlsx", "application/xlsx")), awaitItem())
         }
         assertFalse(v.uiState.value.isExporting)
+    }
+
+    @Test
+    fun `thong bao nam co thue nop thua thi hien lua chon va gui cach xu ly khi xuat`() = runTest {
+        val notice = detail(id = "n1", type = TaxPeriodType.ANNUAL_NOTICE, no = 1, status = DeclarationStatus.FINALIZED)
+        coEvery { getDecl("n1") } returns AppResult.Success(notice)
+        coEvery { overpaid("n1") } returns AppResult.Success(11_350_000L)
+        coEvery { export(any(), any(), any(), any()) } returns AppResult.Success(ExportedTaxFile("a", byteArrayOf(1)))
+        coEvery { sharer.save(any()) } returns SharedTaxFile("u", "m")
+        val v = vm(handle = SavedStateHandle(mapOf(ARG_TAX_DECLARATION_ID to "n1")))
+
+        assertTrue(v.uiState.value.showsOverpaidChoice)
+        assertEquals(OverpaidAction.REFUND, v.uiState.value.overpaidAction)
+        v.send(TaxDeclarationUiEvent.OnOverpaidActionChanged(OverpaidAction.OFFSET))
+        v.send(TaxDeclarationUiEvent.OnExport)
+
+        coVerify(exactly = 1) { export("n1", true, false, "offset") }
+    }
+
+    @Test
+    fun `thong bao nam khong thua thue thi khong hien lua chon va khong gui cach xu ly`() = runTest {
+        val notice = detail(id = "n1", type = TaxPeriodType.ANNUAL_NOTICE, no = 1, status = DeclarationStatus.FINALIZED)
+        coEvery { getDecl("n1") } returns AppResult.Success(notice)
+        coEvery { overpaid("n1") } returns AppResult.Success(0L)
+        coEvery { export(any(), any(), any(), any()) } returns AppResult.Success(ExportedTaxFile("a", byteArrayOf(1)))
+        coEvery { sharer.save(any()) } returns SharedTaxFile("u", "m")
+        val v = vm(handle = SavedStateHandle(mapOf(ARG_TAX_DECLARATION_ID to "n1")))
+
+        assertFalse(v.uiState.value.showsOverpaidChoice)
+        v.send(TaxDeclarationUiEvent.OnExport)
+
+        coVerify(exactly = 1) { export("n1", true, false, null) }
+    }
+
+    @Test
+    fun `to khai quy khong goi API thue nop thua`() = runTest {
+        vm()
+        coVerify(exactly = 0) { overpaid(any()) }
     }
 
     @Test

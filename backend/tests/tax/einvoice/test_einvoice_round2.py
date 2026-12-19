@@ -289,6 +289,7 @@ async def test_lifespan_builds_the_provider_even_when_the_worker_is_off_and_clos
 
     monkeypatch.setattr(server, "seed_tax_categories", noop)
     monkeypatch.setattr(server.settings, "POS_EXPIRY_SWEEP_ENABLED", False)
+    monkeypatch.setattr(server.settings, "TAX_ALERT_ENABLED", False)
     monkeypatch.setattr(server, "engine", types.SimpleNamespace(dispose=noop))
     async with server.lifespan(FastAPI()):
         assert built == [1]

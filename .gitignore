@@ -72,3 +72,6 @@ google-services.json
 
 # Laptop-only compose override (machine-specific Tailscale address), see docker-compose.gpu.yml for the demo setup
 docker-compose.local.yml
+
+# Local compose override (machine-specific key path), never committed
+docker-compose.override.yml

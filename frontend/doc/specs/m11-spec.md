@@ -1,7 +1,7 @@
 # M11 — Đặc tả kỹ thuật module Tính thuế hộ kinh doanh
 
 
-Trạng thái: **BẢN ĐÃ DUYỆT, ĐANG TRIỂN KHAI, PHIÊN BẢN 2.8** (v2.3 do chủ dự án duyệt; v2.4 đến v2.8 ngày 16, 17 và 18/11/2026 ghi các điều chỉnh khi triển khai ở **mục 16**; nếu mục 16 mâu thuẫn với nội dung cũ thì mục 16 thắng, trừ công thức mục 3.x và số liệu vàng giữ nguyên). Ngày soạn: 14/11/2026.
+Trạng thái: **BẢN ĐÃ DUYỆT, ĐANG TRIỂN KHAI, PHIÊN BẢN 2.9** (v2.3 do chủ dự án duyệt; v2.4 đến v2.8 ngày 16, 17 và 18/11/2026 ghi các điều chỉnh khi triển khai ở **mục 16**; nếu mục 16 mâu thuẫn với nội dung cũ thì mục 16 thắng, trừ công thức mục 3.x và số liệu vàng giữ nguyên). Ngày soạn: 14/11/2026.
 Phạm vi: hộ kinh doanh; **mỗi cửa hàng là một hộ kinh doanh** và **chỉ nhóm ngành phân phối, cung cấp hàng hóa (DISTRIBUTION): VAT 1%, TNCN theo % 0,5%** (cả hai đã chốt với người dùng, không phải rủi ro). Ba trường hợp: (A) doanh thu năm ≤ 1 tỷ; (B) trên 1 đến 3 tỷ, TNCN theo % doanh thu; (C) trên 1 đến 3 tỷ, TNCN theo lợi nhuận. Trên 3 tỷ: chỉ cảnh báo, không tính.
 
 
@@ -378,7 +378,7 @@ Ràng buộc kiểm tra khi lưu:
 
 *(v2.5, phương pháp bắt buộc; mục 16 điểm 20 thắng hai dòng trên khi mâu thuẫn:)*
 - Doanh thu năm trước > 3 tỷ → năm Y luôn `PROFIT_BASED`, `method_source = FORCED_OVER_3B`. Nếu người dùng đã chọn `PROFIT_BASED` và khóa 2 năm còn phủ năm Y thì giữ `method_source = CHOSEN`.
-- Khóa 2 năm (`method_locked_until_year`) chỉ áp cho `CHOSEN`, không áp cho `FORCED_OVER_3B`.
+- Khóa 2 năm (`method_locked_until_year`) chỉ áp cho `CHOSEN`, không áp cho `FORCED_OVER_3B`. *(v2.9: đây là quyết định thiết kế, không phải quy định pháp luật. Nguyên văn ND68 Điều 4 khoản 5 điểm d bắt ổn định 02 năm liên tục kể từ năm đầu tiên áp dụng đối với hộ "đang áp dụng" phương pháp lợi nhuận, không phân biệt tự chọn hay bị buộc. Chưa có văn bản nào nói riêng về hộ bị buộc; xem câu hỏi kế toán 3.2.)*
 - Hồ sơ `FORCED_OVER_3B` được gỡ khi dữ liệu doanh thu năm trước được sửa xuống ≤ 3 tỷ.
 - `PUT` chọn `PROFIT_BASED` cho năm Y mà hồ sơ năm Y+1 đang `REVENUE_PERCENT` và bị khóa xung đột → HTTP 422.
 - Doanh thu năm trước dùng để xét = max(dữ liệu hệ thống, số nhập tay `prior_year_revenue`).
@@ -469,6 +469,8 @@ Lý do tách engine thuần: có thể kiểm thử bằng bảng ví dụ khôn
 | POST | `/tax/declarations/{id}/amend` | Tạo bản khai bổ sung | `tax.manage` |
 | POST | `/tax/declarations/{id}/submitted` | Ghi nhận đã nộp | `tax.manage` |
 | GET | `/tax/declarations/{id}/export?format=xlsx` | Bảng đối chiếu tờ khai | `tax.view` |
+| GET | `/tax/declarations/{id}/export?format=docx&overpaid_action=refund\|offset` | Thông báo năm (01/TKN-CNKD): `refund` điền số nộp thừa vào [49], `offset` vào [50]; bỏ tham số thì chỉ tích ô đề nghị hoàn thuế khi có số thừa | `tax.view` |
+| GET | `/tax/declarations/{id}/overpaid` | Số thuế đã nộp thừa của năm cho thông báo năm: `{vat, pit, total}` (thuế các quý đã ghi nhận nộp trừ số thuế cả năm); loại khác trả 0 | `tax.view` |
 | GET | `/tax/books/{code}?from=&to=` | Sổ S1a, S2a đến S2e | `tax.view` |
 | GET | `/tax/einvoice/missing` | Hóa đơn chưa có hóa đơn điện tử | `tax.view` |
 | POST | `/tax/einvoice/{invoice_id}/retry` | Gửi lại | `tax.manage` |
@@ -492,7 +494,7 @@ Mọi truy vấn lọc theo `store_id` của người dùng. Module cũ không l
 | Doanh thu lũy kế > 1 tỷ lần đầu trong năm | Đặt `einvoice_status = REQUIRED_PENDING_REGISTRATION`, `einvoice_deadline = ngày cuối quý hiện tại + 30 ngày`; chuyển nghĩa vụ VAT và TNCN sang tính *(v2.4: hai giá trị này được tính khi đọc, không ghi; mục 16, điểm 6)* |
 | Đầu năm (hoặc khi tạo hồ sơ thuế năm) mà `prior_year_revenue` > 1 tỷ | Đặt ngay `einvoice_status = REQUIRED_PENDING_REGISTRATION` nếu chưa REGISTERED; hạn đăng ký hiển thị = ngày đầu năm + 30 ngày [D]; cảnh báo nghiêm trọng khi quá hạn *(v2.5: quá hạn khi ngày hôm nay > hạn đăng ký; đúng ngày hạn chưa quá hạn; mục 16 điểm 21)*. Nếu `prior_year_revenue` trống thì yêu cầu người dùng nhập |
 | Doanh thu lũy kế ≥ 80% của 3 tỷ | Cảnh báo "sắp phải chuyển sang phương pháp lợi nhuận" |
-| Doanh thu lũy kế > 3 tỷ | Chặn tính tự động, thông báo "ngoài phạm vi hệ thống"; nếu đang theo % thì ghi `FORCED_OVER_3B` cho năm sau *(v2.4: quý nào vượt 3 tỷ thì các quý sau trong năm cũng không tính; mục 16, điểm 16)* |
+| Doanh thu lũy kế > 3 tỷ | Vẫn tính các quý theo tỷ lệ, hiện cảnh báo `OVER_PCT_MAX` (mức WARNING, không chặn); nếu cuối năm vẫn trên 3 tỷ thì năm sau mới phải theo lợi nhuận và bị chặn bằng `FORCED_OVER_3B` *(v2.9, thay quy tắc v2.4; mục 16, điểm 16)* |
 | Quá hạn đăng ký hóa đơn điện tử mà chưa REGISTERED | Cảnh báo nghiêm trọng, hiển thị số hóa đơn thiếu |
 | Snapshot VAT hoặc TNCN trên dòng hóa đơn khác bảng luật | Cảnh báo kiểm toán |
 
@@ -823,6 +825,8 @@ Dọn dẹp song song: xóa module cũ `tax_compliance` (bảng `Order`, `is_rec
 
 **Phiên bản 2.8 (18/11/2026):** chủ dự án chốt phạm vi TNCN: **mặc định chỉ tính theo doanh thu (`REVENUE_PERCENT`)**; phương pháp lợi nhuận (`PROFIT_BASED`) hoãn vì cần hóa đơn đầu vào chính xác. Thêm điểm 51 ở mục 16 (cờ `TAX_PROFIT_METHOD_ENABLED`, mã lỗi `TAX_PROFIT_METHOD_UNSUPPORTED`, trạng thái `scope_status`). Không đổi công thức 3.x, số liệu vàng, engine.
 
+**Phiên bản 2.9 (19/12/2026):** sửa quy tắc vượt 3 tỷ giữa năm sau khi đọc nguyên văn ND68 Điều 4 khoản 5 điểm d (bản ký) và ND141: engine tính mọi quý, `OVER_PCT_MAX` hạ từ BLOCKING xuống WARNING, chữ cảnh báo nói rõ "nếu cuối năm vẫn trên 3 tỷ thì năm sau theo lợi nhuận". Ngưỡng miễn thuế là 1 tỷ theo ND141 Điều 1 (hiệu lực 01/01/2026). Còn mở: khóa 2 năm của điểm d áp cho mọi hộ "đang áp dụng" phương pháp lợi nhuận, kể cả hộ bị ép (điểm 20 và câu hỏi kế toán 3.2 cần sửa theo hướng này); quý ghi nhận hàng trả lại và trường hợp năm trước trên 3 tỷ, năm nay dưới 1 tỷ chưa có hướng dẫn chính thức.
+
 
 ---
 
@@ -850,7 +854,7 @@ Mục này do BA thêm ngày 16/11/2026 theo quyết định của chủ dự á
 | 13 | Giá vốn `[10a]` | `Σ InvoiceDetail.cost_price × số lượng` (3.6.2) | `cost_price` là **đơn giá** vốn bình quân lúc bán; `quantity` NUMERIC(18,3) nên tích có thể ra số lẻ đồng; tính bằng Decimal, **làm tròn một lần** ở chỉ tiêu `[10]`; chỉ tính dòng `NORMAL`, `COMBO_CHILD` (dòng `COMBO_PARENT` có `cost_price` 0); giá vốn hàng trả = `unit_cost × quantity` | ADR 12.1 dòng 3, 4; CDA 16/11 (i) | Vừa. Tránh lệch từng đồng do làm tròn từng dòng |
 | 14 | Quyền thuế mặc định | `tax.manage` có sẵn, đề xuất thêm `tax.view` (5.3) | `tax.view` và `tax.manage` mặc định **chỉ ADMIN**; ADMIN ủy quyền được cho MANAGER; các vai trò khác không có. Mọi dữ liệu thuế (doanh thu, thuế, tờ khai, sổ) chỉ người có cờ tương ứng được xem | ADR 12.1 dòng 14; ADR Q-D; CDA 16/11 (f) | Vừa. QA cần kiểm ma trận vai trò × cờ cho từng endpoint |
 | 15 | Thuê bao hết hạn | Chưa nêu (ADR Q-E để mở) | Khi thuê bao `EXPIRED`: xem, preview, xuất vẫn được; **mọi thao tác ghi** (tạo DRAFT, finalize, amend, submitted, `PUT` hồ sơ, retry hóa đơn, nhập chứng từ chi phí, tồn đầu kỳ) bị chặn bằng HTTP 403 mã `SUBSCRIPTION_READ_ONLY` | ADR Q-E; ADR 12.1 dòng 13; CDA 16/11 (e) | Cao. Ghi nhận đã nộp cũng bị chặn khi hết hạn |
-| 16 | Quý vượt 3 tỷ | "Doanh thu lũy kế > 3 tỷ: chặn tính tự động" (mục 6), chưa nói quý sau | Quý nào có doanh thu lũy kế > 3 tỷ thì **các quý sau trong cùng năm cũng không tính** (ngoài phạm vi); các quý trước đó giữ nguyên số đã tính. Quy tắc `FORCED_OVER_3B` cho năm sau giữ nguyên | CDA 16/11 (h); spec mục 6 | Vừa. Biên cho QA: lũy kế đúng 3.000.000.000 vẫn tính, 3.000.000.001 chặn |
+| 16 | Quý vượt 3 tỷ | "Doanh thu lũy kế > 3 tỷ: chặn tính tự động" (mục 6), chưa nói quý sau | **v2.9 thay thế:** mọi quý đều tính theo tỷ lệ dù lũy kế vượt 3 tỷ giữa năm. Lý do: ND68 Điều 4 khoản 5 điểm d chỉ bắt chuyển sang lợi nhuận từ năm tiếp theo và chỉ khi doanh thu thực tế cuối năm trên 3 tỷ; hàng trả lại có thể kéo lũy kế về dưới 3 tỷ. `OVER_PCT_MAX` chỉ cảnh báo. Quyết toán năm (engine) vẫn bỏ qua khi quý cuối năm trên 3 tỷ. Quy tắc `FORCED_OVER_3B` cho năm sau giữ nguyên *(v2.4 cũ: các quý sau không tính, đã bỏ)* | CDA 16/11 (h); spec mục 6 | Vừa. Biên cho QA: lũy kế đúng 3.000.000.000 vẫn tính, 3.000.000.001 chặn |
 | 17 | Giảm VAT 20% trong v1 | Mục 3.4: hóa đơn ghi chú giảm, "khách trả ít hơn, doanh thu phải là số sau giảm"; "phần này chưa thiết kế chi tiết" | Phạm vi v1 chỉ gồm: engine (nhân `vat_rate × 0,8` cho phần `is_vat_reduced_20`), cờ hồ sơ (`vat_reduction_enabled`), đánh dấu sản phẩm (`vat_reduction_status`), ghi chú giảm trên hóa đơn mock (`vat_reduction_noted`). **Không** đổi giá bán, không đổi biên lai POS, không đổi cách tính doanh thu ở 3.3. Cờ giữ tắt mặc định, tự vô hiệu sau 31/12/2026 | CDA 16/11 (c); spec 3.4, Q7 | Vừa. Câu "doanh thu phải là số sau giảm" ở 3.4 không thực hiện trong v1 |
 | 18 | Mục 14.2, 14.3, 14.4 | Danh sách "điểm cần người duyệt" (không chặn bán khi hóa đơn lỗi; chi phí cũ không chứng từ thì không được trừ; bật mặc định giảm 30%) | Thuộc **bản đã duyệt**; không cần duyệt lại | ADR Q-F; CDA 16/11 (d) | Thấp |
 | 19 | Quyết toán khi doanh thu năm ≤ 1 tỷ, chưa nhập số tạm nộp | 3.6.3: hộ doanh thu ≤ 1 tỷ không quyết toán; `[15]` lấy `pit_provisional_paid` | Khi doanh thu năm ≤ 1 tỷ mà `pit_provisional_paid` chưa nhập: coi `[15] = 0`, **không chặn finalize**. Nếu đã nhập số tạm nộp thì phần đó là `[20]` nộp thừa theo 3.6.3 | CDA 16/11 (g); spec 3.6.2, 3.6.3 | Vừa. Biên: doanh thu năm đúng 1.000.000.000 thuộc nhánh này |

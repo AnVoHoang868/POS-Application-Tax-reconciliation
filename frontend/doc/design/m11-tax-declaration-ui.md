@@ -183,6 +183,7 @@ Bảng mã cảnh báo (khóa chuỗi `m11_warn_<mã viết thường>`; giá tr
 | `NEAR_PCT_MAX` | WARNING | — |
 | `OVER_PCT_MAX` | BLOCKING | `method_forced_next_year` ("true" thêm một dòng "Năm sau bắt buộc theo lợi nhuận") |
 | `NEGATIVE_QUARTER_VAT`, `NEGATIVE_QUARTER_PIT`, `NEGATIVE_QUARTER_PROVISIONAL`, `NEGATIVE_NET_REVENUE` | WARNING | — |
+| `YEAR_WITHIN_EXEMPT`, `REVENUE_BACK_UNDER_EXEMPT` | INFO | — (chữ dài, hiện kèm "Quý q:"; không chặn chốt hay xuất) |
 | `NEGATIVE_NET_COGS` | INFO | — |
 | `UNSUPPORTED_INDUSTRY` | BLOCKING | `industry_code`, `revenue` |
 | `VAT_RATE_UNVERIFIED` | BLOCKING | `industry_code` (nếu có) |

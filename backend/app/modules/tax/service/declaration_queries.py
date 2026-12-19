@@ -205,3 +205,35 @@ async def _latest_by_period(
                    tuple_(TaxDeclaration.tax_year, TaxDeclaration.period_type, TaxDeclaration.period_no).in_(periods))
             .group_by(TaxDeclaration.tax_year, TaxDeclaration.period_type, TaxDeclaration.period_no))
     return {(y, t, n): m for y, t, n, m in (await db.execute(stmt)).all()}
+
+
+async def paid_in_quarters(db: AsyncSession, store_id: uuid.UUID, tax_year: int) -> tuple[int, int]:
+    """(VAT, PIT) to pay summed over the quarterly declarations of the year, each quarter in its latest submitted version.
+
+    Only positive amounts count: a negative quarter is not a payment. PosTax does not see the bank payment, only the
+    quarters the owner recorded as submitted (Nghị định 68 Điều 12.2 is what makes the surplus refundable)."""
+    rows = (await db.execute(select(TaxDeclaration).where(
+        TaxDeclaration.store_id == store_id, TaxDeclaration.tax_year == tax_year,
+        TaxDeclaration.period_type == PeriodType.QUARTER.value,
+        TaxDeclaration.status == DeclarationStatus.SUBMITTED.value))).scalars()
+    latest: dict[int, TaxDeclaration] = {}
+    for row in rows:
+        if row.period_no not in latest or row.amendment_no > latest[row.period_no].amendment_no:
+            latest[row.period_no] = row
+    vat = sum(max(row.vat_payable or 0, 0) for row in latest.values())
+    pit = sum(max(row.pit_payable or 0, 0) for row in latest.values())
+    return vat, pit
+
+
+async def has_paid_quarters(db: AsyncSession, store_id: uuid.UUID, tax_year: int) -> bool:
+    """True when a submitted quarter of the year shows tax to pay (the household has paid something to get back)."""
+    return sum(await paid_in_quarters(db, store_id, tax_year)) > 0
+
+
+async def overpaid_of_year(db: AsyncSession, store_id: uuid.UUID, declaration: dict) -> tuple[int, int]:
+    """(VAT, PIT) paid in the quarters beyond what the annual declaration owes: the surplus section E of 01/TKN-CNKD
+    asks the tax office to refund or offset. A notice of a household at 1 billion or less owes nothing, so the whole
+    paid amount is surplus; an annual figure above that is taken off first."""
+    vat, pit = await paid_in_quarters(db, store_id, declaration["tax_year"])
+    return (max(vat - max(declaration.get("vat_payable") or 0, 0), 0),
+            max(pit - max(declaration.get("pit_payable") or 0, 0), 0))

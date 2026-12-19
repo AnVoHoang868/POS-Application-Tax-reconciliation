@@ -98,12 +98,13 @@ Trả lời của kế toán:
 
 ### Câu 3.2 (B) Hộ bị ép lợi nhuận do doanh thu năm trước > 3 tỷ có bị khóa 2 năm không
 
-- **Bối cảnh:** Phương pháp lợi nhuận bắt buộc khi doanh thu năm trước > 3 tỷ.
+- **Bối cảnh:** Phương pháp lợi nhuận bắt buộc khi doanh thu năm trước > 3 tỷ. Nguyên văn ND68 Điều 4 khoản 5 điểm d yêu cầu hộ "đang áp dụng" phương pháp lợi nhuận ổn định 02 năm liên tục kể từ năm đầu tiên áp dụng, và không tách riêng hộ bị buộc với hộ tự chọn. Vì vậy cách đọc "hộ bị buộc cũng bị khóa 2 năm" (phương án B) có cơ sở văn bản, còn cách hệ thống đang làm (phương án A) là quyết định thiết kế.
 - **Hệ thống đang làm [A/D]:** Khóa 2 năm chỉ áp cho lựa chọn tự nguyện (`CHOSEN`), không áp cho bắt buộc (`FORCED_OVER_3B`). Hồ sơ bắt buộc tự gỡ khi doanh thu năm trước được sửa xuống ≤ 3 tỷ (spec mục 16 điểm 20, quyết định điều phối viên; chưa có văn bản).
 - **Ví dụ:** Doanh thu 2026 là 3,5 tỷ nên 2027 bắt buộc lợi nhuận. Doanh thu 2027 là 2,8 tỷ nên 2028 hệ thống cho quay về %, không đòi giữ lợi nhuận đủ 2 năm.
 - **Phương án:** A) Đúng như hệ thống. B) Hộ bắt buộc cũng phải giữ lợi nhuận tối thiểu 2 năm. C) Khác.
 - **Câu hỏi:** Chọn A, B hay C?
 - **Hệ quả nếu chọn B:** Hộ quay về % quá sớm có thể bị tính sai phương pháp.
+- **Lưu ý phản biện:** Phương pháp lợi nhuận hiện đang tắt (`TAX_PROFIT_METHOD_ENABLED=false`) và hộ có doanh thu năm trước > 3 tỷ bị chặn xuất tờ khai, nên chênh lệch giữa A và B chưa ảnh hưởng đến đầu ra của ứng dụng.
 
 Trả lời của kế toán:
 

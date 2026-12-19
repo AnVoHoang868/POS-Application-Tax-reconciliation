@@ -36,6 +36,8 @@ val TAX_WARNING_LABELS: Map<String, Int> = mapOf(
     "PROVISIONAL_IS_SUGGESTION" to R.string.m11_warn_provisional_is_suggestion,
     WARNING_PROVISIONAL_PAID_REQUIRED to R.string.m11_warn_provisional_paid_required,
     "SETTLEMENT_NOT_REQUIRED" to R.string.m11_warn_settlement_not_required,
+    "YEAR_WITHIN_EXEMPT" to R.string.m11_warn_year_within_exempt,
+    "REVENUE_BACK_UNDER_EXEMPT" to R.string.m11_warn_revenue_back_under_exempt,
     "PROFILE_MISSING" to R.string.m11_warn_profile_missing,
     "PRIOR_YEAR_REVENUE_MISSING" to R.string.m11_warn_prior_year_revenue_missing,
     "EINVOICE_REGISTRATION_REQUIRED" to R.string.m11_warn_einvoice_registration_required,

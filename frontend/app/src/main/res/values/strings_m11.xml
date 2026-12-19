@@ -176,8 +176,8 @@
     <string name="m11_warn_pit_reduction_near_limit">Doanh thu năm sắp chạm 10 tỷ đồng. Vượt mức này sẽ không còn được giảm 30% thuế TNCN và phải nộp bù phần đã giảm.</string>
     <string name="m11_warn_pit_reduction_lost">Doanh thu lũy kế vượt 10 tỷ đồng từ quý %1$s: không còn được giảm 30% thuế TNCN, phải nộp bù phần đã giảm và khai điều chỉnh theo Mẫu số 03. Số nộp bù không bị tính tiền chậm nộp đến hạn nộp hồ sơ của kỳ này.</string>
     <string name="m11_warn_near_pct_max">Doanh thu gần mức tối đa của phương pháp theo tỷ lệ</string>
-    <string name="m11_warn_over_pct_max">Doanh thu vượt mức tối đa của phương pháp theo tỷ lệ. Hệ thống không tính tự động phần vượt.</string>
-    <string name="m11_warn_over_pct_max_forced">Năm sau bắt buộc tính theo lợi nhuận.</string>
+    <string name="m11_warn_over_pct_max">Doanh thu năm đã vượt 3 tỷ đồng. Các quý vẫn tính theo tỷ lệ; nếu cuối năm vẫn trên 3 tỷ thì từ năm sau phải tính TNCN theo lợi nhuận (Nghị định 68/2026, Điều 4).</string>
+    <string name="m11_warn_over_pct_max_forced">Hệ thống chưa hỗ trợ phương pháp lợi nhuận nên năm sau chưa lập được tờ khai trong ứng dụng.</string>
     <string name="m11_warn_negative_quarter_vat">Thuế GTGT trong quý âm</string>
     <string name="m11_warn_negative_quarter_pit">Thuế TNCN trong quý âm</string>
     <string name="m11_warn_negative_quarter_provisional">Số tạm nộp trong quý âm</string>
@@ -189,6 +189,8 @@
     <string name="m11_warn_provisional_is_suggestion">Số tạm nộp chỉ là gợi ý</string>
     <string name="m11_warn_provisional_paid_required">Cần nhập số thuế đã tạm nộp trong năm</string>
     <string name="m11_warn_settlement_not_required">Không phải quyết toán thuế</string>
+    <string name="m11_warn_year_within_exempt">Doanh thu lũy kế năm chưa vượt 1 tỷ đồng nên chưa phát sinh thuế GTGT và TNCN. Theo Nghị định 68/2026, hộ ở mức này không khai thuế theo quý mà thông báo doanh thu năm bằng mẫu 01/TKN-CNKD, từ 01/01 đến hết 31/01 năm sau. Tờ khai quý này chỉ để tham khảo.</string>
+    <string name="m11_warn_revenue_back_under_exempt">Do trả hàng, doanh thu lũy kế năm đã giảm xuống không quá 1 tỷ đồng, nên số thuế của quý này âm. Số thuế đã nộp ở các quý trước có thể được hoàn trả hoặc bù trừ theo Điều 12 Nghị định 68/2026; khi nộp thông báo năm (mẫu 01/TKN-CNKD) hộ có thể đề nghị hoàn trả. Hiện chưa có hướng dẫn chính thức về việc quý này có phải nộp tờ khai hay không, bạn nên hỏi chi cục thuế quản lý trước khi nộp.</string>
     <string name="m11_warn_profile_missing">Chưa có hồ sơ thuế của năm</string>
     <string name="m11_warn_prior_year_revenue_missing">Chưa có doanh thu năm trước</string>
     <string name="m11_warn_einvoice_registration_required">Cần đăng ký hóa đơn điện tử, hạn %1$s</string>
@@ -355,7 +357,13 @@
     <string name="m11_exp_btn_busy">Đang xuất...</string>
     <string name="m11_exp_note">Bảng đối chiếu, không phải mẫu nộp thuế. Bản nháp có chữ NHÁP.</string>
     <string name="m11_exp_note_word">Theo mẫu 01/CNKD, số liệu lấy từ tờ khai đã lưu. Bản nháp có chữ NHÁP.</string>
-    <string name="m11_exp_note_word_notice">Theo mẫu 01/TKN-CNKD, chỉ ghi doanh thu năm. Bản nháp có chữ NHÁP.</string>
+    <string name="m11_exp_note_word_notice">Theo mẫu 01/TKN-CNKD: doanh thu năm và số nộp thừa (nếu có). Bản nháp có chữ NHÁP.</string>
+    <string name="m11_over_title">Thuế đã nộp thừa trong năm</string>
+    <string name="m11_over_summary">Các quý đã nộp lớn hơn số thuế cả năm: thừa %1$s. Chọn cách đề nghị cơ quan thuế xử lý, hệ thống điền số vào mục E của mẫu 01/TKN-CNKD.</string>
+    <string name="m11_over_refund">Đề nghị hoàn trả (mục [49])</string>
+    <string name="m11_over_offset">Bù trừ vào khoản phải nộp phát sinh sau (mục [50])</string>
+    <string name="m11_over_guide_title">Cách điền phần còn lại sau khi xuất file</string>
+    <string name="m11_over_guide_body">1. Số tiền ở mục [49] hoặc [50] đã điền sẵn theo lựa chọn của bạn; hãy đối chiếu với biên lai các quý đã nộp.\n2. Mục [51] (thông tin hoàn trả): nếu chọn hoàn trả, tự điền tên chủ tài khoản, số tài khoản và ngân hàng nhận tiền. Ứng dụng không lưu các thông tin này.\n3. Bảng [52] đến [64]: chỉ điền nếu muốn bù trừ với một khoản nợ hoặc khoản thuế phát sinh cụ thể; nếu không thì để trống.\n4. Ký tên, ghi ngày và nộp trong tháng 1 năm sau.\nViệc duyệt hoàn trả hoặc bù trừ do cơ quan thuế thực hiện; cần hỏi thêm thì liên hệ chi cục thuế quản lý.</string>
     <string name="m11_exp_share_title">Chia sẻ tệp đã xuất</string>
     <string name="m11_exp_err_rate">Đang có lượt xuất khác. Hãy thử lại sau vài giây.</string>
     <string name="m11_exp_err_permission">Bạn không có quyền xuất tờ khai.</string>

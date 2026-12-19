@@ -20,7 +20,9 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -82,6 +84,16 @@ private fun NotificationEvent.style(): EventStyle = when (this) {
         EventStyle(Icons.Default.Cancel, EventTone.Danger, R.string.noti_ev_stock_cancelled_title, R.string.noti_ev_stock_cancelled_body)
     NotificationEvent.BANK_TRANSFER_REVIEW ->
         EventStyle(Icons.Default.AccountBalance, EventTone.Info, R.string.noti_ev_bank_review_title, R.string.noti_ev_bank_review_body)
+    NotificationEvent.TAX_NEAR_EXEMPT ->
+        EventStyle(Icons.Default.Warning, EventTone.Action, R.string.noti_ev_tax_near_title, R.string.noti_ev_tax_near_body)
+    NotificationEvent.TAX_EXEMPT_EXCEEDED ->
+        EventStyle(Icons.Default.Warning, EventTone.Danger, R.string.noti_ev_tax_exceeded_title, R.string.noti_ev_tax_exceeded_body)
+    NotificationEvent.TAX_EINVOICE_DUE_SOON ->
+        EventStyle(Icons.Default.Receipt, EventTone.Action, R.string.noti_ev_tax_einv_soon_title, R.string.noti_ev_tax_einv_soon_body)
+    NotificationEvent.TAX_EINVOICE_OVERDUE ->
+        EventStyle(Icons.Default.Receipt, EventTone.Danger, R.string.noti_ev_tax_einv_overdue_title, R.string.noti_ev_tax_einv_overdue_body)
+    NotificationEvent.TAX_REVENUE_BACK_UNDER ->
+        EventStyle(Icons.Default.Warning, EventTone.Info, R.string.noti_ev_tax_back_title, R.string.noti_ev_tax_back_body)
     // Loại sự kiện chưa biết: dùng chữ do máy chủ gửi.
     NotificationEvent.UNKNOWN -> EventStyle(Icons.Default.Notifications, EventTone.Info, null, null)
 }

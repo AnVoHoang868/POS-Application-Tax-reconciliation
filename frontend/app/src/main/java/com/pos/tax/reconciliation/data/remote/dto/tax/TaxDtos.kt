@@ -263,6 +263,14 @@ data class ManualInputsDto(
     fun toDomain() = ManualInputs(pitProvisionalPaid, disasterReduction)
 }
 
+/** Số thuế đã nộp thừa trong năm của thông báo năm (mục E của 01/TKN-CNKD), đồng. */
+@JsonClass(generateAdapter = true)
+data class OverpaidDto(
+    @Json(name = "vat") val vat: Long = 0,
+    @Json(name = "pit") val pit: Long = 0,
+    @Json(name = "total") val total: Long = 0
+)
+
 @JsonClass(generateAdapter = true)
 data class FinalizeRequestDto(@Json(name = "inputs_hash") val inputsHash: String)
 

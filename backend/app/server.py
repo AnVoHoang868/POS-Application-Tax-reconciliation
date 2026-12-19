@@ -42,6 +42,7 @@ from app.modules.notifications import devices_router, notifications_router
 from app.modules.notifications.fcm import get_fcm_client
 from app.modules.notifications.worker import run_push_loop
 from app.modules.tax.einvoice.factory import get_provider
+from app.modules.tax.alerts import run_tax_alert_loop
 from app.modules.tax.einvoice.worker import run_einvoice_loop
 
 
@@ -69,10 +70,14 @@ async def lifespan(app: FastAPI):
     if get_fcm_client() is not None:
         push_task = asyncio.create_task(run_push_loop(AsyncSessionLocal, settings.FCM_PUSH_INTERVAL_SECONDS))
 
+    tax_alert_task = None
+    if settings.TAX_ALERT_ENABLED:
+        tax_alert_task = asyncio.create_task(run_tax_alert_loop(AsyncSessionLocal, settings.TAX_ALERT_SECONDS))
+
     yield
 
     # Shutdown
-    for task in (expiry_task, einvoice_task, push_task):
+    for task in (expiry_task, einvoice_task, push_task, tax_alert_task):
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)

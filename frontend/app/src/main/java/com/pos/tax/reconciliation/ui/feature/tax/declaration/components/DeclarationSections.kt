@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import com.pos.tax.reconciliation.ui.common.AppSurfaceCard
 import com.pos.tax.reconciliation.ui.common.AppTextField
 import com.pos.tax.reconciliation.ui.common.ChipTone
 import com.pos.tax.reconciliation.ui.common.MoneyText
+import com.pos.tax.reconciliation.ui.feature.tax.declaration.OverpaidAction
 import com.pos.tax.reconciliation.ui.common.accentColor
 import com.pos.tax.reconciliation.ui.feature.tax.components.TaxOverdueChip
 import com.pos.tax.reconciliation.ui.feature.tax.components.WARNING_SOURCE_CHANGED
@@ -161,6 +163,58 @@ private fun MetaText(text: String) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** Thông báo năm có thuế nộp thừa: hộ chọn hoàn trả hoặc bù trừ (điền vào [49] hoặc [50] của mẫu), kèm hướng dẫn phần phải tự điền. */
+@Composable
+private fun OverpaidChoice(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -> Unit) {
+    var guideOpen by rememberSaveable { mutableStateOf(false) }
+    AppSectionCard(stringResource(R.string.m11_over_title), Icons.Default.Info, tonal = true) {
+        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
+            Text(
+                stringResource(R.string.m11_over_summary, MoneyInput.format(state.overpaidTotal)),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            OverpaidOption(R.string.m11_over_refund, OverpaidAction.REFUND, state, onEvent)
+            OverpaidOption(R.string.m11_over_offset, OverpaidAction.OFFSET, state, onEvent)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().heightIn(min = PosSize.touch)
+                    .clickable(role = Role.Button) { guideOpen = !guideOpen }.testTag("tax_decl_over_guide")
+            ) {
+                Text(
+                    stringResource(R.string.m11_over_guide_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(if (guideOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+            }
+            if (guideOpen) {
+                Text(
+                    stringResource(R.string.m11_over_guide_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverpaidOption(
+    @androidx.annotation.StringRes label: Int, action: OverpaidAction,
+    state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().heightIn(min = PosSize.touch)
+            .clickable(role = Role.RadioButton) { onEvent(TaxDeclarationUiEvent.OnOverpaidActionChanged(action)) }
+            .testTag("tax_decl_over_" + action.code)
+    ) {
+        RadioButton(selected = state.overpaidAction == action, onClick = null)
+        Text(stringResource(label), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = PosSpacing.s))
+    }
+}
+
 /** Khối "Xuất tệp" (chỉ khi đã lưu): tờ khai quý xuất Word, loại khác xuất Excel đối chiếu; dùng được cả khi hết hạn, thiếu gói thì báo gói cao hơn. */
 @Composable
 fun ExportBlock(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -> Unit) {
@@ -171,6 +225,7 @@ fun ExportBlock(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.s)) {
+        if (state.showsOverpaidChoice) OverpaidChoice(state, onEvent)
         AppOutlinedButton(
             text = stringResource(
                 when {
