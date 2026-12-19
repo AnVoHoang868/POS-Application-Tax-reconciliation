@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
+from app.modules.ai import pii
 from app.modules.ai.app_guide import APP_GUIDES
 from app.modules.ai.data_tools import CODE_LABELS, DATA_TOOL_RUNNERS, INTERNAL_CODES, _warning_text
 from app.modules.ai.tools import (
@@ -37,6 +38,15 @@ from tests.returns.return_helpers import do_return, rline
 
 def vn_today() -> date:
     return datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
+
+
+def _keys(value) -> set:
+    """Every key at any depth of a tool result: what the PII allowlist must let through to the model."""
+    if isinstance(value, dict):
+        return set(value).union(*(_keys(v) for v in value.values()))
+    if isinstance(value, list):
+        return set().union(*(_keys(v) for v in value))
+    return set()
 
 
 async def run_tools(shop: dict, product_name: str) -> dict:
@@ -93,6 +103,8 @@ async def test_data_tools_return_exact_figures_per_store(client):
     await sell(client, b["staff"], [item(p_b, "1")], [pay("CASH", b["cash"], 300_000)])
 
     ra = await run_tools(a, p1["name"])
+    # a key missing from the allowlist is dropped before the model sees it (the app guide once lost its steps)
+    assert _keys([v for k, v in ra.items() if k != "cashflow"]) - pii.ALLOWED_KEYS == set()
     # 200,000 sold − 100,000 refunded; the pending invoice is not revenue
     assert ra["get_today_overview"] == {"period_label": "hôm nay", "revenue": 100_000, "invoice_count": 1,
                                         "gross_profit": 40_000}  # (2 − 1) × (100,000 − 60,000)
@@ -244,6 +256,7 @@ async def test_tax_and_reconciliation_tools_read_m11_and_m10(client):
     await insert_declaration(shop, status="DRAFT", period_no=2, year=year)  # the helper's due date 30/04 has passed
 
     r = await _m10_m11_tools(shop)
+    assert _keys([*(v for k, v in r.items() if k != "guides"), *r["guides"].values()]) - pii.ALLOWED_KEYS == set()
     # the model reads meanings, never a code it could echo back ("revenue_group là UP_TO_EXEMPT")
     assert not set(re.findall(r"\w+", json.dumps(r, ensure_ascii=False, default=str))) & INTERNAL_CODES
     tax = r["tax"]

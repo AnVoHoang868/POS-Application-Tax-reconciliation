@@ -53,9 +53,11 @@ ALLOWED_KEYS = frozenset({
     "registration_status", "overdue", "setup_status", "issuing_since", "missing_count", "missing_amount",
     "failed_count", "missing", "completed_at", "reason", "error_message",
     "pending_count", "pending_amount", "unverified_payment_count", "results", "result", "processing_status",
-    "book_balance", "statement_balance", "last_imported_at", "kind", "invoice_code", "expected_amount",
+    "book_balance", "statement_balance", "difference", "last_imported_at", "kind", "invoice_code", "expected_amount",
     "actual_amount", "difference_amount", "discrepancy_reason", "transaction_date", "hours_waiting", "confirmed_at",
-    "payment_amount",
+    "payment_amount", "auto_sync", "enabled", "last_received",
+    # app guide: fixed steps written in code, plus counts and status labels of the store
+    "topic", "title", "steps", "notes", "current_status", "connection_status", "bank_account_count",
     # document excerpts (public documents)
     "doc_number", "doc_title", "article", "clause", "effective_from", "text", "amended_by",
 })
