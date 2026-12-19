@@ -24,6 +24,7 @@ from langgraph.graph import END, START, StateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai import pii
+from app.modules.ai.data_tools import INTERNAL_CODES
 from app.modules.ai.llm import LLMClient, LLMUsage
 from app.modules.ai.planning import ExecutionPlan, PlanInvalid, parse_plan
 from app.modules.ai.retrieval import Retriever, rrf
@@ -97,6 +98,35 @@ def unsupported_numbers(answer: str, evidence: list[dict[str, Any]], *texts: str
             allowed |= vc
     return [token for token, values in _numbers(_CITE_RE.sub("", answer)).items()
             if not (token.isdigit() and len(token) == 1) and not values & allowed]
+
+
+# ==========================================
+# ANSWER CHECK: no field names or codes from the evidence
+# ==========================================
+_ASIDE_RE = re.compile(r"[ \t]*(?:\[[^\[\]]*\]|\([^()]*\))")  # one [..] or (..), with the spaces before it
+
+
+def _field_names(value: Any) -> set[str]:
+    """snake_case keys anywhere in the evidence: the names the model may echo ("revenue_group")."""
+    if isinstance(value, dict):
+        return {k for k in value if "_" in k}.union(*(_field_names(v) for v in value.values()))
+    if isinstance(value, list):
+        return set().union(*(_field_names(v) for v in value))
+    return set()
+
+
+def strip_internal_names(answer: str, evidence: list[dict[str, Any]]) -> tuple[str, list[str]]:
+    """Drop every aside that shows an evidence field name or a code ("[giá trị revenue_group là `UP_TO_EXEMPT`]")
+    and every backtick. Returns the text and the names still left in it, which the caller only logs: rewording a
+    sentence is the model's job, not a regex's.
+    shortcut: single-word keys (status, result) are not looked for; add them if the eval shows such leaks."""
+    names = _field_names(evidence) | INTERNAL_CODES
+
+    def internal(text: str) -> list[str]:
+        return sorted(names & set(re.findall(r"\w+", text)))
+
+    answer = _ASIDE_RE.sub(lambda m: "" if internal(m.group(0)) else m.group(0), answer).replace("`", "")
+    return answer, internal(answer)
 
 
 # ==========================================
@@ -205,6 +235,10 @@ async def answer(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any
     sent = pii.filter_evidence(evidence)
     text, usage = await deps.llm.answer(question=state["question"], history=history, evidence=sent)
     text = text.replace(DOCS_DISCLAIMER, "").strip()  # the model may copy the line from earlier turns; code adds it once
+    text, leaked = strip_internal_names(text, sent)
+    if leaked:  # only the count, like the number check below (chat content is not logged, M13-R5)
+        logger.warning("ai.answer %d field name(s) or code(s) left in the answer, tools=%s", len(leaked),
+                       state.get("tools_used"))
 
     invented = unsupported_numbers(text, sent, state["question"], *(turn["content"] for turn in history))
     if invented:
