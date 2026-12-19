@@ -24,7 +24,24 @@ services:
       # AI_EMBEDDING_URL=http://100.x.y.z:8081 with a short timeout so a dropped tunnel fails fast (503, quota kept).
       AI_EMBEDDING_URL: ${AI_EMBEDDING_URL:-http://embedding:80}
       AI_EMBEDDING_TIMEOUT_SECONDS: ${AI_EMBEDDING_TIMEOUT_SECONDS:-30}
+      # BR-SEC-04: cơ sở dữ liệu không dùng mật khẩu mặc định trong repo; ứng dụng cũng từ chối khởi động nếu còn mật khẩu đó.
+      DATABASE_URL: postgresql+asyncpg://postax_user:${POSTGRES_PASSWORD:?bắt buộc đặt POSTGRES_PASSWORD (chỉ chữ và số, ví dụ openssl rand -hex 24)}@postgres:5432/${POSTAX_DB:-postax_db}
     command: uvicorn app.server:app --host 0.0.0.0 --port 8000
+    # Container hardening. EC2 has 2 GB RAM shared with PostgreSQL, so one runaway request must not take the whole host down.
+    mem_limit: 768m
+    cpus: 1.5
+    pids_limit: 256
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true          # /app (code + media) stays writable through the bind mount of docker-compose.yml
+    tmpfs: ["/tmp"]
+  postgres:
+    environment:
+      # Only applied when the data directory is first created; an existing database needs ALTER USER (see deploy/README-security.md).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?bắt buộc đặt POSTGRES_PASSWORD}
+    # The database is reachable only from the backend over the internal docker network, never from the host or the Internet.
+    ports: !reset []
+    security_opt: ["no-new-privileges:true"]
   einvoice-mock:
     profiles: ["demo"]
     environment:

@@ -2,6 +2,8 @@ from pydantic import ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
+from sqlalchemy.engine import make_url
+
 # Development-only values (BR-SEC-04). They are public (they are in the repository): any environment other than
 # development/test refuses to start with them, or without a value at all.
 DEV_JWT_SECRET_KEY = "pos-tax-super-secret-key-change-in-production-min-32-chars-long"
@@ -24,6 +26,20 @@ def unsafe_secret_problems(jwt_key: Optional[str]) -> list[str]:
     elif len(jwt_key) < JWT_SECRET_MIN_LENGTH:
         problems.append(f"JWT_SECRET_KEY phải dài ít nhất {JWT_SECRET_MIN_LENGTH} ký tự")
     return problems
+
+
+DEV_DB_PASSWORD = "postax_password"  # the password committed in docker-compose.yml and in the DATABASE_URL default
+
+
+def unsafe_database_problems(database_url: Optional[str]) -> list[str]:
+    """Why this DATABASE_URL must not run outside development/test (empty list = fine). Never echoes the URL."""
+    try:
+        password = make_url(database_url or "").password
+    except Exception:  # unparsable URL: report the variable, not its content
+        return ["DATABASE_URL không hợp lệ"]
+    if not password or password == DEV_DB_PASSWORD:
+        return ["DATABASE_URL còn dùng mật khẩu cơ sở dữ liệu mặc định hoặc để trống"]
+    return []
 
 
 class Settings(BaseSettings):
@@ -140,7 +156,7 @@ class Settings(BaseSettings):
         """BR-SEC-04: outside development/test the application does not start without real secrets. Messages name the
         variable only, never a value."""
         if not is_relaxed_environment(self.ENVIRONMENT):
-            problems = unsafe_secret_problems(self.JWT_SECRET_KEY)
+            problems = unsafe_secret_problems(self.JWT_SECRET_KEY) + unsafe_database_problems(self.DATABASE_URL)
             if problems:
                 raise ValueError(
                     f"Cấu hình không an toàn cho ENVIRONMENT={self.ENVIRONMENT} (BR-SEC-04): " + "; ".join(problems))
