@@ -38,6 +38,7 @@ from app.db.models.store import Store
 from app.db.models.bank import BankTransaction
 from app.db.models.ledger import Reconciliation
 from app.modules.reconciliation.service import ReconciliationService
+from app.modules.tax.books.warning_labels import WARNING_LABELS
 from app.modules.tax.einvoice import queries as einvoice_queries
 from app.modules.tax.service.declaration_queries import list_declarations
 from app.modules.tax.service.inputs import find_profile
@@ -409,6 +410,13 @@ async def _pending_invoices(ctx: ToolContext, params: BaseModel) -> ToolResult:
             "oldest_minutes": int((now - oldest).total_seconds() // 60) if oldest else 0}
 
 
+def _warning_text(warning: dict[str, Any]) -> str:
+    """A tax warning in the engine's own Vietnamese words, so the model repeats a decided conclusion (e.g. tax paid
+    earlier can be refunded once returns pull the year back under the threshold) instead of guessing from a code."""
+    text = WARNING_LABELS.get(warning["code"], str(warning["code"]))
+    return f"Quý {warning['quarter']}: {text}" if warning["quarter"] else text
+
+
 async def _current_tax_preview(ctx: ToolContext, params: TaxYearParams) -> ToolResult:
     """`GET /tax/summary` of M11 for the store, trimmed to what an answer needs. Every figure and conclusion
     (revenue group, e-invoice obligation, warnings) comes from the tax engine; the model only words them."""
@@ -448,7 +456,7 @@ async def _current_tax_preview(ctx: ToolContext, params: TaxYearParams) -> ToolR
         "einvoice_status": str(s["einvoice_status"]),
         "einvoice_deadline": vn_date(s["einvoice_deadline"]) if s["einvoice_deadline"] else None,
         "blocked": s["blocked"],
-        "warnings": [f"{w['code']}" + (f" (quý {w['quarter']})" if w["quarter"] else "") for w in s["warnings"]],
+        "warnings": [_warning_text(w) for w in s["warnings"]],
         "unsupported_products": [p["name"] for p in s["unsupported_products"]][:LIST_LIMIT],
     }
 
