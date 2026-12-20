@@ -126,6 +126,18 @@ def create_app() -> FastAPI:
                             headers=headers, media_type="application/json")
         return response
 
+    @app.middleware("http")
+    async def security_headers_middleware(request: Request, call_next):
+        """Baseline hardening headers. HSTS is sent by Nginx (it is the one terminating HTTPS), not here.
+        API responses carry business data (revenue, tax, customers), so they must not be cached by browsers or proxies."""
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        if request.url.path.startswith(api_prefix):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
     # Middlewares
     app.add_middleware(
         CORSMiddleware,
