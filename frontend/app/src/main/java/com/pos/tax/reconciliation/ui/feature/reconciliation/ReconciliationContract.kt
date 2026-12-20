@@ -64,6 +64,8 @@ sealed interface ReconciliationUiEvent {
     data object OnRetryList : ReconciliationUiEvent
     data object OnLoadMore : ReconciliationUiEvent
     data class OnOpenDetail(val id: String) : ReconciliationUiEvent
+    /** Unverified tab: a hand-confirmed payment has no reconciliation row yet, so its invoice is what to look at. */
+    data class OnOpenInvoice(val invoiceId: String) : ReconciliationUiEvent
     data object OnCloseDetail : ReconciliationUiEvent
     data object OnOpenImport : ReconciliationUiEvent
     data object OnCloseImport : ReconciliationUiEvent
@@ -74,6 +76,7 @@ sealed interface ReconciliationUiEvent {
 
 sealed interface ReconciliationUiEffect {
     data class ShowMessage(val message: ReconMessage) : ReconciliationUiEffect
+    data class OpenInvoice(val invoiceId: String) : ReconciliationUiEffect
 }
 
 enum class ReconMessage { Resolved }

@@ -115,11 +115,13 @@ fun BankTransactionRow(item: BankTransaction, onClick: () -> Unit, modifier: Mod
  * tappable (no detail API). The waiting time is colored by [unverifiedWaitTone] and always written out.
  */
 @Composable
-fun UnverifiedPaymentRow(item: UnverifiedPayment, modifier: Modifier = Modifier) {
+fun UnverifiedPaymentRow(item: UnverifiedPayment, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PosSpacing.m),
         modifier = modifier.fillMaxWidth().heightIn(min = PosSize.reconRowMin)
+            .clip(RoundedCornerShape(PosRadius.tile))
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = PosSpacing.s, vertical = PosSpacing.s)
             .testTag("recon_unverified_${item.paymentId}")
     ) {

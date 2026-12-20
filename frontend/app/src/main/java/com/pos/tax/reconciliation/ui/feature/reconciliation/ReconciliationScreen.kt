@@ -70,7 +70,7 @@ import com.pos.tax.reconciliation.ui.theme.PosSpacing
  * screen (both open from the state, so the Dashboard needs no extra navigation).
  */
 @Composable
-fun ReconciliationScreen(viewModel: ReconciliationViewModel = hiltViewModel()) {
+fun ReconciliationScreen(onOpenInvoice: (String) -> Unit = {}, viewModel: ReconciliationViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val online by rememberIsOnline()
     val showMessage = rememberSnackMessage()
@@ -83,6 +83,7 @@ fun ReconciliationScreen(viewModel: ReconciliationViewModel = hiltViewModel()) {
                 is ReconciliationUiEffect.ShowMessage -> when (effect.message) {
                     ReconMessage.Resolved -> showMessage(resolvedText)
                 }
+                is ReconciliationUiEffect.OpenInvoice -> onOpenInvoice(effect.invoiceId)
             }
         }
     }
@@ -227,7 +228,9 @@ private fun LazyListScope.unverifiedItems(uiState: ReconciliationUiState, onEven
         }
         else -> {
             item(key = "unverified_total") { UnverifiedTotalLine(uiState.unverifiedTotal, uiState.unverifiedTotalAmount) }
-            items(list.items, key = { it.paymentId }) { UnverifiedPaymentRow(it) }
+            items(list.items, key = { it.paymentId }) {
+                UnverifiedPaymentRow(it, onClick = { onEvent(ReconciliationUiEvent.OnOpenInvoice(it.invoiceId)) })
+            }
             item(key = "footer") {
                 ReconListFooter(list.isLoadingMore, list.error != null, onRetry = { onEvent(ReconciliationUiEvent.OnLoadMore) })
             }

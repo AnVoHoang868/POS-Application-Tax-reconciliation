@@ -16,7 +16,7 @@ import com.pos.tax.reconciliation.ui.common.AppScreenScaffold
  * từ thông báo. Thân màn và nút nhập sao kê dùng chung một ViewModel vì cùng nằm trong một đích điều hướng.
  */
 @Composable
-fun ReconciliationPage(onNavigateBack: () -> Unit) {
+fun ReconciliationPage(onNavigateBack: () -> Unit, onOpenInvoice: (String) -> Unit) {
     AppScreenScaffold(
         drawBehindStatusBar = true,
         topBar = {
@@ -29,6 +29,6 @@ fun ReconciliationPage(onNavigateBack: () -> Unit) {
             }
         }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) { ReconciliationScreen() }
+        Box(Modifier.fillMaxSize().padding(padding)) { ReconciliationScreen(onOpenInvoice = onOpenInvoice) }
     }
 }

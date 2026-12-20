@@ -228,6 +228,16 @@ class ReconciliationViewModelTest {
     }
 
     @Test
+    fun `unverified row asks the screen to open its invoice`() = runTest {
+        val vm = vm()
+        vm.uiEffect.test {
+            vm.onEvent(ReconciliationUiEvent.OnOpenInvoice("inv-9"))
+            assertEquals(ReconciliationUiEffect.OpenInvoice("inv-9"), awaitItem())
+        }
+        assertNull(vm.uiState.value.detailId) // the reconciliation detail sheet stays closed
+    }
+
+    @Test
     fun `message effect reaches the screen`() = runTest {
         val vm = vm()
         vm.uiEffect.test {

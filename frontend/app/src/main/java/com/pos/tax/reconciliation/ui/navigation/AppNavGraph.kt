@@ -394,7 +394,11 @@ fun AppNavGraph(
 
         // Đối soát là route riêng (có nút Back); tab thanh dưới chỉ là lối vào, như tab Bán hàng.
         composable(route = ScreenDestination.ReconciliationPage.route) {
-            ReconciliationPage(onNavigateBack = { navController.popBackStackSafely() })
+            ReconciliationPage(
+                onNavigateBack = { navController.popBackStackSafely() },
+                // read-only detail, like invoices opened from a report: the payment is checked, not edited, here
+                onOpenInvoice = { id -> navController.navigateSafely(ScreenDestination.PosInvoiceDetail.createRoute(id, readOnly = true)) }
+            )
         }
 
         // Sổ nợ nhà cung cấp: route riêng (không nằm trong khung Dashboard), mở từ menu Thêm.

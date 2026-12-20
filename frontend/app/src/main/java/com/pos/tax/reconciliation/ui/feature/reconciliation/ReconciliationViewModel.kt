@@ -70,6 +70,7 @@ class ReconciliationViewModel @Inject constructor(
             ReconciliationUiEvent.OnRetryList -> loadFirst(_uiState.value.tab)
             ReconciliationUiEvent.OnLoadMore -> loadMore(_uiState.value.tab)
             is ReconciliationUiEvent.OnOpenDetail -> _uiState.update { it.copy(detailId = event.id) }
+            is ReconciliationUiEvent.OnOpenInvoice -> viewModelScope.launch { _uiEffect.send(ReconciliationUiEffect.OpenInvoice(event.invoiceId)) }
             ReconciliationUiEvent.OnCloseDetail -> _uiState.update { it.copy(detailId = null) }
             ReconciliationUiEvent.OnOpenImport -> if (_uiState.value.canWrite) _uiState.update { it.copy(showImport = true) }
             ReconciliationUiEvent.OnCloseImport -> _uiState.update { it.copy(showImport = false) }
