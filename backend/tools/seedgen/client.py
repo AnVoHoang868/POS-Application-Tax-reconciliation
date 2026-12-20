@@ -35,11 +35,13 @@ class ApiClient:
 
     async def request(self, method: str, path: str, *, as_user: Optional[str] = None,
                       json_body: Any = None, params: Optional[dict] = None,
-                      expect: tuple[int, ...] = (200, 201)) -> Any:
+                      expect: tuple[int, ...] = (200, 201), data: Optional[dict] = None,
+                      files: Optional[dict] = None) -> Any:
         headers = {}
         if as_user is not None:
             headers["Authorization"] = f"Bearer {self.tokens[as_user]}"
-        res = await self._http.request(method, API + path, json=json_body, params=params, headers=headers)
+        res = await self._http.request(method, API + path, json=json_body, params=params, headers=headers,
+                                       data=data, files=files)
         self.calls += 1
         try:
             body = res.json()

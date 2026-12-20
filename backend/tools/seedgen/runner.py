@@ -5,10 +5,14 @@ The only direct database calls are the closed exceptions of spec section 8 and r
 """
 from __future__ import annotations
 
+import csv
 import heapq
+import io
 import itertools
+import json
 import math
 import random
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Optional
@@ -30,6 +34,7 @@ from tools.seedgen.scenario import (
 CASH_RESERVE = 1_500_000  # change kept in the drawer, never spent on suppliers
 CASH_KEEP_AFTER_DEPOSIT = 3_000_000
 STAFF_TEMP_PASSWORD = "TamThoi@2025"
+UNVERIFIED_DAYS = 4  # trailing days whose hand-confirmed VietQR money has no bank statement yet
 LOW_STOCK_END_CODES = ("GV07", "HM05", "DK12", "BK02", "DD02")
 EXPENSE_CATEGORIES = [
     # key, name, type, deductible
@@ -99,9 +104,13 @@ class StoreSim:
         self.cost_factor = self._cost_factors(seed)
         self.stop_reorder_from = t_end.astimezone(VN_TZ).date() - timedelta(days=12)
         self.special: dict[str, Any] = {}
+        # VietQR money the cashier confirmed by hand, per VN day, until the owner imports that day's bank statement.
+        # Own RNG: the statement imports must not shift the random stream of the sales history.
+        self.bank_lines: dict[date, list[tuple[datetime, str, int]]] = defaultdict(list)
+        self.bank_rng = random.Random(f"{seed}-{profile.key}-bank")
         self.counters = {"sales": 0, "vietqr": 0, "returns": 0, "imports": 0, "debt_payments": 0,
                          "expenses": 0, "transfers": 0, "counts": 0, "price_updates": 0, "customers": 0,
-                         "sweeps": 0}
+                         "sweeps": 0, "statements": 0}
 
     # ================================================================== helpers
     def push(self, t: datetime, name: str, fn, *args) -> None:
@@ -186,7 +195,7 @@ class StoreSim:
         cash = next(a for a in accounts if a["account_type"] == "CASH")
         self.oracle.add_account(cash["id"], "CASH", cash["current_balance"])
         bank, _ = await self.call(t + timedelta(minutes=3), self.admin, "POST", "/accounts", {
-            "name": f"Tài khoản {p.bank_code}", "account_type": "BANK", "opening_balance": p.bank_opening,
+            "name": f"Tài khoản {p.bank_label}", "account_type": "BANK", "opening_balance": p.bank_opening,
             "bank_code": p.bank_code, "bank_name": p.bank_name, "account_number": p.bank_account_number,
             "account_holder": "HO KINH DOANH " + p.admin_name.upper(),
         }, "create bank account")
@@ -346,6 +355,33 @@ class StoreSim:
     async def end_of_day(self, d: date) -> None:
         async with self.engine.connect() as conn:
             await compare_with_oracle(conn, self.store_id, self.oracle, f"{self.p.key} {d}")
+        if d <= self.t_end.astimezone(VN_TZ).date() - timedelta(days=UNVERIFIED_DAYS):
+            await self.import_statement(d)
+
+    async def import_statement(self, d: date) -> None:
+        """The owner imports the day's bank statement at closing: every hand-confirmed VietQR line comes back
+        MANUAL_CONFIRMED. The last UNVERIFIED_DAYS days stay unverified, for the demo statement (tools/demo_statement)."""
+        lines = self.bank_lines.pop(d, [])
+        if not lines:
+            return
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(["Ngày giao dịch", "Nội dung", "Ghi có", "Mã giao dịch"])
+        for n, (confirmed_at, code, amount) in enumerate(sorted(lines), start=1):
+            posted = (confirmed_at - timedelta(seconds=40)).astimezone(VN_TZ)  # the bank books it just before
+            ref = f"{d:%y%m%d}{n:04d}"
+            writer.writerow([f"{posted:%d-%m-%Y %H:%M:%S}", f"CT DEN:{ref} {code} chuyen tien", amount, ref])
+        t = vn_at(d, 23, 59)
+        batch_id = str(uuid7_at(self.clock.peek(t), self.bank_rng))
+        mapping = {"header_row": 1, "date": 0, "description": 1, "credit": 2, "reference": 3}
+        with self.clock.at(t) as now:
+            self.api.event = f"{self.p.key} statement import @ {now.astimezone(VN_TZ):%Y-%m-%d %H:%M:%S}"
+            res = await self.api.request("POST", "/reconciliation/imports", as_user=self.admin, data={
+                "import_batch_id": batch_id, "account_id": self.bank.id, "dry_run": "false",
+                "mapping": json.dumps(mapping)}, files={"file": (f"saoke_{d:%Y%m%d}.csv", out.getvalue().encode(), "text/csv")})
+        expect(f"statement {d} manual_confirmed", len(lines), res["results"]["manual_confirmed"])
+        expect(f"statement {d} new_rows", len(lines), res["new_rows"])
+        self.counters["statements"] += 1
 
     # ================================================================== events
     async def ev_login(self, t: datetime, user: str, email: str) -> None:
@@ -655,6 +691,8 @@ class StoreSim:
         res, now = await self.call(t, self.admin, "POST", f"/pos/invoices/{inv_id}/payments/{pay_id}/confirm", {},
                                    "confirm vietqr")
         self.oracle.confirm_payment(inv, pay_id, now)
+        paid = next(p for p in res["payments"] if p["id"] == pay_id)
+        self.bank_lines[vn_date(now)].append((now, paid["transfer_code"], paid["payment_amount"]))
         self.oracle.check_invoice(inv, res)
         self.maybe_schedule_return(inv, now)
 

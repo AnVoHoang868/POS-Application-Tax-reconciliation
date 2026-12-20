@@ -90,6 +90,7 @@ async def generate(cfg: RunConfig) -> dict:
     from sqlalchemy.pool import NullPool
 
     from app.db.seeders.tax_categories import seed_tax_categories
+    from app.db.seeders.tax_rules import seed_tax_rule_sets
     from app.db.session import AsyncSessionLocal, engine as app_engine
     from app.server import create_app
     from tools.seedgen.client import ApiClient
@@ -101,6 +102,7 @@ async def generate(cfg: RunConfig) -> dict:
 
     async with AsyncSessionLocal() as session:  # exception E2
         await seed_tax_categories(session)
+        await seed_tax_rule_sets(session)  # M11 rules: alembic is only stamped, its data migration never runs
 
     app = create_app()
     client = ApiClient(app)
@@ -135,7 +137,7 @@ async def generate(cfg: RunConfig) -> dict:
             "seed": cfg.seed, "profile": cfg.profile, "t_end": cfg.t_end.isoformat(), "db": cfg.db_name,
             "git_commit": git_commit(), "generated_at": datetime.now(timezone.utc).isoformat(),
             "store_ids": store_ids, "content_sha256": content_hash(stores),
-            "exceptions_used": ["E1 schema from models + alembic stamp", "E2 seed_tax_categories",
+            "exceptions_used": ["E1 schema from models + alembic stamp", "E2 seed_tax_categories + seed_tax_rule_sets",
                                 "E3 expire_due_invoices", "E4 store_subscriptions set ACTIVE until t_end+365d"],
             "revenue_definition": "invoices COMPLETED, by completed_at (VN date); refunds by return_time",
         },

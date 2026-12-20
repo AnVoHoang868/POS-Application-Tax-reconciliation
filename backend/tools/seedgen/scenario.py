@@ -31,6 +31,7 @@ class StoreProfile:
     staff_email: str
     bank_name: str
     bank_code: str
+    bank_label: str  # short name in the account name, e.g. "Tài khoản VietinBank"
     bank_account_number: str  # fictitious, starts with 9999
     bank_opening: int
     cash_float: int  # moved from bank to the cash drawer on day 1
@@ -47,7 +48,8 @@ STORE_A = StoreProfile(
     address="12 Đường số 7, Phường Bình Trị Đông, TP.HCM", tax_code="8999000001",
     admin_name="Nguyễn Minh An", admin_email="chu.minhan@example.com",
     staff_name="Lê Thị Thu", staff_email="thungan.minhan@example.com",
-    bank_name="Ngân hàng giả lập", bank_code="MB", bank_account_number="9999000000001",
+    bank_name="Ngân hàng TMCP Công Thương Việt Nam", bank_code="ICB", bank_label="VietinBank",
+    bank_account_number="9999000000001",
     bank_opening=40_000_000, cash_float=3_000_000, base_invoices=36.0,
     staff_shift=(7 * 60, 17 * 60), staff_day_off=6, customer_cap=120,
 )
