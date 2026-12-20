@@ -20,7 +20,7 @@ are the ones the engine stored. The file is an aid for filling the filing on the
 (1), revenue of the year in column (2)) and the total [13.1]. The tax columns stay empty: the notes of the form say a
 household at or under 1 billion only notifies revenue. When the year already has tax paid by submitted quarterly
 declarations (the revenue fell to 1 billion or less afterwards), the "đề nghị hoàn thuế" box at the top is ticked;
-the amounts of section E ([49] to [51]) are left to the household, which chooses refund or offset on the tax portal. [01b] and [01c] (6-month notices) stay blank: per Nghị định
+the surplus is written in section E under [49] (refund) or [50] (offset) and on the total row of table A in columns (9), (10), (15), (16); the refund account [51] is left to the household. [01b] and [01c] (6-month notices) stay blank: per Nghị định
 68/2026/NĐ-CP Điều 9 they concern only households that started doing business within the year, which PosTax does not
 model. Sections B to E stay as the form prints them, with the sample lines emptied.
 
@@ -70,6 +70,8 @@ NOTICE_GROUP = {"DISTRIBUTION": 1, "SERVICE_NO_MATERIAL": 2, "LEASING": 3, "MANU
                 "OTHER": 6}
 NOTICE_ROW_HEAD_OFFICE, NOTICE_ROW_TOTAL = 4, 9   # rows [08] and [13]
 NOTICE_COL_GROUP, NOTICE_COL_REVENUE = 3, 4       # columns (1) and (2)
+# Columns (9) and (10) (amount the household paid straight into the budget) and (15) and (16) (tax paid in excess), VAT then PIT.
+NOTICE_COL_PAID, NOTICE_COL_SURPLUS = (11, 12), (17, 18)
 # Rows of table A that hold placeholder text of other locations, platforms and e-invoices: location block 2.x (11-13),
 # platform sample rows (15-21) and the e-invoice sample row (23).
 PLACEHOLDER_ROWS = (11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 23)
@@ -118,7 +120,7 @@ def _set_cell(cell, text: str, *, bold: bool = False, right: bool = False, like=
 NOTICE_REVENUE_BUDGET = 40.0   # points of text width in the 1.5 cm "Tổng doanh thu" column once its margins are zero
 
 
-def _fit_revenue(cell, text: str) -> float:
+def _fit_revenue(cell, text: str, budget: float = NOTICE_REVENUE_BUDGET) -> float:
     """Zero the side margins of a narrow amount cell and return the font size at which `text` fits on one line.
 
     A digit is about half an em wide and a dot a quarter, so the text is `0.5 * digits + 0.25 * dots` em long."""
@@ -135,7 +137,7 @@ def _fit_revenue(cell, text: str) -> float:
         margins.append(edge)
     tc_pr.append(margins)
     ems = 0.5 * sum(ch.isdigit() for ch in text) + 0.25 * sum(ch in ".," for ch in text)
-    return min(NUMBER_SIZE, int(NOTICE_REVENUE_BUDGET / max(ems, 1) * 2) / 2)
+    return min(NUMBER_SIZE, int(budget / max(ems, 1) * 2) / 2)
 
 
 def _fill_dots(paragraph, value: str) -> None:
@@ -388,9 +390,12 @@ def _notice_groups(declaration: dict[str, Any]) -> list[tuple[int, int]]:
     return sorted(revenue.items())
 
 
-def _fill_notice_table(table, groups: list[tuple[int, int]]) -> None:
+def _fill_notice_table(table, groups: list[tuple[int, int]], overpaid: tuple[int, int] = (0, 0)) -> None:
     """Row [08] with one line per industry group ("mỗi ngành nghề trên 01 dòng") and the total [13.1]; the tax columns
-    stay empty. Rows are cloned before filling so each clone keeps the font of its own cells."""
+    stay empty, except the total row when `overpaid` (VAT, PIT) is set: the tax of the submitted quarters is the amount
+    paid, (9) and (10), and, since this notice owes no tax, the same amount is the surplus, (15) and (16) (the form has no
+    rule joining section A to section E; the owed columns (5) and (8) stay empty as the notes of the form ask).
+    Rows are cloned before filling so each clone keeps the font of its own cells."""
     from docx.table import _Row
     head_office, total = table.rows[NOTICE_ROW_HEAD_OFFICE], table.rows[NOTICE_ROW_TOTAL]
     rows = [head_office]
@@ -413,6 +418,14 @@ def _fill_notice_table(table, groups: list[tuple[int, int]]) -> None:
               size=_fit_revenue(total.cells[NOTICE_COL_REVENUE], text))
     for cell in total.cells[NOTICE_COL_REVENUE + 1:]:    # [13.2] .. [13.15] are hints for cells this notice leaves empty
         _set_cell(cell, "", like=like, size=NUMBER_SIZE)
+    if sum(overpaid) > 0:
+        cells = [(total.cells[column], _amount(value))
+                 for columns in (NOTICE_COL_PAID, NOTICE_COL_SURPLUS) for column, value in zip(columns, overpaid)]
+        # The four columns have different widths (the last one is 1 cm): one font size for all, the smallest that fits (15% spare: Word measures wider than the estimate).
+        size = min(_fit_revenue(cell, text, NOTICE_REVENUE_BUDGET * 0.85 * cell.width / total.cells[NOTICE_COL_REVENUE].width)
+                   for cell, text in cells)
+        for cell, text in cells:
+            _set_cell(cell, text, bold=True, right=True, like=like, size=size)
 
 
 REFUND_BOX = "□ Hộ kinh doanh, cá nhân kinh doanh nộp thuế TNCN theo phương pháp thuế suất nhân với doanh thu tính thuế đề nghị"
@@ -455,7 +468,8 @@ def _notice_form(
         _fill_overpaid(document, overpaid, overpaid_action)
 
     table_a = _find_table(document, "Nhóm ngành nghề")
-    _fill_notice_table(table_a, _notice_groups(declaration))
+    surplus = overpaid if overpaid_action is not None else (0, 0)
+    _fill_notice_table(table_a, _notice_groups(declaration), surplus)
     _keep_table_head(document, table_a, "A. XÁC ĐỊNH NGHĨA VỤ THUẾ GTGT, TNCN", 3)
     _blank_sample_cells(document)
     if declaration["status"] == DeclarationStatus.DRAFT:

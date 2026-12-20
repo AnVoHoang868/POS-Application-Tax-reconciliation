@@ -8,6 +8,7 @@ import pytest
 
 from app.core.errors import AppError
 from app.db.enum import DeclarationStatus
+from app.modules.tax.engine.codes import PeriodType
 from app.modules.tax.books.codes import OverpaidAction
 from app.modules.tax.books.common import money_text
 from app.modules.tax.books.declaration_form import declaration_form
@@ -185,6 +186,30 @@ async def test_annual_notice_writes_the_surplus_under_refund_or_offset(client, m
     assert not any(ch.isdigit() for ch in offset["[49.4]"].split("]", 1)[1])
     assert not any(ch.isdigit() for ch in refund["[49.3]"].split("]", 1)[1])      # rental line is left to the household
     assert not any(ch.isdigit() for line in none.values() for ch in line.split("]", 1)[1])
+
+
+def test_annual_notice_repeats_the_surplus_on_the_total_row_of_table_a():
+    """A surplus is paid-in-excess tax: columns (9)/(10) hold what was paid and (15)/(16) the same amount as surplus;
+    the owed columns stay empty, and nothing is written without a surplus or a chosen action."""
+    notice = {"period_type": PeriodType.ANNUAL_NOTICE, "tax_year": 2026, "amendment_no": 0,
+              "status": DeclarationStatus.FINALIZED,
+              "lines": [{"line_kind": "INDUSTRY", "industry_code": "DISTRIBUTION", "revenue_cum": 900_000_000}]}
+    store = SimpleNamespace(name="Tạp hóa thử", tax_code="0102030405")
+
+    def total_row(overpaid, action):
+        document = docx.Document(io.BytesIO(declaration_form(notice, store, None, True, overpaid, action)))
+        table = next(t for t in document.tables if any("Nhóm ngành nghề" in c.text for c in t.rows[0].cells))
+        row = next(r for r in table.rows if r.cells[2].text.strip() == "[13]")
+        return {i: c.text.strip() for i, c in enumerate(row.cells) if c.text.strip()}
+
+    cells = total_row((10_500_000, 250_000), OverpaidAction.REFUND)
+    assert cells[4] == money_text(900_000_000)                                            # (2) revenue of the year
+    assert (cells[11], cells[12]) == (money_text(10_500_000), money_text(250_000))        # (9), (10) paid
+    assert (cells[17], cells[18]) == (money_text(10_500_000), money_text(250_000))        # (15), (16) surplus
+    assert not {7, 10, 15, 16} & cells.keys()                                             # owed columns (5), (8), (13), (14)
+    assert set(total_row((10_500_000, 250_000), OverpaidAction.OFFSET)) == set(cells)
+    assert set(total_row((0, 0), OverpaidAction.REFUND)) == {0, 1, 2, 4}
+    assert set(total_row((10_500_000, 250_000), None)) == {0, 1, 2, 4}
 
 
 async def test_no_surplus_means_nothing_is_written_in_section_e(client, monkeypatch):
