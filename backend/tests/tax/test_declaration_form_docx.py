@@ -336,8 +336,8 @@ def _quarter_declaration(vat_payable: int, pit_payable: int) -> dict:
             "result": {"quarters": [{"lines": []}, {"lines": []}, {"lines": []}, {"lines": [line]}]}}
 
 
-def _payment_table_text(declaration: dict) -> list[str]:
-    store = SimpleNamespace(name="Tạp hóa Minh An", tax_code="8999000001")
+def _payment_table_text(declaration: dict, location_code: str | None = None) -> list[str]:
+    store = SimpleNamespace(name="Tạp hóa Minh An", tax_code="8999000001", location_code=location_code)
     document = docx.Document(io.BytesIO(declaration_form(declaration, store, 1_000_000_000)))
     table = next(t for t in document.tables if "Nội dung các khoản nộp" in t.rows[0]._tr.xml)
     return [cell.text.strip() for row in table.rows[1:] for cell in row.cells if cell.text.strip()]
@@ -362,3 +362,14 @@ def test_only_the_positive_part_of_a_mixed_quarter_is_listed():
     joined = " ".join(cells)
     assert "Thuế giá trị gia tăng" in joined and "Thuế thu nhập cá nhân" not in joined
     assert "[47] 1.000.000" in joined
+
+
+def test_payment_lines_carry_the_location_code_of_the_profile():
+    cells = _payment_table_text(_quarter_declaration(10_500_000, 250_000), location_code="00001")
+    assert cells.count("00001") == 2                               # one per payment line: VAT and PIT
+
+
+def test_payment_lines_leave_the_location_code_empty_when_the_profile_has_none():
+    cells = _payment_table_text(_quarter_declaration(10_500_000, 250_000), location_code=None)
+    assert "00001" not in cells
+    assert "Thuế giá trị gia tăng" in " ".join(cells)               # the lines are still written

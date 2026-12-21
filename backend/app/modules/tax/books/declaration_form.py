@@ -242,7 +242,10 @@ def _fill_table_a(table, declaration: dict[str, Any], percent: bool) -> None:
         table._tbl.remove(rows[index]._tr)
 
 
-def _fill_table_d(table, declaration: dict[str, Any]) -> None:
+def _fill_table_d(table, declaration: dict[str, Any], location_code: str | None = None) -> None:
+    """Section D: one line per tax to pay. [38] carries the business location code of the tax profile when the
+    household has entered one (left empty otherwise: no text makes the code mandatory); the columns of the state budget
+    codes (chapter, sub-item, area, collecting and tax office) stay empty, PosTax has no such codes."""
     rows = table.rows
     payments = [(name, amount) for name, amount in (("Thuế giá trị gia tăng", declaration["vat_payable"]),
                                                     ("Thuế thu nhập cá nhân", declaration["pit_payable"])) if amount > 0]
@@ -252,7 +255,10 @@ def _fill_table_d(table, declaration: dict[str, Any]) -> None:
     like = rows[4].cells[0].paragraphs[0].runs[0]   # the bold "Tổng cộng" run: font of the table, weight reset by _set_cell
     for number, (name, amount) in enumerate(payments, start=1):
         row = rows[1 + number]                       # rows 2 and 3 of the template are the free rows
-        for column, text in ((0, str(number)), (2, name), (3, money_text(amount)), (9, due)):
+        cells = [(0, str(number)), (2, name), (3, money_text(amount)), (9, due)]
+        if location_code:
+            cells.append((1, location_code))
+        for column, text in cells:
             _set_cell(row.cells[column], text, right=column == 3, like=like, size=NUMBER_SIZE)
     total_cell = rows[4].cells[3]
     for run in total_cell.paragraphs[0].runs:
@@ -352,7 +358,7 @@ def declaration_form(
     _keep_table_head(document, table_a, "A. KÊ KHAI THUẾ GTGT", 5)
     _make_landscape(document)
     table_d = _find_table(document, "Nội dung các khoản nộp NSNN")
-    _fill_table_d(table_d, declaration)
+    _fill_table_d(table_d, declaration, store.location_code)
     _keep_table_head(document, table_d, "D. HỖ TRỢ TỰ ĐỘNG", 3)
     _blank_sample_cells(document)
 
