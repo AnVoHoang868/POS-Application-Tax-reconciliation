@@ -39,6 +39,7 @@ from app.db.models.bank import BankTransaction, BankWebhook
 from app.db.models.ledger import Reconciliation
 from app.modules.reconciliation.service import ReconciliationService
 from app.modules.tax.books.warning_labels import WARNING_LABELS
+from app.modules.tax.engine.periods import due_date
 from app.modules.tax.einvoice import queries as einvoice_queries
 from app.modules.tax.service.declaration_queries import list_declarations
 from app.modules.tax.service.inputs import find_profile
@@ -500,7 +501,10 @@ async def _current_tax_preview(ctx: ToolContext, params: TaxYearParams) -> ToolR
         # the year-end filing the engine's revenue group implies (NĐ 68 Điều 8): a notice below the threshold
         "year_end_type": _vi("year_end_type",
                              "ANNUAL_NOTICE" if str(s["revenue_group"]) == "UP_TO_EXEMPT" else "QUARTER"),
-        "annual_notice_deadline": vn_date(date(year + 1, 1, 31)),
+        "annual_notice_deadline": vn_date(due_date(year, "ANNUAL_NOTICE", 0)),  # weekend → next working day
+        # the quarterly return is due at the end of the next quarter's first month (NĐ 68 Điều 8 khoản 3)
+        "current_quarter_due_date": (vn_date(due_date(year, "QUARTER", q["quarter"]))
+                                    if str(s["revenue_group"]) != "UP_TO_EXEMPT" else None),
         "business_start_date": vn_date(start) if start else None, "started_this_year": started_this_year,
         "months_active": (last_month - start.month + 1) if started_this_year else last_month,
         "declared_quarters": [{**d, "status": _vi("declaration_status", d["status"])} for d in declared],
@@ -667,6 +671,10 @@ async def _guide_status(ctx: ToolContext, topic: str) -> dict[str, Any]:
         d = await ReconciliationService.dashboard(ctx.db, _store_user(ctx), date_from=None, date_to=None)
         return {"pending_count": d.pending_count, "pending_amount": d.pending_amount,
                 "unverified_payment_count": d.unverified_payment_count}
+    if topic == "tax_filing":
+        tax = await _current_tax_preview(ctx, TaxYearParams())
+        return {k: tax[k] for k in ("revenue_group", "year_end_type", "annual_notice_deadline",
+                                    "current_quarter_due_date")} if tax else {}
     return {"auto_sync": await _auto_sync(ctx)}
 
 

@@ -131,7 +131,7 @@ class ReconciliationIssuesParams(PeriodParams):
     limit: int = Field(5, ge=1, le=10, description="1–10, mặc định 5")
 
 
-GuideTopic = Literal["einvoice_sepay", "statement_import", "resolve_reconciliation", "bank_auto_sync"]
+GuideTopic = Literal["einvoice_sepay", "statement_import", "resolve_reconciliation", "bank_auto_sync", "tax_filing"]
 
 
 class AppGuideParams(BaseModel):
@@ -140,7 +140,8 @@ class AppGuideParams(BaseModel):
     topic: GuideTopic = Field(
         description="einvoice_sepay = kết nối SePay để phát hành hóa đơn điện tử | statement_import = nhập sao kê "
                     "ngân hàng | resolve_reconciliation = xử lý khoản trong tab Cần xử lý của Đối soát | "
-                    "bank_auto_sync = tiền chuyển khoản tự về và tự khớp qua SePay")
+                    "bank_auto_sync = tiền chuyển khoản tự về và tự khớp qua SePay | tax_filing = phần mềm hỗ trợ tờ khai, mẫu, sổ nào và "
+                    "xuất ở đâu")
 
 
 # ==========================================
@@ -331,8 +332,8 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         "đơn điện tử kèm hạn, cảnh báo, các quý đã nộp tờ khai kèm số thuế và mặt hàng chưa gán ngành nghề.",
         "Hỏi kỳ này cửa hàng phải nộp bao nhiêu thuế, thuế tạm tính, doanh thu tính thuế, doanh thu năm nay đã tới "
         "đâu so với ngưỡng, cửa hàng thuộc nhóm doanh thu nào, đã phải dùng hóa đơn điện tử chưa, có cảnh báo gì về "
-        "thuế không, thuế đã nộp có được hoàn hay bù trừ không khi doanh thu cả năm không vượt ngưỡng. Hỏi năm khác "
-        "thì điền tax_year.",
+        "thuế không, thuế đã nộp có được hoàn hay bù trừ không khi doanh thu cả năm không vượt ngưỡng, cuối năm hay kỳ "
+        "này phải nộp tờ khai hay hồ sơ nào (loại hồ sơ và hạn có sẵn). Hỏi năm khác thì điền tax_year.",
         "Hỏi quy định chung không gắn với số liệu cửa hàng (thuế suất, ngưỡng doanh thu, hạn nộp, cách kê khai, "
         "hồ sơ) → route docs. Hỏi tờ khai đã nộp chưa, hạn nộp tờ khai → get_tax_declarations. Hỏi số hóa đơn "
         "chưa xuất hóa đơn điện tử → get_einvoice_status.",
@@ -347,8 +348,8 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         "còn lại tới hạn (âm là đã trễ), ngày nộp, số thuế phải nộp theo tờ khai; kèm tờ khai sắp đến hạn gần nhất.",
         "Hỏi tờ khai quý nào đã nộp hay chưa, còn tờ khai nào đang nháp, hạn nộp tờ khai sắp tới là ngày nào, còn "
         "mấy ngày nữa đến hạn, có tờ khai nào quá hạn không.",
-        "Hỏi số thuế tạm tính của kỳ đang chạy → get_current_tax_preview. Hỏi quy định chung về hạn nộp, kỳ kê "
-        "khai → route docs.",
+        "Hỏi số thuế tạm tính của kỳ đang chạy, hoặc phải nộp tờ khai nào → get_current_tax_preview. Hỏi quy định "
+        "chung về hạn nộp, kỳ kê khai → route docs.",
         ("Tờ khai quý 2 tôi nộp chưa?", "Còn mấy ngày nữa tới hạn nộp tờ khai?", "Có tờ khai nào quá hạn không?"),
         TaxYearParams,
     ),
@@ -395,9 +396,10 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         "get_app_guide",
         "Các bước thao tác trong ứng dụng PosTax do hệ thống soạn sẵn theo đúng tên màn hình và nút (không phải quy "
         "định pháp luật), kèm tình trạng hiện tại của cửa hàng: kết nối SePay để phát hành hóa đơn điện tử, nhập sao "
-        "kê ngân hàng, xử lý khoản trong tab Cần xử lý, tiền chuyển khoản tự về qua SePay.",
+        "kê ngân hàng, xử lý khoản trong tab Cần xử lý, tiền chuyển khoản tự về qua SePay, các tờ khai, mẫu và sổ phần mềm "
+        "lập được và chỗ xuất.",
         "Hỏi cách làm, các bước, chỗ nào trong ứng dụng: nhập khóa SePay, kết nối hóa đơn điện tử, nhập sao kê, xử lý "
-        "khoản chuyển thiếu, thừa hay không khớp, vì sao tiền chuyển khoản không tự về.",
+        "khoản chuyển thiếu, thừa hay không khớp, vì sao tiền chuyển khoản không tự về, phần mềm hỗ trợ tờ khai hay sổ nào.",
         "Chỉ hỏi tình trạng mà không hỏi cách làm → get_einvoice_status hoặc get_reconciliation_overview. Hỏi quy "
         "định pháp luật về hóa đơn điện tử → route docs. Yêu cầu trợ lý tự làm thay → route action.",
         ("Nhập khóa SePay ở chỗ nào trong ứng dụng?", "Hướng dẫn mình nhập sao kê ngân hàng với",

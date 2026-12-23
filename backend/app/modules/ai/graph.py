@@ -28,7 +28,7 @@ from app.modules.ai.data_tools import INTERNAL_CODES
 from app.modules.ai.llm import LLMClient, LLMUsage
 from app.modules.ai.planning import ExecutionPlan, PlanInvalid, parse_plan
 from app.modules.ai.retrieval import Retriever, rrf
-from app.modules.ai.tools import ToolContext, ToolRegistry
+from app.modules.ai.tools import TOOL_NAMES, ToolContext, ToolRegistry
 
 logger = logging.getLogger("app.ai")
 
@@ -118,17 +118,32 @@ def _field_names(value: Any) -> set[str]:
 
 
 def strip_internal_names(answer: str, evidence: list[dict[str, Any]]) -> tuple[str, list[str]]:
-    """Drop every aside that shows an evidence field name or a code ("[giá trị revenue_group là `UP_TO_EXEMPT`]")
-    and every backtick. Returns the text and the names still left in it, which the caller only logs: rewording a
-    sentence is the model's job, not a regex's.
+    """Drop every aside that shows an evidence field name, a code or a tool name ("[giá trị revenue_group là
+    `UP_TO_EXEMPT`]", "[get_current_tax_preview]") and every backtick. Returns the text and the names still left in
+    it, which the caller only logs: rewording a sentence is the model's job, not a regex's.
     shortcut: single-word keys (status, result) are not looked for; add them if the eval shows such leaks."""
-    names = _field_names(evidence) | INTERNAL_CODES
+    # tool names are evidence values ("tool": "get_…"), not keys, so they are listed here
+    names = _field_names(evidence) | INTERNAL_CODES | {*TOOL_NAMES, SEARCH_TOOL}
 
     def internal(text: str) -> list[str]:
         return sorted(names & set(re.findall(r"\w+", text)))
 
     answer = _ASIDE_RE.sub(lambda m: "" if internal(m.group(0)) else m.group(0), answer).replace("`", "")
     return answer, internal(answer)
+
+
+_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
+
+
+def drop_cited_sentences(text: str) -> tuple[str, int]:
+    """Remove every sentence carrying a [n] marker; empty paragraphs go with them. Returns (text, sentences dropped)."""
+    kept, dropped = [], 0
+    for paragraph in text.split("\n"):
+        sentences = [x for x in _SENTENCE_RE.split(paragraph.strip()) if x]
+        clean = [x for x in sentences if not _CITE_RE.search(x)]
+        dropped += len(sentences) - len(clean)
+        kept.append(" ".join(clean))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip(), dropped
 
 
 # ==========================================
@@ -249,6 +264,14 @@ async def answer(state: AgentState, *, deps: GraphDependencies) -> dict[str, Any
         logger.warning("ai.answer %d number(s) not in evidence, tools=%s", len(invented), state.get("tools_used"))
 
     chunks = {e["n"]: e for e in evidence if "n" in e}
+    if not chunks and _CITE_RE.search(text):
+        # No excerpt was sent, yet the model "cites": those sentences are law it remembered, not evidence
+        # ("ngưỡng miễn thuế 100.000.000 đồng [1]"). The figures stay, the made-up law goes.
+        text, dropped = drop_cited_sentences(text)
+        logger.warning("ai.answer %d sentence(s) cited without any excerpt dropped, tools=%s", dropped,
+                       state.get("tools_used"))
+        if not text:
+            return {"answer": NO_DATA, "citations": [], "llm_usage": [usage], "outcome": "done"}
     cited = {int(n) for n in _CITE_RE.findall(text)} if chunks else set()
     if not cited <= chunks.keys() or (state["route"] == "docs" and not cited):
         logger.info("ai.answer rejected: citations %s outside %s", sorted(cited), sorted(chunks))

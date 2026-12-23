@@ -62,6 +62,28 @@ APP_GUIDES: dict[str, dict[str, object]] = {
             "kiểm tra trong ứng dụng ngân hàng.",
         ],
     },
+    "tax_filing": {
+        "title": "Tờ khai, mẫu và sổ phần mềm lập được",
+        "steps": [
+            "Vào tab Xem thêm, chọn Kê khai thuế. Thẻ Hồ sơ thuế giữ ngành nghề, phương pháp tính thuế và công tắc "
+            "Giảm 30% thuế TNCN (Nghị định 398/2026); bấm Lưu hồ sơ sau khi sửa.",
+            "Ở mục Các quý trong năm, chọn một quý rồi bấm Lập tờ khai: Xem thử để xem số, Tạo bản nháp để lưu, rồi "
+            "Chốt tờ khai và Ghi nhận đã nộp sau khi nộp cho cơ quan thuế.",
+            "Phần mềm tính hai loại hồ sơ: Tờ khai quý Mẫu 01/CNKD khi doanh thu năm đã vượt 01 tỷ đồng, và Thông "
+            "báo năm Mẫu 01/TKN-CNKD khi chưa vượt (kèm số nộp thừa nếu có). Mẫu số 01 giảm thuế TNCN được xuất kèm "
+            "tờ khai quý khi bật công tắc giảm.",
+            "Trong tờ khai, bấm Xuất tờ khai (Word) để lấy tệp theo đúng mẫu, Xuất Mẫu số 01 (giảm thuế TNCN) để lấy "
+            "mẫu giảm, hoặc Xuất Excel đối chiếu để xem bảng đối chiếu số liệu.",
+            "Sổ kế toán: phần mềm xuất Sổ doanh thu S1a-HKD (hộ chưa vượt 01 tỷ) và S2a-HKD (hộ nộp thuế theo tỷ lệ "
+            "trên doanh thu) dạng Excel theo mẫu Thông tư 152/2025.",
+        ],
+        "notes": [
+            "Tờ khai quyết toán Mẫu 02/CNKD-TNCN-QTT (phương pháp tính theo lợi nhuận) chưa được hỗ trợ; phần mềm chỉ "
+            "tính theo tỷ lệ trên doanh thu.",
+            "Bản nháp xuất ra có chữ NHÁP; chốt tờ khai trước khi xuất bản nộp. Cần có mạng để xuất tệp.",
+            "Việc nộp hồ sơ cho cơ quan thuế làm trên cổng thuế điện tử; phần mềm chỉ lập và ghi nhận đã nộp.",
+        ],
+    },
     "bank_auto_sync": {
         "title": "Tiền chuyển khoản tự về và tự khớp qua SePay",
         "steps": [
