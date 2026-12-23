@@ -63,6 +63,22 @@ def book_view(book: Book) -> dict[str, Any]:
     }
 
 
+class NoticePeriodOut(BaseModel):
+    """One notification a new household files: `half` 1 is the first six months, 2 the last six."""
+
+    half: int
+    label: str
+    due_date: date
+
+
+class NoticePeriodsOut(BaseModel):
+    """Notifications of a household that started business in the tax year (Nghị định 68 Điều 9 khoản 1); empty otherwise."""
+
+    new_business: bool
+    start_date: Optional[date]
+    periods: list[NoticePeriodOut]
+
+
 class OverpaidOut(BaseModel):
     """Surplus of the year the household can ask back on the annual notice (VND)."""
 

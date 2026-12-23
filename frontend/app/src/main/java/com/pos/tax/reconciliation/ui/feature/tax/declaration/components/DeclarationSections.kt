@@ -163,6 +163,26 @@ private fun MetaText(text: String) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** Hộ mới ra kinh doanh trong năm: mỗi nửa năm là một thông báo riêng (Nghị định 68 Điều 9 khoản 1), xuất từng tờ. */
+@Composable
+private fun NoticeHalvesCard(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -> Unit) {
+    AppSectionCard(stringResource(R.string.m11_half_title), Icons.Default.Info, tonal = true) {
+        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
+            Text(stringResource(R.string.m11_half_body), style = MaterialTheme.typography.bodyMedium)
+            state.noticeHalves.forEach { half ->
+                val due = half.dueDate.split("-").reversed().joinToString("/")
+                AppOutlinedButton(
+                    text = stringResource(R.string.m11_half_btn, half.label),
+                    onClick = { onEvent(TaxDeclarationUiEvent.OnExportHalf(half.half)) },
+                    enabled = state.isOnline && !state.isExporting && !state.exportCoolingDown,
+                    modifier = Modifier.fillMaxWidth().testTag("tax_decl_half_${half.half}")
+                )
+                MetaText(stringResource(R.string.m11_half_due, due))
+            }
+        }
+    }
+}
+
 /** Thông báo năm có thuế nộp thừa: hộ chọn hoàn trả hoặc bù trừ (điền vào [49] hoặc [50] của mẫu), kèm hướng dẫn phần phải tự điền. */
 @Composable
 private fun OverpaidChoice(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -> Unit) {
@@ -226,10 +246,15 @@ fun ExportBlock(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -
     }
     Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.s)) {
         if (state.showsOverpaidChoice) OverpaidChoice(state, onEvent)
-        AppOutlinedButton(
+        // A new household files by half-year (ND68 Điều 9); the whole-year form stays only to ask for a surplus back.
+        val hasHalves = state.exportsNoticeForm && state.noticeHalves.isNotEmpty()
+        val halvesOnly = hasHalves && !state.showsOverpaidChoice
+        if (hasHalves) NoticeHalvesCard(state, onEvent)
+        if (!halvesOnly) AppOutlinedButton(
             text = stringResource(
                 when {
                     state.isExporting -> R.string.m11_exp_btn_busy
+                    hasHalves -> R.string.m11_half_btn_refund
                     state.exportsAsWord -> R.string.m11_exp_btn_word
                     else -> R.string.m11_exp_btn
                 }
@@ -253,7 +278,7 @@ fun ExportBlock(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Text(
+        if (!halvesOnly || !state.isOnline) Text(
             stringResource(
                 when {
                     !state.isOnline -> R.string.m11_exp_needs_network

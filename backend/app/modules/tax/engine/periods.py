@@ -48,6 +48,14 @@ def _next_working_day(day: date) -> date:
     return day
 
 
+def half_year_due_date(year: int, half: int) -> date:
+    """Hạn thông báo doanh thu của hộ mới ra kinh doanh (Nghị định 68 Điều 9 khoản 1): 6 tháng đầu năm chậm nhất 31/7,
+    6 tháng cuối năm chậm nhất 31/01 năm sau. Hạn rơi vào cuối tuần thì chuyển sang thứ Hai kế tiếp."""
+    if half == 1:
+        return _next_working_day(date(year, 7, 31))
+    return _next_working_day(date(year + 1, *_NOTICE_DUE))
+
+
 def due_date(year: int, period_type: PeriodType | str, period_no: int) -> date:
     """Hạn nộp: quý = cuối tháng đầu quý sau; thông báo 31/01; quyết toán 31/03 năm sau. Hạn rơi vào thứ Bảy hoặc
     Chủ nhật thì chuyển sang thứ Hai kế tiếp."""

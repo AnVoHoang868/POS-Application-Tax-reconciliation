@@ -157,6 +157,15 @@ private fun BusinessCard(uiState: TaxProfileUiState, draft: ProfileDraft, focus:
             error = uiState.locationErrorRes?.let { stringResource(it) },
             modifier = Modifier.focusRequester(focus.location).testTag("tax_profile_location")
         )
+        SwitchRow(
+            title = stringResource(R.string.m11_prof_pit_reduction_title),
+            supporting = stringResource(R.string.m11_prof_pit_reduction_note),
+            checked = draft.pitReductionEnabled,
+            onCheckedChange = { onEvent(TaxProfileUiEvent.OnPitReductionChanged(it)) },
+            leadingIcon = Icons.Default.Payments,
+            enabled = uiState.editable,
+            modifier = Modifier.testTag("tax_profile_pit_reduction")
+        )
     }
 }
 

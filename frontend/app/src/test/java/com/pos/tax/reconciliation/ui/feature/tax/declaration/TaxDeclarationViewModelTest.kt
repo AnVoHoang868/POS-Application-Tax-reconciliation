@@ -21,6 +21,7 @@ import com.pos.tax.reconciliation.domain.usecase.tax.AmendTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.CreateTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.ExportTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetDeclarationOverpaidUseCase
+import com.pos.tax.reconciliation.domain.usecase.tax.GetNoticeHalvesUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.FinalizeTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.MarkTaxDeclarationSubmittedUseCase
@@ -73,6 +74,7 @@ class TaxDeclarationViewModelTest {
     private val export = mockk<ExportTaxDeclarationUseCase>()
     private val sharer = mockk<TaxExportSharer>()
     private val overpaid = mockk<GetDeclarationOverpaidUseCase>()
+    private val noticeHalves = mockk<GetNoticeHalvesUseCase>().also { coEvery { it(any()) } returns AppResult.Success(emptyList()) }
 
     /** Quý 3/2026 đã kết thúc (30/09) nên chốt được vào ngày 28/10. */
     private val draftQ3 = detail(id = "d1", no = 3, status = DeclarationStatus.DRAFT)
@@ -90,7 +92,7 @@ class TaxDeclarationViewModelTest {
     private fun vm(
         checker: PermissionChecker = taxChecker(manage = true),
         handle: SavedStateHandle = SavedStateHandle(mapOf(ARG_TAX_DECLARATION_ID to "d1"))
-    ) = TaxDeclarationViewModel(handle, checker, fakeClock(), getDecl, preview, create, finalize, amend, submit, export, sharer, overpaid)
+    ) = TaxDeclarationViewModel(handle, checker, fakeClock(), getDecl, preview, create, finalize, amend, submit, export, sharer, overpaid, noticeHalves)
 
     private fun TaxDeclarationViewModel.send(event: TaxDeclarationUiEvent) = onEvent(event)
 

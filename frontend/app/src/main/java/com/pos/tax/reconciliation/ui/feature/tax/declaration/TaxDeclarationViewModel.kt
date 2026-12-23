@@ -25,6 +25,7 @@ import com.pos.tax.reconciliation.domain.usecase.tax.CreateTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.ExportTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.FinalizeTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetDeclarationOverpaidUseCase
+import com.pos.tax.reconciliation.domain.usecase.tax.GetNoticeHalvesUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.MarkTaxDeclarationSubmittedUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.PreviewTaxDeclarationUseCase
@@ -71,7 +72,8 @@ class TaxDeclarationViewModel @Inject constructor(
     private val markSubmitted: MarkTaxDeclarationSubmittedUseCase,
     private val exportDeclaration: ExportTaxDeclarationUseCase,
     private val exportSharer: TaxExportSharer,
-    private val getOverpaid: GetDeclarationOverpaidUseCase
+    private val getOverpaid: GetDeclarationOverpaidUseCase,
+    private val getNoticeHalves: GetNoticeHalvesUseCase
 ) : ViewModel() {
 
     private val source: DeclarationSource = sourceOf(savedStateHandle)
@@ -148,6 +150,7 @@ class TaxDeclarationViewModel @Inject constructor(
             TaxDeclarationUiEvent.OnOpenProfile -> send(TaxDeclarationUiEffect.NavigateToProfile(yearOfScreen()))
             TaxDeclarationUiEvent.OnExport -> export()
             TaxDeclarationUiEvent.OnExportPitReduction -> export(pitReduction = true)
+            is TaxDeclarationUiEvent.OnExportHalf -> export(half = event.half)
             is TaxDeclarationUiEvent.OnOverpaidActionChanged -> _uiState.update { it.copy(overpaidAction = event.action) }
         }
     }
@@ -216,7 +219,8 @@ class TaxDeclarationViewModel @Inject constructor(
         val id = d.id ?: return
         if (d.periodType != TaxPeriodType.ANNUAL_NOTICE) return
         val total = (getOverpaid(id) as? AppResult.Success)?.data ?: 0L
-        _uiState.update { it.copy(overpaidTotal = total) }
+        val halves = (getNoticeHalves(id) as? AppResult.Success)?.data.orEmpty()
+        _uiState.update { it.copy(overpaidTotal = total, noticeHalves = halves) }
     }
 
     /** Thông báo "Đã tạo bản nháp" từ danh sách: chỉ hiện một lần (kể cả sau xoay màn hình). */
@@ -529,7 +533,7 @@ class TaxDeclarationViewModel @Inject constructor(
 
     // ---- X1: xuất tệp (Word cho tờ khai quý, Excel đối chiếu cho loại còn lại) ----
 
-    private fun export(pitReduction: Boolean = false) {
+    private fun export(pitReduction: Boolean = false, half: Int? = null) {
         val s = _uiState.value
         val id = s.declaration?.id ?: return
         val word = s.exportsAsWord
@@ -538,7 +542,8 @@ class TaxDeclarationViewModel @Inject constructor(
         _uiState.update { it.copy(isExporting = true) }
         viewModelScope.launch {
             when (val result = exportDeclaration(
-                id, word || pitReduction, pitReduction, if (s.showsOverpaidChoice) s.overpaidAction.code else null
+                id, word || pitReduction, pitReduction,
+                if (half == null && s.showsOverpaidChoice) s.overpaidAction.code else null, half
             )) {
                 is AppResult.Success -> {
                     val shared = runCatching { exportSharer.save(result.data) }.getOrNull()

@@ -137,6 +137,19 @@ fun DeclarationSummaryCard(d: TaxDeclaration, today: VnDate, modifier: Modifier 
         if (d.periodType == TaxPeriodType.ANNUAL_SETTLEMENT && overpaid != null && overpaid > 0) {
             TaxKeyValueRow(stringResource(R.string.m11_decl_overpaid), formatTaxMoney(overpaid, dash), emphasis = RowEmphasis.Strong, divider = false)
         }
+        // A quarter with no new tax: tax is the cumulative figure minus the previous quarter, so say where it already went.
+        val cur = d.currentQuarter
+        if (d.periodType == TaxPeriodType.QUARTER && !unknown && item.vatPayable == 0L && item.pitPayable == 0L && cur != null) {
+            val vatCum = cur.vatCum ?: 0L
+            val pitCum = cur.pitAfterReductionCum ?: cur.pitCum ?: 0L
+            if (vatCum + pitCum > 0) {
+                Text(
+                    stringResource(R.string.m11_decl_no_new_tax, formatTaxMoney(vatCum + pitCum, dash), formatTaxMoney(vatCum, dash), formatTaxMoney(pitCum, dash)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
         DueLine(d, today)
     }
 }

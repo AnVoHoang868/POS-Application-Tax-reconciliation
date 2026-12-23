@@ -3,6 +3,7 @@ package com.pos.tax.reconciliation.domain.repository
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.domain.model.tax.AccountSelection
 import com.pos.tax.reconciliation.domain.model.tax.Book
+import com.pos.tax.reconciliation.domain.model.tax.NoticeHalf
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationFilter
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFile
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFileKind
@@ -58,11 +59,13 @@ interface TaxRepository {
 
     /** `word` = true: tờ khai quý theo mẫu 01/CNKD (.docx); false: bảng đối chiếu .xlsx (không phải mẫu nộp thuế); `pitReduction` = true: Mẫu số 01 giảm thuế TNCN của quý (.docx). */
     suspend fun exportDeclaration(
-        id: String, word: Boolean, pitReduction: Boolean = false, overpaidAction: String? = null
+        id: String, word: Boolean, pitReduction: Boolean = false, overpaidAction: String? = null, half: Int? = null
     ): AppResult<ExportedTaxFile>
 
     /** Tổng số thuế nộp thừa của năm (đồng) cho thông báo năm; 0 nếu không có. */
     suspend fun declarationOverpaid(id: String): AppResult<Long>
+    /** Các thông báo nửa năm của hộ mới ra kinh doanh (Nghị định 68 Điều 9 khoản 1); rỗng nếu không áp dụng. */
+    suspend fun noticeHalves(id: String): AppResult<List<NoticeHalf>>
     /** Danh sách hóa đơn điện tử theo bộ lọc; `cursor` là chuỗi mờ của máy chủ. */
     suspend fun einvoices(filter: EinvoiceFilter, cursor: String?): AppResult<EinvoicePage>
 

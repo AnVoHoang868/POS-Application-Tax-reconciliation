@@ -24,7 +24,7 @@ from app.core.db_snapshot import begin_snapshot
 from app.core.errors import AppError, validation_error
 from app.db.models.user import User
 from app.dependencies.auth import user_can_view_balances
-from app.modules.tax.api.books_schemas import BookOut, OverpaidOut, book_view
+from app.modules.tax.api.books_schemas import BookOut, NoticePeriodOut, NoticePeriodsOut, OverpaidOut, book_view
 from app.modules.tax.api.deps import DbSession, TaxViewer, ensure_product_write
 from app.modules.tax.books.codes import BookCode, BookFormat, DeclarationFormat, OverpaidAction
 from app.modules.tax.books.declaration_form import UNSUPPORTED, declaration_form, pit_reduction_form, quarter_end
@@ -37,7 +37,10 @@ from app.modules.tax.books.registry import (
 from app.modules.tax.books.xlsx import SheetSpec, book_sheet, render
 from app.modules.tax.collector.books_cash import collect_store_header
 from app.modules.tax.engine.codes import ParamCode, PeriodType
+from app.modules.tax.engine.periods import half_year_due_date
 from app.modules.tax.rules.repository import find_active_rule_set, to_rule_set_in
+from app.modules.tax.service.declaration_calc import half_year_notice_revenue
+from app.modules.tax.service.inputs import find_profile
 from app.modules.tax.service.declaration_queries import get_declaration, overpaid_of_year, paid_in_quarters
 from app.services.ledger import utcnow, vn_date
 
@@ -131,12 +134,39 @@ async def declaration_overpaid(declaration_id: uuid.UUID, user: TaxViewer, db: D
     return OverpaidOut(vat=vat, pit=pit, total=vat + pit)
 
 
+_HALF_LABELS = {1: "6 tháng đầu năm", 2: "6 tháng cuối năm"}
+
+
+def _notice_halves(start: Optional[date], year: int) -> list[int]:
+    """Halves a household that started business on `start` notifies in `year`: both when it started up to 30/6, only
+    the last when it started from 01/7, none when it did not start in that year."""
+    if start is None or start.year != year:
+        return []
+    return [1, 2] if start <= date(year, 6, 30) else [2]
+
+
+@router.get("/declarations/{declaration_id}/notice-periods", response_model=NoticePeriodsOut,
+            summary="Các thông báo doanh thu nửa năm của hộ mới ra kinh doanh (Nghị định 68 Điều 9 khoản 1)")
+async def declaration_notice_periods(declaration_id: uuid.UUID, user: TaxViewer, db: DbSession):
+    """Empty for anything but an annual notice of a household that started business in that year."""
+    store_id = user.store_id
+    await begin_snapshot(db)
+    declaration = await get_declaration(db, store_id, declaration_id, vn_date(utcnow()))
+    year = declaration["tax_year"]
+    profile = await find_profile(db, store_id, year)
+    start = profile.business_start_date if profile is not None else None
+    halves = _notice_halves(start, year) if declaration["period_type"] == PeriodType.ANNUAL_NOTICE else []
+    return NoticePeriodsOut(new_business=bool(halves), start_date=start if halves else None, periods=[
+        NoticePeriodOut(half=h, label=_HALF_LABELS[h], due_date=half_year_due_date(year, h)) for h in halves])
+
+
 @router.get("/declarations/{declaration_id}/export", response_class=Response,
             responses={200: {"content": {XLSX_TYPE: {}, DOCX_TYPE: {}}}},
             summary="Tờ khai: bảng đối chiếu Excel hoặc mẫu Word (01/CNKD quý, 01/TKN-CNKD thông báo năm)")
 async def export_declaration(
     declaration_id: uuid.UUID, user: TaxViewer, db: DbSession, format: DeclarationFormat = Query(DeclarationFormat.XLSX),
     overpaid_action: Optional[OverpaidAction] = Query(None, description="Chỉ cho thông báo năm: hoàn trả hoặc bù trừ số nộp thừa"),
+    half: Optional[int] = Query(None, ge=1, le=2, description="Chỉ cho thông báo năm của hộ mới ra kinh doanh: 1 là 6 tháng đầu năm, 2 là 6 tháng cuối năm"),
 ):
     """`format=xlsx` is the reconciliation sheet of any declaration; `format=docx` is the state form filled in: 01/CNKD
     for a quarterly declaration, 01/TKN-CNKD for an annual notice (the settlement has no Word form yet)."""
@@ -160,6 +190,15 @@ async def export_declaration(
                 limit = None if rule_set is None else int(to_rule_set_in(rule_set).params[ParamCode.EXEMPT_THRESHOLD])
             overpaid, refund, paid = (0, 0), False, None
             if declaration["period_type"] == PeriodType.ANNUAL_NOTICE:
+                profile = await find_profile(db, store_id, declaration["tax_year"])
+                halves = _notice_halves(profile.business_start_date if profile else None, declaration["tax_year"])
+                declaration = {**declaration, "new_business": bool(halves)}
+                if half is not None and half not in halves:
+                    raise validation_error("half", "Chỉ hộ mới ra kinh doanh trong năm mới thông báo theo nửa năm")
+                if half is not None:       # a half-year notice carries the revenue of that half and no refund request
+                    lines = await half_year_notice_revenue(db, store_id, declaration["tax_year"], half, vn_date(utcnow()))
+                    declaration = {**declaration, "lines": lines, "half_year": half}
+            if declaration["period_type"] == PeriodType.ANNUAL_NOTICE and half is None:
                 overpaid = await overpaid_of_year(db, store_id, declaration)
                 paid = await paid_in_quarters(db, store_id, declaration["tax_year"])
                 # No choice made: tick the refund box when there is a surplus; with a choice only a refund ticks it.

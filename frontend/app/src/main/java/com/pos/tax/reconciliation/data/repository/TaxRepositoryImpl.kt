@@ -14,6 +14,7 @@ import com.pos.tax.reconciliation.data.remote.dto.tax.AccountSelectionRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.CredentialsRequestDto
 import com.pos.tax.reconciliation.domain.model.tax.AccountSelection
 import com.pos.tax.reconciliation.domain.model.tax.Book
+import com.pos.tax.reconciliation.domain.model.tax.NoticeHalf
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationFilter
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFile
 import com.pos.tax.reconciliation.domain.model.tax.EinvoiceFileKind
@@ -107,8 +108,11 @@ class TaxRepositoryImpl @Inject constructor(
     override suspend fun declarationOverpaid(id: String): AppResult<Long> =
         safeApiCall { api.declarationOverpaid(id) }.map { it.total }
 
+    override suspend fun noticeHalves(id: String): AppResult<List<NoticeHalf>> =
+        safeApiCall { api.noticePeriods(id) }.map { dto -> dto.periods.map { NoticeHalf(it.half, it.label, it.dueDate) } }
+
     override suspend fun exportDeclaration(
-        id: String, word: Boolean, pitReduction: Boolean, overpaidAction: String?
+        id: String, word: Boolean, pitReduction: Boolean, overpaidAction: String?, half: Int?
     ): AppResult<ExportedTaxFile> {
         val format = when {
             pitReduction -> "docx_pit_reduction"
@@ -116,7 +120,7 @@ class TaxRepositoryImpl @Inject constructor(
             else -> "xlsx"
         }
         val extension = if (format == "xlsx") "xlsx" else "docx"
-        return safeApiCallBinary { api.exportDeclaration(id, format, overpaidAction) }
+        return safeApiCallBinary { api.exportDeclaration(id, format, overpaidAction, half) }
             .map { ExportedTaxFile(it.fileName ?: "tokhai.$extension", it.bytes) }
     }
 

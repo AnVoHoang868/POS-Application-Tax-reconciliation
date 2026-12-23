@@ -434,3 +434,6 @@ data class SharedTaxFile(val uriString: String, val mime: String)
 
 /** Có phải tờ khai quyết toán nhận hai ô nhập [15], [16]. */
 fun TaxDeclaration.acceptsManualInputs(): Boolean = periodType == TaxPeriodType.ANNUAL_SETTLEMENT
+
+/** Một thông báo doanh thu nửa năm của hộ mới ra kinh doanh: `half` 1 là 6 tháng đầu năm, 2 là 6 tháng cuối năm. */
+data class NoticeHalf(val half: Int, val label: String, val dueDate: String)

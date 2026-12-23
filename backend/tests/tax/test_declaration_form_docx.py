@@ -228,9 +228,55 @@ def test_annual_notice_of_a_year_above_the_threshold_shows_owed_paid_and_surplus
 
     assert (cells[7], cells[10]) == (money_text(18_000_000), money_text(4_000_000))       # (5), (8) owed
     assert (cells[11], cells[12]) == (money_text(27_000_000), money_text(4_000_000))      # (9), (10) paid
-    assert cells[17] == money_text(9_000_000) and 18 not in cells                          # (15) surplus, (16) none
-    box = next(p.text for p in document.paragraphs if "01 tỷ đồng trở xuống" in p.text)
-    assert box.lstrip().startswith("□")
+    assert cells[17] == money_text(9_000_000) and cells.get(18, "0") == "0"               # (15) surplus, (16) none
+    text = "\n".join(p.text for p in document.paragraphs)
+    assert "□ Hộ kinh doanh, cá nhân kinh doanh có doanh thu năm từ 01 tỷ đồng trở xuống" in text
+    assert "☑ Hộ kinh doanh, cá nhân kinh doanh có doanh thu năm từ 01 tỷ đồng trở xuống" not in text
+
+
+async def _new_business_notice(client, monkeypatch, start: str):
+    """A household that started on `start` (2026): sells 200 million in May, 200 in August and 200 in November."""
+    shop = await shop_with_cash(client)
+    await put_profile(client, shop, {**PERCENT, "business_start_date": start})
+    product = await make_product(client, shop["admin"], price=200_000_000, stock="10")
+    for month in (5, 8, 11):
+        await sell_at(client, shop, product, vn(month, 10))
+    freeze_clock(monkeypatch, JAN_10)
+    return shop, await draft_and_finalize(client, shop, body("ANNUAL_NOTICE"))
+
+
+async def test_new_household_started_before_july_files_two_half_year_notices(client, monkeypatch):
+    """Nghị định 68 Điều 9 khoản 1: started up to 30/6 -> revenue up to 30/6 by 31/7 and revenue of the last six months
+    by 31/01 of the next year; each half has its own form with [01b] or [01c] and the "mới ra kinh doanh" box."""
+    shop, done = await _new_business_notice(client, monkeypatch, "2026-03-15")
+
+    periods = (await client.get(f"{DECL}/{done['id']}/notice-periods", headers=shop["admin"])).json()
+    assert periods["new_business"] and [(p["half"], p["due_date"]) for p in periods["periods"]] == [
+        (1, "2026-07-31"), (2, "2027-02-01")]                                   # 31/01/2027 is a Sunday
+    first = await _export(client, shop["admin"], done["id"], format="docx", half=1)
+    last = await _export(client, shop["admin"], done["id"], format="docx", half=2)
+
+    assert "[01b] 6 tháng đầu năm 2026" in _text(first) and "[01c] 6 tháng cuối năm 2026" in _text(last)
+    assert "☑ Hộ kinh doanh, cá nhân kinh doanh mới ra kinh doanh có doanh thu năm" in _text(first)
+    assert _notice_rows(first)["Tổng cộng"][1] == money_text(200 * MIL)           # May
+    assert _notice_rows(last)["Tổng cộng"][1] == money_text(400 * MIL)            # August and November
+
+
+async def test_new_household_started_in_july_files_only_the_last_half(client, monkeypatch):
+    shop, done = await _new_business_notice(client, monkeypatch, "2026-07-02")
+
+    periods = (await client.get(f"{DECL}/{done['id']}/notice-periods", headers=shop["admin"])).json()
+    assert [p["half"] for p in periods["periods"]] == [2]
+    assert (await _export(client, shop["admin"], done["id"], format="docx", half=1)).status_code == 400
+    assert (await _export(client, shop["admin"], done["id"], format="docx", half=2)).status_code == 200
+
+
+async def test_household_that_did_not_start_this_year_has_no_half_year_notice(client, monkeypatch):
+    shop, done = await _notice_with_800_million(client, monkeypatch)
+
+    periods = (await client.get(f"{DECL}/{done['id']}/notice-periods", headers=shop["admin"])).json()
+    assert periods == {"new_business": False, "start_date": None, "periods": []}
+    assert (await _export(client, shop["admin"], done["id"], format="docx", half=1)).status_code == 400
 
 
 async def test_no_surplus_means_nothing_is_written_in_section_e(client, monkeypatch):

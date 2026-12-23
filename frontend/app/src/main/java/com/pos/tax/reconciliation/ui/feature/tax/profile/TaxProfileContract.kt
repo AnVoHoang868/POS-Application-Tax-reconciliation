@@ -22,7 +22,9 @@ data class ProfileDraft(
     val priorYearRevenue: String,
     val businessStartDate: VnDate?,
     val locationCode: String,
-    val provisionalMode: ProvisionalMode
+    val provisionalMode: ProvisionalMode,
+    /** 30% PIT cut (ND398); the household turns it off when it is not eligible. */
+    val pitReductionEnabled: Boolean
 ) : android.os.Parcelable
 
 /** Quy tắc nhập hồ sơ thuần Kotlin để kiểm thử (spec mục 5.3). */
@@ -59,7 +61,8 @@ object TaxProfileRules {
         priorYearRevenue = profile.priorYearRevenue?.toString().orEmpty(),
         businessStartDate = profile.businessStartDate,
         locationCode = profile.locationCode.orEmpty(),
-        provisionalMode = if (profile.provisionalMode == ProvisionalMode.PROFIT_RATE_ON_REVENUE) ProvisionalMode.INDUSTRY_RATE_ON_REVENUE else profile.provisionalMode
+        provisionalMode = if (profile.provisionalMode == ProvisionalMode.PROFIT_RATE_ON_REVENUE) ProvisionalMode.INDUSTRY_RATE_ON_REVENUE else profile.provisionalMode,
+        pitReductionEnabled = profile.pitReductionEnabled
     )
 
     /**
@@ -148,6 +151,7 @@ sealed interface TaxProfileUiEvent {
     data class OnPriorRevenueChanged(val value: String) : TaxProfileUiEvent
     data class OnStartDateChanged(val date: VnDate?) : TaxProfileUiEvent
     data class OnLocationChanged(val value: String) : TaxProfileUiEvent
+    data class OnPitReductionChanged(val enabled: Boolean) : TaxProfileUiEvent
     data object OnSaveClick : TaxProfileUiEvent
     data object OnBackClick : TaxProfileUiEvent
     data object OnDiscardConfirm : TaxProfileUiEvent

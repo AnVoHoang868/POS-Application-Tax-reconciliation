@@ -2,6 +2,7 @@ package com.pos.tax.reconciliation.domain.usecase.tax
 
 import com.pos.tax.reconciliation.core.result.AppResult
 import com.pos.tax.reconciliation.domain.model.tax.Book
+import com.pos.tax.reconciliation.domain.model.tax.NoticeHalf
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationFilter
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationPage
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
@@ -71,8 +72,12 @@ class MarkTaxDeclarationSubmittedUseCase @Inject constructor(private val reposit
 
 class ExportTaxDeclarationUseCase @Inject constructor(private val repository: TaxRepository) {
     suspend operator fun invoke(
-        id: String, word: Boolean, pitReduction: Boolean = false, overpaidAction: String? = null
-    ): AppResult<ExportedTaxFile> = repository.exportDeclaration(id, word, pitReduction, overpaidAction)
+        id: String, word: Boolean, pitReduction: Boolean = false, overpaidAction: String? = null, half: Int? = null
+    ): AppResult<ExportedTaxFile> = repository.exportDeclaration(id, word, pitReduction, overpaidAction, half)
+}
+
+class GetNoticeHalvesUseCase @Inject constructor(private val repository: TaxRepository) {
+    suspend operator fun invoke(id: String): AppResult<List<NoticeHalf>> = repository.noticeHalves(id)
 }
 
 class GetDeclarationOverpaidUseCase @Inject constructor(private val repository: TaxRepository) {

@@ -5,6 +5,7 @@ import com.pos.tax.reconciliation.core.result.ApiEnvelope
 import com.pos.tax.reconciliation.data.remote.dto.tax.AccountSelectionRequestDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.BookDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.CredentialsRequestDto
+import com.pos.tax.reconciliation.data.remote.dto.tax.NoticePeriodsDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.EinvoiceDetailDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.OverpaidDto
 import com.pos.tax.reconciliation.data.remote.dto.tax.ProviderAccountsDto
@@ -91,8 +92,14 @@ interface TaxApiService {
         @Path("id") id: String,
         @Query("format") format: String = "xlsx",
         /** Chỉ cho thông báo năm: `refund` ghi số nộp thừa vào [49], `offset` vào [50]. */
-        @Query("overpaid_action") overpaidAction: String? = null
+        @Query("overpaid_action") overpaidAction: String? = null,
+        /** Chỉ cho thông báo năm của hộ mới ra kinh doanh: 1 là 6 tháng đầu năm, 2 là 6 tháng cuối năm. */
+        @Query("half") half: Int? = null
     ): Response<ResponseBody>
+
+    /** Các thông báo nửa năm hộ mới ra kinh doanh phải nộp; rỗng với hộ khác và với tờ khai không phải thông báo năm. */
+    @GET("tax/declarations/{id}/notice-periods")
+    suspend fun noticePeriods(@Path("id") id: String): Response<ApiEnvelope<NoticePeriodsDto>>
 
     /** Số nộp thừa của năm cho thông báo năm; các loại khác trả 0. */
     @GET("tax/declarations/{id}/overpaid")

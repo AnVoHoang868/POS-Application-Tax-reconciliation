@@ -7,6 +7,7 @@ import com.pos.tax.reconciliation.core.util.VnDate
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationStatus
 import com.pos.tax.reconciliation.domain.model.tax.ManualInputs
+import com.pos.tax.reconciliation.domain.model.tax.NoticeHalf
 import com.pos.tax.reconciliation.domain.model.tax.SharedTaxFile
 import com.pos.tax.reconciliation.domain.model.tax.TaxDeclaration
 import com.pos.tax.reconciliation.domain.model.tax.TaxPeriodRules
@@ -158,7 +159,9 @@ data class TaxDeclarationUiState(
     val exportNeedsUpgrade: Boolean = false,
     /** Số thuế nộp thừa của năm (đồng), chỉ có nghĩa với thông báo năm đã lưu; 0 thì không hiện lựa chọn. */
     val overpaidTotal: Long = 0,
-    val overpaidAction: OverpaidAction = OverpaidAction.REFUND
+    val overpaidAction: OverpaidAction = OverpaidAction.REFUND,
+    /** Thông báo nửa năm của hộ mới ra kinh doanh (rỗng với hộ khác): mỗi nửa năm xuất một tờ 01/TKN-CNKD riêng. */
+    val noticeHalves: List<NoticeHalf> = emptyList()
 ) {
     /** Thông báo năm có số nộp thừa: hộ chọn hoàn trả hay bù trừ trước khi xuất. */
     val showsOverpaidChoice: Boolean get() = exportsNoticeForm && overpaidTotal > 0
@@ -251,6 +254,7 @@ sealed interface TaxDeclarationUiEvent {
 
     data object OnExport : TaxDeclarationUiEvent
     data object OnExportPitReduction : TaxDeclarationUiEvent
+    data class OnExportHalf(val half: Int) : TaxDeclarationUiEvent
     data object OnBack : TaxDeclarationUiEvent
     data object OnOpenProfile : TaxDeclarationUiEvent
 }

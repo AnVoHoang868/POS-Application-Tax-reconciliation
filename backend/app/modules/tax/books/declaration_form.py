@@ -464,12 +464,19 @@ def _notice_form(
 
     owed = (declaration.get("vat_payable") or 0, declaration.get("pit_payable") or 0)
     if sum(owed) == 0:      # a year that owes tax is above the threshold: the "01 tỷ đồng trở xuống" box stays empty
-        _tick(_find_paragraph(document, "□ Hộ kinh doanh, cá nhân kinh doanh có doanh thu năm từ 01 tỷ đồng trở xuống"))
+        box = "kinh doanh mới ra kinh doanh có doanh thu" if declaration.get("new_business") else "kinh doanh có doanh thu"
+        _tick(_find_paragraph(document, f"□ Hộ kinh doanh, cá nhân {box} năm từ 01 tỷ đồng trở xuống"))
     if refund_requested:
         _tick(_find_paragraph(document, REFUND_BOX))
     header = document.tables[0]
-    period = next(p for p in header.rows[0].cells[1].paragraphs if p.text.strip().startswith("[01a]"))
-    period.runs[0].text = f"[01a] Năm {declaration['tax_year']}"
+    half = declaration.get("half_year")
+    if half is None:
+        period = next(p for p in header.rows[0].cells[1].paragraphs if p.text.strip().startswith("[01a]"))
+        period.runs[0].text = f"[01a] Năm {declaration['tax_year']}"
+    else:       # a household that started business in the year notifies each half on its own: [01b] first, [01c] last
+        code, label = ("[01b]", "6 tháng đầu năm") if half == 1 else ("[01c]", "6 tháng cuối năm")
+        period = next(p for p in header.rows[0].cells[1].paragraphs if p.text.strip().startswith(code))
+        period.runs[0].text = f"{code} {label} {declaration['tax_year']}"
     for run in period.runs[1:]:
         run.text = ""
     first, amended = header.rows[1].cells

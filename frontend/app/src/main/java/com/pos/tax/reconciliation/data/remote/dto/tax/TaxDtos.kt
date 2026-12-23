@@ -263,6 +263,20 @@ data class ManualInputsDto(
     fun toDomain() = ManualInputs(pitProvisionalPaid, disasterReduction)
 }
 
+/** Các thông báo doanh thu nửa năm của hộ mới ra kinh doanh (Nghị định 68 Điều 9 khoản 1); rỗng với hộ khác. */
+@JsonClass(generateAdapter = true)
+data class NoticePeriodsDto(
+    @Json(name = "new_business") val newBusiness: Boolean = false,
+    @Json(name = "periods") val periods: List<NoticePeriodDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class NoticePeriodDto(
+    @Json(name = "half") val half: Int = 0,
+    @Json(name = "label") val label: String = "",
+    @Json(name = "due_date") val dueDate: String = ""
+)
+
 /** Số thuế đã nộp thừa trong năm của thông báo năm (mục E của 01/TKN-CNKD), đồng. */
 @JsonClass(generateAdapter = true)
 data class OverpaidDto(

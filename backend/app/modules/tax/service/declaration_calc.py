@@ -129,6 +129,22 @@ def spec_of(row: TaxDeclaration) -> DeclarationSpec:
                            manual.get("pit_provisional_paid"), manual.get("disaster_reduction") or 0)
 
 
+async def half_year_notice_revenue(db: AsyncSession, store_id: uuid.UUID, year: int, half: int, today: date) -> list[dict[str, Any]]:
+    """Revenue per industry of the first (half 1) or the last (half 2) six months of the year, in the INDUSTRY line
+    shape of a declaration. A new household notifies each half separately (Nghị định 68 Điều 9 khoản 1)."""
+    ctx = await load_context(db, store_id, year, today, QUARTERS_PER_YEAR)
+    result = compute(ctx.profile, ctx.rules, ctx.inputs)
+
+    def cumulative(quarter_index: int) -> dict[str, int]:
+        return {line.industry_code: line.revenue_cum or 0 for line in result.quarters[quarter_index].lines}
+
+    first = cumulative(1)                                  # up to the end of June
+    last = cumulative(QUARTERS_PER_YEAR - 1)
+    revenue = first if half == 1 else {code: last.get(code, 0) - first.get(code, 0) for code in last}
+    return [{"line_kind": "INDUSTRY", "industry_code": code, "revenue_cum": value}
+            for code, value in revenue.items() if value]
+
+
 async def _has_year_surplus(db: AsyncSession, store_id: uuid.UUID, tax_year: int, result: TaxResult) -> bool:
     """True when the submitted quarters of the year paid more than the tax of the whole year. A household above the
     threshold all year may then still file 01/TKN-CNKD to ask for the surplus back (Thông tư 18 Điều 5 khoản 1)."""

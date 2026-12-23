@@ -90,6 +90,8 @@
     <string name="m11_prof_business_title">Thông tin kinh doanh</string>
     <string name="m11_prof_start_date_label">Ngày bắt đầu kinh doanh</string>
     <string name="m11_prof_start_date_clear">Xóa ngày</string>
+    <string name="m11_prof_pit_reduction_title">Giảm 30% thuế TNCN</string>
+    <string name="m11_prof_pit_reduction_note">Theo Nghị định 398/2026/NĐ-CP. Hộ cần tự kiểm tra mình có thuộc diện được giảm không (ví dụ điều kiện về cá nhân cư trú). Nếu không thuộc diện, hãy tắt.</string>
     <string name="m11_prof_location_label">Mã địa điểm kinh doanh</string>
     <string name="m11_prof_provisional_title">Tạm nộp thuế TNCN</string>
     <string name="m11_prof_prov_industry">Theo tỷ lệ ngành (mặc định)</string>
@@ -358,6 +360,11 @@
     <string name="m11_exp_note">Bảng đối chiếu, không phải mẫu nộp thuế. Bản nháp có chữ NHÁP.</string>
     <string name="m11_exp_note_word">Theo mẫu 01/CNKD, số liệu lấy từ tờ khai đã lưu. Bản nháp có chữ NHÁP.</string>
     <string name="m11_exp_note_word_notice">Theo mẫu 01/TKN-CNKD: doanh thu năm và số nộp thừa (nếu có). Bản nháp có chữ NHÁP.</string>
+    <string name="m11_half_title">Hộ mới ra kinh doanh: thông báo theo nửa năm</string>
+    <string name="m11_half_body">Hộ bắt đầu kinh doanh trong năm thông báo doanh thu theo nửa năm (Nghị định 68 Điều 9 khoản 1): bắt đầu đến hết 30/6 thì nộp hai thông báo, 6 tháng đầu năm và 6 tháng cuối năm; bắt đầu từ 01/7 thì nộp thông báo 6 tháng cuối năm. Xuất và nộp từng tờ dưới đây.</string>
+    <string name="m11_half_btn">Xuất %1$s</string>
+    <string name="m11_half_btn_refund">Xuất tờ khai cả năm (đề nghị hoàn thuế)</string>
+    <string name="m11_half_due">Hạn nộp: %1$s</string>
     <string name="m11_over_title">Thuế đã nộp thừa trong năm</string>
     <string name="m11_over_summary">Các quý đã nộp lớn hơn số thuế cả năm: thừa %1$s. Chọn cách đề nghị cơ quan thuế xử lý, hệ thống điền số vào mục E của mẫu 01/TKN-CNKD.</string>
     <string name="m11_over_refund">Đề nghị hoàn trả (mục [49])</string>
@@ -445,6 +452,7 @@
     <string name="m11_fin_err_scope_out">Doanh thu năm trước trên 3 tỷ đồng, ngoài phạm vi hỗ trợ nên chưa chốt được.</string>
     <string name="m11_fin_err_profit_unsupported">Phương pháp theo lợi nhuận hiện chưa được hỗ trợ, hệ thống chỉ tính theo doanh thu nên chưa chốt được.</string>
     <string name="m11_decl_estimate_disclaimer">Số liệu được ước tính từ dữ liệu bán hàng trong ứng dụng, không phải số do cơ quan thuế xác nhận. Bạn tự chịu trách nhiệm về số liệu khai trên cổng thuế.</string>
+    <string name="m11_decl_no_new_tax">Quý này không phát sinh thuế mới. Thuế lũy kế đến hết quý này là %1$s (GTGT %2$s, TNCN %3$s), đã tính ở các quý trước.</string>
     <string name="m11_decl_total_payable">Thuế phải nộp</string>
     <string name="m11_decl_payable_unknown">Chưa tính được</string>
     <string name="m11_sub_summary">%1$s · Phải nộp %2$s</string>
