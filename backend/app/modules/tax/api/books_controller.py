@@ -38,7 +38,7 @@ from app.modules.tax.books.xlsx import SheetSpec, book_sheet, render
 from app.modules.tax.collector.books_cash import collect_store_header
 from app.modules.tax.engine.codes import ParamCode, PeriodType
 from app.modules.tax.rules.repository import find_active_rule_set, to_rule_set_in
-from app.modules.tax.service.declaration_queries import get_declaration, overpaid_of_year
+from app.modules.tax.service.declaration_queries import get_declaration, overpaid_of_year, paid_in_quarters
 from app.services.ledger import utcnow, vn_date
 
 router = APIRouter(tags=["Sổ sách và bảng kê (M11)"])
@@ -158,12 +158,13 @@ async def export_declaration(
             if declaration["period_type"] == PeriodType.QUARTER:
                 rule_set = await find_active_rule_set(db, quarter_end(declaration["tax_year"], declaration["period_no"]))
                 limit = None if rule_set is None else int(to_rule_set_in(rule_set).params[ParamCode.EXEMPT_THRESHOLD])
-            overpaid, refund = (0, 0), False
+            overpaid, refund, paid = (0, 0), False, None
             if declaration["period_type"] == PeriodType.ANNUAL_NOTICE:
                 overpaid = await overpaid_of_year(db, store_id, declaration)
+                paid = await paid_in_quarters(db, store_id, declaration["tax_year"])
                 # No choice made: tick the refund box when there is a surplus; with a choice only a refund ticks it.
                 refund = sum(overpaid) > 0 if overpaid_action is None else overpaid_action == OverpaidAction.REFUND
-            content = await run_in_threadpool(declaration_form, declaration, header, limit, refund, overpaid, overpaid_action)
+            content = await run_in_threadpool(declaration_form, declaration, header, limit, refund, overpaid, overpaid_action, paid)
             return Response(content=content, media_type=DOCX_TYPE, headers={
                 "Content-Disposition": f'attachment; filename="{name}-{suffix}.docx"', **NO_STORE})
         content = await _build_xlsx(declaration_sheet(declaration, header))

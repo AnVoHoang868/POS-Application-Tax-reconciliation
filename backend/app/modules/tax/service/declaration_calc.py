@@ -129,6 +129,15 @@ def spec_of(row: TaxDeclaration) -> DeclarationSpec:
                            manual.get("pit_provisional_paid"), manual.get("disaster_reduction") or 0)
 
 
+async def _has_year_surplus(db: AsyncSession, store_id: uuid.UUID, tax_year: int, result: TaxResult) -> bool:
+    """True when the submitted quarters of the year paid more than the tax of the whole year. A household above the
+    threshold all year may then still file 01/TKN-CNKD to ask for the surplus back (Thông tư 18 Điều 5 khoản 1)."""
+    from app.modules.tax.service.declaration_queries import paid_in_quarters   # lazy: that module imports this one
+    last = result.quarters[-1]
+    paid_vat, paid_pit = await paid_in_quarters(db, store_id, tax_year)
+    return paid_vat > (last.vat_cum or 0) or paid_pit > (last.pit_after_reduction_cum or 0)
+
+
 async def _all_warnings(db: AsyncSession, store_id: uuid.UUID, ctx: TaxContext, result: TaxResult,
                         today: date, collected: Optional[SettlementCollection]) -> list[TaxWarning]:
     """Expense warnings exist for the annual settlement only; they reuse the expenses it already collected."""
@@ -173,7 +182,8 @@ async def evaluate(db: AsyncSession, store_id: uuid.UUID, spec: DeclarationSpec,
         inputs, collected = await _collect_settlement_inputs(db, store_id, spec, ctx)
     result = compute(ctx.profile, ctx.rules, inputs)
     exempt = ctx.rules.params[ParamCode.EXEMPT_THRESHOLD]
-    if spec.period_type == PeriodType.ANNUAL_NOTICE and result.quarters[-1].revenue_cum > exempt:
+    if (spec.period_type == PeriodType.ANNUAL_NOTICE and result.quarters[-1].revenue_cum > exempt
+            and not await _has_year_surplus(db, store_id, spec.tax_year, result)):
         raise _not_applicable("REVENUE_ABOVE_EXEMPT", revenue=result.quarters[-1].revenue_cum, threshold=int(exempt))
     warnings = await _all_warnings(db, store_id, ctx, result, today, collected)
     blocked = any(w.severity == Severity.BLOCKING for w in warnings)

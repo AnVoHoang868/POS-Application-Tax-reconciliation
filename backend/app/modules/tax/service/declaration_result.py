@@ -91,7 +91,12 @@ def totals_of(result: TaxResult, period_type: PeriodType, pit_method: str) -> di
     }
     if period_type == PeriodType.QUARTER:
         return {**base, **_quarter_totals(result, pit_method)}
-    base["revenue_total"] = result.quarters[-1].revenue_cum
+    last = result.quarters[-1]
+    base["revenue_total"] = last.revenue_cum
+    if period_type == PeriodType.ANNUAL_NOTICE and pit_method == PitMethod.REVENUE_PERCENT:
+        # Tax of the whole year (zero while the year stays within the exempt threshold): section A of the notice needs
+        # it when a household above the threshold asks for the surplus of its quarterly payments back.
+        base["vat_payable"], base["pit_payable"] = last.vat_cum or 0, last.pit_after_reduction_cum or 0
     settlement = result.settlement
     if period_type == PeriodType.ANNUAL_SETTLEMENT and settlement is not None:
         base.update(revenue_total=settlement.l09, pit_payable=settlement.l19 or 0, deductible_total=settlement.l10,

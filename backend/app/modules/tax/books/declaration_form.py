@@ -72,6 +72,7 @@ NOTICE_ROW_HEAD_OFFICE, NOTICE_ROW_TOTAL = 4, 9   # rows [08] and [13]
 NOTICE_COL_GROUP, NOTICE_COL_REVENUE = 3, 4       # columns (1) and (2)
 # Columns (9) and (10) (amount the household paid straight into the budget) and (15) and (16) (tax paid in excess), VAT then PIT.
 NOTICE_COL_PAID, NOTICE_COL_SURPLUS = (11, 12), (17, 18)
+NOTICE_COL_OWED = (7, 10)   # columns (5) and (8): VAT and PIT of the whole year, filled only when the year is above the threshold
 # Rows of table A that hold placeholder text of other locations, platforms and e-invoices: location block 2.x (11-13),
 # platform sample rows (15-21) and the e-invoice sample row (23).
 PLACEHOLDER_ROWS = (11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 23)
@@ -326,13 +327,14 @@ def _keep_table_head(document, table, heading: str, rows: int) -> None:
 def declaration_form(
     declaration: dict[str, Any], store: StoreHeader, deduction_limit: int | None, refund_requested: bool = False,
     overpaid: tuple[int, int] = (0, 0), overpaid_action: OverpaidAction | None = None,
+    paid: tuple[int, int] | None = None,
 ) -> bytes:
     """Bytes of the .docx of a QUARTER declaration (form 01/CNKD) or an ANNUAL_NOTICE (form 01/TKN-CNKD).
 
     The last three only matter for the annual notice: `refund_requested` ticks the "đề nghị hoàn thuế" box, and
     `overpaid` (VAT, PIT surplus) is written in section E under [49] (refund) or [50] (offset) as `overpaid_action` says."""
     if declaration["period_type"] == PeriodType.ANNUAL_NOTICE:
-        return _notice_form(declaration, store, refund_requested, overpaid, overpaid_action)
+        return _notice_form(declaration, store, refund_requested, overpaid, overpaid_action, paid)
     if declaration["period_type"] != PeriodType.QUARTER:
         raise validation_error("format", UNSUPPORTED)
     from docx import Document
@@ -396,7 +398,8 @@ def _notice_groups(declaration: dict[str, Any]) -> list[tuple[int, int]]:
     return sorted(revenue.items())
 
 
-def _fill_notice_table(table, groups: list[tuple[int, int]], overpaid: tuple[int, int] = (0, 0)) -> None:
+def _fill_notice_table(table, groups: list[tuple[int, int]], overpaid: tuple[int, int] = (0, 0),
+                       owed: tuple[int, int] = (0, 0), paid: tuple[int, int] | None = None) -> None:
     """Row [08] with one line per industry group ("mỗi ngành nghề trên 01 dòng") and the total [13.1]; the tax columns
     stay empty, except the total row when `overpaid` (VAT, PIT) is set: the tax of the submitted quarters is the amount
     paid, (9) and (10), and, since this notice owes no tax, the same amount is the surplus, (15) and (16) (the form has no
@@ -424,10 +427,14 @@ def _fill_notice_table(table, groups: list[tuple[int, int]], overpaid: tuple[int
               size=_fit_revenue(total.cells[NOTICE_COL_REVENUE], text))
     for cell in total.cells[NOTICE_COL_REVENUE + 1:]:    # [13.2] .. [13.15] are hints for cells this notice leaves empty
         _set_cell(cell, "", like=like, size=NUMBER_SIZE)
+    cells = [(total.cells[column], _amount(value)) for column, value in zip(NOTICE_COL_OWED, owed) if value > 0]
     if sum(overpaid) > 0:
-        cells = [(total.cells[column], _amount(value))
-                 for columns in (NOTICE_COL_PAID, NOTICE_COL_SURPLUS) for column, value in zip(columns, overpaid)]
-        # The four columns have different widths (the last one is 1 cm): one font size for all, the smallest that fits (15% spare: Word measures wider than the estimate).
+        # Paid is what the submitted quarters paid; for a year within the threshold that is all surplus.
+        paid = paid if paid is not None else overpaid
+        cells += [(total.cells[column], _amount(value)) for column, value in zip(NOTICE_COL_PAID, paid)]
+        cells += [(total.cells[column], _amount(value)) for column, value in zip(NOTICE_COL_SURPLUS, overpaid)]
+    if cells:
+        # The columns have different widths (the last one is 1 cm): one font size for all, the smallest that fits (15% spare: Word measures wider than the estimate).
         size = min(_fit_revenue(cell, text, NOTICE_REVENUE_BUDGET * 0.85 * cell.width / total.cells[NOTICE_COL_REVENUE].width)
                    for cell, text in cells)
         for cell, text in cells:
@@ -450,11 +457,14 @@ def _fill_overpaid(document, overpaid: tuple[int, int], action: OverpaidAction) 
 def _notice_form(
     declaration: dict[str, Any], store: StoreHeader, refund_requested: bool = False,
     overpaid: tuple[int, int] = (0, 0), overpaid_action: OverpaidAction | None = None,
+    paid: tuple[int, int] | None = None,
 ) -> bytes:
     from docx import Document
     document = Document(str(NOTICE_TEMPLATE))
 
-    _tick(_find_paragraph(document, "□ Hộ kinh doanh, cá nhân kinh doanh có doanh thu năm từ 01 tỷ đồng trở xuống"))
+    owed = (declaration.get("vat_payable") or 0, declaration.get("pit_payable") or 0)
+    if sum(owed) == 0:      # a year that owes tax is above the threshold: the "01 tỷ đồng trở xuống" box stays empty
+        _tick(_find_paragraph(document, "□ Hộ kinh doanh, cá nhân kinh doanh có doanh thu năm từ 01 tỷ đồng trở xuống"))
     if refund_requested:
         _tick(_find_paragraph(document, REFUND_BOX))
     header = document.tables[0]
@@ -475,7 +485,7 @@ def _notice_form(
 
     table_a = _find_table(document, "Nhóm ngành nghề")
     surplus = overpaid if overpaid_action is not None else (0, 0)
-    _fill_notice_table(table_a, _notice_groups(declaration), surplus)
+    _fill_notice_table(table_a, _notice_groups(declaration), surplus, owed, paid)
     _keep_table_head(document, table_a, "A. XÁC ĐỊNH NGHĨA VỤ THUẾ GTGT, TNCN", 3)
     _blank_sample_cells(document)
     if declaration["status"] == DeclarationStatus.DRAFT:

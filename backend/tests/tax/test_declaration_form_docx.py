@@ -212,6 +212,27 @@ def test_annual_notice_repeats_the_surplus_on_the_total_row_of_table_a():
     assert set(total_row((10_500_000, 250_000), None)) == {0, 1, 2, 4}
 
 
+def test_annual_notice_of_a_year_above_the_threshold_shows_owed_paid_and_surplus():
+    """Thông tư 18 Điều 5: a household above the threshold all year that paid more than the tax of the year files the
+    notice to ask for the surplus. (5), (8) hold the tax of the year, (9), (10) what was paid, (15), (16) the surplus,
+    and the box "01 tỷ đồng trở xuống" stays empty."""
+    notice = {"period_type": PeriodType.ANNUAL_NOTICE, "tax_year": 2026, "amendment_no": 0,
+              "status": DeclarationStatus.FINALIZED, "vat_payable": 18_000_000, "pit_payable": 4_000_000,
+              "lines": [{"line_kind": "INDUSTRY", "industry_code": "DISTRIBUTION", "revenue_cum": 1_800_000_000}]}
+    store = SimpleNamespace(name="Tạp hóa thử", tax_code="0102030405")
+    data = declaration_form(notice, store, None, True, (9_000_000, 0), OverpaidAction.REFUND, (27_000_000, 4_000_000))
+    document = docx.Document(io.BytesIO(data))
+    table = next(t for t in document.tables if any("Nhóm ngành nghề" in c.text for c in t.rows[0].cells))
+    row = next(r for r in table.rows if r.cells[2].text.strip() == "[13]")
+    cells = {i: c.text.strip() for i, c in enumerate(row.cells) if c.text.strip()}
+
+    assert (cells[7], cells[10]) == (money_text(18_000_000), money_text(4_000_000))       # (5), (8) owed
+    assert (cells[11], cells[12]) == (money_text(27_000_000), money_text(4_000_000))      # (9), (10) paid
+    assert cells[17] == money_text(9_000_000) and 18 not in cells                          # (15) surplus, (16) none
+    box = next(p.text for p in document.paragraphs if "01 tỷ đồng trở xuống" in p.text)
+    assert box.lstrip().startswith("□")
+
+
 async def test_no_surplus_means_nothing_is_written_in_section_e(client, monkeypatch):
     shop, done = await _notice_with_800_million(client, monkeypatch)
     detail = (await client.get(f"{DECL}/{done['id']}", headers=shop["admin"])).json()
