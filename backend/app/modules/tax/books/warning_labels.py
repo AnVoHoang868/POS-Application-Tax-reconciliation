@@ -6,7 +6,11 @@ from app.modules.tax.service.codes import ServiceWarningCode
 
 WARNING_LABELS: dict[str, str] = {
     WarningCode.NEAR_EXEMPT_THRESHOLD: "Doanh thu gần ngưỡng miễn thuế",
-    WarningCode.EXEMPT_THRESHOLD_EXCEEDED: "Doanh thu vượt ngưỡng miễn thuế",
+    WarningCode.EXEMPT_THRESHOLD_EXCEEDED: (
+        "Doanh thu lũy kế năm đã vượt 1 tỷ đồng từ quý này. Theo Nghị định 68/2026 (Điều 8 khoản 1), hộ khai và nộp "
+        "thuế GTGT, TNCN theo quý bằng mẫu 01/CNKD kể từ quý này, hạn nộp là cuối tháng đầu của quý sau; chưa dùng "
+        "hóa đơn điện tử thì đăng ký trong 30 ngày kể từ ngày cuối quý (khoản 5). Vượt ngưỡng không phải thay đổi "
+        "đăng ký thuế và không có khoản phạt riêng; chỉ bị phạt nếu nộp tờ khai hay nộp thuế trễ"),
     WarningCode.NEAR_PCT_MAX: "Doanh thu gần mức tối đa của phương pháp theo tỷ lệ",
     WarningCode.OVER_PCT_MAX: (
         "Doanh thu năm vượt 3 tỷ đồng. Các quý vẫn tính theo tỷ lệ; nếu cuối năm vẫn trên 3 tỷ thì từ năm sau phải "

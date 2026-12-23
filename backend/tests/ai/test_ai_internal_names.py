@@ -53,3 +53,13 @@ def test_a_bare_name_is_reported_not_rewritten():
 def test_a_stores_own_upper_case_name_is_data_not_a_code():
     answer = "Tiền đã về tài khoản (BANK_01) đủ số."
     assert strip_internal_names(answer, [TAX]) == (answer, [])
+
+
+def test_a_tool_name_in_brackets_is_dropped():
+    """Tool names are evidence values, not keys: the answer once ended a sentence with "[get_current_tax_preview]"."""
+    answer = ("Doanh thu lũy kế là 1.216.701.000đ, thuộc nhóm đã vượt ngưỡng miễn thuế [get_current_tax_preview]. "
+              "Thuế nộp thừa được bù trừ hoặc hoàn trả [3].")
+    evidence = [{"tool": "get_current_tax_preview", "args": {}, "result": TAX}, CHUNK]
+    assert strip_internal_names(answer, evidence) == (
+        "Doanh thu lũy kế là 1.216.701.000đ, thuộc nhóm đã vượt ngưỡng miễn thuế. "
+        "Thuế nộp thừa được bù trừ hoặc hoàn trả [3].", [])

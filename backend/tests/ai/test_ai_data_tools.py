@@ -17,6 +17,7 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings
 from app.modules.ai import pii
 from app.modules.ai.app_guide import APP_GUIDES
+from app.modules.tax.engine.periods import due_date
 from app.modules.ai.data_tools import CODE_LABELS, DATA_TOOL_RUNNERS, INTERNAL_CODES, _warning_text
 from app.modules.ai.tools import (
     AppGuideParams, BreakdownParams, ComparePeriodsParams, InventoryParams, NoParams, PeriodParams, ProductStatusParams,
@@ -264,7 +265,7 @@ async def test_tax_and_reconciliation_tools_read_m11_and_m10(client):
         year, 379_000, "chưa vượt ngưỡng miễn thuế", "thuế TNCN tính theo tỷ lệ trên doanh thu")
     assert tax["profile_exists"] and tax["current_quarter"]["quarter"] == (vn_today().month - 1) // 3 + 1
     assert tax["einvoice_status"] == "chưa bắt buộc dùng hóa đơn điện tử" and tax["unsupported_products"] == []
-    assert tax["year_end_type"] == "cuối năm chỉ cần thông báo doanh thu năm (Mẫu 01/TKN-CNKD)" and tax["annual_notice_deadline"] == f"31/01/{year + 1}"
+    assert tax["year_end_type"] == "cuối năm chỉ cần thông báo doanh thu năm (Mẫu 01/TKN-CNKD)" and tax["annual_notice_deadline"] == vn_date(due_date(year, "ANNUAL_NOTICE", 0))
     assert tax["started_this_year"] is False and tax["months_active"] == vn_today().month
     assert tax["declared_quarters"] == [{"period": f"quý 1/{year}", "status": "đã nộp", "total_payable": 0}]
     # warnings reach the model in the engine's words, never as bare codes

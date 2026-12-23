@@ -390,3 +390,15 @@ async def test_disclaimer_is_added_once_and_removed_from_history():
     s = await ask(runtime(llm), "Cuối năm nộp gì?", history=history)
     assert s["answer"].count(DOCS_DISCLAIMER) == 1 and s["answer"].startswith("Dưới 1 tỷ")
     assert llm.answer_calls[0]["history"][1]["content"] == "639.154.500đ."
+
+
+async def test_citations_without_any_excerpt_drop_the_cited_sentences(caplog):
+    """No document was retrieved, yet the model wrote law "[1]" from memory: those sentences go, the figures stay."""
+    answer = ("Hôm nay bán được 3.450.000đ.\n\nTheo quy định, ngưỡng miễn thuế là 100.000.000 đồng/năm [1]. "
+              "Bạn phải nộp thuế từ quý này.\n\nHạn nộp là 31/01/2027 [2].")
+    llm = ScriptedLLM(plan=data_plan(("get_today_overview", {})), answer=answer)
+    with caplog.at_level(logging.WARNING, logger="app.ai"):
+        s = await ask(runtime(llm), "Hôm nay bán được bao nhiêu?")
+    assert s["answer"] == "Hôm nay bán được 3.450.000đ.\n\nBạn phải nộp thuế từ quý này."
+    assert s["citations"] == [] and DOCS_DISCLAIMER not in s["answer"]
+    assert "2 sentence(s) cited without any excerpt" in caplog.text
