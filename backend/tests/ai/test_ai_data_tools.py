@@ -94,7 +94,8 @@ async def test_data_tools_return_exact_figures_per_store(client):
     batched = await make_batched_product(client, a["admin"], [("L1", "3", 5)])
 
     sale = await sell(client, a["staff"], [item(p1, "2")], [pay("CASH", a["cash"], 200_000)])
-    await do_return(client, a["staff"], sale, [rline(sale["lines"][0]["id"], "1", restock=True)], a["cash"])
+    # made by the owner: a return made by staff waits for approval and does not reduce revenue yet
+    await do_return(client, a["admin"], sale, [rline(sale["lines"][0]["id"], "1", restock=True)], a["cash"])
     pending = await checkout(client, a["staff"], checkout_body(
         [item(p1, "1")], [pay("CASH", a["cash"], 30_000), pay("VIETQR", a["bank"], 70_000)]))
     assert pending.json()["status"] == "PENDING_PAYMENT", pending.text
