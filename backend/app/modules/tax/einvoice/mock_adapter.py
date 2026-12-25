@@ -26,6 +26,7 @@ _ADJUSTMENT_KEYS = ("kind", "pos_invoice_id", "pos_invoice_code", "pos_return_id
                     "seller", "total_amount", "reason")
 
 
+"""đổi nội dung hóa đơn sang định dạng của máy chủ giả lập"""
 def to_mock_body(ctx: ProviderContext, doc: dict[str, Any]) -> dict[str, Any]:
     """`einvoice.v2` to the mock body `v1`. Other documents are returned unchanged."""
     if doc.get("schema") != SCHEMA:
@@ -38,6 +39,7 @@ def to_mock_body(ctx: ProviderContext, doc: dict[str, Any]) -> dict[str, Any]:
     return {"store_tax_code": tax_code, **{key: doc[key] for key in keys if key in doc}, "lines": lines}
 
 
+"""đổi mã tham chiếu thành khóa chống trùng"""
 def _key(reference_code: str) -> Optional[uuid.UUID]:
     try:
         return uuid.UUID(reference_code)
@@ -51,46 +53,57 @@ _BAD_REFERENCE = ProviderRejected("INVALID_REFERENCE_CODE", "reference_code khô
 class MockEinvoiceAdapter:
     capabilities = CAPABILITIES
 
+    """khởi tạo adapter quanh client giả lập"""
     def __init__(self, client: LegacyMockClient):
         self._client = client
 
+    """đóng kết nối"""
     async def aclose(self) -> None:
         await self._client.aclose()
 
+    """phát hành hóa đơn gốc (giả lập)"""
     async def issue(self, ctx: ProviderContext, doc: dict[str, Any], reference_code: str) -> SubmitResult:
         key = _key(reference_code)
         return _BAD_REFERENCE if key is None else await self._client.issue(to_mock_body(ctx, doc), key)
 
+    """điều chỉnh hóa đơn (giả lập)"""
     async def adjust(
         self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult:
         key = _key(reference_code)
         return _BAD_REFERENCE if key is None else await self._client.adjust(original_ref, to_mock_body(ctx, doc), key)
 
+    """thay thế hóa đơn (giả lập)"""
     async def replace(
         self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult:
         key = _key(reference_code)
         return _BAD_REFERENCE if key is None else await self._client.replace(original_ref, to_mock_body(ctx, doc), key)
 
+    """thông báo sai sót (giả lập)"""
     async def notify_error(
         self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult:
         key = _key(reference_code)
         return (_BAD_REFERENCE if key is None
                 else await self._client.notify_error(original_ref, to_mock_body(ctx, doc), key))
 
+    """hỏi kết quả (giả lập)"""
     async def check(
         self, ctx: ProviderContext, operation: str, tracking_code: str, tracking_path: Optional[str] = None,
     ) -> CheckResult:
         return await self._client.status(tracking_code)
 
+    """tra hóa đơn theo mã tham chiếu (giả lập)"""
     async def lookup(self, ctx: ProviderContext, reference_code: str) -> LookupResult:
         return None
 
+    """đăng ký cửa hàng (giả lập)"""
     async def register(self, store_tax_code: str, payload: dict[str, Any]) -> RegistrationResult:
         return await self._client.register(store_tax_code, payload)
 
+    """hỏi trạng thái hóa đơn (giả lập)"""
     async def status(self, provider_ref: str) -> ProviderResult:
         return await self._client.status(provider_ref)
 
+    """lấy danh sách hóa đơn đã phát hành (giả lập)"""
     async def list_issued(
         self, store_tax_code: str, start: datetime, end: datetime, limit: int = 5000,
     ) -> list[dict[str, Any]]:

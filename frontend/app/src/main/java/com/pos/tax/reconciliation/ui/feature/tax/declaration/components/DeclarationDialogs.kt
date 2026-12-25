@@ -1,9 +1,12 @@
 package com.pos.tax.reconciliation.ui.feature.tax.declaration.components
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.History
@@ -24,6 +28,7 @@ import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.util.VnTime
 import com.pos.tax.reconciliation.domain.model.tax.TaxDeclaration
@@ -40,6 +46,7 @@ import com.pos.tax.reconciliation.domain.model.tax.TaxPeriodType
 import com.pos.tax.reconciliation.domain.model.tax.ScopeReason
 import com.pos.tax.reconciliation.domain.model.tax.WarningSeverity
 import com.pos.tax.reconciliation.ui.common.AppDialog
+import com.pos.tax.reconciliation.ui.common.AppOutlinedButton
 import com.pos.tax.reconciliation.ui.common.AppStatusChip
 import com.pos.tax.reconciliation.ui.common.AppTextField
 import com.pos.tax.reconciliation.ui.common.ChipTone
@@ -54,6 +61,7 @@ import com.pos.tax.reconciliation.ui.feature.tax.declaration.AmendError
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.DeclarationDialog
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.DeclarationRules
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.FinalizeError
+import com.pos.tax.reconciliation.ui.feature.tax.declaration.OverpaidAction
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.SubmitError
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.TaxDeclarationUiEvent
 import com.pos.tax.reconciliation.ui.feature.tax.declaration.TaxDeclarationUiState
@@ -69,12 +77,68 @@ fun DeclarationDialogs(state: TaxDeclarationUiState, d: TaxDeclaration, onEvent:
         is DeclarationDialog.Finalize -> FinalizeDialog(dialog, d, onEvent)
         is DeclarationDialog.Submit -> SubmitDialog(dialog, state, d, onEvent)
         is DeclarationDialog.Amend -> AmendDialog(dialog, d, onEvent)
+        is DeclarationDialog.ExportCheck -> ExportCheckDialog(dialog, state, d, onEvent)
+        is DeclarationDialog.ExportDone -> ExportDoneDialog(dialog, onEvent)
+        is DeclarationDialog.Guides -> GuidesDialog(dialog, onEvent)
         null -> Unit
     }
 }
 
 /** Nội dung của một biến thể lỗi: biểu tượng, tông, tiêu đề ngắn và câu giải thích (nghĩa luôn có chữ, không chỉ màu). */
 private class DialogNote(val icon: ImageVector, val tone: ChipTone, val title: Int?, val message: String)
+
+// ---- Xuất tệp Word: bảng "Trước khi xuất" ----
+
+@Composable
+private fun ExportCheckDialog(
+    dialog: DeclarationDialog.ExportCheck, state: TaxDeclarationUiState, d: TaxDeclaration, onEvent: (TaxDeclarationUiEvent) -> Unit
+) {
+    val notice = state.exportsNoticeForm
+    val refund = state.showsOverpaidChoice && state.overpaidAction == OverpaidAction.REFUND
+    AppDialog(
+        title = stringResource(R.string.m11_expchk_title),
+        onDismiss = { onEvent(TaxDeclarationUiEvent.OnDismissDialog) },
+        icon = Icons.Default.Download,
+        confirmLabel = stringResource(R.string.m11_expchk_confirm),
+        onConfirm = { onEvent(TaxDeclarationUiEvent.OnConfirmExport) },
+        dismissLabel = stringResource(R.string.common_cancel)
+    ) {
+        DialogMessage(stringResource(R.string.m11_expchk_file, d.item.formCode, taxPeriodTitle(d.item)))
+        if (state.isDraft) TaxAlertCard(
+            tone = ChipTone.Warning, icon = Icons.Default.WarningAmber,
+            title = stringResource(R.string.m11_expchk_draft_title), message = stringResource(R.string.m11_expchk_draft_msg)
+        )
+        if (dialog.locationMissing) TaxAlertCard(
+            tone = ChipTone.Warning, icon = Icons.Default.WarningAmber,
+            title = stringResource(R.string.m11_expchk_loc_title), message = stringResource(R.string.m11_expchk_loc_msg),
+            action = {
+                // No side padding so the link lines up with the text above it.
+                TextButton(
+                    onClick = {
+                        onEvent(TaxDeclarationUiEvent.OnDismissDialog)
+                        onEvent(TaxDeclarationUiEvent.OnOpenProfile)
+                    },
+                    contentPadding = PaddingValues(0.dp)
+                ) { Text(stringResource(R.string.m11_expchk_loc_action), fontWeight = FontWeight.SemiBold) }
+            }
+        )
+        if (state.showsOverpaidChoice) DialogMessage(
+            stringResource(if (state.overpaidAction == OverpaidAction.REFUND) R.string.m11_expchk_refund else R.string.m11_expchk_offset)
+        )
+        Text(stringResource(R.string.m11_expchk_todo_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        if (!notice) DialogMessage("• " + stringResource(R.string.m11_expchk_todo_bc))
+        if (refund) DialogMessage("• " + stringResource(R.string.m11_expchk_todo_account))
+        DialogMessage("• " + stringResource(R.string.m11_expchk_todo_sign))
+        if (state.exportsPitReductionForm) {
+            AppOutlinedButton(
+                text = stringResource(R.string.m11_expchk_both),
+                onClick = { onEvent(TaxDeclarationUiEvent.OnConfirmExportBoth) },
+                leadingIcon = Icons.Default.Download
+            )
+            DialogMessage(stringResource(R.string.m11_expchk_both_hint))
+        }
+    }
+}
 
 // ---- D1: Chốt tờ khai ----
 
@@ -306,3 +370,46 @@ private fun AmendDialog(dialog: DeclarationDialog.Amend, d: TaxDeclaration, onEv
     }
 }
 
+
+/** Success dialog after a Word export: how to file the exported form and what to do afterwards. */
+@Composable
+private fun ExportDoneDialog(dialog: DeclarationDialog.ExportDone, onEvent: (TaxDeclarationUiEvent) -> Unit) {
+    AppDialog(
+        title = stringResource(R.string.m11_expdone_title),
+        onDismiss = { onEvent(TaxDeclarationUiEvent.OnDismissDialog) },
+        icon = Icons.Default.CheckCircle,
+        confirmLabel = stringResource(R.string.m11_expdone_guide),
+        onConfirm = { onEvent(TaxDeclarationUiEvent.OnOpenGuides) },
+        dismissLabel = stringResource(R.string.m11_guide_close)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.s)) {
+            Text(stringResource(R.string.m11_expdone_check), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.m11_expdone_file), style = MaterialTheme.typography.bodyMedium)
+            if (dialog.finalized) Text(
+                stringResource(R.string.m11_expdone_record),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Lists the eTax Mobile how-to articles; tapping one opens it in the browser. */
+@Composable
+private fun GuidesDialog(dialog: DeclarationDialog.Guides, onEvent: (TaxDeclarationUiEvent) -> Unit) {
+    AppDialog(
+        title = stringResource(R.string.m11_etaxguide_title),
+        onDismiss = { onEvent(TaxDeclarationUiEvent.OnDismissDialog) },
+        icon = Icons.AutoMirrored.Filled.OpenInNew,
+        confirmLabel = stringResource(R.string.m11_guide_close),
+        onConfirm = { onEvent(TaxDeclarationUiEvent.OnDismissDialog) }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
+            Text(stringResource(R.string.m11_guide_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            dialog.guides.forEach { g ->
+                TextButton(onClick = { onEvent(TaxDeclarationUiEvent.OnOpenGuide(g.url)) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(g.title, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
+                }
+            }
+        }
+    }
+}

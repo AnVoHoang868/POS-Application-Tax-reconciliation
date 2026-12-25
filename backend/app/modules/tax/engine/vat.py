@@ -14,6 +14,8 @@ REASON_PROGRAM_MISSING = "PROGRAM_MISSING"
 REASON_OUT_OF_VALIDITY = "OUT_OF_VALIDITY"
 
 
+# Kiểm tra doanh thu của một quý có được giảm GTGT 20% không. Trả lý do chưa được giảm (công tắc hồ sơ tắt,
+# bộ luật thiếu chương trình, quý nằm ngoài hiệu lực); trả None nghĩa là được giảm.
 def reduction_block_reason(profile: ProfileIn, rules: RuleSetIn, quarter: int) -> str | None:
     """Lý do chưa được giảm VAT 20% cho doanh thu của `quarter`; None nghĩa là được giảm.
 
@@ -31,6 +33,8 @@ def reduction_block_reason(profile: ProfileIn, rules: RuleSetIn, quarter: int) -
     return None
 
 
+# GTGT chưa làm tròn của một bucket = tỷ lệ GTGT của ngành × doanh thu. Dòng đủ điều kiện giảm 20% thì tỷ lệ
+# nhân thêm (1 - 0,2); doanh thu âm (trả hàng) cho GTGT âm.
 def bucket_vat_exact(bucket: RevenueBucket, profile: ProfileIn, rules: RuleSetIn) -> Decimal:
     """VAT chưa làm tròn của một bucket; hệ số giảm theo quý của chính bucket."""
     rate = rules.rates[bucket.industry_code].vat_rate
@@ -41,6 +45,7 @@ def bucket_vat_exact(bucket: RevenueBucket, profile: ProfileIn, rules: RuleSetIn
     return rate * bucket.revenue
 
 
+# Cộng GTGT chưa làm tròn của các bucket thuộc ngành tính được; bỏ qua ngành chưa hỗ trợ.
 def vat_exact(buckets: Iterable[RevenueBucket], profile: ProfileIn, rules: RuleSetIn) -> Decimal:
     """Chỉ cộng bucket của ngành có số thuế (`is_computable`); ngành lạ không có VAT trong v1."""
     return sum((bucket_vat_exact(b, profile, rules) for b in buckets if is_computable(rules.rates[b.industry_code])),

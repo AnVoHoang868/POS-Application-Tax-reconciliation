@@ -25,12 +25,15 @@ class _Cumulative(NamedTuple):
     provisional_after: int | None
 
 
+# Số của riêng quý = lũy kế quý này trừ lũy kế quý trước (quý 1 trừ 0). Thiếu số liệu thì trả None.
 def _period(current: int | None, previous: QuarterOut | None, attribute: str) -> int | None:
     """Số quý = lũy kế quý này trừ lũy kế quý trước (quý trước = 0 với Q1)."""
     before = 0 if previous is None else getattr(previous, attribute)
     return None if current is None or before is None else current - before
 
 
+# Tính GTGT và TNCN lũy kế đến hết quý: GTGT chỉ tính khi doanh thu lũy kế vượt 1 tỷ; TNCN theo % doanh thu
+# rồi giảm 30% nếu đủ điều kiện. Kết quả đã làm tròn về đồng.
 def _cumulative_taxes(profile: ProfileIn, rules: RuleSetIn, state: QuarterState) -> _Cumulative:
     over_exempt = state.total > rules.params[ParamCode.EXEMPT_THRESHOLD]
     vat = round_half_up(vat_exact(state.buckets, profile, rules)) if over_exempt else 0
@@ -45,10 +48,13 @@ def _cumulative_taxes(profile: ProfileIn, rules: RuleSetIn, state: QuarterState)
     return _Cumulative(vat, None, None, provisional, provisional_after)
 
 
+# Có doanh thu ngành chưa hỗ trợ hoặc chưa có tỷ lệ GTGT không; nếu có thì số thuế chỉ gồm các ngành đã hỗ
+# trợ.
 def _is_partial(rules: RuleSetIn, state: QuarterState) -> bool:
     return bool(unsupported_industries(state.buckets, rules) or unverified_vat_industries(state.buckets, rules))
 
 
+# Đóng gói số liệu một quý thành QuarterOut: doanh thu, thuế lũy kế và thuế của riêng quý.
 def _quarter_out(
     state: QuarterState, previous: QuarterOut | None, cum: _Cumulative, lines: tuple[IndustryLineOut, ...],
     partial: bool,
@@ -76,6 +82,8 @@ def _quarter_out(
     )
 
 
+# Tính một quý: thuế lũy kế, các dòng chi tiết theo ngành, rồi quy ra số của riêng quý. Luôn tính theo
+# phương pháp doanh thu, kể cả khi vượt ngưỡng giữa năm.
 def compute_quarter(
     profile: ProfileIn,
     rules: RuleSetIn,

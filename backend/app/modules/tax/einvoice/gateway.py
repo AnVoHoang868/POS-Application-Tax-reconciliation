@@ -14,11 +14,13 @@ from app.modules.tax.einvoice.mock_adapter import MockEinvoiceAdapter
 from app.modules.tax.einvoice.provider import EinvoiceProvider, ProviderContext
 
 
+"""bọc nhà cung cấp kiểu cũ về chung một giao diện"""
 def adapt(provider: Any) -> EinvoiceProvider:
     """The provider itself when it implements the context-based interface, else wrapped in the mock adapter."""
     return provider if hasattr(provider, "capabilities") else MockEinvoiceAdapter(provider)
 
 
+"""gom cấu hình cửa hàng thành thông tin để gọi nhà cung cấp"""
 def build_context(
     store_id: uuid.UUID, cfg: Optional[EinvoiceProviderConfig], sent_at: Optional[datetime] = None,
 ) -> ProviderContext:

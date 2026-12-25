@@ -85,6 +85,7 @@ class ConfigIncomplete(ValueError):
 
 # --- small helpers ---------------------------------------------------------------------------------------------------
 
+"""đổi chuỗi thời gian của SePay sang UTC"""
 def moment(value: Any) -> Optional[datetime]:
     """UTC datetime of an ISO or `YYYY-MM-DD HH:mm:ss` string; a value without zone is Vietnam local time."""
     if not isinstance(value, str) or not value.strip():
@@ -96,6 +97,7 @@ def moment(value: Any) -> Optional[datetime]:
     return (parsed if parsed.tzinfo else parsed.replace(tzinfo=VN_TZ)).astimezone(timezone.utc)
 
 
+"""đổi số tiền SePay trả về thành số nguyên VNĐ"""
 def money(value: Any) -> Optional[int]:
     """Whole VND from a number or a string such as "100000" or "100000.00". None when the field is absent. Raises
     `ValueError` when it is present but unreadable (the caller answers `ProviderTransient`)."""
@@ -119,6 +121,7 @@ DOC_NO_AMOUNT = {8}                    # information-only adjustment: no money
 # [XÁC MINH] type 9 (increase/decrease): the direction is not in the type; the sign SePay gives is kept.
 
 
+"""xác định dấu của hóa đơn lập tay theo loại chứng từ"""
 def signed_manual_total(document_type: Optional[int], total: int) -> Optional[int]:
     """Amount a hand-made SePay document adds to the quarter total, or None when it adds nothing / is not counted.
     An unknown or missing type keeps the sign SePay gave."""
@@ -131,15 +134,18 @@ def signed_manual_total(document_type: Optional[int], total: int) -> Optional[in
     return total
 
 
+"""lấy chuỗi, không phải chuỗi thì để rỗng"""
 def _text(value: Any) -> str:
     return value if isinstance(value, str) else ""
 
 
+"""lấy phần data trong phản hồi"""
 def data_of(body: Optional[dict[str, Any]]) -> dict[str, Any]:
     inner = (body or {}).get("data")
     return inner if isinstance(inner, dict) else (body or {})
 
 
+"""lấy mã lỗi và thông báo lỗi"""
 def error_of(status: int, body: Optional[dict[str, Any]]) -> tuple[str, str]:
     """(code, message) of an error answer: `{"error": {"code", "message"}}` or flat `{"code", "message"}`."""
     source = (body or {}).get("error")
@@ -151,12 +157,14 @@ def error_of(status: int, body: Optional[dict[str, Any]]) -> tuple[str, str]:
 
 # --- request bodies --------------------------------------------------------------------------------------------------
 
+"""lấy ngày lập hóa đơn (ngày gửi)"""
 def issued_date(ctx: ProviderContext) -> str:
     if ctx.sent_at is None:
         raise ValueError("ProviderContext.sent_at là bắt buộc để dựng issued_date")
     return ctx.sent_at.astimezone(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
 
+"""đổi số lượng sang dạng SePay nhận"""
 def _quantity(raw: Any) -> int | float:
     value = Decimal(str(raw))
     rounded = value.quantize(Decimal("0.01"))
@@ -165,6 +173,7 @@ def _quantity(raw: Any) -> int | float:
     return int(rounded) if rounded == rounded.to_integral_value() else float(rounded)
 
 
+"""tạo mã hàng, SePay không nhận mã rỗng"""
 def item_code_of(line: dict[str, Any], number: int) -> str:
     """SePay rejects an empty `item_code` on goods lines (400, sandbox 2026-11-23). A product without SKU gets
     `SP<line number>`: the neutral document carries no product id, so a code stable per product is not available here;
@@ -174,6 +183,7 @@ def item_code_of(line: dict[str, Any], number: int) -> str:
     return code or FALLBACK_CODE.format(number=number)
 
 
+"""đổi một dòng hàng sang tên trường của SePay"""
 def _line_item(line: dict[str, Any], number: int, positive: bool) -> dict[str, Any]:
     sign = (lambda n: abs(n)) if positive else (lambda n: n)
     item = {
@@ -188,6 +198,7 @@ def _line_item(line: dict[str, Any], number: int, positive: bool) -> dict[str, A
     return item
 
 
+"""tạo danh sách dòng hàng, thêm dòng chiết khấu"""
 def _items(doc: dict[str, Any], *, adjust: bool) -> list[dict[str, Any]]:
     positive = ADJUST_AMOUNTS_POSITIVE and adjust
     items = [_line_item(line, number, positive) for number, line in enumerate(doc["lines"], start=1)]
@@ -201,6 +212,7 @@ def _items(doc: dict[str, Any], *, adjust: bool) -> list[dict[str, Any]]:
     return items
 
 
+"""cắt ghi chú dài thành nhiều đoạn"""
 def info_texts(text: Optional[str]) -> list[str]:
     """Split a note into pieces of at most `INFO_LINE_LIMIT` characters, preferably at a space."""
     rest = (text or "").strip()
@@ -216,6 +228,7 @@ def info_texts(text: Optional[str]) -> list[str]:
     return pieces
 
 
+"""tạo các dòng chữ in trên hóa đơn, không tính tiền"""
 def _info_items(texts: list[Optional[str]], first_number: int) -> list[dict[str, Any]]:
     """line_type 4 lines (printed text, no money): they change neither `total_amount` nor the sum of the lines."""
     pieces = [piece for text in texts for piece in info_texts(text)]
@@ -223,15 +236,18 @@ def _info_items(texts: list[Optional[str]], first_number: int) -> list[dict[str,
             for index, piece in enumerate(pieces)]
 
 
+"""ghép các ghi chú nội bộ"""
 def _notes(parts: list[Optional[str]]) -> str:
     return "; ".join(part for part in parts if part)[:NOTES_LIMIT]
 
 
+"""ghi chú lập hóa đơn trễ"""
 def _late_note(doc: dict[str, Any], ctx: ProviderContext) -> Optional[str]:
     sold_at = datetime.fromisoformat(doc["sold_at"])
     return late_issue_note(sold_at, ctx.sent_at, doc.get("pos_invoice_code", ""))   # sent_at checked by issued_date
 
 
+"""ghi chú giảm thuế GTGT nếu còn hiệu lực"""
 def _vat_note(doc: dict[str, Any], ctx: ProviderContext) -> Optional[str]:
     """The reduction note, unless the invoice is dated after the reduction ended: a sale made on 31/12 but sent in the
     new year carries the sending date, so it must not say it was reduced."""
@@ -241,6 +257,7 @@ def _vat_note(doc: dict[str, Any], ctx: ProviderContext) -> Optional[str]:
     return note
 
 
+"""phần đầu chung của yêu cầu: tài khoản, mẫu, ký hiệu, mã tham chiếu"""
 def _header(ctx: ProviderContext, reference_code: str) -> dict[str, Any]:
     if not (ctx.provider_account_id and ctx.template_code and ctx.invoice_series):
         raise ConfigIncomplete("Cửa hàng chưa chọn tài khoản, mẫu và ký hiệu hóa đơn SePay")
@@ -253,11 +270,13 @@ def _header(ctx: ProviderContext, reference_code: str) -> dict[str, Any]:
     return header
 
 
+"""kiểm tra đúng phiên bản nội dung hóa đơn"""
 def _require_v2(doc: dict[str, Any]) -> None:
     if doc.get("schema") != SCHEMA:
         raise MappingError("PAYLOAD_SCHEMA_UNSUPPORTED")
 
 
+"""đổi thông tin người mua sang dạng SePay"""
 def _provider_buyer(buyer: dict[str, Any]) -> dict[str, Any]:
     """Buyer block in SePay's shape. With a `contact_name` the person buying is `name` and the company goes to
     `legal_name` (sandbox 2026-12-17 returned all three as sent); without it `name` stays the one printed name."""
@@ -268,6 +287,7 @@ def _provider_buyer(buyer: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+"""tạo body gọi API phát hành hóa đơn"""
 def build_create_body(
     ctx: ProviderContext, doc: dict[str, Any], reference_code: str, *, info_lines: bool = True,
 ) -> dict[str, Any]:
@@ -291,6 +311,7 @@ def build_create_body(
     return body
 
 
+"""tạo body điều chỉnh thông tin (số tiền 0)"""
 def _info_adjust_body(ctx: ProviderContext, body: dict[str, Any], doc: dict[str, Any]) -> dict[str, Any]:
     """Body of `POST /v1/invoices/adjust` with `adjustment_type = "info"` (sandbox 2026-12-17: issued, total 0). The provider
     prints the buyer exactly as sent, one printed line (line_type 4) says what changed, and the total is 0."""
@@ -306,6 +327,7 @@ def _info_adjust_body(ctx: ProviderContext, body: dict[str, Any], doc: dict[str,
     return body
 
 
+"""tạo body điều chỉnh giảm do trả hàng"""
 def build_adjust_body(
     ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str,
 ) -> dict[str, Any]:
@@ -330,6 +352,7 @@ def build_adjust_body(
     return body
 
 
+"""tạo body thay thế hóa đơn"""
 def build_replace_body(
     ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str,
 ) -> dict[str, Any]:
@@ -342,6 +365,7 @@ def build_replace_body(
 
 # --- responses -------------------------------------------------------------------------------------------------------
 
+"""đọc mã theo dõi từ phản hồi nhận yêu cầu"""
 def parse_accepted(status: int, body: Optional[dict[str, Any]], reference_code: str):
     """2xx answer of create/adjust/replace: (tracking_code, tracking_url or None) or `ProviderTransient`."""
     data = data_of(body)
@@ -352,6 +376,7 @@ def parse_accepted(status: int, body: Optional[dict[str, Any]], reference_code: 
     return tracking, url if isinstance(url, str) and url else None
 
 
+"""đổi hóa đơn SePay thành kết quả đã phát hành"""
 def _invoice_ok(invoice: dict[str, Any], reference_hint: Optional[str]) -> "ProviderOk | ProviderTransient":
     reference = invoice.get("reference_code") or reference_hint
     if not valid_ref(reference):
@@ -372,6 +397,7 @@ def _invoice_ok(invoice: dict[str, Any], reference_hint: Optional[str]) -> "Prov
         issued_at=moment(invoice.get("issued_date") or invoice.get("issued_at")), total_amount=total)
 
 
+"""đọc kết quả kiểm tra: đang chờ, thành công, thất bại"""
 def parse_check(status: int, body: Optional[dict[str, Any]], reference_hint: Optional[str]) -> CheckResult:
     """2xx answer of a check URL (ADR 3.4): Pending / Success / Failed."""
     data = data_of(body)
@@ -399,6 +425,7 @@ def parse_check(status: int, body: Optional[dict[str, Any]], reference_hint: Opt
     return ProviderTransient(f"Trạng thái kiểm tra không nhận ra: {state[:30] or '(trống)'}")
 
 
+"""đọc kết quả tra theo mã tham chiếu"""
 def parse_lookup(body: Optional[dict[str, Any]], reference_code: str):
     """200 answer of the detail by `reference_code`: issued -> `ProviderOk`; anything else -> `ProviderPending`."""
     data = data_of(body)
@@ -409,6 +436,7 @@ def parse_lookup(body: Optional[dict[str, Any]], reference_code: str):
     return ProviderPending(tracking_code=tracking if isinstance(tracking, str) and valid_ref(tracking) else None)
 
 
+"""phân loại lỗi: tài khoản bị chặn, lỗi tạm, hay từ chối"""
 def classify_error(status: int, body: Optional[dict[str, Any]]):
     """Result of a non-2xx answer (ADR 3.4). The 409-existed case and 404-means-absent are handled by the caller."""
     code, message = error_of(status, body)
@@ -424,6 +452,7 @@ def classify_error(status: int, body: Optional[dict[str, Any]]):
     return ProviderRejected(code, message)
 
 
+"""giải mã nội dung file PDF hoặc XML"""
 def decode_file(data: dict[str, Any], kind: str) -> "FileOut | ProviderTransient":
     """PDF/XML content from a base64 field. [XÁC MINH] Q-S14: the field name; the usual names are tried."""
     for key in (f"{kind}_base64", f"{kind}_content", "content", "base64", "file_base64"):

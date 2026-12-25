@@ -46,12 +46,14 @@ MISMATCH_MESSAGE = (
     "có đúng của hộ kinh doanh không, rồi liên hệ hỗ trợ để được mở lại.")
 
 
+"""che 4 số cuối mã số thuế"""
 def mask_tax_code(code: Optional[str]) -> str:
     """The tax code with its last 4 digits hidden (`030271****`); `****` when it is too short to say anything safely."""
     digits = code or ""
     return digits[:-4] + "****" if len(digits) > 4 else "****"
 
 
+"""chuẩn hóa mã số thuế để so sánh"""
 def normalize_for_compare(raw: Any) -> str:
     """Digits of the part before a branch suffix: `0302712571-990` -> `0302712571`. Empty when nothing usable is left."""
     if not isinstance(raw, str):
@@ -59,10 +61,12 @@ def normalize_for_compare(raw: Any) -> str:
     return re.sub(r"[^0-9]", "", raw.strip().split("-", 1)[0])
 
 
+"""lấy tên thẻ XML, bỏ phần namespace"""
 def _local(tag: Any) -> str:
     return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
 
 
+"""đọc mã số thuế người bán trong file XML"""
 def parse_seller_tax_code(xml: bytes) -> Optional[str]:
     """Raw text of the `MST` tag inside the first `NBan` (seller) block, or None when the XML cannot be read or has none.
     Namespaces are ignored. `MSTTCGP` (the solution provider's tax code) is a different tag and is never taken.
@@ -83,6 +87,7 @@ def parse_seller_tax_code(xml: bytes) -> Optional[str]:
     return None
 
 
+"""so mã số thuế đã đăng ký với mã trên hóa đơn"""
 def compare_tax_codes(registered: Optional[str], xml_value: Optional[str]) -> Optional[bool]:
     """True: same code. False: clearly different (both readable, at least 10 digits). None: cannot tell."""
     expected, found = normalize_for_compare(registered), normalize_for_compare(xml_value)
@@ -91,15 +96,18 @@ def compare_tax_codes(registered: Optional[str], xml_value: Optional[str]) -> Op
     return expected == found
 
 
+"""đọc trạng thái kiểm tra mã số thuế"""
 def _state(cfg: EinvoiceProviderConfig) -> dict[str, Any]:
     value = (cfg.config_json or {}).get(CHECK_KEY)
     return value if isinstance(value, dict) else {}
 
 
+"""cho biết đã kiểm tra xong chưa"""
 def _final(state: dict[str, Any]) -> bool:
     return state.get("status") in (VERIFIED, MISMATCH) or int(state.get("attempts") or 0) >= MAX_ATTEMPTS
 
 
+"""sau khi phát hành, kiểm tra hóa đơn có đúng mã số thuế của hộ"""
 async def verify_after_issue(
     session_factory: async_sessionmaker[AsyncSession], provider: Any, store_id: uuid.UUID, reference_code: str,
     now: datetime,
@@ -113,6 +121,7 @@ async def verify_after_issue(
         return "UNREADABLE"
 
 
+"""tải XML và so mã số thuế"""
 async def _verify(session_factory, provider: Any, store_id: uuid.UUID, reference_code: str, now: datetime) -> str:
     download = getattr(provider, "download", None)
     if download is None or sepay_uses_sandbox():
@@ -138,6 +147,7 @@ async def _verify(session_factory, provider: Any, store_id: uuid.UUID, reference
     return "UNREADABLE" if verdict is None else (VERIFIED if verdict else MISMATCH)
 
 
+"""lưu kết quả kiểm tra, lệch thì treo cửa hàng"""
 async def _record(session_factory, store_id: uuid.UUID, verdict: Optional[bool], expected: str, found: Optional[str],
                   now: datetime) -> None:
     async with session_factory() as db:
@@ -173,6 +183,7 @@ async def _record(session_factory, store_id: uuid.UUID, verdict: Optional[bool],
                      mask_tax_code(normalize_for_compare(found)), mask_tax_code(normalize_for_compare(expected)))
 
 
+"""xóa trạng thái kiểm tra để kiểm lại"""
 def reset_state(config: Optional[dict[str, Any]]) -> dict[str, Any]:
     """`config_json` without the check state: the next issued invoice is checked again (new account, mismatch resolved)."""
     return {k: v for k, v in (config or {}).items() if k != CHECK_KEY}

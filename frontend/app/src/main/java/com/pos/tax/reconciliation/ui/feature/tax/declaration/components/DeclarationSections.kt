@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.tax.declaration.components
 
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
@@ -259,7 +260,7 @@ fun ExportBlock(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -
                     else -> R.string.m11_exp_btn
                 }
             ),
-            onClick = { onEvent(TaxDeclarationUiEvent.OnExport) },
+            onClick = { onEvent(TaxDeclarationUiEvent.OnOpenExport) },
             enabled = state.isOnline && !state.isExporting && !state.exportCoolingDown,
             leadingIcon = Icons.Default.Download,
             modifier = Modifier.fillMaxWidth().testTag("tax_decl_export")
@@ -278,6 +279,10 @@ fun ExportBlock(state: TaxDeclarationUiState, onEvent: (TaxDeclarationUiEvent) -
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        if (state.exportsAsWord) TextButton(
+            onClick = { onEvent(TaxDeclarationUiEvent.OnOpenGuides) },
+            modifier = Modifier.fillMaxWidth().testTag("tax_decl_guides")
+        ) { Text(stringResource(R.string.m11_guide_link)) }
         if (!halvesOnly || !state.isOnline) Text(
             stringResource(
                 when {

@@ -44,11 +44,13 @@ PENDING_REASON = "pending_reason"  # config_json hint kept by setup.py
 class AdminError(Exception):
     """A refused command. `code` is stable (tests and scripts rely on it), `message` is for the operator (Vietnamese)."""
 
+    """tạo lỗi của công cụ quản trị (mã lỗi và thông báo)"""
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code, self.message = code, message
 
 
+"""che mã số thuế trước khi in ra"""
 def mask_tax_code(tax_code: Optional[str]) -> str:
     return "******" + tax_code[-4:] if tax_code and len(tax_code) > 4 else "****"
 
@@ -75,6 +77,7 @@ class UnknownRow:
 
 # --- release-tax-code --------------------------------------------------------------------------------------------------
 
+"""gỡ mã số thuế đã đăng ký của một cửa hàng để nơi khác đăng ký được"""
 async def release_tax_code(
     session_factory: async_sessionmaker[AsyncSession], *, store_id: uuid.UUID, tax_code: str, operator: str, reason: str,
     apply: bool = False, delete_credentials: bool = False,
@@ -134,6 +137,7 @@ async def release_tax_code(
 
 # --- clear-tax-code-mismatch -------------------------------------------------------------------------------------------
 
+"""mở treo cửa hàng do lệch mã số thuế, sau khi người quản trị đã xác nhận"""
 async def clear_tax_code_mismatch(
     session_factory: async_sessionmaker[AsyncSession], *, store_id: uuid.UUID, operator: str, reason: str,
 ) -> bool:
@@ -164,6 +168,7 @@ async def clear_tax_code_mismatch(
 
 # --- rotate-keys -------------------------------------------------------------------------------------------------------
 
+"""mã hóa lại toàn bộ khóa SePay bằng khóa chủ hiện tại"""
 async def rotate_keys(
     session_factory: async_sessionmaker[AsyncSession], *, batch: int = 200, max_rounds: int = 1000,
     keyring: Optional[secret_store.Keyring] = None,
@@ -191,6 +196,7 @@ async def rotate_keys(
 
 # --- list-unknown ------------------------------------------------------------------------------------------------------
 
+"""liệt kê các dòng hàng đợi UNKNOWN để hỏi SePay hỗ trợ"""
 async def list_unknown(session_factory: async_sessionmaker[AsyncSession], now: datetime, limit: int = 200) -> list[UnknownRow]:
     """UNKNOWN outbox rows, oldest first. `outbox_id` is the `reference_code` to quote to SePay support."""
     async with session_factory() as db:
@@ -206,6 +212,7 @@ async def list_unknown(session_factory: async_sessionmaker[AsyncSession], now: d
 
 # --- command line ------------------------------------------------------------------------------------------------------
 
+"""khai báo các lệnh và tham số dòng lệnh"""
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="admin_cli", description="Lệnh quản trị nền tảng cho hóa đơn điện tử (có audit)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -227,6 +234,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+"""chạy lệnh quản trị đã chọn"""
 async def _run(args: argparse.Namespace) -> int:
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
@@ -267,6 +275,7 @@ async def _run(args: argparse.Namespace) -> int:
     return 0
 
 
+"""điểm vào của công cụ dòng lệnh"""
 def main(argv: Optional[list[str]] = None) -> int:
     args = _parser().parse_args(argv)
     try:

@@ -204,6 +204,9 @@
     <string name="m11_warn_method_conflict">Phương pháp tính thuế trong hồ sơ khác phương pháp bắt buộc</string>
     <string name="m11_warn_source_changed_after_finalize">Dữ liệu nguồn đã đổi sau khi chốt tờ khai</string>
     <string name="m11_warn_expense_exceeds_revenue">Chi phí lớn hơn doanh thu: thuế TNCN phát sinh tính bằng 0</string>
+    <string name="m11_warn_bank_lines_unresolved">Có %1$s dòng tiền vào trên sao kê (%2$s) chưa được xử lý, có thể là doanh thu chưa vào tờ khai. Hãy kiểm tra ở phần đối soát.</string>
+    <string name="m11_warn_manual_payments_unverified">Có %1$s khoản chuyển khoản xác nhận tay (%2$s) chưa thấy tiền về trên sao kê. Hãy kiểm tra.</string>
+    <string name="m11_warn_other_income_unclassified">Có %1$s khoản thu khác (%2$s) chưa gắn nhóm thuế nên chưa tính vào doanh thu. Hãy phân loại.</string>
     <string name="m11_warn_deduction_overlap_cogs">Chi phí nhóm a) có thể trừ trùng với giá vốn hàng bán. Hãy kiểm tra lại.</string>
 
     <!-- S4 chi tiết tờ khai (lát F2) -->
@@ -627,4 +630,34 @@
     <string name="m11_einv_adjust_err_not_allowed">Không điều chỉnh được: hóa đơn chưa phát hành, đã có hóa đơn thay thế hoặc đang có một điều chỉnh chờ xử lý</string>
     <string name="m11_einv_adjust_err_failed">Chưa lập được hóa đơn điều chỉnh</string>
     <string name="m11_recon_open_einvoice">Mở hóa đơn để xem hoặc thay thế</string>
+
+    <string name="m11_expchk_title">Trước khi xuất</string>
+    <string name="m11_expchk_confirm">Xuất tệp</string>
+    <string name="m11_expchk_file">Tệp Word theo mẫu %1$s, %2$s.</string>
+    <string name="m11_expchk_draft_title">Bản nháp</string>
+    <string name="m11_expchk_draft_msg">Tệp có chữ NHÁP, chưa dùng để nộp. Hãy chốt tờ khai trước khi nộp.</string>
+    <string name="m11_expchk_loc_title">Thiếu mã địa điểm kinh doanh</string>
+    <string name="m11_expchk_loc_msg">Hồ sơ chưa có mã địa điểm nên ô này trên tờ khai để trống.</string>
+    <string name="m11_expchk_loc_action">Bổ sung</string>
+    <string name="m11_expchk_refund">Số nộp thừa: đề nghị hoàn trả, ghi vào ô [49].</string>
+    <string name="m11_expchk_offset">Số nộp thừa: bù trừ vào kỳ sau, ghi vào ô [50].</string>
+    <string name="m11_expchk_todo_title">Cần tự làm sau khi in</string>
+    <string name="m11_expchk_todo_bc">Mục B, C (thuế tiêu thụ đặc biệt, tài nguyên, bảo vệ môi trường): chỉ điền nếu có kinh doanh mặt hàng chịu các thuế này.</string>
+    <string name="m11_expchk_todo_sign">Ký tên và ghi ngày ký.</string>
+    <string name="m11_expchk_todo_account">Ô [51] tài khoản nhận hoàn: tự điền.</string>
+    <string name="m11_expchk_both">Xuất cả hai tệp (01/CNKD và Mẫu số 01)</string>
+    <string name="m11_expchk_both_hint">Mẫu số 01 nộp kèm tờ khai quý để được giảm 30% thuế TNCN.</string>
+    <string name="m11_exp_done_word">Đã xuất tệp Word. Mở tệp, kiểm tra Mục B, C và ký tên trước khi nộp.</string>
+    <string name="m11_exp_done_notice">Đã xuất tệp Word. Mở tệp, kiểm tra thông tin và ký tên trước khi nộp.</string>
+    <string name="m11_exp_done_ok">Đã hiểu</string>
+    <string name="m11_guide_link">Hướng dẫn kê khai trên eTax Mobile</string>
+    <string name="m11_etaxguide_title">Hướng dẫn kê khai trên eTax</string>
+    <string name="m11_guide_intro">Bài viết tham khảo về thao tác trên ứng dụng, không phải hướng dẫn chính thức của cơ quan thuế. Số liệu điền theo tệp vừa xuất.</string>
+    <string name="m11_guide_close">Đóng</string>
+    <string name="m11_guide_open_failed">Không mở được bài hướng dẫn.</string>
+    <string name="m11_expdone_guide">Xem hướng dẫn nộp trên eTax</string>
+    <string name="m11_expdone_title">Đã xuất tờ khai</string>
+    <string name="m11_expdone_check">Mở tệp, kiểm tra Mục B, C (nếu có) và ký tên trước khi nộp.</string>
+    <string name="m11_expdone_file">Sau đó nộp bằng phương thức điện tử (Nghị định 68, Điều 8 khoản 4), ví dụ qua ứng dụng eTax Mobile hoặc Cổng thuế điện tử, dựa theo số liệu trong tệp vừa xuất.</string>
+    <string name="m11_expdone_record">Nộp xong, quay lại đây bấm "Ghi nhận đã nộp" để lưu mã tiếp nhận.</string>
 </resources>

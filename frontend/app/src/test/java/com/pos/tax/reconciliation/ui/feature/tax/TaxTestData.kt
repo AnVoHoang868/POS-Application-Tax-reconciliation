@@ -57,11 +57,12 @@ fun profile(
     source: MethodSource = MethodSource.CHOSEN,
     lockedUntil: Int? = null,
     prior: Long? = null,
-    vatReduction: Boolean = false
+    vatReduction: Boolean = false,
+    location: String? = null
 ) = TaxProfile(
     taxYear = year, exists = exists, pitMethod = method, methodLockedUntilYear = lockedUntil, methodSource = source,
     priorYearRevenue = prior, priorYearRevenueEffective = prior, priorYearRevenueSource = PriorRevenueSource.NONE,
-    businessStartDate = null, locationCode = null, provisionalMode = ProvisionalMode.INDUSTRY_RATE_ON_REVENUE,
+    businessStartDate = null, locationCode = location, provisionalMode = ProvisionalMode.INDUSTRY_RATE_ON_REVENUE,
     vatReductionEnabled = vatReduction, pitReductionEnabled = false, einvoiceStatus = EinvoiceStatus.NOT_REQUIRED,
     einvoiceDeadline = null, warnings = emptyList()
 )

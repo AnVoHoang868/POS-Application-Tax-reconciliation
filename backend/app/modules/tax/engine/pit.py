@@ -11,6 +11,8 @@ from app.modules.tax.engine.rounding import round_half_up
 from app.modules.tax.engine.types import ProfileIn, RuleSetIn
 
 
+# Doanh thu chịu TNCN theo ngành = doanh thu lũy kế trừ khoản miễn 1 tỷ (trừ một lần trong tổng). Tổng doanh
+# thu không quá 1 tỷ thì mọi ngành bằng 0.
 def taxable_revenue_by_industry(
     by_industry: Mapping[str, Decimal], rules: RuleSetIn, total: Decimal
 ) -> dict[str, Decimal]:
@@ -23,11 +25,15 @@ def taxable_revenue_by_industry(
     return {code: max(ZERO, by_industry[code] - deductions[code]) for code in by_industry}
 
 
+# TNCN chưa làm tròn theo % doanh thu = tỷ lệ TNCN của ngành × doanh thu chịu thuế, cộng các ngành tính
+# được.
 def pit_exact_percent(taxable_by_industry: Mapping[str, Decimal], rules: RuleSetIn) -> Decimal:
     return sum((rules.rates[code].pit_rate * rev for code, rev in taxable_by_industry.items()
                 if is_computable(rules.rates[code])), ZERO)
 
 
+# Tạm nộp TNCN lũy kế theo phương pháp lợi nhuận (chưa làm tròn, không trừ 1 tỷ); ngoài phạm vi đồ án. Trả
+# None khi chế độ tạm nộp là NONE.
 def provisional_exact(
     by_industry: Mapping[str, Decimal], rules: RuleSetIn, mode: str, total: Decimal
 ) -> Decimal | None:
@@ -42,6 +48,8 @@ def provisional_exact(
     return sum((rules.rates[code].pit_rate * rev for code, rev in taxable.items()), ZERO)
 
 
+# Kiểm tra điều kiện giảm 30% TNCN (Nghị định 398): công tắc hồ sơ bật, năm thuế nằm trong 2026-2027 và
+# doanh thu không vượt trần của chương trình. Chỉ xét năm, không xét ngày hiệu lực.
 def reduction_applies(profile: ProfileIn, rules: RuleSetIn, total: Decimal) -> bool:
     """Giảm 30% theo kỳ tính thuế (năm) và trần doanh thu (spec 3.7, ADR 5.2 bước 4).
 
@@ -55,11 +63,12 @@ def reduction_applies(profile: ProfileIn, rules: RuleSetIn, total: Decimal) -> b
     return in_period and total <= rules.params[ParamCode.PIT_REDUCTION_MAX_REVENUE]
 
 
+# Trả (số TNCN trước giảm, số sau giảm 30%): làm tròn số trước giảm trước, rồi nhân (1 - 0,3) và làm tròn
+# lại. Không giảm thì hai số bằng nhau.
 def round_with_reduction(exact: Decimal, applies: bool, rules: RuleSetIn) -> tuple[int, int]:
     """(số trước giảm, số sau giảm).
 
-    Số sau giảm = round(số lũy kế ĐÃ làm tròn x (1 - tỷ lệ giảm)), theo spec 3.7. Đây là lệch có chủ ý
-    so với ADR 5.2 bước 4 (nhân trên số chưa làm tròn); khi hai tài liệu khác nhau thì spec thắng."""
+    Số sau giảm = round(số lũy kế ĐÃ làm tròn x (1 - tỷ lệ giảm))"""
     before = round_half_up(exact)
     if not applies:
         return before, before

@@ -51,6 +51,7 @@ _REMEMBER = 10_000
 TRACKING_PATH_MAX = 300      # `einvoice_outbox.tracking_path` is VARCHAR(300)
 
 
+"""chỉ chấp nhận đường dẫn kiểm tra an toàn của SePay"""
 def safe_tracking_path(path: Optional[str]) -> Optional[str]:
     """The stored check path when it is a plain absolute path of API v1 (never another host, never `..`); else None.
     The path comes from our own database but is re-checked on every use (defence in depth against SSRF)."""
@@ -77,6 +78,7 @@ COUNTED_STATUSES = {"issued", "adjusted"}    # "replaced" is dropped (its replac
 _UNDATED = object()
 
 
+"""lấy mã định danh của hóa đơn lập tay"""
 def _manual_ref(raw: dict[str, Any]) -> Optional[str]:
     """Identity of a listed invoice: `reference_code`, else its `id` (a hand-made invoice may have no reference)."""
     invoice = raw.get("invoice") if isinstance(raw.get("invoice"), dict) else raw
@@ -87,6 +89,7 @@ def _manual_ref(raw: dict[str, Any]) -> Optional[str]:
     return None
 
 
+"""chuẩn hóa một hóa đơn lập tay để đối soát"""
 def _manual_document(raw: dict[str, Any], ref: str):
     """Neutral form of a listed hand-made invoice: None (not counted), `_UNDATED` (no readable issue time) or
     `ProviderTransient` (an amount that is present but unreadable: the total would be wrong, so the list is refused).
@@ -117,6 +120,7 @@ def _manual_document(raw: dict[str, Any], ref: str):
             "document_type": document_type}
 
 
+"""đọc ngày từ chuỗi"""
 def _parse_day(value: Any) -> Optional[date]:
     """Calendar day of `YYYY-MM-DD...` (the time part, if any, is ignored: SePay gives a day)."""
     if not isinstance(value, str) or len(value.strip()) < 10:
@@ -127,6 +131,7 @@ def _parse_day(value: Any) -> Optional[date]:
         return None
 
 
+"""đọc mẫu và ký hiệu hóa đơn"""
 def _template(raw: dict[str, Any]) -> Optional[ProviderTemplate]:
     code, series = raw.get("template_code"), raw.get("invoice_series")
     if code is None or isinstance(code, (dict, list)) or not isinstance(series, str) or not series.strip():
@@ -138,6 +143,7 @@ def _template(raw: dict[str, Any]) -> Optional[ProviderTemplate]:
 class _Memory(OrderedDict):
     """Small bounded map (oldest entries are dropped)."""
 
+    """ghi vào bộ nhớ tạm có giới hạn kích thước"""
     def put(self, key: str, value: Any) -> None:
         self[key] = value
         self.move_to_end(key)
@@ -145,6 +151,7 @@ class _Memory(OrderedDict):
             self.popitem(last=False)
 
 
+"""lời gọi đọc bị lỗi thì coi là lỗi tạm"""
 def _as_blocked_or_transient(result: Any) -> Any:
     """Read calls answer Transient for anything that is not data; a blocked account stays blocked."""
     return ProviderTransient(result.message) if isinstance(result, ProviderRejected) else result
@@ -153,38 +160,46 @@ def _as_blocked_or_transient(result: Any) -> Any:
 class SepayEinvoiceProvider:
     capabilities = CAPABILITIES
 
+    """khởi tạo nhà cung cấp SePay"""
     def __init__(self, client: SepayClient):
         self._client = client
         self._tracking_urls = _Memory()     # tracking_code -> tracking_url given by SePay (same host only)
         self._references = _Memory()        # tracking_code -> reference_code
         self._date_rejections = _Memory()   # reference_code -> times SePay refused the invoice date
 
+    """đóng kết nối"""
     async def aclose(self) -> None:
         await self._client.aclose()
 
+    """quên token khi khóa của cửa hàng đổi"""
     def forget_store(self, store_id: uuid.UUID) -> None:
         """Credentials of the store changed or were removed: drop its cached token."""
         self._client.forget(store_id)
 
     # --- sending ---------------------------------------------------------------------------------------------------
 
+    """phát hành hóa đơn gốc lên SePay"""
     async def issue(self, ctx: ProviderContext, doc: dict[str, Any], reference_code: str) -> SubmitResult:
         return await self._submit(ctx, "ISSUE", PATH_CREATE, reference_code, lambda: mapping.build_create_body(ctx, doc, reference_code))
 
+    """điều chỉnh hóa đơn trên SePay"""
     async def adjust(
         self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult:
         return await self._submit(ctx, "ADJUST", PATH_ADJUST, reference_code,
                                   lambda: mapping.build_adjust_body(ctx, original_ref, doc, reference_code))
 
+    """thay thế hóa đơn trên SePay"""
     async def replace(
         self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult:
         return await self._submit(ctx, "REPLACE", PATH_REPLACE, reference_code,
                                   lambda: mapping.build_replace_body(ctx, original_ref, doc, reference_code))
 
+    """thông báo sai sót: SePay không hỗ trợ"""
     async def notify_error(
         self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult:
         return ProviderRejected(UNSUPPORTED, "SePay không có API thông báo sai sót")
 
+    """gửi yêu cầu lên SePay và đọc phản hồi"""
     async def _submit(self, ctx: ProviderContext, operation: str, path: str, reference_code: str, build) -> SubmitResult:
         try:
             body = build()
@@ -218,6 +233,7 @@ class SepayEinvoiceProvider:
             logger.error("SePay từ chối yêu cầu do PosTax dựng sai (%s), reference_code=%s", code, reference_code)
         return mapping.classify_error(reply.status, reply.body)
 
+    """SePay báo mã đã tồn tại (409): tra hóa đơn cũ, không tạo mới"""
     async def _after_conflict(self, ctx: ProviderContext, reference_code: str) -> SubmitResult:
         """409 EINVOICE_DOCUMENT_EXISTED: the document is already at SePay. Report its state; never FAILED."""
         found = await self._lookup(ctx, reference_code)
@@ -229,6 +245,7 @@ class SepayEinvoiceProvider:
 
     # --- polling and lookup ------------------------------------------------------------------------------------------
 
+    """lấy phần đường dẫn của địa chỉ kiểm tra"""
     def _path_of(self, url: Optional[str]) -> Optional[str]:
         """Path and query of a `tracking_url` of the configured host, or None (other host, odd characters, too long)."""
         if not url or not self._client.same_origin(url):
@@ -236,6 +253,7 @@ class SepayEinvoiceProvider:
         parts = urlsplit(url)
         return safe_tracking_path(parts.path + (f"?{parts.query}" if parts.query else ""))
 
+    """chọn địa chỉ để hỏi kết quả"""
     def _check_url(self, operation: str, tracking_code: str, tracking_path: Optional[str] = None) -> Optional[str]:
         stored = safe_tracking_path(tracking_path)
         if stored is not None:
@@ -246,6 +264,7 @@ class SepayEinvoiceProvider:
         kind = CHECK_OPERATIONS.get(operation)
         return None if kind is None else PATH_CHECK.format(op=kind, tracking_code=quote(tracking_code, safe=""))
 
+    """hỏi kết quả bằng mã theo dõi"""
     async def check(
         self, ctx: ProviderContext, operation: str, tracking_code: str, tracking_path: Optional[str] = None,
     ) -> CheckResult:
@@ -267,6 +286,7 @@ class SepayEinvoiceProvider:
         # a failed check says nothing about the document: keep polling (the worker turns "too long" into UNKNOWN)
         return _as_blocked_or_transient(mapping.classify_error(reply.status, reply.body))
 
+    """tra hóa đơn theo mã tham chiếu"""
     async def _lookup(self, ctx: ProviderContext, reference_code: str):
         reply = await self._client.call(
             ctx.store_id, ctx.provider_account_id, "GET", f"{PATH_INVOICES}/{quote(reference_code, safe='')}")
@@ -279,6 +299,7 @@ class SepayEinvoiceProvider:
             return None
         return _as_blocked_or_transient(mapping.classify_error(reply.status, reply.body))
 
+    """tra theo mã tham chiếu cho worker"""
     async def lookup(self, ctx: ProviderContext, reference_code: str) -> LookupResult:
         result = await self._lookup(ctx, reference_code)
         if isinstance(result, ProviderAccountBlocked):
@@ -287,15 +308,19 @@ class SepayEinvoiceProvider:
 
     # --- mock-era calls SePay does not have -------------------------------------------------------------------------
 
+    """đăng ký: SePay không có API này"""
     async def register(self, store_tax_code: str, payload: dict[str, Any]) -> RegistrationResult:
         return ProviderRejected(UNSUPPORTED, "Đăng ký hóa đơn điện tử với SePay làm trên my.sepay.vn, không có API")
 
+    """hỏi theo provider_ref: SePay không hỗ trợ"""
     async def status(self, provider_ref: str) -> ProviderResult:
         return ProviderTransient("SePay không có tra cứu theo provider_ref; dùng check/lookup")
 
+    """lấy danh sách theo mã số thuế: SePay không hỗ trợ"""
     async def list_issued(self, store_tax_code, start, end, limit: int = 5000) -> list[dict[str, Any]]:
         raise ProviderUnavailable("SePay không có danh sách theo MST; đối chiếu dùng list_manual_documents")
 
+    """lấy các hóa đơn lập tay trong kỳ để đối soát"""
     async def list_manual_documents(self, ctx: ProviderContext, start: datetime, end: datetime, *,
                                     max_pages: Optional[int] = None) -> "ManualDocuments | ProviderTransient | ProviderAccountBlocked":
         """Invoices the household made by hand on my.sepay.vn (`source=manual`) whose issue time is in [start, end) (D-0002-17).
@@ -335,12 +360,14 @@ class SepayEinvoiceProvider:
 
     # --- read commands for later slices ----------------------------------------------------------------------------
 
+    """gọi API GET của SePay"""
     async def _get(self, ctx: ProviderContext, path: str, params: Optional[dict[str, Any]] = None, *,
                    not_found_ok: bool = False, max_bytes: Optional[int] = None):
         extra = {} if max_bytes is None else {"max_bytes": max_bytes}
         reply = await self._client.call(ctx.store_id, ctx.provider_account_id, "GET", path, params=params, **extra)
         return self._interpret(reply, not_found_ok)
 
+    """diễn giải phản hồi của lời gọi đọc"""
     @staticmethod
     def _interpret(reply: Any, not_found_ok: bool):
         """The `Reply` of a 2xx answer; None for a 404 when `not_found_ok`; else Transient / Blocked."""
@@ -355,6 +382,7 @@ class SepayEinvoiceProvider:
             return None
         return _as_blocked_or_transient(mapping.classify_error(reply.status, reply.body))
 
+    """lấy danh sách phần tử trong phản hồi"""
     @staticmethod
     def _items(body: Optional[dict[str, Any]]) -> Optional[list[dict[str, Any]]]:
         raw = (body or {}).get("data")
@@ -364,6 +392,7 @@ class SepayEinvoiceProvider:
 
     # --- account snapshot for the setup flow (slice S10d) ------------------------------------------------------------
 
+    """đọc tài khoản, mẫu hóa đơn và hạn ngạch còn lại"""
     async def _snapshot(self, get) -> "AccountSnapshot | ProviderTransient | ProviderAccountBlocked":
         """Accounts (with the templates of the active ones) and the remaining quota. `get(path, not_found_ok)` answers
         like `_get`. Verified on the sandbox (2026-11-20): the account detail has the templates but NOT the tax approval
@@ -408,6 +437,7 @@ class SepayEinvoiceProvider:
         accounts = tuple(a._replace(approved_date=a.approved_date or fallback) if a.active else a for a in parsed)
         return AccountSnapshot(accounts, quota)
 
+    """kiểm tra một khóa chưa lưu"""
     async def probe_accounts(
         self, client_id: str, client_secret: str,
     ) -> "AccountSnapshot | ProviderTransient | ProviderAccountBlocked":
@@ -423,6 +453,7 @@ class SepayEinvoiceProvider:
 
         return await self._snapshot(get)
 
+    """đọc tài khoản bằng khóa đã lưu"""
     async def account_snapshot(self, ctx: ProviderContext) -> "AccountSnapshot | ProviderTransient | ProviderAccountBlocked":
         """Same as `probe_accounts` for the key already saved for `ctx.store_id`."""
         async def get(path: str, not_found_ok: bool):
@@ -430,6 +461,7 @@ class SepayEinvoiceProvider:
 
         return await self._snapshot(get)
 
+    """lấy danh sách tài khoản nhà cung cấp"""
     async def provider_accounts(self, ctx: ProviderContext):
         """`GET /v1/provider-accounts`: list of accounts, or Transient/Blocked."""
         reply = await self._get(ctx, PATH_ACCOUNTS)
@@ -438,6 +470,7 @@ class SepayEinvoiceProvider:
         items = self._items(reply.body)
         return ProviderTransient(mapping.UNREADABLE) if items is None else items
 
+    """lấy chi tiết một tài khoản"""
     async def provider_account(self, ctx: ProviderContext, account_id: str):
         """`GET /v1/provider-accounts/{id}`: the account with its templates; None when it does not exist."""
         reply = await self._get(ctx, f"{PATH_ACCOUNTS}/{quote(account_id, safe='')}", not_found_ok=True)
@@ -446,6 +479,7 @@ class SepayEinvoiceProvider:
         data = mapping.data_of(reply.body)
         return data if data else ProviderTransient(mapping.UNREADABLE)
 
+    """lấy danh sách địa điểm kinh doanh"""
     async def business_locations(self, ctx: ProviderContext):
         reply = await self._get(ctx, PATH_LOCATIONS, params={"provider_account_id": ctx.provider_account_id}
                                 if ctx.provider_account_id else None)
@@ -454,6 +488,7 @@ class SepayEinvoiceProvider:
         items = self._items(reply.body)
         return ProviderTransient(mapping.UNREADABLE) if items is None else items
 
+    """lấy một trang danh sách hóa đơn"""
     async def list_invoices(
         self, ctx: ProviderContext, *, page: int = 1, source: Optional[str] = None, document_type: Optional[int] = None,
         seller_store_xid: Optional[str] = None,
@@ -477,6 +512,7 @@ class SepayEinvoiceProvider:
                     or (isinstance(current, int) and isinstance(last, int) and current < last))
         return InvoicePage(items, more)
 
+    """lấy chi tiết hóa đơn theo mã tham chiếu"""
     async def invoice(self, ctx: ProviderContext, reference_code: str):
         """`GET /v1/invoices/{reference_code}`: the raw detail (dict), None when absent."""
         reply = await self._get(ctx, f"{PATH_INVOICES}/{quote(reference_code, safe='')}", not_found_ok=True)
@@ -484,11 +520,13 @@ class SepayEinvoiceProvider:
             return reply
         return mapping.data_of(reply.body)
 
+    """lấy thông tin sử dụng gói"""
     async def usage(self, ctx: ProviderContext):
         """`GET /v1/usage`: the raw usage data (dict)."""
         reply = await self._get(ctx, PATH_USAGE)
         return reply if not isinstance(reply, Reply) else mapping.data_of(reply.body)
 
+    """lấy số hóa đơn còn được phát hành"""
     async def quota_remaining(self, ctx: ProviderContext) -> "int | ProviderTransient | ProviderAccountBlocked":
         """Invoices the account may still issue (`data.quota_remaining`, verified on the sandbox 2026-11-20). A missing or
         unreadable number is `ProviderTransient`: the quota is never guessed."""
@@ -501,6 +539,7 @@ class SepayEinvoiceProvider:
             quota = None
         return ProviderTransient("SePay không trả hạn ngạch còn lại") if quota is None else max(quota, 0)
 
+    """tải file PDF hoặc XML của hóa đơn"""
     async def download(self, ctx: ProviderContext, tracking_code: str, kind: str):
         """PDF or XML of an issued document as bytes (base64 in the answer), at most 5 MB."""
         if kind not in ("pdf", "xml"):

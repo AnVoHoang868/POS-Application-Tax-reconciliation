@@ -9,6 +9,7 @@ MAX_SECONDS = 30 * 60
 JITTER = 0.2
 
 
+"""tính khoảng chờ trước khi gửi lại sau lỗi tạm: 30s, nhân đôi, tối đa 30 phút, lệch ±20%"""
 def retry_delay(attempt: int, rng: random.Random | None = None) -> timedelta:
     """Delay after the `attempt`-th failed try (attempt >= 1)."""
     rng = rng or random

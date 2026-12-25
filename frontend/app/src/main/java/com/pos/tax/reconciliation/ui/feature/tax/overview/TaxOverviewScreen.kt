@@ -194,12 +194,6 @@ private fun OverviewBody(summary: TaxSummary, uiState: TaxOverviewUiState, onEve
             onClick = { onEvent(TaxOverviewUiEvent.OnOpenDeclarations) }
         )
         TaxShortcutRow(
-            title = stringResource(R.string.m11_ov_link_einv),
-            icon = Icons.Default.Receipt,
-            supporting = missingCountOf(summary.warnings)?.let { stringResource(R.string.m11_ov_link_einv_pending, it.toString()) },
-            onClick = { onEvent(TaxOverviewUiEvent.OnOpenEinvoices()) }
-        )
-        TaxShortcutRow(
             title = stringResource(R.string.m11_ov_link_books),
             icon = Icons.AutoMirrored.Filled.MenuBook,
             supporting = stringResource(R.string.m11_ov_link_books_desc),

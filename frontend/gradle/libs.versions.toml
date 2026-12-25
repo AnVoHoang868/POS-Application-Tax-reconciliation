@@ -107,6 +107,7 @@ mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning"
 # --- Firebase Cloud Messaging ---
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
+firebase-config = { group = "com.google.firebase", name = "firebase-config" }
 
 # --- Utilities (Images, Animations) ---
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }

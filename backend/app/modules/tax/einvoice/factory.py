@@ -28,6 +28,7 @@ _cached: Optional[EinvoiceProvider] = None
 _built = False
 
 
+"""kiểm tra và trả về địa chỉ máy chủ SePay"""
 def sepay_base_url(environment: str, configured: Optional[str]) -> str:
     """Validated SePay base URL (no trailing slash). Empty means the sandbox."""
     production = environment.lower() == "production"
@@ -48,6 +49,7 @@ def sepay_base_url(environment: str, configured: Optional[str]) -> str:
     return url
 
 
+"""cho biết đang dùng SePay thử nghiệm (sandbox) hay thật"""
 def sepay_uses_sandbox() -> bool:
     """True when the configured SePay endpoint is the sandbox (an empty URL means the sandbox). Invoices it issues
     are test documents, whatever the environment is called."""
@@ -55,6 +57,7 @@ def sepay_uses_sandbox() -> bool:
     return not url or "sandbox" in (urlparse(url).hostname or "").lower()
 
 
+"""tạo nhà cung cấp SePay theo cấu hình"""
 def build_sepay_provider() -> EinvoiceProvider:
     from app.db.session import AsyncSessionLocal
     from app.modules.tax.einvoice.sepay.client import SepayClient
@@ -73,6 +76,7 @@ def build_sepay_provider() -> EinvoiceProvider:
     return SepayEinvoiceProvider(client)
 
 
+"""chọn nhà cung cấp theo cấu hình: SePay, mock hoặc không có"""
 def build_provider() -> Optional[EinvoiceProvider]:
     kind = settings.EINVOICE_PROVIDER.upper()
     if kind == "NONE":
@@ -90,6 +94,7 @@ def build_provider() -> Optional[EinvoiceProvider]:
         read_timeout=settings.EINVOICE_READ_TIMEOUT_SECONDS))
 
 
+"""trả về nhà cung cấp dùng chung cho cả tiến trình"""
 def get_provider() -> Optional[EinvoiceProvider]:
     """FastAPI dependency (tests override it). One shared client per process."""
     global _cached, _built

@@ -34,6 +34,7 @@ class _Unreadable(Exception):
     """A 2xx body that does not have the documented shape."""
 
 
+"""đổi chuỗi thời gian nhà cung cấp trả về thành datetime"""
 def _moment(value: Any) -> Optional[datetime]:
     if not isinstance(value, str):
         return None
@@ -44,6 +45,7 @@ def _moment(value: Any) -> Optional[datetime]:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
+"""đọc nội dung lỗi trong phản hồi"""
 def _error_body(response: httpx.Response) -> tuple[str, str]:
     try:
         body = response.json()
@@ -53,10 +55,12 @@ def _error_body(response: httpx.Response) -> tuple[str, str]:
     return code or f"HTTP_{response.status_code}", (message or f"Nhà cung cấp trả HTTP {response.status_code}")[:_MESSAGE_LIMIT]
 
 
+"""kiểm tra mã tham chiếu nhận về có hợp lệ"""
 def valid_ref(value: Any) -> bool:
     return isinstance(value, str) and _REF_RE.fullmatch(value) is not None
 
 
+"""lấy chuỗi không bắt buộc, quá dài thì bỏ"""
 def _optional_text(value: Any, limit: int) -> Optional[str]:
     if value is None:
         return None
@@ -65,6 +69,7 @@ def _optional_text(value: Any, limit: int) -> Optional[str]:
     return value
 
 
+"""đọc phản hồi thành công thành kết quả phát hành"""
 def _ok_from(body: Any) -> ProviderOk:
     """Raises `_Unreadable` for any answer that would not fit the e-invoice columns."""
     if not isinstance(body, dict) or not valid_ref(body.get("provider_ref")):
@@ -82,6 +87,7 @@ WRITE_TIMEOUT_SECONDS = 5.0  # sending a small JSON body; connect, pool and read
 
 
 class HttpEinvoiceProvider:
+    """khởi tạo client HTTP của nhà cung cấp giả lập"""
     def __init__(self, base_url: str, api_key: str, *, connect_timeout: float = 3.0, read_timeout: float = 10.0,
                  client: Optional[httpx.AsyncClient] = None):
         """`client` is injectable so tests can mount the mock in-process (ASGI transport)."""
@@ -91,9 +97,11 @@ class HttpEinvoiceProvider:
                                   pool=connect_timeout))
         self._headers = {"X-Api-Key": api_key}
 
+    """đóng kết nối HTTP"""
     async def aclose(self) -> None:
         await self._client.aclose()
 
+    """gửi một yêu cầu HTTP tới nhà cung cấp"""
     async def _call(self, method: str, path: str, *, key: Optional[uuid.UUID] = None,
                     json: Any = None, params: Optional[dict] = None) -> httpx.Response | ProviderTransient:
         headers = dict(self._headers)
@@ -104,6 +112,7 @@ class HttpEinvoiceProvider:
         except httpx.HTTPError as exc:
             return ProviderTransient(f"Lỗi kết nối nhà cung cấp: {type(exc).__name__}")
 
+    """phân loại phản hồi: thành công, lỗi tạm hay từ chối"""
     @staticmethod
     def _classify(response: httpx.Response | ProviderTransient) -> ProviderResult:
         if isinstance(response, ProviderTransient):
@@ -120,6 +129,7 @@ class HttpEinvoiceProvider:
             return ProviderRejected(*_error_body(response))
         return ProviderTransient(f"Nhà cung cấp trả HTTP {code}")
 
+    """đăng ký cửa hàng với nhà cung cấp"""
     async def register(self, store_tax_code: str, payload: dict[str, Any]) -> RegistrationResult:
         res = await self._call("POST", "/v1/registrations", json={"store_tax_code": store_tax_code, **payload})
         if isinstance(res, ProviderTransient) or res.status_code >= 500 or res.status_code in _TRANSIENT_4XX:
@@ -138,31 +148,38 @@ class HttpEinvoiceProvider:
             return ProviderTransient(_UNREADABLE)
         return RegistrationOk(ref, registered_at)
 
+    """phát hành hóa đơn gốc"""
     async def issue(self, payload: dict[str, Any], idempotency_key: uuid.UUID) -> ProviderResult:
         return self._classify(await self._call("POST", "/v1/invoices", key=idempotency_key, json=payload))
 
+    """gọi thao tác trên một hóa đơn đã có"""
     async def _on_ref(self, suffix: str, ref: str, payload: dict[str, Any], key: uuid.UUID) -> ProviderResult:
         if not valid_ref(ref):
             return ProviderRejected("INVALID_PROVIDER_REF", "Mã tham chiếu hóa đơn gốc không hợp lệ")
         path = f"/v1/invoices/{quote(ref, safe='')}/{suffix}"
         return self._classify(await self._call("POST", path, key=key, json=payload))
 
+    """điều chỉnh hóa đơn"""
     async def adjust(self, original_ref: str, payload: dict[str, Any], idempotency_key: uuid.UUID) -> ProviderResult:
         return await self._on_ref("adjust", original_ref, payload, idempotency_key)
 
+    """thay thế hóa đơn"""
     async def replace(self, original_ref: str, payload: dict[str, Any], idempotency_key: uuid.UUID) -> ProviderResult:
         return await self._on_ref("replace", original_ref, payload, idempotency_key)
 
+    """thông báo sai sót"""
     async def notify_error(
         self, original_ref: str, payload: dict[str, Any], idempotency_key: uuid.UUID,
     ) -> ProviderResult:
         return await self._on_ref("error-notice", original_ref, payload, idempotency_key)
 
+    """hỏi trạng thái hóa đơn"""
     async def status(self, provider_ref: str) -> ProviderResult:
         if not valid_ref(provider_ref):
             return ProviderTransient("Mã tham chiếu hóa đơn không hợp lệ")
         return self._classify(await self._call("GET", f"/v1/invoices/{quote(provider_ref, safe='')}"))
 
+    """lấy danh sách hóa đơn đã phát hành"""
     async def list_issued(
         self, store_tax_code: str, start: datetime, end: datetime, limit: int = 5000,
     ) -> list[dict[str, Any]]:

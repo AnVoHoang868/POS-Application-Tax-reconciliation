@@ -22,6 +22,7 @@ import com.pos.tax.reconciliation.domain.usecase.tax.CreateTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.ExportTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetDeclarationOverpaidUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetNoticeHalvesUseCase
+import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxProfileUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.FinalizeTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxDeclarationUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.MarkTaxDeclarationSubmittedUseCase
@@ -36,6 +37,7 @@ import com.pos.tax.reconciliation.ui.feature.tax.ARG_TAX_YEAR
 import com.pos.tax.reconciliation.ui.feature.tax.TaxLoadError
 import com.pos.tax.reconciliation.ui.feature.tax.declarations.DeclarationNotice
 import com.pos.tax.reconciliation.ui.feature.tax.detail
+import com.pos.tax.reconciliation.ui.feature.tax.profile
 import com.pos.tax.reconciliation.ui.feature.tax.settlement
 import com.pos.tax.reconciliation.ui.feature.tax.taxChecker
 import io.mockk.coEvery
@@ -74,6 +76,7 @@ class TaxDeclarationViewModelTest {
     private val export = mockk<ExportTaxDeclarationUseCase>()
     private val sharer = mockk<TaxExportSharer>()
     private val overpaid = mockk<GetDeclarationOverpaidUseCase>()
+    private val getProfile = mockk<GetTaxProfileUseCase>()
     private val noticeHalves = mockk<GetNoticeHalvesUseCase>().also { coEvery { it(any()) } returns AppResult.Success(emptyList()) }
 
     /** Quý 3/2026 đã kết thúc (30/09) nên chốt được vào ngày 28/10. */
@@ -84,6 +87,7 @@ class TaxDeclarationViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         coEvery { getDecl("d1") } returns AppResult.Success(draftQ3)
         coEvery { overpaid(any()) } returns AppResult.Success(0L)
+        coEvery { getProfile(any()) } returns AppResult.Success(profile(location = "00001"))
     }
 
     @After
@@ -92,7 +96,7 @@ class TaxDeclarationViewModelTest {
     private fun vm(
         checker: PermissionChecker = taxChecker(manage = true),
         handle: SavedStateHandle = SavedStateHandle(mapOf(ARG_TAX_DECLARATION_ID to "d1"))
-    ) = TaxDeclarationViewModel(handle, checker, fakeClock(), getDecl, preview, create, finalize, amend, submit, export, sharer, overpaid, noticeHalves)
+    ) = TaxDeclarationViewModel(handle, checker, fakeClock(), getDecl, preview, create, finalize, amend, submit, export, sharer, overpaid, noticeHalves, getProfile, mockk(relaxed = true))
 
     private fun TaxDeclarationViewModel.send(event: TaxDeclarationUiEvent) = onEvent(event)
 
@@ -508,6 +512,8 @@ class TaxDeclarationViewModelTest {
             v.send(TaxDeclarationUiEvent.OnExport)
             assertEquals(TaxDeclarationUiEffect.ShareFile(SharedTaxFile("content://x/a.xlsx", "application/xlsx")), awaitItem())
         }
+        // A Word export also opens the success dialog explaining how to file the form.
+        assertTrue(v.uiState.value.dialog is DeclarationDialog.ExportDone)
         assertFalse(v.uiState.value.isExporting)
     }
 
@@ -565,6 +571,36 @@ class TaxDeclarationViewModelTest {
             other.send(TaxDeclarationUiEvent.OnExport)
         }
         coVerify(exactly = 1) { export("d2", true) }
+        coVerify(exactly = 1) { export("d2", false) }
+    }
+
+    @Test
+    fun `bam xuat Word mo bang truoc khi xuat va bao thieu ma dia diem, chua xuat cho den khi xac nhan`() = runTest {
+        coEvery { getProfile(any()) } returns AppResult.Success(profile(location = null))
+        coEvery { export(any(), any()) } returns AppResult.Success(ExportedTaxFile("a.docx", byteArrayOf(1)))
+        coEvery { sharer.save(any()) } returns SharedTaxFile("u", "m")
+        val v = vm()
+        v.send(TaxDeclarationUiEvent.OnOpenExport)
+        assertEquals(DeclarationDialog.ExportCheck(locationMissing = true), v.uiState.value.dialog)
+        coVerify(exactly = 0) { export(any(), any()) }
+
+        v.send(TaxDeclarationUiEvent.OnConfirmExport)
+        assertNull(v.uiState.value.dialog)
+        coVerify(exactly = 1) { export("d1", true) }
+    }
+
+    @Test
+    fun `co ma dia diem thi bang khong bao thieu, quyet toan Excel xuat thang khong qua bang`() = runTest {
+        coEvery { export(any(), any()) } returns AppResult.Success(ExportedTaxFile("a", byteArrayOf(1)))
+        coEvery { sharer.save(any()) } returns SharedTaxFile("u", "m")
+        val quarter = vm()
+        quarter.send(TaxDeclarationUiEvent.OnOpenExport)
+        assertEquals(DeclarationDialog.ExportCheck(locationMissing = false), quarter.uiState.value.dialog)
+
+        coEvery { getDecl("d2") } returns AppResult.Success(detail(id = "d2", type = TaxPeriodType.ANNUAL_SETTLEMENT, no = 0, status = DeclarationStatus.DRAFT))
+        val settlement = vm(handle = SavedStateHandle(mapOf(ARG_TAX_DECLARATION_ID to "d2")))
+        settlement.send(TaxDeclarationUiEvent.OnOpenExport)
+        assertNull(settlement.uiState.value.dialog)
         coVerify(exactly = 1) { export("d2", false) }
     }
 

@@ -24,10 +24,12 @@ SWEEP_THRESHOLD = 256
 _cache: dict[uuid.UUID, tuple[int, datetime]] = {}
 
 
+"""xóa hạn ngạch đang nhớ của cửa hàng"""
 def forget(store_id: uuid.UUID) -> None:
     _cache.pop(store_id, None)
 
 
+"""đọc số hóa đơn còn lại, có nhớ tạm"""
 async def read_usage(db: AsyncSession, store_id: uuid.UUID, provider: Any, now: datetime) -> dict[str, Any]:
     """`{quota_remaining, checked_at}`. `checked_at` is when SePay was asked (it stays the same while the cache answers)."""
     reader = getattr(provider, "quota_remaining", None)

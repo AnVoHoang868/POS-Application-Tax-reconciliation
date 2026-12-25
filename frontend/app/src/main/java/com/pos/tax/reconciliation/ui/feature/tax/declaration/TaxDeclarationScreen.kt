@@ -1,5 +1,6 @@
 package com.pos.tax.reconciliation.ui.feature.tax.declaration
 
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,12 +17,14 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -33,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pos.tax.reconciliation.R
 import com.pos.tax.reconciliation.core.share.ReceiptFile
 import com.pos.tax.reconciliation.core.share.shareChooser
+import com.pos.tax.reconciliation.core.share.shareChooserMulti
 import com.pos.tax.reconciliation.domain.model.tax.TaxDeclaration
 import com.pos.tax.reconciliation.domain.model.tax.TaxPeriodType
 import com.pos.tax.reconciliation.ui.common.AppBottomActionBar
@@ -98,7 +102,16 @@ fun TaxDeclarationScreen(
                 is TaxDeclarationUiEffect.ShareFile -> context.startActivity(
                     shareChooser(ReceiptFile(Uri.parse(effect.file.uriString), effect.file.mime), context.getString(R.string.m11_exp_share_title))
                 )
+                is TaxDeclarationUiEffect.ShareFiles -> context.startActivity(
+                    shareChooserMulti(
+                        effect.files.map { ReceiptFile(Uri.parse(it.uriString), it.mime) },
+                        context.getString(R.string.m11_exp_share_title)
+                    )
+                )
                 TaxDeclarationUiEffect.NavigateBack -> onNavigateBack()
+                is TaxDeclarationUiEffect.OpenLink -> runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(effect.url)))
+                }.onFailure { snackbarHostState.showSnackbar(context.getString(R.string.m11_guide_open_failed)) }
                 is TaxDeclarationUiEffect.ReplaceWithDeclaration -> onReplaceWith(effect.id, effect.notice)
                 is TaxDeclarationUiEffect.NavigateToProfile -> onOpenProfile(effect.year)
             }
@@ -205,7 +218,6 @@ private fun DeclarationContent(uiState: TaxDeclarationUiState, d: TaxDeclaration
         DeclarationLinesSection(d)
         if (uiState.showInputs) DeclarationInputsCard(uiState, d, focus, onEvent)
         ProvisionalNote(d)
-        DeclarationMeta(d)
         if (d.id != null) ExportBlock(uiState, onEvent)
     }
 }

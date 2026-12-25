@@ -39,6 +39,7 @@ from app.modules.tax.engine.periods import VN_TZ
 _Key = tuple[str, int, bool]
 
 
+# Đổi kết quả truy vấn thành bảng (ngành, quý, cờ giảm) -> tổng tiền.
 def _as_totals(rows) -> dict[_Key, Decimal]:
     return {(code, int(quarter), bool(flag)): Decimal(total) for code, quarter, flag, total in rows}
 
@@ -46,11 +47,14 @@ def _as_totals(rows) -> dict[_Key, Decimal]:
 _REDUCTION_END_UTC = datetime.combine(VAT_REDUCTION_LAST_DAY + timedelta(days=1), time.min, VN_TZ)
 
 
+# Điều kiện nối với hóa đơn điện tử gốc của hóa đơn bán.
 def _original_einvoice_join(invoice_id: ColumnElement[uuid.UUID], store_id: uuid.UUID) -> ColumnElement[bool]:
     return and_(InvoiceEinvoice.invoice_id == invoice_id, InvoiceEinvoice.store_id == store_id,
                 InvoiceEinvoice.kind == EinvoiceKind.ORIGINAL.value)
 
 
+# Cờ giảm GTGT 20% của dòng: dòng đủ điều kiện, hóa đơn điện tử gốc đã phát hành, có ghi chú giảm và phát
+# hành trước ngày hết hiệu lực. Chưa có hóa đơn điện tử thì cờ là false.
 def _reduced_flag() -> ColumnElement[bool]:
     """Dòng đủ điều kiện giảm VÀ hóa đơn điện tử gốc đã ISSUED có ghi chú giảm; NULL (chưa có hóa đơn) thành false."""
     return and_(
@@ -62,6 +66,8 @@ def _reduced_flag() -> ColumnElement[bool]:
     ).is_(True)
 
 
+# Doanh thu bán theo (ngành, quý, cờ giảm): tổng tiền dòng hàng của hóa đơn đã hoàn tất, quý tính theo ngày
+# hoàn tất.
 async def _sales_by_key(db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime) -> dict[_Key, Decimal]:
     quarter = vn_quarter(Invoice.completed_at)
     flag = _reduced_flag()
@@ -77,6 +83,7 @@ async def _sales_by_key(db: AsyncSession, store_id: uuid.UUID, start: datetime, 
     return _as_totals((await db.execute(stmt)).all())
 
 
+# Tiền hàng trả theo (ngành, quý, cờ giảm): quý tính theo ngày trả hàng, sẽ trừ khỏi doanh thu của quý đó.
 async def _returns_by_key(
     db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime,
 ) -> dict[_Key, Decimal]:
@@ -95,6 +102,7 @@ async def _returns_by_key(
     return _as_totals((await db.execute(stmt)).all())
 
 
+# Câu truy vấn khoản thu khác có nhóm thuế; được cộng vào doanh thu của nhóm đó.
 def _other_income_stmt(store_id: uuid.UUID, start: datetime, end: datetime, *columns):
     return (
         select(TaxCategory.industry_code, *columns, func.sum(Expense.amount))
@@ -106,6 +114,7 @@ def _other_income_stmt(store_id: uuid.UUID, start: datetime, end: datetime, *col
     )
 
 
+# Thu khác theo (ngành, quý, cờ giảm); cộng vào doanh thu, không bao giờ được giảm GTGT.
 async def _other_income_by_key(
     db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime,
 ) -> dict[_Key, Decimal]:
@@ -113,6 +122,8 @@ async def _other_income_by_key(
     return {(code, int(quarter), False): Decimal(total) for code, quarter, total in rows}
 
 
+# Doanh thu ròng theo bucket trong một khoảng thời gian = bán - trả hàng + thu khác. Quý tính theo ngày của
+# từng chứng từ; kết quả có thể âm.
 async def collect_revenue_buckets_between(
     db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime,
 ) -> tuple[RevenueBucket, ...]:
@@ -134,6 +145,7 @@ async def collect_revenue_buckets_between(
     )
 
 
+# Bucket doanh thu ròng từ quý 1 đến quý cuối của năm; đầu vào chính của engine.
 async def collect_revenue_buckets(
     db: AsyncSession, store_id: uuid.UUID, year: int, through_quarter: int,
 ) -> tuple[RevenueBucket, ...]:

@@ -19,6 +19,8 @@ CLOSED_STATUSES = (DeclarationStatus.FINALIZED.value, DeclarationStatus.SUBMITTE
 TOTAL_COLUMNS = ("revenue_total", "vat_payable", "pit_payable", "pit_reduction_amount", "deductible_total",
                  "pit_provisional_suggested", "pit_provisional_paid", "pit_overpaid")
 
+
+# Tổng thuế phải nộp = GTGT + TNCN; None khi chưa biết cả hai.
 def payable_total(vat: Optional[int], pit: Optional[int]) -> Optional[int]:
     """VAT + PIT payable in VND; None only when neither is known (a quarter that could not be computed)."""
     return None if vat is None and pit is None else (vat or 0) + (pit or 0)
@@ -31,6 +33,7 @@ FORM_CODES = {
 }
 
 
+# Đổi Decimal sang chuỗi để lưu JSON không mất chữ số.
 def _jsonable(value: Any) -> Any:
     if isinstance(value, Decimal):
         return str(value)
@@ -41,11 +44,13 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
+# Đổi một cảnh báo sang dạng JSON.
 def warning_json(warning: TaxWarning) -> dict[str, Any]:
     return {"code": str(warning.code), "severity": str(warning.severity), "quarter": warning.quarter,
             "params": dict(warning.params)}
 
 
+# Toàn bộ kết quả của engine ở dạng JSON, kèm ngữ cảnh để dựng lại tờ khai sau này.
 def result_json(
     result: TaxResult, warnings: list[TaxWarning], *, pit_method: str, provisional_mode: str, through_quarter: int,
     manual_inputs: dict[str, Optional[int]], blocked: bool,
@@ -61,6 +66,7 @@ def result_json(
     }
 
 
+# Số thuế đã được giảm 30% tính lũy kế (số trước giảm trừ số sau giảm).
 def _reduction_cum(quarter: Optional[QuarterOut], percent: bool) -> int:
     """Cumulative amount removed by the 30% reduction (0 when not computed)."""
     if quarter is None:
@@ -70,6 +76,7 @@ def _reduction_cum(quarter: Optional[QuarterOut], percent: bool) -> int:
     return 0 if before is None or after is None else before - after
 
 
+# Các cột tổng của tờ khai quý: số của riêng quý đó (lấy từ số kỳ, không phải lũy kế).
 def _quarter_totals(result: TaxResult, pit_method: str) -> dict[str, Any]:
     """QUARTER: this quarter's own figures (ADR 3.3); a quarter that cannot be computed stores 0."""
     last = result.quarters[-1]
@@ -83,6 +90,7 @@ def _quarter_totals(result: TaxResult, pit_method: str) -> dict[str, Any]:
     }
 
 
+# Giá trị các cột tổng của TaxDeclaration theo loại kỳ.
 def totals_of(result: TaxResult, period_type: PeriodType, pit_method: str) -> dict[str, Any]:
     """Values of the `tax_declarations` total columns (the keys are the column names)."""
     base: dict[str, Any] = {
@@ -105,6 +113,7 @@ def totals_of(result: TaxResult, period_type: PeriodType, pit_method: str) -> di
     return base
 
 
+# Các dòng chi tiết theo ngành của quý cuối; khi lưu trở thành TaxDeclarationLine.
 def lines_of(result: TaxResult, period_type: PeriodType) -> list[dict[str, Any]]:
     """Detail rows: industry lines of the last quarter, plus the six expense groups of an annual settlement."""
     rows: list[dict[str, Any]] = [

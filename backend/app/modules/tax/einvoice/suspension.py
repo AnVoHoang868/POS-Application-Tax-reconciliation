@@ -24,6 +24,7 @@ SUSPEND_ACTION = "EINVOICE_SUSPEND"
 STICKY_REASONS = frozenset({"TAX_CODE_MISMATCH"})
 
 
+"""tạm ngừng gửi hóa đơn của một cửa hàng"""
 async def suspend_store(
     session_factory: async_sessionmaker[AsyncSession], store_id: uuid.UUID, reason: str, message: str, now: datetime,
 ) -> bool:
@@ -44,6 +45,7 @@ async def suspend_store(
         return True
 
 
+"""mở lại việc gửi hóa đơn"""
 async def resume_store(
     session_factory: async_sessionmaker[AsyncSession], store_id: uuid.UUID, now: Optional[datetime] = None,
 ) -> bool:

@@ -12,7 +12,9 @@ import com.pos.tax.reconciliation.core.util.IsoDate
 import com.pos.tax.reconciliation.core.util.AppClock
 import com.pos.tax.reconciliation.core.util.VnDate
 import com.pos.tax.reconciliation.core.util.VnTime
+import com.pos.tax.reconciliation.core.guides.EtaxGuideProvider
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
+import com.pos.tax.reconciliation.domain.model.tax.DeclarationStatus
 import com.pos.tax.reconciliation.domain.model.tax.TaxDeclaration
 import com.pos.tax.reconciliation.domain.model.tax.TaxErrorCode
 import com.pos.tax.reconciliation.domain.model.tax.TaxNotApplicableReason
@@ -27,6 +29,7 @@ import com.pos.tax.reconciliation.domain.usecase.tax.FinalizeTaxDeclarationUseCa
 import com.pos.tax.reconciliation.domain.usecase.tax.GetDeclarationOverpaidUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetNoticeHalvesUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxDeclarationUseCase
+import com.pos.tax.reconciliation.domain.usecase.tax.GetTaxProfileUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.MarkTaxDeclarationSubmittedUseCase
 import com.pos.tax.reconciliation.domain.usecase.tax.PreviewTaxDeclarationUseCase
 import com.pos.tax.reconciliation.ui.feature.tax.ARG_TAX_DECLARATION_ID
@@ -73,7 +76,9 @@ class TaxDeclarationViewModel @Inject constructor(
     private val exportDeclaration: ExportTaxDeclarationUseCase,
     private val exportSharer: TaxExportSharer,
     private val getOverpaid: GetDeclarationOverpaidUseCase,
-    private val getNoticeHalves: GetNoticeHalvesUseCase
+    private val getNoticeHalves: GetNoticeHalvesUseCase,
+    private val getProfile: GetTaxProfileUseCase,
+    private val etaxGuides: EtaxGuideProvider
 ) : ViewModel() {
 
     private val source: DeclarationSource = sourceOf(savedStateHandle)
@@ -148,6 +153,21 @@ class TaxDeclarationViewModel @Inject constructor(
                 send(TaxDeclarationUiEffect.NavigateToProfile(event.year))
             }
             TaxDeclarationUiEvent.OnOpenProfile -> send(TaxDeclarationUiEffect.NavigateToProfile(yearOfScreen()))
+            TaxDeclarationUiEvent.OnOpenExport -> openExportCheck()
+            TaxDeclarationUiEvent.OnOpenGuides -> {
+                val form = _uiState.value.declaration?.item?.formCode.orEmpty()
+                val guides = etaxGuides.guidesFor(form)
+                if (guides.isNotEmpty()) setDialog(DeclarationDialog.Guides(guides))
+            }
+            is TaxDeclarationUiEvent.OnOpenGuide -> send(TaxDeclarationUiEffect.OpenLink(event.url))
+            TaxDeclarationUiEvent.OnConfirmExport -> {
+                setDialog(null)
+                export()
+            }
+            TaxDeclarationUiEvent.OnConfirmExportBoth -> {
+                setDialog(null)
+                exportBoth()
+            }
             TaxDeclarationUiEvent.OnExport -> export()
             TaxDeclarationUiEvent.OnExportPitReduction -> export(pitReduction = true)
             is TaxDeclarationUiEvent.OnExportHalf -> export(half = event.half)
@@ -259,6 +279,8 @@ class TaxDeclarationViewModel @Inject constructor(
             when (val result = createDeclaration(specOf(d), s.manualInputs)) {
                 is AppResult.Success -> {
                     applyDeclaration(result.data.declaration)
+                    // The surplus depends on the recomputed annual figures, so it must be read again (it was stale after "Tính lại").
+                    loadOverpaid(result.data.declaration)
                     _uiState.update { it.copy(isRecomputing = false) }
                     _uiEffect.send(TaxDeclarationUiEffect.ShowMessage(R.string.m11_decl_recomputed))
                 }
@@ -527,11 +549,57 @@ class TaxDeclarationViewModel @Inject constructor(
             is DeclarationDialog.Finalize -> dialog.loading
             is DeclarationDialog.Submit -> dialog.loading
             is DeclarationDialog.Amend -> dialog.loading
+            is DeclarationDialog.ExportCheck -> false
+            is DeclarationDialog.ExportDone -> false
+            is DeclarationDialog.Guides -> false
         }
         if (!busy) setDialog(null)
     }
 
     // ---- X1: xuất tệp (Word cho tờ khai quý, Excel đối chiếu cho loại còn lại) ----
+
+    /** Tệp Word (nộp cho cơ quan thuế) hiện bảng "Trước khi xuất"; Excel đối chiếu xuất ngay. */
+    private fun openExportCheck() {
+        val s = _uiState.value
+        val d = s.declaration ?: return
+        if (!s.canView || !s.isOnline || s.isExporting || s.exportCoolingDown || s.dialog != null) return
+        if (!s.exportsAsWord) {
+            export()
+            return
+        }
+        viewModelScope.launch {
+            // An unreadable profile must not block the export, so it counts as "nothing missing".
+            val missing = when (val r = getProfile(d.item.taxYear)) {
+                is AppResult.Success -> r.data.locationCode.isNullOrBlank()
+                else -> false
+            }
+            setDialog(DeclarationDialog.ExportCheck(locationMissing = missing))
+        }
+    }
+
+    /** 01/CNKD và Mẫu số 01 cùng lúc: hai lần xuất rồi một lần chia sẻ, để người dùng không quên nộp kèm. */
+    private fun exportBoth() {
+        val s = _uiState.value
+        val id = s.declaration?.id ?: return
+        if (!s.canView || !s.isOnline || s.isExporting || s.exportCoolingDown || !s.exportsPitReductionForm) return
+        _uiState.update { it.copy(isExporting = true) }
+        viewModelScope.launch {
+            val main = exportDeclaration(id, true, false, null, null)
+            val second = if (main is AppResult.Success) exportDeclaration(id, true, true, null, null) else main
+            when {
+                main is AppResult.Success && second is AppResult.Success -> {
+                    val shared = runCatching { exportSharer.saveAll(listOf(main.data, second.data)) }.getOrNull()
+                    _uiState.update { it.copy(isExporting = false) }
+                    if (shared != null) {
+                        _uiEffect.send(TaxDeclarationUiEffect.ShareFiles(shared))
+                        setDialog(DeclarationDialog.ExportDone(finalized = s.declaration?.status == DeclarationStatus.FINALIZED))
+                    } else _uiEffect.send(TaxDeclarationUiEffect.ShowMessage(R.string.m11_exp_err_server))
+                }
+                second is AppResult.Failure -> onExportFailure(second.error)
+                else -> _uiState.update { it.copy(isExporting = false) }
+            }
+        }
+    }
 
     private fun export(pitReduction: Boolean = false, half: Int? = null) {
         val s = _uiState.value
@@ -548,8 +616,10 @@ class TaxDeclarationViewModel @Inject constructor(
                 is AppResult.Success -> {
                     val shared = runCatching { exportSharer.save(result.data) }.getOrNull()
                     _uiState.update { it.copy(isExporting = false) }
-                    if (shared != null) _uiEffect.send(TaxDeclarationUiEffect.ShareFile(shared))
-                    else _uiEffect.send(TaxDeclarationUiEffect.ShowMessage(R.string.m11_exp_err_server))
+                    if (shared != null) {
+                        _uiEffect.send(TaxDeclarationUiEffect.ShareFile(shared))
+                        if (word || pitReduction) setDialog(DeclarationDialog.ExportDone(finalized = s.declaration?.status == DeclarationStatus.FINALIZED))
+                    } else _uiEffect.send(TaxDeclarationUiEffect.ShowMessage(R.string.m11_exp_err_server))
                 }
                 is AppResult.Failure -> onExportFailure(result.error)
                 AppResult.Loading -> Unit

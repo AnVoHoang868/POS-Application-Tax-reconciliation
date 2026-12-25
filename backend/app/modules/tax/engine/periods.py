@@ -13,26 +13,31 @@ _NOTICE_DUE = (1, 31)
 _SETTLEMENT_DUE = (3, 31)
 
 
+# Kiểm tra quý nằm trong 1..4.
 def check_quarter(quarter: int) -> None:
     if not 1 <= quarter <= QUARTERS_PER_YEAR:
         raise ValueError(f"quarter ngoài 1..4: {quarter}")
 
 
+# Ngày thuộc quý nào (1..4).
 def quarter_of(day: date) -> int:
     return (day.month - 1) // MONTHS_PER_QUARTER + 1
 
 
+# Ngày đầu tiên của quý.
 def quarter_first_day(year: int, quarter: int) -> date:
     check_quarter(quarter)
     return date(year, (quarter - 1) * MONTHS_PER_QUARTER + 1, 1)
 
 
+# Ngày cuối cùng của quý.
 def quarter_last_day(year: int, quarter: int) -> date:
     check_quarter(quarter)
     month = quarter * MONTHS_PER_QUARTER
     return date(year, month, calendar.monthrange(year, month)[1])
 
 
+# Khoảng [đầu, cuối) của quý theo giờ Việt Nam, đổi sang UTC để truy vấn CSDL.
 def quarter_range_utc(year: int, quarter: int) -> tuple[datetime, datetime]:
     """Khoảng [bắt đầu, kết thúc) của quý theo giờ VN, đổi sang UTC."""
     start = datetime.combine(quarter_first_day(year, quarter), time.min, VN_TZ)
@@ -40,6 +45,7 @@ def quarter_range_utc(year: int, quarter: int) -> tuple[datetime, datetime]:
     return start.astimezone(UTC), end.astimezone(UTC)
 
 
+# Hạn rơi vào thứ Bảy hoặc Chủ nhật thì chuyển sang thứ Hai; chưa xử lý ngày lễ.
 def _next_working_day(day: date) -> date:
     """A deadline that falls on a Saturday or Sunday moves to the following Monday (public holidays are not modelled:
     they change every year, so a holiday deadline is shown one or more days early, never late)."""
@@ -48,6 +54,7 @@ def _next_working_day(day: date) -> date:
     return day
 
 
+# Hạn thông báo doanh thu nửa năm của hộ mới ra kinh doanh (Nghị định 68 Điều 9): 31/7 và 31/01 năm sau.
 def half_year_due_date(year: int, half: int) -> date:
     """Hạn thông báo doanh thu của hộ mới ra kinh doanh (Nghị định 68 Điều 9 khoản 1): 6 tháng đầu năm chậm nhất 31/7,
     6 tháng cuối năm chậm nhất 31/01 năm sau. Hạn rơi vào cuối tuần thì chuyển sang thứ Hai kế tiếp."""
@@ -56,6 +63,7 @@ def half_year_due_date(year: int, half: int) -> date:
     return _next_working_day(date(year + 1, *_NOTICE_DUE))
 
 
+# Hạn nộp theo loại kỳ: quý là cuối tháng đầu quý sau, thông báo năm 31/01, quyết toán 31/03 năm sau.
 def due_date(year: int, period_type: PeriodType | str, period_no: int) -> date:
     """Hạn nộp: quý = cuối tháng đầu quý sau; thông báo 31/01; quyết toán 31/03 năm sau. Hạn rơi vào thứ Bảy hoặc
     Chủ nhật thì chuyển sang thứ Hai kế tiếp."""

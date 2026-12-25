@@ -6,6 +6,8 @@ from decimal import Decimal
 from app.modules.tax.engine.decimals import ZERO
 
 
+# Chia khoản trừ 1 tỷ cho các ngành; ngành thuế suất TNCN cao được trừ trước, bằng nhau thì theo mã ngành.
+# Hộ một ngành thì khoản trừ vào thẳng ngành đó.
 def allocate_deduction(
     revenue_by_industry: Mapping[str, Decimal],
     pit_rates: Mapping[str, Decimal],

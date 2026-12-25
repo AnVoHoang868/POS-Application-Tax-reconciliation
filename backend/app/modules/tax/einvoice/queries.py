@@ -33,6 +33,7 @@ from app.services.tax_code import is_registered
 MISSING_LIMIT = 500
 
 
+"""kiểm tra hóa đơn có cần cảnh báo chưa phát hành"""
 def is_alert(status: str, attempt: Optional[int], created_at: datetime, now: datetime,
              error_code: Optional[str] = None) -> bool:
     """EINVOICE_MISSING alert: still not issued after 10 attempts or 24 h (ADR 9.3), rejected, or with an unknown
@@ -42,6 +43,7 @@ def is_alert(status: str, attempt: Optional[int], created_at: datetime, now: dat
     return status == EinvoiceStatus.PENDING and ((attempt or 0) >= ALERT_ATTEMPTS or now - created_at > ALERT_PENDING)
 
 
+"""đổi khoảng ngày giờ Việt Nam sang UTC"""
 def vn_day_range_utc(start: date, end: date) -> tuple[datetime, datetime]:
     """[start 00:00, end+1 00:00) in Vietnam time, as UTC."""
     first = datetime.combine(start, time.min, VN_TZ)
@@ -49,6 +51,7 @@ def vn_day_range_utc(start: date, end: date) -> tuple[datetime, datetime]:
     return first, last
 
 
+"""xác định cửa hàng năm nay có nghĩa vụ xuất hóa đơn không"""
 async def current_obligation(db: AsyncSession, store_id: uuid.UUID, today: date) -> Optional[Obligation]:
     """Obligation of the store for the current year, or None when it cannot be computed (year out of range)."""
     try:
@@ -58,6 +61,7 @@ async def current_obligation(db: AsyncSession, store_id: uuid.UUID, today: date)
         return None
 
 
+"""dữ liệu màn hình đăng ký hóa đơn điện tử"""
 async def registration_view(db: AsyncSession, store_id: uuid.UUID, today: date) -> dict[str, Any]:
     cfg = await db.get(EinvoiceProviderConfig, store_id)
     if (cfg is not None and cfg.registration_status == EinvoiceRegistrationStatus.ACCEPTED
@@ -98,6 +102,7 @@ async def registration_view(db: AsyncSession, store_id: uuid.UUID, today: date) 
     }
 
 
+"""suy ra lý do một đơn còn thiếu hóa đơn"""
 def _missing_reason(e: Optional[InvoiceEinvoice]) -> MissingReason:
     if e is None:
         return MissingReason.NO_EINVOICE
@@ -106,6 +111,7 @@ def _missing_reason(e: Optional[InvoiceEinvoice]) -> MissingReason:
     return MissingReason(e.status)
 
 
+"""câu truy vấn chung lấy hóa đơn điện tử của cửa hàng"""
 def _select_rows(store_id: uuid.UUID):
     outbox = aliased(EinvoiceOutbox)
     adjustment = aliased(InvoiceEinvoice)
@@ -117,6 +123,7 @@ def _select_rows(store_id: uuid.UUID):
     return stmt
 
 
+"""đổi một dòng dữ liệu thành dạng trả về cho app"""
 def _view(row, code: Optional[str], now: datetime) -> dict[str, Any]:
     e, attempt, next_at, outbox_state, last_error, needs = row
     return {
@@ -135,6 +142,7 @@ def _view(row, code: Optional[str], now: datetime) -> dict[str, Any]:
     }
 
 
+"""danh sách hóa đơn điện tử, lọc theo trạng thái và loại"""
 async def list_einvoices(
     db: AsyncSession, store_id: uuid.UUID, *, status: Optional[str], kind: Optional[str], limit: int,
     cursor: Optional[str], now: datetime,
@@ -158,6 +166,7 @@ async def list_einvoices(
     return {"items": [_view(r, codes.get(r[0].invoice_id), now) for r in rows], "next_cursor": next_cursor}
 
 
+"""chi tiết một hóa đơn điện tử"""
 async def get_einvoice(db: AsyncSession, store_id: uuid.UUID, einvoice_id: uuid.UUID, now: datetime) -> dict[str, Any]:
     row = (await db.execute(_select_rows(store_id).where(InvoiceEinvoice.id == einvoice_id))).one_or_none()
     if row is None:
@@ -173,6 +182,7 @@ async def get_einvoice(db: AsyncSession, store_id: uuid.UUID, einvoice_id: uuid.
         for h in history]}
 
 
+"""lấy mốc bắt đầu nghĩa vụ từ cấu hình"""
 def registration_bound_of(cfg: Optional[EinvoiceProviderConfig]) -> Optional[datetime]:
     """Instant the e-invoice obligation started for the store (the tax approval, `registered_at`); None when not registered.
     A sale before it never needed an e-invoice. Sales after it but before `issuing_since` still need one and stay listed."""
@@ -181,10 +191,12 @@ def registration_bound_of(cfg: Optional[EinvoiceProviderConfig]) -> Optional[dat
     return cfg.registered_at
 
 
+"""đọc mốc bắt đầu nghĩa vụ của cửa hàng"""
 async def registration_bound(db: AsyncSession, store_id: uuid.UUID) -> Optional[datetime]:
     return registration_bound_of(await db.get(EinvoiceProviderConfig, store_id))
 
 
+"""danh sách đơn bán chưa có hóa đơn đã phát hành"""
 async def list_missing(
     db: AsyncSession, store_id: uuid.UUID, start: date, end: date, today: date, now: datetime,
 ) -> dict[str, Any]:

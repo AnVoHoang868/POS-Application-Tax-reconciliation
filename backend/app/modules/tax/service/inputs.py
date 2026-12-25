@@ -56,12 +56,14 @@ class TaxContext:
         return InputsIn(through_quarter=self.through_quarter, revenue=self.buckets)
 
 
+# Kiểm tra năm thuế nằm trong khoảng cho phép; sai thì lỗi 400.
 def check_tax_year(year: int) -> None:
     if not MIN_TAX_YEAR <= year <= MAX_TAX_YEAR:
         raise AppError(TaxErrorCode.TAX_PERIOD_INVALID, "Năm thuế không hợp lệ", 400,
                        {"min_year": MIN_TAX_YEAR, "max_year": MAX_TAX_YEAR})
 
 
+# Quý cuối cần tính: năm đã qua tính đủ 4 quý, năm hiện tại đến quý của hôm nay.
 def through_quarter_of(year: int, today: date) -> int:
     """Quý cuối được tính: năm đã qua tính đủ 4, năm hiện tại đến quý của hôm nay, năm tương lai chỉ Q1."""
     if year < today.year:
@@ -69,6 +71,7 @@ def through_quarter_of(year: int, today: date) -> int:
     return quarter_of(today) if year == today.year else 1
 
 
+# Đổi hồ sơ trong CSDL sang ProfileIn của engine; chưa có hồ sơ thì dùng mặc định (không ghi gì).
 def profile_in(row: Optional[TaxProfile], year: int) -> ProfileIn:
     """Hồ sơ cho engine (ép về enum, giá trị lạ là ValueError); chưa có hồ sơ thì dùng mặc định (không ghi)."""
     if row is None:
@@ -80,16 +83,19 @@ def profile_in(row: Optional[TaxProfile], year: int) -> ProfileIn:
                      vat_reduction_enabled=row.vat_reduction_enabled, pit_reduction_enabled=row.pit_reduction_enabled)
 
 
+# Đọc hồ sơ thuế của cửa hàng cho một năm.
 async def find_profile(db: AsyncSession, store_id: uuid.UUID, year: int) -> Optional[TaxProfile]:
     return await db.scalar(select(TaxProfile).where(TaxProfile.store_id == store_id, TaxProfile.tax_year == year))
 
 
+# Lấy trần doanh thu của phương pháp % từ bộ luật hiệu lực cuối năm.
 async def pct_max_for(db: AsyncSession, year: int) -> Decimal:
     """`PCT_METHOD_MAX` của bộ luật hiệu lực ở cuối năm `year` (một ngày chuẩn cho cả GET và PUT hồ sơ)."""
     rules = await load_rule_set(db, date(year, 12, 31))
     return rules.params[ParamCode.PCT_METHOD_MAX]
 
 
+# Doanh thu năm trước = số lớn hơn giữa dữ liệu hệ thống và số hộ tự nhập.
 async def resolve_prior_revenue(
     db: AsyncSession, store_id: uuid.UUID, year: int, manual: Decimal | None,
 ) -> PriorRevenue:
@@ -104,12 +110,15 @@ async def resolve_prior_revenue(
     return PriorRevenue(manual, PriorRevenueSource.MANUAL, data)
 
 
+# Cửa hàng đã đăng ký hóa đơn điện tử và được chấp nhận chưa.
 async def is_einvoice_registered(db: AsyncSession, store_id: uuid.UUID) -> bool:
     status = await db.scalar(select(EinvoiceProviderConfig.registration_status).where(
         EinvoiceProviderConfig.store_id == store_id))
     return status == EinvoiceRegistrationStatus.ACCEPTED
 
 
+# Gom mọi đầu vào cần để tính thuế: hồ sơ, bộ luật hiệu lực cuối quý, bucket doanh thu, doanh thu năm trước.
+# Sau bước này engine không đọc CSDL nữa.
 async def load_context(
     db: AsyncSession, store_id: uuid.UUID, year: int, today: date, through_quarter: Optional[int] = None,
 ) -> TaxContext:

@@ -79,6 +79,7 @@ class Evaluation:
     due_date: date
 
 
+# Kiểm tra kỳ: quý từ 1 đến 4; thông báo năm và quyết toán có số kỳ bằng 0.
 def validate_spec(spec: DeclarationSpec) -> None:
     check_tax_year(spec.tax_year)
     if spec.period_type == PeriodType.QUARTER:
@@ -90,10 +91,12 @@ def validate_spec(spec: DeclarationSpec) -> None:
                        {"period_type": spec.period_type.value, "period_no": spec.period_no})
 
 
+# Đổi Decimal sang chuỗi cố định để mã băm không phụ thuộc cách viết số.
 def _number(value: Decimal) -> str:
     return format(value.normalize(), "f")
 
 
+# Gom mọi thứ ảnh hưởng đến kết quả (kỳ, bộ luật, hồ sơ, bucket, dấu vân tay nguồn) để băm.
 def _hash_payload(spec: DeclarationSpec, ctx: TaxContext, result: TaxResult, digests: dict[str, str],
                   inputs: InputsIn) -> dict[str, Any]:
     settlement = inputs.settlement
@@ -111,6 +114,7 @@ def _hash_payload(spec: DeclarationSpec, ctx: TaxContext, result: TaxResult, dig
     }
 
 
+# Mã băm SHA-256 của đầu vào; dữ liệu đổi thì mã đổi, dùng để phát hiện bản nháp đã cũ.
 def inputs_hash_of(payload: dict[str, Any]) -> str:
     """SHA-256 (hex, 64 chars) of the canonical JSON: sorted keys, no spaces, Decimal already written as text."""
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -122,6 +126,7 @@ def _not_applicable(reason: str, **details: Any) -> AppError:
                     422, {"reason": reason, **details})
 
 
+# Dựng lại DeclarationSpec (kỳ và số người dùng nhập) từ tờ khai đã lưu.
 def spec_of(row: TaxDeclaration) -> DeclarationSpec:
     """Period and typed-in numbers of a stored declaration (a replay needs the same manual inputs)."""
     manual = (row.result_json or {}).get("manual_inputs") or {}
@@ -145,6 +150,8 @@ async def half_year_notice_revenue(db: AsyncSession, store_id: uuid.UUID, year: 
             for code, value in revenue.items() if value]
 
 
+# Cả năm trên 1 tỷ nhưng thuế đã nộp các quý lớn hơn thuế cả năm (nộp thừa) hay không; có thì vẫn được lập
+# thông báo năm để đề nghị hoàn.
 async def _has_year_surplus(db: AsyncSession, store_id: uuid.UUID, tax_year: int, result: TaxResult) -> bool:
     """True when the submitted quarters of the year paid more than the tax of the whole year. A household above the
     threshold all year may then still file 01/TKN-CNKD to ask for the surplus back (Thông tư 18 Điều 5 khoản 1)."""
@@ -154,6 +161,7 @@ async def _has_year_surplus(db: AsyncSession, store_id: uuid.UUID, tax_year: int
     return paid_vat > (last.vat_cum or 0) or paid_pit > (last.pit_after_reduction_cum or 0)
 
 
+# Gộp cảnh báo của engine với cảnh báo của service (hồ sơ, hóa đơn điện tử, nguồn dữ liệu, đối soát).
 async def _all_warnings(db: AsyncSession, store_id: uuid.UUID, ctx: TaxContext, result: TaxResult,
                         today: date, collected: Optional[SettlementCollection]) -> list[TaxWarning]:
     """Expense warnings exist for the annual settlement only; they reuse the expenses it already collected."""
@@ -178,6 +186,7 @@ async def _collect_settlement_inputs(
     return inputs, collected
 
 
+# Tìm id bộ luật theo mã để lưu vào tờ khai.
 async def _rule_set_id(db: AsyncSession, code: str) -> uuid.UUID:
     rule_set_id = await db.scalar(select(TaxRuleSet.id).where(TaxRuleSet.code == code))
     if rule_set_id is None:  # the engine named a rule set that is not stored: a server data problem, never a client one
@@ -186,6 +195,8 @@ async def _rule_set_id(db: AsyncSession, code: str) -> uuid.UUID:
     return rule_set_id
 
 
+# Tính một tờ khai nhưng chưa ghi gì: gom đầu vào, gọi engine, gộp cảnh báo, tính mã băm và đổi kết quả
+# thành số tờ khai. Dùng cho xem trước, và là bước đầu của save_draft và finalize.
 async def evaluate(db: AsyncSession, store_id: uuid.UUID, spec: DeclarationSpec, today: date) -> Evaluation:
     """Read-only. 422 TAX_DECLARATION_NOT_APPLICABLE when the form does not fit the profile or the revenue."""
     validate_spec(spec)

@@ -18,6 +18,8 @@ from app.modules.tax.engine.types import (
 from app.modules.tax.engine.vat import reduction_block_reason
 
 
+# Cảnh báo ngưỡng doanh thu: gần hoặc vượt 1 tỷ (và trần 3 tỷ của phương pháp %); mỗi loại chỉ báo một lần ở
+# quý đầu tiên thỏa điều kiện.
 def _threshold_warnings(
     totals: Sequence[Decimal], rules: RuleSetIn, profile: ProfileIn
 ) -> list[TaxWarning]:
@@ -53,6 +55,8 @@ def _threshold_warnings(
     return found
 
 
+# Cảnh báo thông tin: cả năm không vượt 1 tỷ, hoặc đã vượt rồi quay về dưới 1 tỷ do trả hàng (thuế đã nộp
+# thành nộp thừa).
 def _exempt_status_warnings(totals: Sequence[Decimal], rules: RuleSetIn) -> list[TaxWarning]:
     """Information only: where the year stands against the exempt threshold when the household owes no tax.
 
@@ -73,6 +77,7 @@ def _exempt_status_warnings(totals: Sequence[Decimal], rules: RuleSetIn) -> list
     return []
 
 
+# Cảnh báo gần hoặc vượt trần doanh thu của chương trình giảm 30% TNCN.
 def _pit_reduction_limit_warnings(
     totals: Sequence[Decimal], profile: ProfileIn, rules: RuleSetIn
 ) -> list[TaxWarning]:
@@ -99,6 +104,7 @@ def _pit_reduction_limit_warnings(
     return found
 
 
+# Cảnh báo quý có số thuế hoặc doanh thu ròng âm (do trả hàng); số âm vẫn hiển thị nguyên.
 def _negative_warnings(quarters: Iterable[QuarterOut]) -> list[TaxWarning]:
     """Số quý âm hiển thị nguyên, không đưa về 0 (spec 3.4); doanh thu ròng âm chỉ là thông tin."""
     checks = (
@@ -116,6 +122,7 @@ def _negative_warnings(quarters: Iterable[QuarterOut]) -> list[TaxWarning]:
     return found
 
 
+# Cảnh báo mức chặn cho ngành chưa hỗ trợ hoặc chưa có tỷ lệ GTGT, báo ở quý đầu tiên có doanh thu.
 def _industry_warnings(buckets: Sequence[RevenueBucket], rules: RuleSetIn) -> list[TaxWarning]:
     """Mỗi ngành không dùng được báo một lần, ở quý đầu tiên có doanh thu."""
     found: list[TaxWarning] = []
@@ -132,6 +139,7 @@ def _industry_warnings(buckets: Sequence[RevenueBucket], rules: RuleSetIn) -> li
     return found
 
 
+# Cảnh báo thông tin khi dòng có cờ giảm 20% nhưng không được áp, kèm lý do.
 def _reduction_warnings(
     buckets: Sequence[RevenueBucket], profile: ProfileIn, rules: RuleSetIn
 ) -> list[TaxWarning]:
@@ -147,10 +155,12 @@ def _reduction_warnings(
     return found
 
 
+# Khóa sắp xếp cảnh báo: theo quý, rồi mã, rồi tham số, để kết quả luôn ổn định.
 def _sort_key(warning: TaxWarning) -> tuple[int, str, tuple[tuple[str, str], ...]]:
     return warning.quarter or 0, str(warning.code), tuple(sorted(warning.params.items()))
 
 
+# Gộp cảnh báo của tất cả các quý và cảnh báo bổ sung rồi sắp xếp.
 def collect_warnings(
     profile: ProfileIn,
     rules: RuleSetIn,

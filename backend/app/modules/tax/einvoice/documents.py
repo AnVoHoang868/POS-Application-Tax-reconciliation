@@ -45,6 +45,7 @@ _TWO_DECIMALS = Decimal("0.01")
 class PayloadInvariantError(AppError):
     """The line sum, the invoice-level discounts and the payment of a sale do not add up: nothing is queued."""
 
+    """tạo lỗi khi nội dung hóa đơn không khớp số liệu"""
     def __init__(self, message: str):
         super().__init__("EINVOICE_PAYLOAD_INVALID", message, 500)
 
@@ -58,6 +59,7 @@ class Prepared:
 
 # --- pure helpers (no DB, no clock) ---------------------------------------------------------------------------
 
+"""đổi cách thanh toán sang mã trên hóa đơn: TM, CK, TM/CK, KHAC"""
 def payment_method_code(methods: Iterable[str]) -> str:
     """Invoice payment-method code of the CONFIRMED methods (ADR 4.6): CASH only -> TM; VIETQR and/or BANK_TRANSFER
     -> CK; CASH with VIETQR/BANK_TRANSFER -> TM/CK; anything else (CARD, E_WALLET, no confirmed payment) -> KHAC.
@@ -72,15 +74,18 @@ def payment_method_code(methods: Iterable[str]) -> str:
     return "CK" if cash not in chosen else "TM/CK"
 
 
+"""kiểm tra số lượng có chữ số thập phân thứ ba (SePay chỉ nhận 2 chữ số)"""
 def has_extra_quantity_digit(quantity: Decimal) -> bool:
     """True when the quantity has a non-zero third decimal digit (SePay accepts two decimals only)."""
     return quantity != quantity.quantize(_TWO_DECIMALS)
 
 
+"""viết số lượng kiểu Việt Nam (dấu phẩy) để ghi vào tên hàng"""
 def _vietnamese_quantity(quantity: Decimal) -> str:
     return f"{quantity:.3f}".replace(".", ",")
 
 
+"""đổi một dòng hàng của đơn bán thành một dòng hóa đơn"""
 def _line(line: source.DocLine, *, gross: int, share: int) -> dict[str, Any]:
     """One `einvoice.v2` line. A quantity with a third decimal digit is merged (O-04, D-0002-11): quantity 1, unit price
     = the line value, the real quantity moves into the name, so the value stays exact to the dong."""
@@ -93,15 +98,18 @@ def _line(line: source.DocLine, *, gross: int, share: int) -> dict[str, Any]:
             "discount_amount": 0, "amount": gross, "invoice_discount_share": share, "vat_reduced": line.vat_reduced}
 
 
+"""lấy thông tin người bán (tên, địa chỉ, mã số thuế)"""
 def _seller(seller: source.Seller) -> dict[str, str]:
     return {"name": seller.name, "address": seller.address, "tax_code": seller.tax_code}
 
 
+"""liệt kê các khoản giảm giá cả đơn (voucher, giảm tay, điểm)"""
 def _invoice_discounts(doc: source.SaleDoc) -> list[dict[str, Any]]:
     kinds = (("VOUCHER", doc.voucher_discount), ("MANUAL", doc.manual_discount), ("LOYALTY", doc.loyalty_discount))
     return [{"type": kind, "amount": amount} for kind, amount in kinds if amount]
 
 
+"""kiểm tra tổng dòng trừ chiết khấu phải bằng tổng tiền"""
 def check_invariant(payload: dict[str, Any]) -> None:
     """sum(lines.amount) - sum(invoice_discounts.amount) = total_amount (raises `PayloadInvariantError`)."""
     lines = sum(line["amount"] for line in payload["lines"])
@@ -112,6 +120,7 @@ def check_invariant(payload: dict[str, Any]) -> None:
             f"khác tổng tiền ({payload['total_amount']})")
 
 
+"""dựng nội dung hóa đơn bán hàng"""
 def build_sale_document(
     doc: source.SaleDoc, seller: source.Seller, payment_methods: tuple[str, ...], vat_reduction_noted: bool,
     kind: EinvoiceKind = EinvoiceKind.ORIGINAL,
@@ -129,6 +138,7 @@ def build_sale_document(
     return payload
 
 
+"""dựng nội dung hóa đơn điều chỉnh giảm khi khách trả hàng"""
 def build_adjustment_document(doc: source.ReturnDoc, seller: source.Seller) -> dict[str, Any]:
     """Adjustment total = minus the sum of the return lines (spec 16 point 12), so it always equals the line sum.
     `total_refund_amount` is not used: it can differ from the lines (refund rounding, fees). Line amounts are negative."""
@@ -144,6 +154,7 @@ def build_adjustment_document(doc: source.ReturnDoc, seller: source.Seller) -> d
     return payload
 
 
+"""ghi chú khi hóa đơn lập khác ngày với ngày bán"""
 def late_issue_note(sold_at: datetime, sent_at: datetime, pos_invoice_code: str) -> Optional[str]:
     """Note for an invoice issued on another (Vietnam) calendar day than the sale (SePay dates the invoice with the
     day it is sent, D-0002-12). None when both fall on the same day. Computed at send time: the neutral document
@@ -156,6 +167,7 @@ def late_issue_note(sold_at: datetime, sent_at: datetime, pos_invoice_code: str)
 
 # --- database side -----------------------------------------------------------------------------------------------
 
+"""lấy mã số thuế đã đăng ký, chưa đăng ký thì báo lỗi"""
 async def registered_tax_code(db: AsyncSession, store_id: uuid.UUID) -> str:
     """Tax code the provider accepted for the store. 422 EINVOICE_NOT_REGISTERED when there is none."""
     cfg = await db.get(EinvoiceProviderConfig, store_id)
@@ -164,12 +176,14 @@ async def registered_tax_code(db: AsyncSession, store_id: uuid.UUID) -> str:
     return cfg.registered_tax_code
 
 
+"""lấy người bán kèm mã số thuế đã đăng ký"""
 async def registered_seller(db: AsyncSession, store_id: uuid.UUID) -> source.Seller:
     """Seller block of every payload: name and address from the store, tax code from the registration."""
     seller = await source.load_seller(db, store_id)
     return dataclasses.replace(seller, tax_code=await registered_tax_code(db, store_id))
 
 
+"""kiểm tra hóa đơn có phải ghi chú giảm thuế GTGT không"""
 async def vat_reduction_noted(db: AsyncSession, store_id: uuid.UUID, doc: source.SaleDoc) -> bool:
     """True when ALL hold (ADR 9.2): the profile of the sale year enables the reduction, the sale date (VN) lies inside
     the VAT_REDUCTION_20 validity, and at least one line is eligible."""
@@ -183,6 +197,7 @@ async def vat_reduction_noted(db: AsyncSession, store_id: uuid.UUID, doc: source
     return program is not None and program.valid_from <= day <= program.valid_to
 
 
+"""đọc đơn bán và dựng hóa đơn gốc"""
 async def prepare_sale(db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID) -> Prepared:
     doc = await source.load_sale(db, store_id, invoice_id)
     seller = await registered_seller(db, store_id)
@@ -191,6 +206,7 @@ async def prepare_sale(db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.U
     return Prepared(build_sale_document(doc, seller, methods, noted), doc.payment_amount, noted)
 
 
+"""dựng hóa đơn thay thế từ đơn bán, dùng thông tin người mua đã sửa"""
 async def prepare_replacement(
     db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID, buyer: Optional[dict[str, Any]],
 ) -> Prepared:
@@ -205,6 +221,7 @@ async def prepare_replacement(
     return Prepared(build_sale_document(doc, seller, methods, noted, EinvoiceKind.REPLACEMENT), doc.payment_amount, noted)
 
 
+"""dựng hóa đơn điều chỉnh thông tin người mua (số tiền 0)"""
 async def prepare_info_adjustment(
     db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID, buyer: dict[str, Any], note: str,
 ) -> Prepared:
@@ -222,6 +239,7 @@ async def prepare_info_adjustment(
     return Prepared(payload, 0, False)
 
 
+"""đọc phiếu trả hàng và dựng hóa đơn điều chỉnh"""
 async def prepare_adjustment(db: AsyncSession, store_id: uuid.UUID, return_order_id: uuid.UUID) -> Prepared:
     doc = await source.load_return(db, store_id, return_order_id)
     seller = await registered_seller(db, store_id)
@@ -229,6 +247,7 @@ async def prepare_adjustment(db: AsyncSession, store_id: uuid.UUID, return_order
     return Prepared(payload, payload["total_amount"], False)
 
 
+"""dựng lại nội dung của một hóa đơn đã có để gửi lại"""
 async def prepare_for(db: AsyncSession, einvoice: InvoiceEinvoice) -> tuple[str, Prepared]:
     """(outbox operation, payload) of an existing e-invoice row. ORIGINAL and ADJUSTMENT are rebuilt from current data;
     a REPLACEMENT or INFO_ADJUSTMENT keeps the document built when it was requested (it carries the buyer the household typed)."""

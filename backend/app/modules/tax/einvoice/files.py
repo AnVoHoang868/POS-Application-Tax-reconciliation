@@ -34,14 +34,17 @@ _recent: dict[uuid.UUID, deque[datetime]] = {}
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_-]")
 
 
+"""lỗi: không kết nối được nhà cung cấp"""
 def _unavailable(message: str = "Không tải được tệp từ nhà cung cấp hóa đơn điện tử") -> AppError:
     return AppError(EinvoiceError.EINVOICE_PROVIDER_UNAVAILABLE, message, 503)
 
 
+"""lỗi: hóa đơn chưa có file để tải"""
 def _no_file(message: str) -> AppError:
     return AppError(EinvoiceError.EINVOICE_FILE_UNAVAILABLE, message, 409)
 
 
+"""giới hạn số lần tải file của mỗi cửa hàng"""
 def check_rate(store_id: uuid.UUID, now: datetime) -> None:
     """429 RATE_LIMITED when the store already downloaded `FILE_CALLS` files in the last window."""
     if len(_recent) > SWEEP_THRESHOLD:
@@ -55,12 +58,14 @@ def check_rate(store_id: uuid.UUID, now: datetime) -> None:
     calls.append(now)
 
 
+"""đặt tên file tải về theo ký hiệu và số hóa đơn"""
 def file_name(series: str | None, number: int | None, einvoice_id: uuid.UUID, kind: str) -> str:
     """`<series>-<number>.<kind>` with only letters, digits, `_` and `-` (it goes into a header); the id when unnumbered."""
     stem = _SAFE_NAME.sub("", f"{series or ''}-{number}") if series and number is not None else str(einvoice_id)
     return f"{stem or einvoice_id}.{kind}"
 
 
+"""tải file PDF hoặc XML của hóa đơn từ nhà cung cấp"""
 async def fetch_file(
     db: AsyncSession, store_id: uuid.UUID, einvoice_id: uuid.UUID, kind: FileKind, provider: EinvoiceProvider | None,
     now: datetime,

@@ -108,6 +108,7 @@ dependencies {
     // --- 3b. THÔNG BÁO ĐẨY (FCM) ---
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.firebase.config)
 
     // --- 4. DEPENDENCY INJECTION (HILT) ---
     implementation(libs.hilt.android)

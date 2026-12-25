@@ -43,14 +43,17 @@ ADJUST_INFO_ACTION = "EINVOICE_ADJUST_INFO"
 MAX_RETRIES_PER_HOUR = 6  # effective retries of one e-invoice; more are answered with action NONE (backoff keeps going)
 
 
+"""lỗi: không kết nối được nhà cung cấp"""
 def _unavailable(message: str = "Không kết nối được nhà cung cấp hóa đơn điện tử") -> AppError:
     return AppError(EinvoiceError.EINVOICE_PROVIDER_UNAVAILABLE, message, 503)
 
 
+"""lỗi: mã số thuế đã được cửa hàng khác đăng ký"""
 def _taken() -> AppError:
     return AppError(TaxCodeError.TAX_CODE_TAKEN, "Mã số thuế này đã được một cửa hàng khác đăng ký hóa đơn điện tử", 409)
 
 
+"""lấy mã số thuế của cửa hàng để đăng ký"""
 async def _tax_code_to_register(db: AsyncSession, store_id: uuid.UUID) -> tuple[str, source.Seller]:
     """Normalized tax code of the store (422 when empty, 400 when malformed) and the seller block."""
     seller = await source.load_seller(db, store_id)
@@ -63,6 +66,7 @@ async def _tax_code_to_register(db: AsyncSession, store_id: uuid.UUID) -> tuple[
     return code, seller
 
 
+"""chặn hai cửa hàng đăng ký cùng mã số thuế"""
 async def _ensure_not_taken(db: AsyncSession, store_id: uuid.UUID, code: str) -> None:
     other = await db.scalar(select(EinvoiceProviderConfig.store_id).where(
         EinvoiceProviderConfig.registered_tax_code == code, EinvoiceProviderConfig.store_id != store_id,
@@ -71,6 +75,7 @@ async def _ensure_not_taken(db: AsyncSession, store_id: uuid.UUID, code: str) ->
         raise _taken()
 
 
+"""ghi kết quả đăng ký vào cấu hình"""
 def _apply_registration(cfg: EinvoiceProviderConfig, result: RegistrationResult, code: str, now: datetime) -> str:
     """Write the provider answer on the (locked) config row; returns the audit summary."""
     if isinstance(result, RegistrationOk):
@@ -85,6 +90,7 @@ def _apply_registration(cfg: EinvoiceProviderConfig, result: RegistrationResult,
     return "Đăng ký hóa đơn điện tử không được tiếp nhận"
 
 
+"""lấy và khóa cấu hình hóa đơn của cửa hàng"""
 async def _locked_config(db: AsyncSession, store_id: uuid.UUID, provider_code: str = PROVIDER_CODE) -> EinvoiceProviderConfig:
     """Config row of the store, created when missing (`ON CONFLICT DO NOTHING`), then locked FOR UPDATE."""
     await db.execute(pg_insert(EinvoiceProviderConfig).values(
@@ -93,6 +99,7 @@ async def _locked_config(db: AsyncSession, store_id: uuid.UUID, provider_code: s
     return await db.get(EinvoiceProviderConfig, store_id, with_for_update=True, populate_existing=True)
 
 
+"""đăng ký cửa hàng với nhà cung cấp"""
 async def register_store(
     db: AsyncSession, user: User, provider: Optional[EinvoiceProvider], device_id: Optional[str], now: datetime,
 ) -> None:
@@ -134,12 +141,14 @@ async def register_store(
         raise _taken() from exc
 
 
+"""đếm số lần bấm gửi lại trong một giờ"""
 async def _retries_in_last_hour(db: AsyncSession, store_id: uuid.UUID, einvoice_id: uuid.UUID, now: datetime) -> int:
     return await db.scalar(select(func.count()).select_from(AuditLog).where(
         AuditLog.store_id == store_id, AuditLog.action_type == RETRY_ACTION, AuditLog.target_id == str(einvoice_id),
         AuditLog.executed_at >= now - timedelta(hours=1))) or 0
 
 
+"""đưa hóa đơn lỗi vào hàng đợi lại với mã tham chiếu mới"""
 async def _requeue_failed(db: AsyncSession, einvoice: InvoiceEinvoice, now: datetime) -> None:
     """FAILED to PENDING with a NEW outbox row (new Idempotency-Key: the rejected call issued nothing)."""
     operation, prepared = await documents.prepare_for(db, einvoice)
@@ -152,6 +161,7 @@ async def _requeue_failed(db: AsyncSession, einvoice: InvoiceEinvoice, now: date
 LOOKUP_REFERENCES = 3   # latest outbox rows of a FAILED e-invoice asked about before it is sent again
 
 
+"""hỏi nhà cung cấp xem lần gửi trước có phát hành không"""
 async def _issued_at_provider(
     provider: EinvoiceProvider, ctx: Any, references: list[uuid.UUID],
 ) -> Optional[ProviderOk]:
@@ -170,6 +180,7 @@ async def _issued_at_provider(
     return None
 
 
+'''xử lý khi người dùng bấm "Gửi lại"'''
 async def retry_einvoice(
     db: AsyncSession, user: User, einvoice_id: uuid.UUID, device_id: Optional[str], now: datetime,
     provider: Optional[EinvoiceProvider] = None,
@@ -244,10 +255,12 @@ async def retry_einvoice(
     return {"id": einvoice_id, "action": action}
 
 
+"""lỗi: không được thay thế"""
 def _replace_denied(message: str) -> AppError:
     return AppError(EinvoiceError.EINVOICE_REPLACE_NOT_ALLOWED, message, 409)
 
 
+"""kiểm tra hóa đơn có được phép thay thế"""
 async def _check_replaceable(db: AsyncSession, store_id: uuid.UUID, original: InvoiceEinvoice) -> None:
     """The provider only replaces an ISSUED sale document that was neither adjusted nor replaced; adjusting and replacing
     exclude each other (once a sale has returns it is adjusted, never replaced)."""
@@ -276,10 +289,12 @@ async def _check_replaceable(db: AsyncSession, store_id: uuid.UUID, original: In
         raise _replace_denied("Đơn bán đã có phiếu trả hàng, hóa đơn sẽ được điều chỉnh nên không thay thế được")
 
 
+"""lỗi: không được điều chỉnh"""
 def _adjust_denied(message: str) -> AppError:
     return AppError(EinvoiceError.EINVOICE_ADJUST_NOT_ALLOWED, message, 409)
 
 
+"""kiểm tra hóa đơn có được phép điều chỉnh thông tin"""
 async def _check_info_adjustable(db: AsyncSession, store_id: uuid.UUID, original: InvoiceEinvoice) -> None:
     """The provider adjusts only an ISSUED sale document (not a replacement) that was not replaced; adjusting can repeat,
     but one buyer adjustment must settle before the next is queued."""
@@ -299,6 +314,7 @@ async def _check_info_adjustable(db: AsyncSession, store_id: uuid.UUID, original
         raise _adjust_denied("Hóa đơn đang có một điều chỉnh thông tin chờ xử lý")
 
 
+"""tạo yêu cầu điều chỉnh thông tin người mua và xếp hàng đợi"""
 async def adjust_info_einvoice(
     db: AsyncSession, user: User, einvoice_id: uuid.UUID, adjustment_id: uuid.UUID, buyer: dict[str, Any], note: str,
     device_id: Optional[str], now: datetime,
@@ -345,6 +361,7 @@ async def adjust_info_einvoice(
     return True
 
 
+"""tạo yêu cầu hóa đơn thay thế và xếp hàng đợi"""
 async def replace_einvoice(
     db: AsyncSession, user: User, einvoice_id: uuid.UUID, replacement_id: uuid.UUID, buyer: Optional[dict[str, Any]],
     device_id: Optional[str], now: datetime,

@@ -32,6 +32,7 @@ class ScanResult:
     unbuildable: int = 0     # documents whose data does not add up: recorded as FAILED, never queued
 
 
+"""lấy các cửa hàng đã đăng ký và mốc bắt đầu xuất hóa đơn"""
 async def _registered_stores(
     db: AsyncSession, only_store: Optional[uuid.UUID],
 ) -> list[tuple[uuid.UUID, datetime, str]]:
@@ -49,12 +50,14 @@ async def _registered_stores(
     return [(s, r, p) for s, r, p in (await db.execute(stmt.order_by(EinvoiceProviderConfig.store_id))).all()]
 
 
+"""thêm một dòng PENDING vào hàng đợi"""
 def _enqueue(db: AsyncSession, einvoice_id: uuid.UUID, store_id: uuid.UUID, operation: OutboxOperation, payload: dict,
              now: datetime) -> None:
     db.add(EinvoiceOutbox(id=new_uuid7(), store_id=store_id, einvoice_id=einvoice_id, operation=operation.value,
                           payload=payload, state=OutboxState.PENDING.value, attempt=0, next_attempt_at=now))
 
 
+"""ghi hóa đơn mới, đã có rồi thì bỏ qua"""
 async def _insert_einvoice(db: AsyncSession, values: dict, conflict_index: str, where: str) -> bool:
     """True when the row was inserted (False: another scan or server got there first)."""
     stmt = (pg_insert(InvoiceEinvoice).values(**values)
@@ -63,6 +66,7 @@ async def _insert_einvoice(db: AsyncSession, values: dict, conflict_index: str, 
     return (await db.execute(stmt)).scalar_one_or_none() is not None
 
 
+"""ghi hóa đơn FAILED khi không dựng được nội dung"""
 async def _record_unbuildable(
     db: AsyncSession, store_id: uuid.UUID, provider_code: str, now: datetime, error: documents.PayloadInvariantError, *,
     kind: EinvoiceKind, invoice_id: uuid.UUID, amount: int, return_id: Optional[uuid.UUID] = None,
@@ -84,6 +88,7 @@ async def _record_unbuildable(
         await _insert_einvoice(db, values, "invoice_id", f"kind = '{EinvoiceKind.ORIGINAL.value}'")
 
 
+"""lấy số tiền đơn bán cho dòng lỗi, không đọc được thì 0"""
 async def _sale_amount_or_zero(db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID) -> int:
     """Amount for the FAILED row; 0 when the very data that broke the build cannot be read either."""
     try:
@@ -93,6 +98,7 @@ async def _sale_amount_or_zero(db: AsyncSession, store_id: uuid.UUID, invoice_id
         return 0
 
 
+"""lấy số tiền phiếu trả cho dòng lỗi, không đọc được thì 0"""
 async def _return_amount_or_zero(db: AsyncSession, store_id: uuid.UUID, return_id: uuid.UUID) -> int:
     try:
         async with db.begin_nested():
@@ -102,6 +108,7 @@ async def _return_amount_or_zero(db: AsyncSession, store_id: uuid.UUID, return_i
         return 0
 
 
+"""quét đơn bán chưa có hóa đơn, tạo hóa đơn và đưa vào hàng đợi"""
 async def _scan_originals(db: AsyncSession, store_id: uuid.UUID, registered_at: datetime, now: datetime,
                           batch: int, provider_code: str) -> tuple[int, int]:
     """(queued, unbuildable)."""
@@ -129,6 +136,7 @@ async def _scan_originals(db: AsyncSession, store_id: uuid.UUID, registered_at: 
     return created, failed
 
 
+"""quét phiếu trả hàng, tạo hóa đơn điều chỉnh và đưa vào hàng đợi"""
 async def _scan_adjustments(db: AsyncSession, store_id: uuid.UUID, registered_at: datetime, now: datetime,
                             batch: int, provider_code: str) -> tuple[int, int]:
     """(queued, unbuildable)."""
@@ -163,6 +171,7 @@ async def _scan_adjustments(db: AsyncSession, store_id: uuid.UUID, registered_at
     return created, failed
 
 
+"""chạy một lượt quét cho tất cả cửa hàng"""
 async def scan_once(
     session_factory: async_sessionmaker[AsyncSession], *, now: datetime, batch_size: int,
     store_id: Optional[uuid.UUID] = None,

@@ -77,6 +77,7 @@ class Selection:
 
 
 class SelectionError(ValueError):
+    """tạo lỗi khi chọn tài khoản hoặc mẫu không hợp lệ"""
     def __init__(self, field: str, message: str):
         super().__init__(message)
         self.field, self.message = field, message
@@ -89,30 +90,36 @@ class Decision:
     template: Optional[ProviderTemplate] = None
 
 
+"""lấy hai chữ số cuối của năm"""
 def _yy(today: date) -> str:
     return f"{today.year % 100:02d}"
 
 
+"""đọc năm từ ký hiệu hóa đơn"""
 def series_year(series: Optional[str]) -> Optional[str]:
     """Two-digit year of a series such as `C26TSE` (characters 2-3), None when the series has no such year."""
     year = (series or "")[1:3]
     return year if len(year) == 2 and year.isascii() and year.isdigit() else None
 
 
+"""kiểm tra ký hiệu đã qua năm"""
 def series_expired(series: Optional[str], today: date) -> bool:
     year = series_year(series)
     return year is not None and year != _yy(today)
 
 
+"""kiểm tra tài khoản đang hoạt động và đã được thuế chấp nhận"""
 def _eligible(account: ProviderAccount, today: date) -> bool:
     """Active and approved by the tax authority on or before today (Vietnam time)."""
     return account.active and account.approved_date is not None and account.approved_date <= today
 
 
+"""liệt kê các cặp mẫu và ký hiệu dùng được cho bán hàng"""
 def _sales_pairs(account: ProviderAccount, today: date) -> list[ProviderTemplate]:
     return [t for t in account.templates if t.template_code == SALES_TEMPLATE and series_year(t.invoice_series) == _yy(today)]
 
 
+"""chọn mẫu và ký hiệu trong một tài khoản"""
 def _decide_account(account: ProviderAccount, today: date, selection: Selection) -> Decision:
     if not _eligible(account, today):
         return Decision(SetupStatus.WAITING_TAX_APPROVAL, account)
@@ -132,6 +139,7 @@ def _decide_account(account: ProviderAccount, today: date, selection: Selection)
     return Decision(SetupStatus.NEEDS_SELECTION, account)
 
 
+"""quyết định trạng thái cửa hàng từ các tài khoản SePay"""
 def decide(
     accounts: tuple[ProviderAccount, ...] | list[ProviderAccount], today: date, selection: Optional[Selection] = None,
     current: Optional[tuple[str, str, str]] = None,
@@ -160,11 +168,13 @@ def decide(
     return _decide_account(eligible[0], today, selection)
 
 
+"""kiểm tra có thể mở treo cửa hàng"""
 def resumable(account: Optional[ProviderAccount], quota: Optional[int]) -> bool:
     """A suspension can end: the account is active, approved and has quota left (an unreported quota is not "exhausted")."""
     return account is not None and account.active and account.approved_date is not None and (quota is None or quota > 0)
 
 
+"""tính trạng thái thiết lập để hiển thị"""
 def setup_status(cfg: Optional[EinvoiceProviderConfig], credentials_saved: bool) -> SetupStatus:
     """`setup_status` of ADR 5.1, computed on read."""
     if cfg is None:
@@ -181,6 +191,7 @@ def setup_status(cfg: Optional[EinvoiceProviderConfig], credentials_saved: bool)
     return SetupStatus.SUSPENDED if cfg.suspended_reason else SetupStatus.READY
 
 
+"""lấy 0 giờ Việt Nam của một ngày, đổi sang UTC"""
 def vn_midnight_utc(day: date) -> datetime:
     """00:00 Vietnam time of `day`, as UTC: the legal moment the registration starts (ADR 4.1)."""
     return datetime.combine(day, time.min, VN_TZ).astimezone(timezone.utc)
@@ -188,6 +199,7 @@ def vn_midnight_utc(day: date) -> datetime:
 
 # --- guards ------------------------------------------------------------------------------------------------------------
 
+"""giới hạn số lần kiểm tra khóa"""
 def check_credentials_rate(store_id: uuid.UUID, now: datetime) -> None:
     """429 RATE_LIMITED when the store already made `CREDENTIAL_ATTEMPTS` checks in the last window."""
     if len(_attempts) > SWEEP_THRESHOLD:
@@ -201,6 +213,7 @@ def check_credentials_rate(store_id: uuid.UUID, now: datetime) -> None:
     calls.append(now)
 
 
+"""lấy dữ liệu tài khoản hoặc ném lỗi tương ứng"""
 def _require_snapshot(result: Any) -> AccountSnapshot:
     """The snapshot, or the HTTP error the provider answer stands for."""
     if isinstance(result, AccountSnapshot):
@@ -215,15 +228,18 @@ def _require_snapshot(result: Any) -> AccountSnapshot:
     raise service._unavailable()
 
 
+"""lỗi: máy chủ không dùng SePay"""
 def _not_sepay() -> AppError:
     return AppError(EinvoiceError.EINVOICE_PROVIDER_NOT_SEPAY, "Máy chủ không chạy nhà cung cấp SePay", 422)
 
 
+"""lỗi: tài khoản SePay đã gắn với cửa hàng khác"""
 def _taken_account() -> AppError:
     return AppError(EinvoiceError.EINVOICE_PROVIDER_ACCOUNT_TAKEN,
                     "Tài khoản SePay này đã được một cửa hàng khác sử dụng", 409)
 
 
+"""lấy tài khoản và mẫu đang chọn"""
 def _current_choice(cfg: Optional[EinvoiceProviderConfig]) -> Optional[tuple[str, str, str]]:
     if (cfg is not None and cfg.provider_code == PROVIDER_SEPAY and cfg.registration_status == EinvoiceRegistrationStatus.ACCEPTED
             and cfg.provider_account_id and cfg.template_code and cfg.invoice_series):
@@ -233,6 +249,7 @@ def _current_choice(cfg: Optional[EinvoiceProviderConfig]) -> Optional[tuple[str
 
 # --- writes ------------------------------------------------------------------------------------------------------------
 
+"""hủy hàng đợi giả lập khi cửa hàng chuyển sang SePay"""
 async def _cancel_mock_queue(db: AsyncSession, store_id: uuid.UUID) -> tuple[int, int]:
     """ADR 9.3: the simulated queue of the store is cancelled when it moves to SePay. ISSUED mock documents stay as history."""
     mock_documents = select(InvoiceEinvoice.id).where(InvoiceEinvoice.store_id == store_id, InvoiceEinvoice.provider_code == "MOCK")
@@ -249,6 +266,7 @@ async def _cancel_mock_queue(db: AsyncSession, store_id: uuid.UUID) -> tuple[int
     return outbox.rowcount or 0, documents.rowcount or 0
 
 
+"""xóa cấu hình khi đổi nhà cung cấp"""
 def _reset(cfg: EinvoiceProviderConfig, provider_code: str) -> None:
     cfg.provider_code, cfg.registration_status = provider_code, EinvoiceRegistrationStatus.NONE.value
     cfg.registered_at = cfg.registration_ref = cfg.registered_tax_code = cfg.issuing_since = None
@@ -257,6 +275,7 @@ def _reset(cfg: EinvoiceProviderConfig, provider_code: str) -> None:
     cfg.config_json = {}
 
 
+"""ghi quyết định vào cấu hình cửa hàng"""
 def _apply(
     cfg: EinvoiceProviderConfig, decision: Decision, snapshot: AccountSnapshot, code: str, selection: Selection, now: datetime,
 ) -> tuple[bool, Optional[str]]:
@@ -293,6 +312,7 @@ def _apply(
     return (not was_accepted and cfg.registration_status == EinvoiceRegistrationStatus.ACCEPTED), ended
 
 
+"""lưu kết quả thiết lập trong một transaction"""
 async def _store_outcome(
     db: AsyncSession, user_id: uuid.UUID, store_id: uuid.UUID, code: str, decision: Decision, snapshot: AccountSnapshot,
     selection: Selection, device_id: Optional[str], now: datetime, credentials: Optional[tuple[str, str]],
@@ -347,6 +367,7 @@ async def _store_outcome(
         raise (_taken_account() if "uq_einvoice_provider_configs_account" in str(exc.orig) else service._taken()) from exc
 
 
+"""bỏ token đang nhớ của cửa hàng"""
 def _forget(provider: Any, store_id: uuid.UUID) -> None:
     forget = getattr(provider, "forget_store", None)
     if forget is not None:
@@ -354,6 +375,7 @@ def _forget(provider: Any, store_id: uuid.UUID) -> None:
     usage.forget(store_id)            # the cached quota belongs to the old key
 
 
+"""lưu khóa SePay sau khi đã kiểm tra với SePay"""
 async def connect_credentials(
     db: AsyncSession, user: User, provider: Any, client_id: str, client_secret: str, device_id: Optional[str], now: datetime,
 ) -> tuple[AccountSnapshot, Decision]:
@@ -375,6 +397,7 @@ async def connect_credentials(
     return snapshot, decision
 
 
+"""đọc lại tài khoản và áp lựa chọn mẫu hóa đơn"""
 async def sync_registration(
     db: AsyncSession, user: User, provider: Any, selection: Selection, device_id: Optional[str], now: datetime,
 ) -> tuple[AccountSnapshot, Decision]:
@@ -399,6 +422,7 @@ async def sync_registration(
     return snapshot, decision
 
 
+"""liệt kê tài khoản của khóa đã lưu"""
 async def list_accounts(db: AsyncSession, store_id: uuid.UUID, provider: Any, now: datetime) -> AccountSnapshot:
     """GET /registration/provider-accounts: the accounts behind the saved key (nothing is written)."""
     snapshot_of = getattr(provider, "account_snapshot", None)
@@ -412,6 +436,7 @@ async def list_accounts(db: AsyncSession, store_id: uuid.UUID, provider: Any, no
     return _require_snapshot(await snapshot_of(context))
 
 
+"""xóa khóa SePay và treo việc phát hành"""
 async def delete_credentials(db: AsyncSession, user: User, provider: Any, device_id: Optional[str], now: datetime) -> None:
     """DELETE credentials. 404 without a saved key. An ACCEPTED store stays registered but suspended
     (`INVALID_CREDENTIALS`): the obligation does not change, documents stay queued. A store still waiting is reset."""
@@ -439,6 +464,7 @@ async def delete_credentials(db: AsyncSession, user: User, provider: Any, device
 
 # --- background refresh ------------------------------------------------------------------------------------------------
 
+"""lấy các cửa hàng cần làm mới tài khoản"""
 async def _due_stores(
     session_factory: async_sessionmaker[AsyncSession], now: datetime, only_store: Optional[uuid.UUID],
 ) -> list[uuid.UUID]:
@@ -456,6 +482,7 @@ async def _due_stores(
         return [sid for sid in due if await secrets.has_credentials(db, sid)]
 
 
+"""sang năm mới thì chuyển sang ký hiệu của năm mới"""
 async def _follow_series(
     session_factory: async_sessionmaker[AsyncSession], store_id: uuid.UUID, account: Optional[ProviderAccount], now: datetime,
 ) -> bool:
@@ -483,6 +510,7 @@ async def _follow_series(
     return False
 
 
+"""làm mới tài khoản các cửa hàng bị treo hoặc ký hiệu cũ"""
 async def refresh_accounts_once(
     session_factory: async_sessionmaker[AsyncSession], provider: Any, *, now: datetime, store_id: Optional[uuid.UUID] = None,
     interval: timedelta = REFRESH_INTERVAL,

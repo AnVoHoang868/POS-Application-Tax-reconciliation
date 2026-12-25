@@ -25,6 +25,7 @@ from app.modules.tax.engine.types import (
 WITHHELD_PIT = 0
 
 
+# Kiểm tra dữ liệu quyết toán (phương pháp lợi nhuận, ngoài phạm vi đồ án).
 def validate_settlement(data: SettlementIn) -> None:
     """Số tạm nộp, [16] và mọi nhóm chi phí không được âm; nhóm lạ bị từ chối. Giá vốn ròng được âm."""
     unknown = set(data.expense_groups) - set(EXPENSE_GROUPS)
@@ -38,6 +39,7 @@ def validate_settlement(data: SettlementIn) -> None:
         raise ValueError("khoản giảm [16] không được âm")
 
 
+# Tổng chi phí các nhóm [10a]..[10e]: nhóm A cộng giá vốn, mỗi nhóm làm tròn một lần.
 def expense_group_totals(groups: Mapping[str, Decimal], cogs: Decimal) -> dict[str, int]:
     """[10a]..[10e]: group A adds the cost of goods sold to its expenses, then every group is rounded once (spec 3.6.2).
 
@@ -47,10 +49,12 @@ def expense_group_totals(groups: Mapping[str, Decimal], cogs: Decimal) -> dict[s
     return {code: round_half_up(amount) for code, amount in exact.items()}
 
 
+# Tổng chi phí từng nhóm từ dữ liệu quyết toán.
 def _expense_groups(data: SettlementIn) -> dict[str, int]:
     return expense_group_totals(data.expense_groups, data.cogs)
 
 
+# Tính các dòng [17]..[20] của mẫu 02: số phải nộp, miễn khoản nhỏ, nộp thừa.
 def _balance_lines(
     l13: int, l13a: int, l15: int | None, l16: int, small_exempt: int
 ) -> tuple[int | None, int | None, int | None, int | None]:
@@ -63,6 +67,7 @@ def _balance_lines(
     return l17, l18, l17 - l18, max(0, -net)
 
 
+# Tính các dòng [09]..[20] của quyết toán 02/CNKD-TNCN-QTT (phương pháp lợi nhuận, ngoài phạm vi đồ án).
 def compute_settlement(
     rules: RuleSetIn,
     data: SettlementIn,
@@ -97,6 +102,7 @@ def compute_settlement(
     return out, _settlement_warnings(exempt, l15, data.cogs)
 
 
+# Cảnh báo kèm quyết toán.
 def _settlement_warnings(exempt: bool, l15: int | None, cogs: Decimal) -> tuple[TaxWarning, ...]:
     found: list[TaxWarning] = []
     if exempt:

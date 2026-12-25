@@ -100,6 +100,8 @@ async def _year_of(db: AsyncSession, store_id: uuid.UUID, declaration_id: uuid.U
     return year
 
 
+# Ghi kết quả đã tính vào hàng TaxDeclaration: mã mẫu, hạn nộp, bộ luật, mã băm, result_json và các cột
+# tổng.
 def _fill(row: TaxDeclaration, ev: Evaluation) -> None:
     row.form_code, row.due_date, row.rule_set_id = ev.form_code, ev.due_date, ev.rule_set_id
     row.engine_version, row.inputs_hash, row.result_json = ev.result.engine_version, ev.inputs_hash, ev.result_json
@@ -107,11 +109,13 @@ def _fill(row: TaxDeclaration, ev: Evaluation) -> None:
         setattr(row, name, ev.totals[name])
 
 
+# Xóa dòng chi tiết cũ rồi thêm dòng mới của lần tính này.
 async def _replace_lines(db: AsyncSession, declaration_id: uuid.UUID, lines: list[dict[str, Any]]) -> None:
     await db.execute(delete(TaxDeclarationLine).where(TaxDeclarationLine.declaration_id == declaration_id))
     db.add_all(TaxDeclarationLine(declaration_id=declaration_id, **line) for line in lines)
 
 
+# Tạo hàng TaxDeclaration mới ở trạng thái nháp.
 def _new_row(ev: Evaluation, user_id: uuid.UUID, store_id: uuid.UUID, amendment_no: int,
              supersedes_id: Optional[uuid.UUID]) -> TaxDeclaration:
     spec = ev.spec
@@ -123,6 +127,7 @@ def _new_row(ev: Evaluation, user_id: uuid.UUID, store_id: uuid.UUID, amendment_
     return row
 
 
+# Ghi bản nháp xuống CSDL; mỗi kỳ chỉ có một bản nháp, trùng thì lỗi 409.
 async def _flush_unique_draft(db: AsyncSession, store_id: uuid.UUID, spec: DeclarationSpec) -> None:
     """Flush the new or recomputed DRAFT; `uq_tax_declarations_one_draft` is the last guard behind the profile lock.
 
@@ -144,6 +149,7 @@ async def _flush_unique_draft(db: AsyncSession, store_id: uuid.UUID, spec: Decla
                        None if draft_id is None else {"declaration_id": str(draft_id)}) from exc
 
 
+# Lập bản nháp tờ khai của một kỳ, hoặc tính lại bản nháp có sẵn; kỳ đã chốt thì phải lập tờ khai bổ sung.
 async def save_draft(db: AsyncSession, ctx: WriteContext, spec: DeclarationSpec) -> tuple[uuid.UUID, bool]:
     """Create the DRAFT of a period (created = True) or recompute the existing one in place (created = False).
     The latest version being FINALIZED or SUBMITTED is 409 TAX_DECLARATION_FINALIZED: use amend."""
@@ -187,6 +193,8 @@ async def _out_of_scope(db: AsyncSession, store_id: uuid.UUID, ev: Evaluation) -
     return AppError(TaxErrorCode.TAX_OUT_OF_SCOPE, "Tờ khai có phần ngoài phạm vi hỗ trợ, chưa chốt được", 422, details)
 
 
+# Chốt bản nháp: kỳ phải đã kết thúc, mã băm gửi lên phải khớp số liệu hiện tại và không có cảnh báo mức
+# chặn.
 async def finalize(db: AsyncSession, ctx: WriteContext, declaration_id: uuid.UUID, claimed_hash: str) -> uuid.UUID:
     """Freeze a DRAFT. The caller sends the `inputs_hash` of the preview it looked at; a recomputed hash that differs
     is 409 TAX_DRAFT_STALE. Finalizing an already closed declaration with the same hash is an idempotent replay."""
@@ -220,6 +228,7 @@ async def finalize(db: AsyncSession, ctx: WriteContext, declaration_id: uuid.UUI
     return declaration_id
 
 
+# Lập tờ khai bổ sung từ tờ khai đã chốt hoặc đã nộp.
 async def amend(db: AsyncSession, ctx: WriteContext, declaration_id: uuid.UUID) -> uuid.UUID:
     """New DRAFT `amendment_no + 1` from the latest closed version of the period."""
     store_id, user_id, now, device_id = ctx.user.store_id, ctx.user.id, ctx.now, ctx.device_id
@@ -267,6 +276,7 @@ def _check_submission_clock(submission: Submission, now: datetime) -> None:
         raise validation_error("submitted_at", "must not be in the future")
 
 
+# Ghi nhận tờ khai đã nộp trên cổng thuế, kèm ngày nộp và mã tham chiếu.
 async def mark_submitted(
     db: AsyncSession, ctx: WriteContext, declaration_id: uuid.UUID, submission: Submission,
 ) -> uuid.UUID:

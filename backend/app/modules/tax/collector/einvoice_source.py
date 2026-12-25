@@ -79,6 +79,7 @@ class MissingSale:
     payment_amount: int
 
 
+"""đọc tên và địa chỉ người bán"""
 async def load_seller(db: AsyncSession, store_id: uuid.UUID) -> Seller:
     row = (await db.execute(select(Store.name, Store.address, Store.tax_code).where(Store.id == store_id))).one_or_none()
     if row is None:
@@ -86,6 +87,7 @@ async def load_seller(db: AsyncSession, store_id: uuid.UUID) -> Seller:
     return Seller(name=row.name or "", address=row.address or "", tax_code=row.tax_code or "")
 
 
+"""điều kiện: đơn đã có hóa đơn gốc"""
 def _original_exists(store_id: uuid.UUID, invoice_id, *, issued_only: bool = False):
     cond = [InvoiceEinvoice.store_id == store_id, InvoiceEinvoice.invoice_id == invoice_id,
             InvoiceEinvoice.kind == EinvoiceKind.ORIGINAL.value]
@@ -94,6 +96,7 @@ def _original_exists(store_id: uuid.UUID, invoice_id, *, issued_only: bool = Fal
     return exists().where(and_(*cond))
 
 
+"""tìm đơn hoàn thành chưa có hóa đơn"""
 async def find_sale_ids_to_issue(
     db: AsyncSession, store_id: uuid.UUID, registered_at: datetime, limit: int,
 ) -> list[uuid.UUID]:
@@ -105,6 +108,7 @@ async def find_sale_ids_to_issue(
     return list((await db.scalars(stmt)).all())
 
 
+"""tính tổng tiền hàng của một phiếu trả"""
 def _return_amount():
     """Sum of the revenue lines of a return (what `prepare_adjustment` writes, sign aside). A return of 0 VND has nothing
     to adjust: the provider refuses a non-negative adjustment, so it would sit in FAILED forever. It is skipped here
@@ -114,6 +118,7 @@ def _return_amount():
                    ReturnOrderDetail.line_type.in_(REVENUE_LINE_TYPES)).scalar_subquery())
 
 
+"""tìm phiếu trả hàng cần lập hóa đơn điều chỉnh"""
 async def find_returns_to_adjust(
     db: AsyncSession, store_id: uuid.UUID, registered_at: datetime, limit: int, provider_code: Optional[str] = None,
 ) -> list[tuple[uuid.UUID, uuid.UUID]]:
@@ -143,6 +148,7 @@ async def find_returns_to_adjust(
     return [(r, o) for r, o in (await db.execute(stmt)).all()]
 
 
+"""đọc đơn bán và các dòng hàng"""
 async def load_sale(db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID) -> SaleDoc:
     inv = (await db.execute(select(Invoice).where(Invoice.id == invoice_id, Invoice.store_id == store_id))).scalar_one_or_none()
     if inv is None:
@@ -162,6 +168,7 @@ async def load_sale(db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID
                    loyalty_discount=inv.loyalty_discount_amount, buyer=_buyer_block(inv))
 
 
+"""lấy thông tin người mua từ đơn"""
 def _buyer_block(inv: Invoice) -> Optional[dict]:
     """Buyer of the e-invoice from the sale columns. Empty keys are omitted (sandbox accepts type+name)."""
     if inv.buyer_name is None:
@@ -171,6 +178,7 @@ def _buyer_block(inv: Invoice) -> Optional[dict]:
     return {k: v for k, v in block.items() if v}
 
 
+"""lấy các cách thanh toán đã xác nhận"""
 async def load_payment_methods(db: AsyncSession, store_id: uuid.UUID, invoice_id: uuid.UUID) -> tuple[str, ...]:
     """Distinct methods of the CONFIRMED payments of an invoice (sorted). Empty for a sale without a confirmed payment."""
     rows = await db.scalars(select(InvoicePayment.payment_method).where(
@@ -179,6 +187,7 @@ async def load_payment_methods(db: AsyncSession, store_id: uuid.UUID, invoice_id
     return tuple(sorted(rows.all()))
 
 
+"""đọc phiếu trả hàng"""
 async def load_return(db: AsyncSession, store_id: uuid.UUID, return_order_id: uuid.UUID) -> ReturnDoc:
     row = (await db.execute(
         select(ReturnOrder, Invoice.invoice_code).join(Invoice, Invoice.id == ReturnOrder.invoice_id)
@@ -200,11 +209,13 @@ async def load_return(db: AsyncSession, store_id: uuid.UUID, return_order_id: uu
                      total_refund_amount=ret.total_refund_amount, lines=lines)
 
 
+"""kiểm tra hộ có bật giảm thuế GTGT trong năm"""
 async def vat_reduction_enabled(db: AsyncSession, store_id: uuid.UUID, year: int) -> bool:
     return bool(await db.scalar(select(TaxProfile.vat_reduction_enabled)
                                 .where(TaxProfile.store_id == store_id, TaxProfile.tax_year == year)))
 
 
+"""tìm đơn chưa phát hành hóa đơn trong kỳ"""
 async def find_missing_sales(
     db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime, limit: int,
 ) -> list[MissingSale]:
@@ -217,6 +228,7 @@ async def find_missing_sales(
     return [MissingSale(*row) for row in (await db.execute(stmt)).all()]
 
 
+"""đếm đơn chưa phát hành hóa đơn trong kỳ"""
 async def count_missing_sales(db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime) -> int:
     """Number of COMPLETED invoices in [start, end) without an ISSUED ORIGINAL e-invoice (same filter as the list above)."""
     stmt = (select(func.count(Invoice.id))
@@ -235,6 +247,7 @@ class UnadjustedReturn:
     amount: int  # sum of the revenue lines (same figure the adjustment e-invoice carries)
 
 
+"""tìm phiếu trả chưa có hóa đơn điều chỉnh"""
 async def find_unadjusted_returns(
     db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime, limit: int,
 ) -> list[UnadjustedReturn]:
@@ -252,6 +265,7 @@ async def find_unadjusted_returns(
     return [UnadjustedReturn(*row) for row in (await db.execute(stmt)).all()]
 
 
+"""lấy mã đơn để hiển thị"""
 async def invoice_codes(db: AsyncSession, store_id: uuid.UUID, invoice_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
     """`invoice_code` of the given invoices (for e-invoice listings)."""
     if not invoice_ids:

@@ -76,6 +76,7 @@ NO_TRACKING_MESSAGE = "Nhà cung cấp nhận hóa đơn nhưng không trả mã
 LOST_DOCUMENT_MESSAGE = "Nhà cung cấp không tìm thấy hóa đơn đã nhận trước đó"
 
 
+"""tính bao lâu nữa hỏi lại kết quả: 3s, 10s, 30s, 2 phút"""
 def poll_delay(elapsed: timedelta) -> timedelta:
     """How long to wait before asking again, from the time elapsed since the provider accepted the document."""
     seconds = elapsed.total_seconds()
@@ -85,6 +86,7 @@ def poll_delay(elapsed: timedelta) -> timedelta:
     return timedelta(seconds=POLL_SLOW_SECONDS)
 
 
+"""tính thời điểm hỏi lại kế tiếp"""
 def next_poll_at(now: datetime, submitted_at: datetime, provider_hint: Optional[datetime] = None) -> datetime:
     """Next `check`: the schedule, or the provider's own hint when that is later."""
     due = now + poll_delay(now - submitted_at)
@@ -124,6 +126,7 @@ class _Requeue(NamedTuple):
     blocked: ProviderAccountBlocked
 
 
+"""điều kiện của một dòng đến hạn xử lý"""
 def _due(now: datetime):
     suspended = exists().where(EinvoiceProviderConfig.store_id == EinvoiceOutbox.store_id,
                                EinvoiceProviderConfig.suspended_reason.is_not(None))
@@ -133,6 +136,7 @@ def _due(now: datetime):
             or_(EinvoiceOutbox.state == OutboxState.POLLING.value, ~suspended))
 
 
+"""chọn các dòng đến hạn, chia đều giữa các cửa hàng"""
 async def _fair_ids(db: AsyncSession, now: datetime, batch: int, store_id: Optional[uuid.UUID]) -> list[uuid.UUID]:
     """Ids of due rows, at most `PER_STORE_LIMIT` per store, ordered rank-within-store first (round robin)."""
     rank = func.row_number().over(partition_by=EinvoiceOutbox.store_id,
@@ -147,6 +151,7 @@ async def _fair_ids(db: AsyncSession, now: datetime, batch: int, store_id: Optio
     return list(rows.scalars())
 
 
+"""lấy mã hóa đơn gốc cho điều chỉnh hoặc thay thế"""
 async def _original_ref(db: AsyncSession, row: EinvoiceOutbox, einvoice: InvoiceEinvoice) -> tuple[Optional[str], str]:
     """(provider_ref the call needs, reason to wait when it is not available)."""
     if row.operation in (OutboxOperation.ADJUST, OutboxOperation.REPLACE):
@@ -160,6 +165,7 @@ async def _original_ref(db: AsyncSession, row: EinvoiceOutbox, einvoice: Invoice
     return None, ""
 
 
+"""nhận việc: khóa dòng, đánh SENDING, commit"""
 async def _claim(db: AsyncSession, now: datetime, batch: int, store_id: Optional[uuid.UUID]) -> tuple[list[_Job], int]:
     ids = await _fair_ids(db, now, batch, store_id)
     rows = list((await db.scalars(select(EinvoiceOutbox).where(EinvoiceOutbox.id.in_(ids), *_due(now))
@@ -195,6 +201,7 @@ async def _claim(db: AsyncSession, now: datetime, batch: int, store_id: Optional
     return jobs, deferred
 
 
+"""gửi hoặc hỏi kết quả ở nhà cung cấp"""
 async def _send(provider: EinvoiceProvider, job: _Job, ctx: ProviderContext):
     reference = str(job.outbox_id)
     try:
@@ -226,6 +233,7 @@ async def _send(provider: EinvoiceProvider, job: _Job, ctx: ProviderContext):
         return ProviderTransient(f"Lỗi nội bộ khi gọi nhà cung cấp: {type(exc).__name__}")
 
 
+"""nhà cung cấp báo thất bại do hạn ngạch: tra lại rồi mới xếp lại"""
 async def _after_failed_document(provider: EinvoiceProvider, ctx: ProviderContext, reference: str,
                                  blocked: ProviderAccountBlocked):
     """The provider reported the accepted document as failed (quota). Before the row is replaced by a new one, ask by
@@ -237,6 +245,7 @@ async def _after_failed_document(provider: EinvoiceProvider, ctx: ProviderContex
     return _Requeue(blocked)
 
 
+"""chép kết quả phát hành vào hóa đơn"""
 def apply_issued(einvoice: InvoiceEinvoice, ok: ProviderOk, now: datetime) -> bool:
     """Copy an ISSUED answer onto the row. False (row left PENDING with the reference) when the answer is not ISSUED or,
     for the mock, when the authority code is missing (`ck_invoice_einvoices_issued`). SePay returns no authority code
@@ -253,11 +262,13 @@ def apply_issued(einvoice: InvoiceEinvoice, ok: ProviderOk, now: datetime) -> bo
     return True
 
 
+"""hủy hóa đơn gốc khi bản thay thế đã phát hành"""
 async def _cancel_original(db: AsyncSession, einvoice: InvoiceEinvoice, now: datetime) -> None:
     original = await db.get(InvoiceEinvoice, einvoice.original_id, with_for_update=True)
     original.status, original.updated_at = EinvoiceStatus.CANCELLED.value, now
 
 
+"""kết quả thành công: dòng DONE, hóa đơn ISSUED"""
 def _settle_ok(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: bool, ok: ProviderOk, now: datetime) -> bool:
     """True when a REPLACEMENT became ISSUED (its original must then be cancelled)."""
     issued = not notice and apply_issued(einvoice, ok, now)
@@ -265,6 +276,7 @@ def _settle_ok(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: bool, 
     return issued and outbox.operation == OutboxOperation.REPLACE and einvoice.original_id is not None
 
 
+"""bị từ chối: dòng DEAD, hóa đơn FAILED"""
 def _settle_rejected(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: bool, result: ProviderRejected,
                      now: datetime) -> None:
     if not notice and einvoice.status == EinvoiceStatus.PENDING:
@@ -274,6 +286,7 @@ def _settle_rejected(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: 
     outbox.state, outbox.last_error = OutboxState.DEAD.value, f"{result.code}: {result.message}"
 
 
+"""lỗi tạm: trả về PENDING và hẹn gửi lại"""
 def _settle_transient(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: bool, result: ProviderTransient,
                       attempt: int, now: datetime, rng: random.Random) -> None:
     if not notice and einvoice.status == EinvoiceStatus.PENDING:
@@ -285,6 +298,7 @@ def _settle_transient(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice:
         logger.warning("EINVOICE_MISSING: outbox %s đã thử %d lần", outbox.id, attempt)
 
 
+"""không rõ kết quả: UNKNOWN, không bao giờ tự gửi lại"""
 def _settle_unknown(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: bool, message: str,
                     now: datetime) -> None:
     """Outcome not known: stop. The document stays PENDING with `OUTCOME_UNKNOWN`; nothing ever resends it."""
@@ -296,6 +310,7 @@ def _settle_unknown(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: b
         einvoice.first_failed_at = einvoice.first_failed_at or now
 
 
+"""nhà cung cấp đã nhận: lưu mã theo dõi, chuyển POLLING"""
 def _settle_accepted(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: bool, tracking_code: str,
                      hint: Optional[datetime], now: datetime, tracking_path: Optional[str] = None) -> str:
     """The provider holds the document: POLLING with the tracking code (empty when the provider could not give one: the
@@ -310,6 +325,7 @@ def _settle_accepted(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: 
     return "polling"
 
 
+"""vẫn đang chờ: hẹn hỏi tiếp, quá 2 giờ thì UNKNOWN"""
 def _settle_polled(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: bool, now: datetime,
                    hint: Optional[datetime], message: Optional[str]) -> str:
     """Still pending (or a transient failure of the poll): ask again later, or give up as UNKNOWN after the limit."""
@@ -323,6 +339,7 @@ def _settle_polled(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: bo
     return "polling"
 
 
+"""tài khoản bị chặn: giữ lại dòng, không tính lần thử"""
 def _settle_blocked(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: bool, result: ProviderAccountBlocked,
                     polling: bool, now: datetime) -> None:
     """Account-level answer. A send goes back to PENDING WITHOUT counting the attempt; a POLLING row stays POLLING (the
@@ -338,6 +355,7 @@ def _settle_blocked(einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: b
         einvoice.first_failed_at = einvoice.first_failed_at or now
 
 
+"""hết hạn ngạch: kết thúc dòng cũ, tạo dòng mới với mã mới"""
 async def _settle_requeue(db: AsyncSession, einvoice: InvoiceEinvoice, outbox: EinvoiceOutbox, notice: bool,
                           result: _Requeue, now: datetime) -> None:
     """End the row the provider failed for lack of quota and queue the same document again under a NEW reference code
@@ -354,6 +372,7 @@ async def _settle_requeue(db: AsyncSession, einvoice: InvoiceEinvoice, outbox: E
                           attempt=0, next_attempt_at=now + timedelta(seconds=BLOCKED_RETRY_SECONDS)))
 
 
+"""khóa lại và ghi kết quả vào cơ sở dữ liệu"""
 async def _settle(
     session_factory: async_sessionmaker[AsyncSession], job: _Job, result, now: datetime, rng: random.Random,
 ) -> str:
@@ -413,6 +432,7 @@ async def _settle(
     return outcome
 
 
+"""ghi kết quả, có lỗi thì ghi log và chạy tiếp"""
 async def _settle_safely(session_factory, job: _Job, result, now: datetime, rng: random.Random) -> str:
     try:
         return await _settle(session_factory, job, result, now, rng)
@@ -422,6 +442,7 @@ async def _settle_safely(session_factory, job: _Job, result, now: datetime, rng:
         return "stale"
 
 
+"""sau khi phát hành thì kiểm tra mã số thuế"""
 async def _check_tax_code(session_factory, provider, job: _Job, result, outcome: str, now: datetime) -> None:
     """After an invoice became ISSUED, run the MST ownership check of the store (taxcode_check.py; a no-op once the store is
     verified). Never raises and never touches the outbox row that was just settled."""
@@ -430,6 +451,7 @@ async def _check_tax_code(session_factory, provider, job: _Job, result, outcome:
         await taxcode_check.verify_after_issue(session_factory, provider, job.store_id, result.provider_ref, now)
 
 
+"""worker: nhận việc, gửi, ghi kết quả cho một lô"""
 async def drain_outbox_once(
     session_factory: async_sessionmaker[AsyncSession], provider: EinvoiceProvider, *, now: datetime,
     batch_size: int, store_id: Optional[uuid.UUID] = None, rng: Optional[random.Random] = None,
@@ -492,6 +514,7 @@ async def drain_outbox_once(
                        blocked=counts["blocked"])
 
 
+"""hỏi trạng thái các hóa đơn đang chờ đã có mã nhà cung cấp"""
 async def sync_pending_once(
     session_factory: async_sessionmaker[AsyncSession], provider: EinvoiceProvider, *, now: datetime,
     limit: int = SYNC_LIMIT, store_id: Optional[uuid.UUID] = None,
@@ -528,6 +551,7 @@ async def sync_pending_once(
     return issued
 
 
+"""tra lại các dòng UNKNOWN trong 72 giờ"""
 async def resolve_unknown_once(
     session_factory: async_sessionmaker[AsyncSession], provider: EinvoiceProvider, *, now: datetime,
     limit: int = SYNC_LIMIT, store_id: Optional[uuid.UUID] = None,
@@ -557,6 +581,7 @@ async def resolve_unknown_once(
     return issued
 
 
+"""ghi kết quả tra cứu của một dòng UNKNOWN"""
 async def _settle_resolution(session_factory, outbox_id: uuid.UUID, found, now: datetime) -> int:
     """Write the answer of one lookup of an UNKNOWN row (lock order: e-invoice, then outbox). 1 when it became ISSUED."""
     async with session_factory() as db:
@@ -591,6 +616,7 @@ async def _settle_resolution(session_factory, outbox_id: uuid.UUID, found, now: 
         return became_issued
 
 
+"""một vòng: quét, gửi, tra cứu, đồng bộ, làm mới tài khoản"""
 async def run_cycle(
     session_factory: async_sessionmaker[AsyncSession], provider: EinvoiceProvider, *, batch_size: int,
     now: Optional[datetime] = None,
@@ -611,6 +637,7 @@ async def run_cycle(
             logger.exception("Bước %s hóa đơn điện tử thất bại", name)
 
 
+"""vòng lặp nền chạy liên tục"""
 async def run_einvoice_loop(
     session_factory: async_sessionmaker[AsyncSession], provider: EinvoiceProvider, interval_seconds: int,
     batch_size: int,

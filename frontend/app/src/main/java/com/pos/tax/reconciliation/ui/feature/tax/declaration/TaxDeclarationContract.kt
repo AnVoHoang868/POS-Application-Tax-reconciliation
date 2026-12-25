@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import com.pos.tax.reconciliation.core.util.IsoDate
 import com.pos.tax.reconciliation.core.util.MoneyInput
 import com.pos.tax.reconciliation.core.util.VnDate
+import com.pos.tax.reconciliation.core.guides.EtaxGuide
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationSpecParams
 import com.pos.tax.reconciliation.domain.model.tax.DeclarationStatus
 import com.pos.tax.reconciliation.domain.model.tax.ManualInputs
@@ -81,6 +82,13 @@ sealed interface DeclarationDialog {
     ) : DeclarationDialog
 
     data class Amend(val loading: Boolean = false, val error: AmendError? = null) : DeclarationDialog
+
+    /** Bảng "Trước khi xuất" cho tệp Word: tóm tắt tệp, cảnh báo hồ sơ thiếu mã địa điểm, việc người dùng phải tự làm sau khi in. */
+    data class ExportCheck(val locationMissing: Boolean = false) : DeclarationDialog
+    /** Shown after a Word export: tells the user how to file the exported form. */
+    data class ExportDone(val finalized: Boolean) : DeclarationDialog
+    /** The eTax Mobile how-to articles, the ones for this form first. */
+    data class Guides(val guides: List<EtaxGuide>) : DeclarationDialog
 }
 
 /** Lý do duy nhất khiến nút chính đang mờ, theo thứ tự ưu tiên (spec mục 7.3). */
@@ -252,6 +260,12 @@ sealed interface TaxDeclarationUiEvent {
     data class OnDialogOpenLatest(val id: String) : TaxDeclarationUiEvent
     data class OnDialogOpenProfile(val year: Int) : TaxDeclarationUiEvent
 
+    /** Bấm nút xuất: tệp Word mở bảng "Trước khi xuất", Excel đối chiếu xuất ngay. */
+    data object OnOpenExport : TaxDeclarationUiEvent
+    data object OnOpenGuides : TaxDeclarationUiEvent
+    data class OnOpenGuide(val url: String) : TaxDeclarationUiEvent
+    data object OnConfirmExport : TaxDeclarationUiEvent
+    data object OnConfirmExportBoth : TaxDeclarationUiEvent
     data object OnExport : TaxDeclarationUiEvent
     data object OnExportPitReduction : TaxDeclarationUiEvent
     data class OnExportHalf(val half: Int) : TaxDeclarationUiEvent
@@ -264,7 +278,11 @@ sealed interface TaxDeclarationUiEffect {
     /** 429 khi xuất: Snackbar kèm hành động "Thử lại". */
     data object ExportRateLimited : TaxDeclarationUiEffect
     data class ShareFile(val file: SharedTaxFile) : TaxDeclarationUiEffect
+    /** Xuất cả hai tệp (01/CNKD và Mẫu số 01) trong một lần chia sẻ. */
+    data class ShareFiles(val files: List<SharedTaxFile>) : TaxDeclarationUiEffect
     data object NavigateBack : TaxDeclarationUiEffect
+    /** Open an article in the browser. */
+    data class OpenLink(val url: String) : TaxDeclarationUiEffect
     /** Thay màn hiện tại bằng một tờ khai đã lưu (lưu nháp từ xem thử, lập bản bổ sung, mở bản mới nhất). */
     data class ReplaceWithDeclaration(val id: String, val notice: DeclarationNotice? = null) : TaxDeclarationUiEffect
     data class NavigateToProfile(val year: Int) : TaxDeclarationUiEffect

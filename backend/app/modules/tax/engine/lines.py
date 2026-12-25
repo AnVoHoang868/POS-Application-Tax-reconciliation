@@ -13,6 +13,7 @@ from app.modules.tax.engine.types import IndustryLineOut, ProfileIn, RuleSetIn
 from app.modules.tax.engine.vat import bucket_vat_exact
 
 
+# GTGT chưa làm tròn của từng ô (ngành, cờ giảm 20%) để hiển thị theo dòng.
 def _vat_by_cell(state: QuarterState, profile: ProfileIn, rules: RuleSetIn) -> dict[Cell, Decimal]:
     totals: dict[Cell, Decimal] = {}
     for bucket in state.buckets:
@@ -22,6 +23,8 @@ def _vat_by_cell(state: QuarterState, profile: ProfileIn, rules: RuleSetIn) -> d
     return totals
 
 
+# (Doanh thu chịu TNCN, TNCN lũy kế trước giảm 30%) của cả ngành; chỉ đặt ở ô (ngành, không giảm), ô giảm
+# 20% trả 0.
 def _pit_figures(cell: Cell, state: QuarterState, rules: RuleSetIn, enabled: bool) -> tuple[int, int]:
     """(doanh thu tính TNCN, TNCN lũy kế) của cả ngành, chỉ đặt ở dòng (ngành, False)."""
     code, reduced = cell
@@ -31,10 +34,13 @@ def _pit_figures(cell: Cell, state: QuarterState, rules: RuleSetIn, enabled: boo
     return round_half_up(taxable), round_half_up(rules.rates[code].pit_rate * taxable)
 
 
+# Số của kỳ = lũy kế hiện tại trừ lũy kế kỳ trước; None nếu chưa có số.
 def _diff(current: int | None, old: int | None) -> int | None:
     return None if current is None else current - (old or 0)
 
 
+# Dựng các dòng chi tiết theo (ngành, cờ giảm 20%): doanh thu, GTGT, TNCN lũy kế và của kỳ. Khi lưu trở
+# thành TaxDeclarationLine.
 def build_lines(
     state: QuarterState,
     profile: ProfileIn,

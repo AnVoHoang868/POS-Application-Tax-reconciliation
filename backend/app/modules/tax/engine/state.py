@@ -26,6 +26,8 @@ class QuarterState:
     taxable: dict[str, Decimal]  # doanh thu tính TNCN % theo ngành, sau khoản trừ 1 tỷ
 
 
+# Dựng trạng thái lũy kế đến hết quý q: cộng bucket từ quý 1 đến q, tính tổng doanh thu và doanh thu chịu
+# TNCN. Dựng một lần cho mỗi quý rồi dùng chung cho các hàm tính thuế.
 def build_state(rules: RuleSetIn, buckets: Iterable[RevenueBucket], quarter: int) -> QuarterState:
     upto = tuple(buckets_upto(buckets, quarter))
     cells = cumulative_by_cell(upto)

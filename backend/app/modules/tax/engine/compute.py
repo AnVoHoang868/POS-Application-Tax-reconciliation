@@ -28,6 +28,7 @@ ENGINE_VERSION = "m11-engine/3"  # /3: quarters above 3 billion are computed (OV
 DECIMAL_PRECISION = 40
 
 
+# Kiểm tra giá trị hồ sơ hợp lệ và bộ luật có đủ tham số cần thiết.
 def _validate_profile_and_rules(profile: ProfileIn, rules: RuleSetIn) -> None:
     PitMethod(profile.pit_method)  # giá trị lạ -> ValueError
     ProvisionalMode(profile.provisional_mode)
@@ -36,6 +37,8 @@ def _validate_profile_and_rules(profile: ProfileIn, rules: RuleSetIn) -> None:
         raise ValueError(f"bộ luật {rules.code} thiếu tham số: {missing}")
 
 
+# Kiểm tra cấu trúc đầu vào (quý, bucket, ngành); sai thì ném ValueError, là lỗi lập trình hoặc dữ liệu hỏng
+# chứ không phải lỗi nghiệp vụ.
 def _validate(profile: ProfileIn, rules: RuleSetIn, inputs: InputsIn) -> None:
     _validate_profile_and_rules(profile, rules)
     check_quarter(inputs.through_quarter)
@@ -53,6 +56,7 @@ def _validate(profile: ProfileIn, rules: RuleSetIn, inputs: InputsIn) -> None:
     validate_settlement(inputs.settlement)
 
 
+# Tính quyết toán năm; chỉ chạy khi có dữ liệu quyết toán (phương pháp lợi nhuận), ngoài phạm vi đồ án.
 def _settlement(
     profile: ProfileIn, rules: RuleSetIn, inputs: InputsIn, last_state: QuarterState, last: QuarterOut
 ) -> tuple[SettlementOut | None, tuple[TaxWarning, ...]]:
@@ -63,6 +67,7 @@ def _settlement(
     return compute_settlement(rules, inputs.settlement, last_state.total, applies)
 
 
+# Tính lần lượt từng quý từ quý 1; mỗi quý dựng trạng thái lũy kế rồi so với quý trước.
 def _compute_quarters(
     profile: ProfileIn, rules: RuleSetIn, inputs: InputsIn
 ) -> tuple[list[QuarterState], list[QuarterOut]]:
@@ -76,6 +81,8 @@ def _compute_quarters(
     return states, quarters
 
 
+# Chạy toàn bộ: kiểm tra đầu vào, tính các quý, quyết toán, gom cảnh báo. Có cảnh báo mức chặn thì đánh dấu
+# blocked.
 def _compute(profile: ProfileIn, rules: RuleSetIn, inputs: InputsIn) -> TaxResult:
     _validate(profile, rules, inputs)
     states, quarters = _compute_quarters(profile, rules, inputs)
@@ -96,6 +103,8 @@ def _compute(profile: ProfileIn, rules: RuleSetIn, inputs: InputsIn) -> TaxResul
     )
 
 
+# Cửa vào duy nhất của engine: nhận hồ sơ, bộ luật và doanh thu, trả TaxResult. Đặt độ chính xác Decimal 40
+# chữ số để phép nhân không mất số lẻ.
 def compute(profile: ProfileIn, rules: RuleSetIn, inputs: InputsIn) -> TaxResult:
     """Tính VAT, TNCN, tạm nộp và quyết toán; ném ValueError khi đầu vào sai cấu trúc."""
     with localcontext() as context:

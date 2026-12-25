@@ -33,6 +33,21 @@ open class TaxExportSharer @Inject constructor(
     }
 
 
+    /** Như [save] nhưng cho nhiều tệp một lần: chỉ xóa các lần xuất cũ một lần, rồi ghi tất cả. */
+    open suspend fun saveAll(files: List<ExportedTaxFile>): List<SharedTaxFile> = withContext(Dispatchers.IO) {
+        dir.listFiles()?.forEach { it.delete() }
+        val used = mutableSetOf<String>()
+        files.mapIndexed { index, file ->
+            val name = safeTaxExportFileName(file.fileName).let { if (used.add(it)) it else "${index + 1}_$it" }
+            val target = File(dir, name)
+            target.writeBytes(file.bytes)
+            SharedTaxFile(
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target).toString(),
+                mimeOfTaxExport(target.name)
+            )
+        }
+    }
+
     companion object {
         const val DIR_NAME = "tax_export"
         const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

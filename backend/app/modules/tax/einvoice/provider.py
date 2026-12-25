@@ -143,34 +143,44 @@ class ProviderUnavailable(Exception):
 class EinvoiceProvider(Protocol):
     capabilities: Capabilities
 
+    """giao diện: đóng kết nối"""
     async def aclose(self) -> None: ...
 
+    """giao diện: phát hành hóa đơn gốc"""
     async def issue(self, ctx: ProviderContext, doc: dict[str, Any], reference_code: str) -> SubmitResult: ...
 
+    """giao diện: điều chỉnh hóa đơn"""
     async def adjust(
         self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult: ...
 
+    """giao diện: thay thế hóa đơn"""
     async def replace(
         self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult: ...
 
+    """giao diện: thông báo sai sót"""
     async def notify_error(
         self, ctx: ProviderContext, original_ref: str, doc: dict[str, Any], reference_code: str) -> SubmitResult: ...
 
+    """giao diện: hỏi kết quả bằng mã theo dõi"""
     async def check(
         self, ctx: ProviderContext, operation: str, tracking_code: str, tracking_path: Optional[str] = None,
     ) -> CheckResult:
         """Outcome of an accepted document (`tracking_code`); `tracking_path` is the stored `ProviderAccepted.tracking_path`."""
         ...
 
+    """giao diện: tra hóa đơn bằng mã tham chiếu"""
     async def lookup(self, ctx: ProviderContext, reference_code: str) -> LookupResult:
         """Find a document by `reference_code`; None means the provider has none (safe to send)."""
         ...
 
     # mock-era calls, still context-free (see module docstring)
+    """giao diện: đăng ký cửa hàng"""
     async def register(self, store_tax_code: str, payload: dict[str, Any]) -> RegistrationResult: ...
 
+    """giao diện: hỏi trạng thái hóa đơn"""
     async def status(self, provider_ref: str) -> ProviderResult: ...
 
+    """giao diện: lấy danh sách hóa đơn đã phát hành"""
     async def list_issued(
         self, store_tax_code: str, start: datetime, end: datetime, limit: int = 5000,
     ) -> list[dict[str, Any]]:
@@ -182,21 +192,29 @@ class EinvoiceProvider(Protocol):
 class LegacyMockClient(Protocol):
     """Shape of `HttpEinvoiceProvider` (the einvoice-mock client, frozen): idempotency key is a UUID, payload `v1`."""
 
+    """client cũ: đóng kết nối"""
     async def aclose(self) -> None: ...
 
+    """client cũ: đăng ký cửa hàng"""
     async def register(self, store_tax_code: str, payload: dict[str, Any]) -> RegistrationResult: ...
 
+    """client cũ: phát hành hóa đơn"""
     async def issue(self, payload: dict[str, Any], idempotency_key: uuid.UUID) -> ProviderResult: ...
 
+    """client cũ: điều chỉnh hóa đơn"""
     async def adjust(self, original_ref: str, payload: dict[str, Any], idempotency_key: uuid.UUID) -> ProviderResult: ...
 
+    """client cũ: thay thế hóa đơn"""
     async def replace(self, original_ref: str, payload: dict[str, Any], idempotency_key: uuid.UUID) -> ProviderResult: ...
 
+    """client cũ: thông báo sai sót"""
     async def notify_error(
         self, original_ref: str, payload: dict[str, Any], idempotency_key: uuid.UUID) -> ProviderResult: ...
 
+    """client cũ: hỏi trạng thái"""
     async def status(self, provider_ref: str) -> ProviderResult: ...
 
+    """client cũ: lấy danh sách hóa đơn"""
     async def list_issued(
         self, store_tax_code: str, start: datetime, end: datetime, limit: int = 5000,
     ) -> list[dict[str, Any]]: ...

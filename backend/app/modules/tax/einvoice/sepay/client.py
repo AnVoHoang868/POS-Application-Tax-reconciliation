@@ -55,12 +55,14 @@ class Reply(NamedTuple):
 ClientResult = Reply | ProviderTransient | ProviderAccountBlocked
 
 
+"""lấy phần giao thức, máy chủ, cổng của địa chỉ"""
 def origin_of(url: str) -> tuple[str, str, int]:
     parts = urlparse(url)
     scheme = parts.scheme.lower()
     return scheme, (parts.hostname or "").lower(), parts.port or (443 if scheme == "https" else 80)
 
 
+"""đọc số giây phải chờ trong header Retry-After"""
 def parse_retry_after(value: Optional[str]) -> int:
     """`Retry-After` in seconds (a number); anything else gives the default."""
     try:
@@ -73,11 +75,13 @@ def parse_retry_after(value: Optional[str]) -> int:
 class RateLimiter:
     """Token bucket: `rate` tokens per second, capacity `rate` (a burst of up to `rate` requests)."""
 
+    """khởi tạo bộ giới hạn tốc độ gọi"""
     def __init__(self, rate: int, clock: Callable[[], float], sleep: Callable[[float], Awaitable[None]]):
         self._rate, self._clock, self._sleep = float(rate), clock, sleep
         self._tokens, self._stamp = float(rate), clock()
         self._lock = asyncio.Lock()
 
+    """chờ tới lượt được gọi"""
     async def acquire(self) -> None:
         async with self._lock:
             while True:
@@ -104,18 +108,21 @@ class Issued(NamedTuple):
 class TokenManager:
     """Bearer token cache per store with a lock per store. `fetch(store_id)` talks to SePay."""
 
+    """khởi tạo bộ quản lý token"""
     def __init__(self, fetch: Callable[[uuid.UUID], Awaitable["Issued | ProviderTransient | ProviderAccountBlocked"]],
                  clock: Callable[[], float]):
         self._fetch, self._clock = fetch, clock
         self._tokens: dict[uuid.UUID, _Token] = {}
         self._locks: dict[uuid.UUID, asyncio.Lock] = {}
 
+    """kiểm tra token đang nhớ còn dùng được"""
     def _usable(self, store_id: uuid.UUID, stale: Optional[str]) -> Optional[str]:
         token = self._tokens.get(store_id)
         if token is not None and self._clock() < token.refresh_at and token.value != stale:
             return token.value
         return None
 
+    """lấy token còn hạn, hết thì xin mới"""
     async def get(
         self, store_id: uuid.UUID, stale: Optional[str] = None,
     ) -> "str | ProviderTransient | ProviderAccountBlocked":
@@ -138,12 +145,14 @@ class TokenManager:
             self._tokens[store_id] = _Token(issued.token, self._clock() + renew_after)
             return issued.token
 
+    """bỏ token đang nhớ"""
     def forget(self, store_id: uuid.UUID) -> None:
         """Drop the cached token (credentials changed or removed)."""
         self._tokens.pop(store_id, None)
 
 
 class SepayClient:
+    """khởi tạo client gọi SePay"""
     def __init__(
         self, base_url: str, credentials: CredentialsLoader, *, transport: Optional[httpx.AsyncBaseTransport] = None,
         connect_timeout: float = 3.0, read_timeout: float = 15.0, max_rps: int = 5,
@@ -160,12 +169,15 @@ class SepayClient:
         self._cooldown_until: dict[str, float] = {}
         self.tokens = TokenManager(self._fetch_token, clock)
 
+    """đóng kết nối"""
     async def aclose(self) -> None:
         await self._http.aclose()
 
+    """quên token của một cửa hàng"""
     def forget(self, store_id: uuid.UUID) -> None:
         self.tokens.forget(store_id)
 
+    """kiểm tra địa chỉ có đúng máy chủ SePay"""
     def same_origin(self, url: str) -> bool:
         """True when `url` points to the configured SePay host (scheme, host and port)."""
         try:
@@ -175,6 +187,7 @@ class SepayClient:
 
     # --- low level ---------------------------------------------------------------------------------------------------
 
+    """gửi yêu cầu HTTP thô, lỗi mạng trả về lỗi tạm"""
     async def _http_call(
         self, method: str, url: str, *, headers: Optional[dict[str, str]] = None, auth: Optional[httpx.Auth] = None,
         json: Any = None, params: Optional[dict[str, Any]] = None, max_bytes: int = MAX_JSON_BYTES,
@@ -201,6 +214,7 @@ class SepayClient:
             body = parsed if isinstance(parsed, dict) else None
         return Reply(status, body, retry_after, too_large)
 
+    """đọc khóa của cửa hàng rồi xin token"""
     async def _fetch_token(self, store_id: uuid.UUID) -> "Issued | ProviderTransient | ProviderAccountBlocked":
         try:
             creds = await self._credentials(store_id)
@@ -211,6 +225,7 @@ class SepayClient:
             return ProviderAccountBlocked("INVALID_CREDENTIALS", "Cửa hàng chưa có khóa SePay")
         return await self.issue_token(creds)
 
+    """đổi client id và secret lấy token"""
     async def issue_token(self, creds: SepayCredentials) -> "Issued | ProviderTransient | ProviderAccountBlocked":
         """Exchange credentials for a Bearer token. Public so the setup flow can check a key BEFORE it is saved."""
         auth = httpx.BasicAuth(creds.client_id, creds.client_secret.reveal())
@@ -231,9 +246,11 @@ class SepayClient:
             return ProviderTransient(_UNREADABLE)
         return Issued(token, float(expires_in))
 
+    """khóa để mỗi tài khoản chỉ có một yêu cầu đang chạy"""
     def _gate(self, key: str) -> asyncio.Semaphore:
         return self._gates.setdefault(key, asyncio.Semaphore(1))
 
+    """kiểm tra có đang phải nghỉ do bị giới hạn tần suất"""
     def _cooling(self, key: str) -> Optional[ProviderTransient]:
         until = self._cooldown_until.get(key)
         if until is None:
@@ -246,6 +263,7 @@ class SepayClient:
 
     # --- one authenticated request ---------------------------------------------------------------------------------
 
+    """gọi API có token, tự làm mới khi 401, nghỉ khi 429"""
     async def call(
         self, store_id: uuid.UUID, account_key: Optional[str], method: str, url: str, *, json: Any = None,
         params: Optional[dict[str, Any]] = None, max_bytes: int = MAX_JSON_BYTES,
@@ -276,6 +294,7 @@ class SepayClient:
                 return ProviderTransient(f"SePay giới hạn tần suất, thử lại sau {seconds} giây")
             return reply
 
+    """gọi API bằng token đưa sẵn (dùng khi kiểm tra khóa chưa lưu)"""
     async def call_with_token(
         self, gate_key: str, token: str, method: str, url: str, *, params: Optional[dict[str, Any]] = None,
     ) -> "Reply | ProviderTransient":
@@ -287,6 +306,7 @@ class SepayClient:
             return ProviderTransient(f"SePay giới hạn tần suất, thử lại sau {reply.retry_after or DEFAULT_RETRY_AFTER_SECONDS} giây")
         return reply
 
+    """gắn token vào header rồi gửi"""
     async def _authorized(self, method, url, token, json, params, max_bytes) -> "Reply | ProviderTransient":
         return await self._http_call(
             method, url, headers={"Authorization": f"Bearer {token}"}, json=json, params=params, max_bytes=max_bytes)

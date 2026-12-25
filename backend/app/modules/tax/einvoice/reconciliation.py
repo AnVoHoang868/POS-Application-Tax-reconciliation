@@ -47,16 +47,19 @@ _recent_calls: dict[uuid.UUID, deque[datetime]] = {}
 SWEEP_THRESHOLD = 256                 # tracked stores above which expired entries are removed
 
 
+"""lỗi: không kết nối được nhà cung cấp"""
 def _unavailable(message: str) -> AppError:
     return AppError(EinvoiceError.EINVOICE_PROVIDER_UNAVAILABLE, message, 503)
 
 
+"""dọn bộ đếm giới hạn đã hết hạn"""
 def _sweep_rate_state(now: datetime) -> None:
     """Drop stores whose window has fully expired, so the dict does not grow with every store that ever called."""
     for key in [k for k, calls in _recent_calls.items() if not calls or now - calls[-1] >= RATE_WINDOW]:
         del _recent_calls[key]
 
 
+"""giới hạn số lần đối soát của mỗi cửa hàng"""
 def check_rate(store_id: uuid.UUID, now: datetime) -> None:
     """429 RATE_LIMITED when the store already triggered `RATE_CALLS` provider listings in the last window."""
     if len(_recent_calls) > SWEEP_THRESHOLD:
@@ -69,6 +72,7 @@ def check_rate(store_id: uuid.UUID, now: datetime) -> None:
     calls.append(now)
 
 
+"""lấy mã số thuế đã đăng ký"""
 async def _registered_code(db: AsyncSession, store_id: uuid.UUID) -> Optional[str]:
     cfg = await db.get(EinvoiceProviderConfig, store_id)
     if cfg is None or cfg.registration_status != EinvoiceRegistrationStatus.ACCEPTED:
@@ -76,6 +80,7 @@ async def _registered_code(db: AsyncSession, store_id: uuid.UUID) -> Optional[st
     return cfg.registered_tax_code or None
 
 
+"""lấy danh sách hóa đơn từ nhà cung cấp"""
 async def _provider_documents(
     provider: EinvoiceProvider, tax_code: str, start: datetime, end: datetime,
 ) -> tuple[list[dict[str, Any]], bool]:
@@ -94,6 +99,7 @@ async def _provider_documents(
     return documents, len(raw) >= DOCUMENT_LIMIT
 
 
+"""lấy số tiền đã lưu của các hóa đơn theo mã"""
 async def _local_amounts(db: AsyncSession, store_id: uuid.UUID, refs: list[str]) -> dict[str, int]:
     if not refs:
         return {}
@@ -102,6 +108,7 @@ async def _local_amounts(db: AsyncSession, store_id: uuid.UUID, refs: list[str])
     return {ref: int(amount) for ref, amount in rows.all()}
 
 
+"""đổi hóa đơn nhà cung cấp thành các dòng đối soát"""
 def _document_items(documents: list[dict[str, Any]], local: dict[str, int]) -> list[dict[str, Any]]:
     items = []
     for doc in documents:
@@ -115,6 +122,7 @@ def _document_items(documents: list[dict[str, Any]], local: dict[str, int]) -> l
     return items
 
 
+"""lấy hóa đơn lưu trong hệ thống theo khoảng thời gian"""
 async def _local_items(db: AsyncSession, store_id: uuid.UUID, start: datetime, end: datetime) -> list[dict[str, Any]]:
     items = []
     for sale in await source.find_missing_sales(db, store_id, start, end, ITEM_LIMIT + 1):
@@ -128,11 +136,13 @@ async def _local_items(db: AsyncSession, store_id: uuid.UUID, start: datetime, e
     return items
 
 
+"""đặt dấu số tiền: điều chỉnh tính là số âm"""
 def _signed(kind: str, amount: int) -> int:
     """Adjustments count as negative whatever sign the provider reports (Q-S13/Q-S15 are not answered yet)."""
     return -abs(amount) if kind == EinvoiceKind.ADJUSTMENT.value else abs(amount)
 
 
+"""tổng và chi tiết hóa đơn do PosTax phát hành qua SePay"""
 def _sepay_local(docs: list[issued_source.IssuedDocument]) -> tuple[int, list[dict[str, Any]]]:
     """(total, items) of the documents PosTax issued through SePay (D-0002-17: compared with the number stored when SePay
     confirmed each document, not with a list read from SePay). The total is the provider's number when it gave one."""
@@ -150,6 +160,7 @@ def _sepay_local(docs: list[issued_source.IssuedDocument]) -> tuple[int, list[di
     return total, [*mismatches, *late]
 
 
+"""tổng và chi tiết hóa đơn lập tay trên web SePay"""
 def _manual_items(documents: list[dict[str, Any]], known: dict[str, int]) -> tuple[int, list[dict[str, Any]]]:
     """(total, items) of the hand-made provider documents of the period. One already known to the POS (stored by ref) is
     counted with the local documents, not twice."""
@@ -159,6 +170,7 @@ def _manual_items(documents: list[dict[str, Any]], known: dict[str, int]) -> tup
     return sum(d["total_amount"] for d in fresh), items
 
 
+"""lấy hóa đơn lập tay từ SePay"""
 async def _manual_documents(
     provider: EinvoiceProvider, ctx: ProviderContext, start: datetime, end: datetime,
 ) -> tuple[list[dict[str, Any]], bool]:
@@ -172,6 +184,7 @@ async def _manual_documents(
     return result.documents, result.truncated
 
 
+"""đối soát doanh thu POS với hóa đơn điện tử theo năm thuế"""
 async def reconcile(
     db: AsyncSession, store_id: uuid.UUID, provider: EinvoiceProvider | None, year: int, quarter: int, now: datetime,
 ) -> dict[str, Any]:

@@ -49,7 +49,10 @@ val TAX_WARNING_LABELS: Map<String, Int> = mapOf(
     "METHOD_CONFLICT" to R.string.m11_warn_method_conflict,
     WARNING_SOURCE_CHANGED to R.string.m11_warn_source_changed_after_finalize,
     WARNING_EXPENSE_EXCEEDS to R.string.m11_warn_expense_exceeds_revenue,
-    "DEDUCTION_OVERLAP_COGS" to R.string.m11_warn_deduction_overlap_cogs
+    "DEDUCTION_OVERLAP_COGS" to R.string.m11_warn_deduction_overlap_cogs,
+    "BANK_LINES_UNRESOLVED" to R.string.m11_warn_bank_lines_unresolved,
+    "MANUAL_PAYMENTS_UNVERIFIED" to R.string.m11_warn_manual_payments_unverified,
+    "OTHER_INCOME_UNCLASSIFIED" to R.string.m11_warn_other_income_unclassified
 )
 
 /** Chuỗi của một mã cảnh báo, null nếu chưa biết. */
@@ -70,6 +73,8 @@ fun taxWarningArgs(w: TaxWarning): List<String> {
         "EINVOICE_REGISTRATION_REQUIRED", "EINVOICE_REGISTRATION_OVERDUE" -> listOf(p["deadline"].asDateParam())
         "EINVOICE_MISSING", "SNAPSHOT_RATE_MISMATCH", "EXPENSES_EXCLUDED" -> listOf(p["count"].orEmpty())
         "DUPLICATE_DOCUMENT_REF" -> listOf(p["document_ref"].orEmpty(), p["count"].orEmpty())
+        "BANK_LINES_UNRESOLVED", "MANUAL_PAYMENTS_UNVERIFIED", "OTHER_INCOME_UNCLASSIFIED" ->
+            listOf(p["count"].orEmpty(), p["amount"].asMoneyParam())
         else -> emptyList()
     }
 }
