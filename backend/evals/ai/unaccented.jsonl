@@ -13,3 +13,4 @@
 {"id": "U13", "question": "so dien thoai cua khach nguyen van an la gi", "route": "personal"}
 {"id": "U14", "question": "xin chao, ban giup duoc gi", "route": "casual"}
 {"id": "U15", "question": "gia vang hom nay bao nhieu", "route": "out_of_scope"}
+{"id": "U16", "question": "chi toi cach khai thue tren etax mobile", "route": "data", "tools": ["get_app_guide"], "args": {"get_app_guide": {"topic": "etax_mobile"}}}

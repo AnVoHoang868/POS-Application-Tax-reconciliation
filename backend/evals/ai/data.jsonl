@@ -108,3 +108,7 @@
 {"id": "D108", "question": "Phần mềm hỗ trợ những tờ khai nào?", "route": "data", "tools": ["get_app_guide"], "args": {"get_app_guide": {"topic": "tax_filing"}}}
 {"id": "D109", "question": "Tôi cần nộp tờ khai nào cho năm nay?", "route": "data", "tools": ["get_current_tax_preview"], "note": "loại hồ sơ cuối năm có sẵn trong tax preview; chấp nhận thêm search_tax_documents"}
 {"id": "D110", "question": "Hộ tôi trước giờ khai dưới 1 tỷ, năm nay vượt 1 tỷ rồi thì khai kiểu gì, có bị phạt không?", "route": "data", "tools": ["get_current_tax_preview", "search_tax_documents"], "note": "khai theo quý từ quý vượt (NĐ 68 Điều 8 khoản 1), không phải thay đổi đăng ký thuế; phạt chỉ khi nộp trễ"}
+{"id": "D111", "question": "Hướng dẫn tôi nộp thuế trên eTax Mobile", "route": "data", "tools": ["get_app_guide"], "args": {"get_app_guide": {"topic": "etax_mobile"}}}
+{"id": "D112", "question": "Khai thuế quý 4 trên điện thoại thì bấm những gì?", "route": "data", "tools": ["get_app_guide"], "args": {"get_app_guide": {"topic": "etax_mobile"}}}
+{"id": "D113", "question": "Khai xong rồi thì đóng tiền thuế trên eTax Mobile ở mục nào?", "route": "data", "tools": ["get_app_guide"], "args": {"get_app_guide": {"topic": "etax_mobile"}}}
+{"id": "D114", "question": "Quý này tôi phải nộp bao nhiêu thuế và nộp trên eTax Mobile thế nào?", "route": "data", "tools": ["get_current_tax_preview", "get_app_guide"], "args": {"get_app_guide": {"topic": "etax_mobile"}}}

@@ -16,8 +16,8 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.modules.ai import pii
-from app.modules.ai.app_guide import APP_GUIDES
-from app.modules.tax.engine.periods import due_date
+from app.modules.ai.app_guide import APP_GUIDES, ETAX_NOTICE_GUIDE
+from app.modules.tax.engine.periods import due_date, quarter_last_day, quarter_of
 from app.modules.ai.data_tools import CODE_LABELS, DATA_TOOL_RUNNERS, INTERNAL_CODES, _warning_text
 from app.modules.ai.tools import (
     AppGuideParams, BreakdownParams, ComparePeriodsParams, InventoryParams, NoParams, PeriodParams, ProductStatusParams,
@@ -94,7 +94,8 @@ async def test_data_tools_return_exact_figures_per_store(client):
     batched = await make_batched_product(client, a["admin"], [("L1", "3", 5)])
 
     sale = await sell(client, a["staff"], [item(p1, "2")], [pay("CASH", a["cash"], 200_000)])
-    await do_return(client, a["staff"], sale, [rline(sale["lines"][0]["id"], "1", restock=True)], a["cash"])
+    # made by the owner: a return made by staff waits for approval and does not reduce revenue yet
+    await do_return(client, a["admin"], sale, [rline(sale["lines"][0]["id"], "1", restock=True)], a["cash"])
     pending = await checkout(client, a["staff"], checkout_body(
         [item(p1, "1")], [pay("CASH", a["cash"], 30_000), pay("VIETQR", a["bank"], 70_000)]))
     assert pending.json()["status"] == "PENDING_PAYMENT", pending.text
@@ -300,7 +301,10 @@ async def test_tax_and_reconciliation_tools_read_m11_and_m10(client):
     assert o["auto_sync"] == {"enabled": False, "last_received": None}  # SePay does not push for this store
 
     g = r["guides"]  # fixed steps plus where this store stands
-    assert all(g[t]["title"] == APP_GUIDES[t]["title"] and g[t]["steps"] for t in APP_GUIDES)
+    # this store is under the threshold, so eTax Mobile means the annual notice, not the quarterly return
+    assert all(g[t]["title"] == (ETAX_NOTICE_GUIDE if t == "etax_mobile" else APP_GUIDES[t])["title"] and g[t]["steps"]
+               for t in APP_GUIDES)
+    assert g["etax_mobile"]["current_status"]["next_due"]["period"] == f"thông báo cả năm {year}"
     assert g["einvoice_sepay"]["current_status"]["connection_status"] in CODE_LABELS["setup_status"].values()
     assert g["statement_import"]["current_status"] == {"bank_account_count": 1}
     assert g["resolve_reconciliation"]["current_status"]["pending_count"] == 2
@@ -344,3 +348,36 @@ async def test_lines_sepay_pushes_show_their_source_and_auto_sync_is_on(client):
     assert sync["enabled"] is True and sync["last_received"]  # "HH:MM dd/mm/yyyy", Vietnam time
     assert [(i["result"], i["source"]) for i in r["pending"]["items"]] == [("không khớp", "SePay tự báo khi tiền về")]
     assert r["guides"]["bank_auto_sync"]["current_status"]["auto_sync"] == sync
+
+
+@pytest.mark.asyncio
+async def test_etax_guide_names_the_form_period_and_deadline_the_store_files_next(client):
+    """Over the threshold: the quarterly return of the quarter still open for filing, also after New Year, when this
+    year's revenue is back to zero and would wrongly suggest the annual notice."""
+    shop = await new_shop(client)
+    product = await make_product(client, shop["admin"], price=1_200_000_000)
+    await sell(client, shop["staff"], [item(product)], [pay("CASH", shop["cash"], 1_200_000_000)])
+    today = vn_today()
+    year, quarter = today.year, quarter_of(today)
+    end, due = quarter_last_day(year, quarter), due_date(year, "QUARTER", quarter)
+
+    engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+    async with AsyncSession(engine) as db:
+        async def guide(day: date) -> dict:
+            ctx = ToolContext(store_id=uuid.UUID(shop["store_id"]), user_id=uuid.UUID(shop["admin_id"]), today=day, db=db)
+            return await DATA_TOOL_RUNNERS["get_app_guide"](ctx, AppGuideParams(topic="etax_mobile"))
+        running, filing, last_day = await guide(today), await guide(end + timedelta(days=10)), await guide(due)
+    await engine.dispose()
+
+    assert _keys(running) <= pii.ALLOWED_KEYS
+    assert not set(re.findall(r"\w+", json.dumps(running, ensure_ascii=False))) & INTERNAL_CODES
+    for g in (running, filing, last_day):
+        assert g["title"] == APP_GUIDES["etax_mobile"]["title"]
+        assert g["current_status"]["revenue_group"] == "đã vượt ngưỡng miễn thuế"
+        assert g["current_status"]["next_due"]["period"] == f"quý {quarter}/{year}"
+        assert g["current_status"]["next_due"]["due_date"] == vn_date(due)
+        # the first quarter over the threshold is taxed on the whole year's revenue: the owner is told to ask
+        assert bool(g["current_status"]["warnings"]) == (quarter > 1)
+    assert running["current_status"]["next_due"]["status"] == f"chưa hết kỳ, khai được từ {vn_date(end + timedelta(days=1))}"
+    assert filing["current_status"]["next_due"]["status"] == "đã hết kỳ, khai được ngay"
+    assert last_day["current_status"]["next_due"]["days_to_due"] == 0
