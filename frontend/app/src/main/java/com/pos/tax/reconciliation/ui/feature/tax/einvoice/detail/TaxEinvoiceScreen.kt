@@ -63,6 +63,12 @@ import com.pos.tax.reconciliation.ui.feature.tax.einvoice.einvoiceKindRes
 import com.pos.tax.reconciliation.ui.theme.CashflowKind
 import com.pos.tax.reconciliation.ui.theme.PosSpacing
 
+/**
+ * Hides the "replace" and "adjust buyer info" cards: SePay currently rejects both with "Chưa chọn lý do ..." and its
+ * public API has no field for the reason. Set to true once SePay supports it again.
+ */
+private const val SHOW_CORRECTION_ACTIONS = false
+
 /** M11-E2: chi tiết hóa đơn điện tử. Thu state, bắt effect, điều hướng. */
 @Composable
 fun TaxEinvoiceScreen(
@@ -155,8 +161,8 @@ private fun Body(uiState: TaxEinvoiceUiState, e: Einvoice?, onEvent: (TaxEinvoic
             EinvoiceFilesCard(uiState, onEvent)
             LinksCard(e, onEvent)
             IssueInfoCard(e, onEvent)
-            if (uiState.showReplace) ReplaceCard(uiState, onEvent)
-            if (uiState.showAdjustInfo) AdjustInfoCard(uiState, onEvent)
+            if (SHOW_CORRECTION_ACTIONS && uiState.showReplace) ReplaceCard(uiState, onEvent)
+            if (SHOW_CORRECTION_ACTIONS && uiState.showAdjustInfo) AdjustInfoCard(uiState, onEvent)
             OutboxHistoryCard(uiState, onEvent)
         }
         uiState.notFound -> ArtEmptyState(
