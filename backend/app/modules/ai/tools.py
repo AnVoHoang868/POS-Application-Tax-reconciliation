@@ -131,7 +131,8 @@ class ReconciliationIssuesParams(PeriodParams):
     limit: int = Field(5, ge=1, le=10, description="1–10, mặc định 5")
 
 
-GuideTopic = Literal["einvoice_sepay", "statement_import", "resolve_reconciliation", "bank_auto_sync", "tax_filing"]
+GuideTopic = Literal["einvoice_sepay", "statement_import", "resolve_reconciliation", "bank_auto_sync", "tax_filing",
+                     "etax_mobile"]
 
 
 class AppGuideParams(BaseModel):
@@ -141,7 +142,8 @@ class AppGuideParams(BaseModel):
         description="einvoice_sepay = kết nối SePay để phát hành hóa đơn điện tử | statement_import = nhập sao kê "
                     "ngân hàng | resolve_reconciliation = xử lý khoản trong tab Cần xử lý của Đối soát | "
                     "bank_auto_sync = tiền chuyển khoản tự về và tự khớp qua SePay | tax_filing = phần mềm hỗ trợ tờ khai, mẫu, sổ nào và "
-                    "xuất ở đâu")
+                    "xuất ở đâu | etax_mobile = các bước khai thuế, thông báo doanh thu và nộp tiền thuế trên ứng dụng "
+                    "eTax Mobile của cơ quan thuế")
 
 
 # ==========================================
@@ -397,13 +399,16 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         "Các bước thao tác trong ứng dụng PosTax do hệ thống soạn sẵn theo đúng tên màn hình và nút (không phải quy "
         "định pháp luật), kèm tình trạng hiện tại của cửa hàng: kết nối SePay để phát hành hóa đơn điện tử, nhập sao "
         "kê ngân hàng, xử lý khoản trong tab Cần xử lý, tiền chuyển khoản tự về qua SePay, các tờ khai, mẫu và sổ phần mềm "
-        "lập được và chỗ xuất.",
+        "lập được và chỗ xuất; và các bước khai thuế, nộp tiền thuế trên ứng dụng eTax Mobile của cơ quan thuế, kèm "
+        "hồ sơ, kỳ và hạn cửa hàng cần nộp.",
         "Hỏi cách làm, các bước, chỗ nào trong ứng dụng: nhập khóa SePay, kết nối hóa đơn điện tử, nhập sao kê, xử lý "
-        "khoản chuyển thiếu, thừa hay không khớp, vì sao tiền chuyển khoản không tự về, phần mềm hỗ trợ tờ khai hay sổ nào.",
+        "khoản chuyển thiếu, thừa hay không khớp, vì sao tiền chuyển khoản không tự về, phần mềm hỗ trợ tờ khai hay sổ nào. "
+        "Hỏi các bước khai thuế, nộp tờ khai, nộp tiền thuế trên eTax Mobile hay trên điện thoại.",
         "Chỉ hỏi tình trạng mà không hỏi cách làm → get_einvoice_status hoặc get_reconciliation_overview. Hỏi quy "
-        "định pháp luật về hóa đơn điện tử → route docs. Yêu cầu trợ lý tự làm thay → route action.",
+        "định pháp luật về hóa đơn điện tử, hay có được nộp thuế điện tử không → route docs. Yêu cầu trợ lý tự làm "
+        "thay → route action.",
         ("Nhập khóa SePay ở chỗ nào trong ứng dụng?", "Hướng dẫn mình nhập sao kê ngân hàng với",
-         "Khoản khách chuyển dư tiền thì xử lý trên app ra sao?"),
+         "Khoản khách chuyển dư tiền thì xử lý trên app ra sao?", "Khai thuế bằng eTax Mobile gồm những bước nào?"),
         AppGuideParams,
     ),
 )

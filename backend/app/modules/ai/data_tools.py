@@ -39,13 +39,13 @@ from app.db.models.bank import BankTransaction, BankWebhook
 from app.db.models.ledger import Reconciliation
 from app.modules.reconciliation.service import ReconciliationService
 from app.modules.tax.books.warning_labels import WARNING_LABELS
-from app.modules.tax.engine.periods import due_date
+from app.modules.tax.engine.periods import due_date, quarter_last_day
 from app.modules.tax.einvoice import queries as einvoice_queries
 from app.modules.tax.service.declaration_queries import list_declarations
 from app.modules.tax.service.inputs import find_profile
 from app.modules.tax.service.summary import build_summary
 from app.core.errors import AppError
-from app.modules.ai.app_guide import APP_GUIDES
+from app.modules.ai.app_guide import APP_GUIDES, ETAX_NOTICE_GUIDE
 from app.modules.ai.tools import (
     AppGuideParams, BreakdownParams, ComparePeriodsParams, InventoryParams, PeriodParams, ProductStatusParams,
     ReconciliationIssuesParams, SupplierDebtParams, TaxYearParams, ToolContext, ToolResult, TopProductsParams,
@@ -656,6 +656,37 @@ async def _reconciliation_issues(ctx: ToolContext, params: ReconciliationIssuesP
             "total_amount": sum(i["actual_amount"] for i in items), "items": items[:params.limit]}
 
 
+async def _next_filing(ctx: ToolContext) -> dict[str, Any]:
+    """The form, period and deadline this store files next, decided here because the model has no calendar."""
+    year = ctx.today.year
+    try:
+        s = await build_summary(ctx.db, ctx.store_id, year, ctx.today)
+        if ctx.today <= due_date(year - 1, "ANNUAL_NOTICE", 0):  # January: last year's filing is still open
+            last = await build_summary(ctx.db, ctx.store_id, year - 1, ctx.today)
+            if last["revenue_cumulative"]:
+                year, s = year - 1, last
+    except AppError:  # year outside the engine's range
+        return {}
+    kind, quarter, warnings = "ANNUAL_NOTICE", 4, []
+    if str(s["revenue_group"]) != "UP_TO_EXEMPT":
+        # returns are due from the quarter that passed the threshold on (NĐ 68 Điều 8 khoản 1)
+        crossed = next((w["quarter"] for w in s["warnings"] if w["code"] == "EXEMPT_THRESHOLD_EXCEEDED"), 1)
+        kind, quarter = "QUARTER", next(q for q in range(crossed, 5) if due_date(year, "QUARTER", q) >= ctx.today)
+        if crossed > 1 and quarter == crossed:  # the engine taxes the year's whole revenue here; the law is silent
+            warnings = [f"Quý {quarter}/{year} là quý đầu tiên vượt 01 tỷ đồng: PosTax tính thuế trên toàn bộ doanh thu từ "
+                        "đầu năm, nên số thuế có thể lớn hơn số eTax Mobile tính từ doanh thu riêng của quý. Quy định chưa "
+                        "nói rõ trường hợp này; hỏi cơ quan thuế quản lý cách nhập doanh thu trước khi nộp."]
+    due, opens = due_date(year, kind, quarter), quarter_last_day(year, quarter) + timedelta(days=1)
+    return {
+        "revenue_group": _vi("revenue_group", s["revenue_group"]), "year_end_type": _vi("year_end_type", kind),
+        "next_due": {"period": _period_label({"period_type": kind, "period_no": quarter, "tax_year": year}),
+                     "status": (f"chưa hết kỳ, khai được từ {vn_date(opens)}" if ctx.today < opens
+                                else "đã hết kỳ, khai được ngay"),
+                     "due_date": vn_date(due), "days_to_due": (due - ctx.today).days},
+        "warnings": warnings,
+    }
+
+
 async def _guide_status(ctx: ToolContext, topic: str) -> dict[str, Any]:
     """The store's current state for one guide, so the answer starts from where the owner is."""
     if topic == "einvoice_sepay":
@@ -675,13 +706,18 @@ async def _guide_status(ctx: ToolContext, topic: str) -> dict[str, Any]:
         tax = await _current_tax_preview(ctx, TaxYearParams())
         return {k: tax[k] for k in ("revenue_group", "year_end_type", "annual_notice_deadline",
                                     "current_quarter_due_date")} if tax else {}
+    if topic == "etax_mobile":
+        return await _next_filing(ctx)
     return {"auto_sync": await _auto_sync(ctx)}
 
 
 async def _app_guide(ctx: ToolContext, params: AppGuideParams) -> ToolResult:
     """Fixed steps written against the app's screens (app_guide.py) plus the store's state: the model repeats the
     steps instead of inventing buttons."""
-    return {**APP_GUIDES[params.topic], "current_status": await _guide_status(ctx, params.topic)}
+    status = await _guide_status(ctx, params.topic)
+    notice = (params.topic == "etax_mobile"
+              and status.get("year_end_type") == _vi("year_end_type", "ANNUAL_NOTICE"))
+    return {**(ETAX_NOTICE_GUIDE if notice else APP_GUIDES[params.topic]), "current_status": status}
 
 
 DATA_TOOL_RUNNERS = {

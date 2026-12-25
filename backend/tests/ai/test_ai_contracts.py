@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from app.core.config import Settings
 from app.modules.ai import pii
 from app.modules.ai.fakes import FAKE_TOOL_RUNNERS
-from app.modules.ai.app_guide import APP_GUIDES
+from app.modules.ai.app_guide import APP_GUIDES, ETAX_NOTICE_GUIDE
 from app.modules.ai.llm import PlanArgs, to_messages
 from app.modules.ai.prompts import plan_system_prompt
 from app.modules.ai.planning import parse_plan
@@ -235,8 +235,10 @@ def test_plan_schema_carries_every_tool_param():
 
 def test_every_guide_topic_has_written_steps():
     assert set(get_args(AppGuideParams.model_fields["topic"].annotation)) == set(APP_GUIDES)
-    for topic, guide in APP_GUIDES.items():
+    for topic, guide in [*APP_GUIDES.items(), ("etax_mobile (annual notice)", ETAX_NOTICE_GUIDE)]:
         assert guide["title"] and guide["steps"], topic
+        for text in (guide["title"], *guide["steps"], *guide["notes"]):
+            assert pii.mask_text(text) == text, topic  # a form code read as a phone or account number would be masked
 
 
 def test_reconciliation_issues_period_is_optional_but_checked():
